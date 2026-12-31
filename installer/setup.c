@@ -445,8 +445,8 @@ static void paint_window(HWND h) {
 
     /* Clean spec rows in lower left rail */
     int sy = px(274);
-    static const wchar_t *k_lbl[] = { L"BINARIES", L"FOOTPRINT", L"LANGUAGES", L"HOOKS" };
-    static const wchar_t *k_val[] = { L"20 native", L"3.3 MB", L"15 built-in", L"None" };
+    static const wchar_t *k_lbl[] = { L"PROGRAMS", L"FOOTPRINT", L"UI LOCALES", L"HOOKS" };
+    static const wchar_t *k_val[] = { L"20 (Blood)", L"3.3 MB", L"15", L"None" };
     for (int i = 0; i < 4; i++) {
         int y = sy + i * px(34);
         fill_rect_a(px(24), y, rw - px(24), y + 1, COL_HAIRLINE, 120);
