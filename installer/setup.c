@@ -1,23 +1,22 @@
-/* Nosferatile-Setup.exe — Single-file gothic/bloody native Win32 installer & uninstaller.
+/* Nosferatile-Setup.exe — Single-file native Win32 installer & uninstaller.
  *
- * Features:
- *   - Static CRT (/MT): runs cleanly even on fresh Windows installs missing VCRUNTIME140.dll
- *   - Embedded LZMS-compressed payload (all 20 apps + manifest + NOTICE) via native cabinet.dll
- *   - SHA-256 verification of EVERY single file via Windows CNG (bcrypt.dll) before writing
- *   - Atomic file staging (<file>.tmp -> MoveFileExW REPLACE_EXISTING)
- *   - Copies itself as Uninstall.exe and registers Add/Remove Programs (Settings -> Installed Apps)
- *   - Native COM IShellLinkW Start Menu shortcuts (zero PowerShell required)
- *   - Optional autostart (familiar --autostart, diadem), bloodhound --install, and launch-after-setup
- *   - Animated dripping blood curtain, falling crimson droplets, arterial vein tendrils,
- *     live crimson EKG heartbeat pulse, and glowing liquid-blood progress bar.
+ * Design: Modern minimalist dark-obsidian split-rail UI with restrained arterial-crimson
+ * accents: crisp SDF blood-drop mark, volumetric crimson backlight that rises like a dark
+ * glass vial as installation progresses, hairline dividers, pill toggle switches, and zero clipart.
  *
- * CLI switches (also used for automated isolated testing):
- *   --uninstall            Open directly in Uninstall mode ("DRAIN & UNINSTALL")
+ * Engine:
+ *   - Static CRT (/MT): zero VCRUNTIME140.dll dependency on the installer itself
+ *   - Embedded LZMS-compressed payload (all 20 apps + manifest + NOTICE) via cabinet.dll
+ *   - Per-file SHA-256 verification via Windows CNG (bcrypt.dll) before atomic disk write
+ *   - Self-installing Uninstall.exe + Add/Remove Programs + COM IShellLinkW Start Menu shortcuts
+ *
+ * CLI switches:
+ *   --uninstall            Open in Uninstall mode
  *   --dir <path>           Override install directory
  *   --reg <hkcu-subkey>    Override uninstall registry subkey under HKCU (for isolated tests)
  *   --no-shortcuts         Skip Start Menu shortcuts
  *   --silent               Unattended install/uninstall (returns 0 on success)
- *   --demo-progress        Visual preview mode showing mid-bleed progress state (no disk writes)
+ *   --demo-progress        Visual preview mode showing active 68% install progress (no disk writes)
  */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -34,41 +33,33 @@
 #include <emmintrin.h>
 
 #define APP_VERSION_W  L"1.0.0"
-#define WIN_W          740
-#define WIN_H          580
+#define WIN_W          760
+#define WIN_H          512
+#define RAIL_W         238
 #define TIMER_ANIM     1
 #define WM_INSTALL_MSG (WM_USER + 40)
 
-/* Palette (COLORREF = 0x00BBGGRR) */
-#define COL_BG         0x00070409u  /* deep obsidian */
-#define COL_CARD       0x00110B14u  /* dark coagulated card */
-#define COL_CARD_HOV   0x0018101Du
-#define COL_BORDER     0x0024142Cu  /* dark crimson-tinted border */
-#define COL_BLOOD_DARK 0x0012075Eu  /* deep dried blood */
-#define COL_BLOOD      0x001B0E9Eu  /* arterial crimson */
-#define COL_BLOOD_HI   0x00341CE0u  /* bright fresh blood */
-#define COL_BLOOD_GLOW 0x005232FFu  /* vivid arterial highlight */
-#define COL_TEXT       0x00E4EBF2u  /* bone white */
-#define COL_MUTED      0x008C859Cu  /* ash grey */
-#define COL_OK         0x007AD47Eu  /* subtle healthy green */
-
-typedef struct {
-    float x;
-    float base_len;
-    float width;
-    float phase;
-    float speed;
-    float drop_y;
-    float drop_vy;
-    int   falling;
-} BloodDrip;
+/* Minimalist Obsidian + Arterial Crimson palette (COLORREF = 0x00BBGGRR) */
+#define COL_RAIL       0x00080609u  /* near-black obsidian left rail */
+#define COL_SURFACE    0x00100D11u  /* matte charcoal right surface */
+#define COL_ELEV       0x00171319u  /* elevated card / input */
+#define COL_HOVER      0x001F1922u  /* subtle row hover */
+#define COL_HAIRLINE   0x00261F2Au  /* crisp 1px border */
+#define COL_CRIMSON_DK 0x00130754u  /* deep arterial shadow */
+#define COL_CRIMSON    0x00200DB2u  /* signature arterial crimson (#B20D20) */
+#define COL_CRIMSON_HI 0x002C18D8u  /* hover / vivid accent (#D8182C) */
+#define COL_CRIMSON_LT 0x004A38F4u  /* fine highlight */
+#define COL_TEXT       0x00F0EDF2u  /* crisp bone-white */
+#define COL_SUB        0x009B93A1u  /* cool ash secondary */
+#define COL_DIM        0x00655E6Bu  /* quiet metadata */
+#define COL_OK         0x007BC47Fu  /* muted status green */
 
 typedef struct {
     int   x, y, r, d;
     int   checked;
     const wchar_t *title;
     const wchar_t *sub;
-} CheckOpt;
+} ToggleRow;
 
 enum {
     ST_READY = 0,
@@ -87,31 +78,35 @@ static int       g_demo = 0;
 static int       g_is_admin = 0;
 static int       g_has_vcrt = 1;
 static int       g_state = ST_READY;
-static int       g_hot = 0; /* 1=primary btn, 2=browse, 3=vcrt link, 4=close, 5=min, 10..14=checks */
+static int       g_hot = 0; /* 1=primary btn, 2=browse, 3=vcrt, 4=close, 5=min, 10..14=toggles */
 static volatile LONG g_pct = 0;
 static volatile LONG g_done_ok = 0;
-static wchar_t   g_status[256] = L"Ready to bleed 20 native tools onto this machine.";
+static wchar_t   g_status[256] = L"Ready.";
 static wchar_t   g_install_dir[MAX_PATH] = {0};
-static wchar_t   g_reg_subkey[256] = {0}; /* if non-empty, writes under HKCU\<g_reg_subkey> */
+static wchar_t   g_reg_subkey[256] = {0};
 static CRITICAL_SECTION g_cs;
 
-static float     g_time = 0.0f;
-static BloodDrip g_drips[34];
-static CheckOpt  g_opts[5];
+static float     g_phase = 0.0f;
+static ToggleRow g_opts[5];
 static int       g_opt_count = 5;
 
-static HFONT g_fTitle = NULL, g_fSub = NULL, g_fBold = NULL, g_fBody = NULL, g_fSmall = NULL, g_fBtn = NULL;
+static HFONT g_fWord = NULL, g_fH1 = NULL, g_fBold = NULL, g_fBody = NULL, g_fSmall = NULL, g_fMono = NULL, g_fBtn = NULL;
 
-/* Double-buffer surface */
-static HDC     g_mdc = NULL;
-static HBITMAP g_mbmp = NULL;
-static HGDIOBJ g_mold = NULL;
+/* Double-buffer 32-bit DIB */
+static HDC       g_mdc = NULL;
+static HBITMAP   g_mbmp = NULL;
+static HGDIOBJ   g_mold = NULL;
 static uint32_t *g_mbits = NULL;
-static int     g_mw = 0, g_mh = 0;
+static int       g_mw = 0, g_mh = 0;
 
 static int px(int v) { return (v * g_dpi + 48) / 96; }
 
-static uint32_t cr_to_bgra(uint32_t cr) {
+static inline float nf_sqrtf(float x) {
+    if (x <= 0.0f) return 0.0f;
+    return (float)_mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd((double)x)));
+}
+
+static inline uint32_t cr_to_bgra(uint32_t cr) {
     uint32_t r = cr & 0xFFu, g = (cr >> 8) & 0xFFu, b = (cr >> 16) & 0xFFu;
     return (r << 16) | (g << 8) | b;
 }
@@ -125,15 +120,17 @@ static inline uint32_t blend_bgra(uint32_t dst, uint32_t src, uint32_t a) {
     return rb | g;
 }
 
-static void put_px_a(int x, int y, uint32_t bgra, uint32_t a) {
-    if (x < 0 || y < 0 || x >= g_mw || y >= g_mh || !g_mbits) return;
-    uint32_t *p = g_mbits + (size_t)y * (size_t)g_mw + (size_t)x;
-    *p = blend_bgra(*p, bgra, a);
+static float approx_sin(float x) {
+    while (x > 3.1415926f) x -= 6.2831853f;
+    while (x < -3.1415926f) x += 6.2831853f;
+    float x2 = x * x;
+    return x * (1.0f - x2 / 6.0f + (x2 * x2) / 120.0f);
 }
 
-static void fill_rect_bgra(int x0, int y0, int x1, int y1, uint32_t cr, uint32_t a) {
+static void fill_rect_a(int x0, int y0, int x1, int y1, uint32_t cr, uint32_t a) {
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
     if (x1 > g_mw) x1 = g_mw; if (y1 > g_mh) y1 = g_mh;
+    if (x1 <= x0 || y1 <= y0 || !g_mbits) return;
     uint32_t c = cr_to_bgra(cr);
     for (int y = y0; y < y1; y++) {
         uint32_t *row = g_mbits + (size_t)y * (size_t)g_mw;
@@ -143,11 +140,6 @@ static void fill_rect_bgra(int x0, int y0, int x1, int y1, uint32_t cr, uint32_t
             for (int x = x0; x < x1; x++) row[x] = blend_bgra(row[x], c, a);
         }
     }
-}
-
-static inline float nf_sqrtf(float x) {
-    if (x <= 0.0f) return 0.0f;
-    return (float)_mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd((double)x)));
 }
 
 static void fill_round(int x0, int y0, int x1, int y1, int rad, uint32_t cr, uint32_t a) {
@@ -162,11 +154,11 @@ static void fill_round(int x0, int y0, int x1, int y1, int rad, uint32_t cr, uin
     int lx = x0 > 0 ? x0 : 0, rx = x1 < g_mw ? x1 : g_mw;
     int ty = y0 > 0 ? y0 : 0, by = y1 < g_mh ? y1 : g_mh;
     for (int y = ty; y < by; y++) {
-        float dy = ((float)y + 0.5f - cy); if (dy < 0) dy = -dy;
+        float dy = (float)y + 0.5f - cy; if (dy < 0) dy = -dy;
         dy -= ay;
         uint32_t *row = g_mbits + (size_t)y * (size_t)g_mw;
         for (int x = lx; x < rx; x++) {
-            float dx = ((float)x + 0.5f - cx); if (dx < 0) dx = -dx;
+            float dx = (float)x + 0.5f - cx; if (dx < 0) dx = -dx;
             dx -= ax;
             float dist = (dx > 0.0f && dy > 0.0f) ? nf_sqrtf(dx * dx + dy * dy) : (dx > dy ? dx : dy);
             float cov = r - dist + 0.5f;
@@ -197,186 +189,162 @@ static void fill_circle(float cx, float cy, float r, uint32_t cr, uint32_t a) {
     }
 }
 
-static void draw_line_a(int x0, int y0, int x1, int y1, uint32_t cr, uint32_t a, int thick) {
-    int dx = x1 - x0, dy = y1 - y0;
-    int steps = (dx < 0 ? -dx : dx);
-    int ady = (dy < 0 ? -dy : dy);
-    if (ady > steps) steps = ady;
-    if (steps == 0) { put_px_a(x0, y0, cr_to_bgra(cr), a); return; }
-    uint32_t c = cr_to_bgra(cr);
-    for (int i = 0; i <= steps; i++) {
-        int x = x0 + dx * i / steps;
-        int y = y0 + dy * i / steps;
-        for (int ty = -thick / 2; ty <= thick / 2; ty++) {
-            for (int tx = -thick / 2; tx <= thick / 2; tx++) {
-                put_px_a(x + tx, y + ty, c, a);
+/* Smooth SDF arterial teardrop emblem with internal wet specular gradient */
+static void draw_drop_emblem(float cx, float cy, float scale, float pulse) {
+    float rad = 18.0f * scale;
+    float tip_y = cy - 28.0f * scale;
+    float bot_y = cy + 12.0f * scale;
+    int lx = (int)(cx - rad * 2.6f), rx = (int)(cx + rad * 2.6f);
+    int ty = (int)(tip_y - rad * 1.4f), by = (int)(bot_y + rad * 2.2f);
+    if (lx < 0) lx = 0; if (ty < 0) ty = 0;
+    if (rx > g_mw) rx = g_mw; if (by > g_mh) by = g_mh;
+
+    for (int y = ty; y < by; y++) {
+        float fy = (float)y + 0.5f;
+        uint32_t *row = g_mbits + (size_t)y * (size_t)g_mw;
+        for (int x = lx; x < rx; x++) {
+            float fx = (float)x + 0.5f;
+            /* Soft volumetric crimson halo behind the drop */
+            float hdx = fx - cx, hdy = fy - (cy - 2.0f * scale);
+            float hd = nf_sqrtf(hdx * hdx + hdy * hdy) / (rad * 2.5f);
+            if (hd < 1.0f) {
+                float glow = (1.0f - hd);
+                glow = glow * glow * (0.28f + 0.06f * pulse);
+                row[x] = blend_bgra(row[x], cr_to_bgra(COL_CRIMSON_HI), (uint32_t)(glow * 255.0f));
             }
-        }
-    }
-}
 
-static void init_drips(void) {
-    uint32_t s = 0xB100D666u;
-    for (int i = 0; i < 34; i++) {
-        s = s * 1664525u + 1013904223u;
-        float t = (float)(s & 0xFFFFu) / 65535.0f;
-        s = s * 1664525u + 1013904223u;
-        float t2 = (float)(s & 0xFFFFu) / 65535.0f;
-        g_drips[i].x = ((float)i + 0.35f + t * 0.3f) / 34.0f;
-        /* Keep left header text clean while letting dramatic heavy blood drips cascade down the right */
-        if (g_drips[i].x < 0.56f) {
-            g_drips[i].base_len = 14.0f + t * 20.0f;
-        } else {
-            g_drips[i].base_len = 22.0f + t * 56.0f + ((i % 4 == 0) ? 28.0f : 0.0f);
-        }
-        g_drips[i].width = 4.5f + t2 * 9.0f;
-        g_drips[i].phase = t2 * 6.283f;
-        g_drips[i].speed = 0.55f + t * 0.85f;
-        g_drips[i].falling = (i % 7 == 0) ? 1 : 0;
-        g_drips[i].drop_y = g_drips[i].base_len + t * 180.0f;
-        g_drips[i].drop_vy = 1.6f + t2 * 2.2f;
-    }
-}
-
-static float approx_sin(float x) {
-    while (x > 3.1415926f) x -= 6.2831853f;
-    while (x < -3.1415926f) x += 6.2831853f;
-    float x2 = x * x;
-    return x * (1.0f - x2 / 6.0f + (x2 * x2) / 120.0f);
-}
-
-static void step_drips(void) {
-    g_time += 0.045f;
-    for (int i = 0; i < 34; i++) {
-        BloodDrip *d = &g_drips[i];
-        if (d->falling) {
-            d->drop_vy += 0.16f;
-            d->drop_y += d->drop_vy;
-            if (d->drop_y > (float)WIN_H + 20.0f) {
-                d->drop_y = d->base_len + 8.0f;
-                d->drop_vy = 0.9f + (float)(i % 5) * 0.35f;
-            }
-        }
-    }
-}
-
-static void draw_blood_backdrop(void) {
-    /* 1. Deep obsidian base with radial crimson glow at top */
-    uint32_t *p = g_mbits;
-    for (int y = 0; y < g_mh; y++) {
-        float fy = (float)y / (float)(g_mh > 1 ? g_mh : 1);
-        float top_glow = (fy < 0.36f) ? (1.0f - fy / 0.36f) : 0.0f;
-        top_glow = top_glow * top_glow;
-        uint32_t r = 9u + (uint32_t)(top_glow * 46.0f);
-        uint32_t g = 4u + (uint32_t)(top_glow * 4.0f);
-        uint32_t b = 8u + (uint32_t)(top_glow * 8.0f);
-        /* Subtle dark crimson pooling at very bottom */
-        if (fy > 0.86f) {
-            float bg = (fy - 0.86f) / 0.14f;
-            r += (uint32_t)(bg * bg * 34.0f);
-        }
-        uint32_t rowc = (r << 16) | (g << 8) | b;
-        for (int x = 0; x < g_mw; x++) p[x] = rowc;
-        p += g_mw;
-    }
-
-    /* 2. Subtle organic arterial vein tendrils creeping in from left/right margins */
-    for (int side = 0; side < 2; side++) {
-        int sx = side == 0 ? 0 : g_mw - 1;
-        int dir = side == 0 ? 1 : -1;
-        for (int k = 0; k < 4; k++) {
-            int x = sx;
-            int y = px(140 + k * 95);
-            for (int seg = 0; seg < 7; seg++) {
-                int nx = x + dir * px(18 + ((seg * 7 + k * 11) % 14));
-                int ny = y + px(((seg + k) % 2 == 0 ? -14 : 18));
-                draw_line_a(x, y, nx, ny, COL_BLOOD_DARK, 110 - seg * 12, seg < 3 ? 2 : 1);
-                if (seg == 3) {
-                    draw_line_a(nx, ny, nx + dir * px(24), ny + px(22), COL_BLOOD_DARK, 60, 1);
+            /* Teardrop implicit SDF: smooth cone from tip_y into circle at (cx, bot_y - rad*0.2) */
+            float ccy = bot_y - rad * 0.25f;
+            float d = 1e6f;
+            if (fy >= ccy) {
+                float dx = fx - cx, dy = fy - ccy;
+                d = nf_sqrtf(dx * dx + dy * dy) - rad;
+            } else if (fy >= tip_y - 2.0f) {
+                float t = (fy - tip_y) / (ccy - tip_y);
+                if (t < 0.0f) {
+                    float dx = fx - cx, dy = fy - tip_y;
+                    d = nf_sqrtf(dx * dx + dy * dy);
+                } else {
+                    /* Smooth organic curve: width(t) = rad * (t^0.82 * sqrt(2 - t^1.2)) normalized */
+                    float half_w = rad * t * (0.62f + 0.38f * nf_sqrtf(t));
+                    float ax = fx - cx; if (ax < 0) ax = -ax;
+                    d = ax - half_w;
+                    /* Smooth union with bottom sphere */
+                    float dx = fx - cx, dy = fy - ccy;
+                    float ds = nf_sqrtf(dx * dx + dy * dy) - rad;
+                    if (ds < d) d = ds;
                 }
-                x = nx; y = ny;
+            }
+            float cov = 0.6f - d;
+            if (cov <= 0.0f) continue;
+            uint32_t aa = cov >= 1.0f ? 255u : (uint32_t)(cov * 255.0f);
+
+            /* Liquid lighting inside the drop: dark venous core -> bright arterial rim -> wet specular */
+            float nx = (fx - cx) / rad;
+            float ny = (fy - ccy) / rad;
+            float shade = 0.55f + 0.35f * (-nx * 0.6f - ny * 0.5f);
+            if (shade < 0.15f) shade = 0.15f;
+            if (shade > 1.0f) shade = 1.0f;
+
+            uint32_t cr = (uint32_t)(96.0f + shade * 136.0f);
+            uint32_t cg = (uint32_t)(8.0f + shade * shade * 26.0f);
+            uint32_t cb = (uint32_t)(18.0f + shade * 22.0f);
+
+            /* Crisp glossy specular crescent on upper-left belly */
+            float sx = (fx - (cx - rad * 0.32f)) / (rad * 0.24f);
+            float sy = (fy - (ccy - rad * 0.15f)) / (rad * 0.44f);
+            float sd = sx * sx + sy * sy;
+            if (sd < 1.0f) {
+                float sp = (1.0f - sd); sp = sp * sp * 0.62f;
+                cr = cr + (uint32_t)((255 - cr) * sp);
+                cg = cg + (uint32_t)((195 - cg) * sp);
+                cb = cb + (uint32_t)((205 - cb) * sp);
+            }
+            if (cr > 255) cr = 255; if (cg > 255) cg = 255; if (cb > 255) cb = 255;
+            uint32_t col = (cr << 16) | (cg << 8) | cb;
+            row[x] = blend_bgra(row[x], col, aa);
+        }
+    }
+}
+
+/* Draws the full background: split obsidian rail + rising dark arterial liquid level + matte right surface */
+static void draw_backdrop(int rail_w) {
+    LONG pct = g_demo ? 68 : g_pct;
+    if (pct > 100) pct = 100;
+    float fill_frac = (g_state == ST_READY && !g_demo) ? 0.14f : (0.14f + 0.86f * ((float)pct / 100.0f));
+    int liquid_y = g_mh - (int)((float)g_mh * fill_frac);
+    float pulse = 0.5f + 0.5f * approx_sin(g_phase);
+
+    uint32_t c_rail = cr_to_bgra(COL_RAIL);
+    uint32_t c_surf = cr_to_bgra(COL_SURFACE);
+
+    for (int y = 0; y < g_mh; y++) {
+        uint32_t *row = g_mbits + (size_t)y * (size_t)g_mw;
+        /* Subtle crimson atmospheric bleed rising in the left rail like a dark glass vial */
+        int dy_liq = y - liquid_y;
+        uint32_t rail_px = c_rail;
+        if (dy_liq >= -px(36)) {
+            float t = (float)(dy_liq + px(36)) / (float)px(64);
+            if (t > 1.0f) t = 1.0f;
+            if (t < 0.0f) t = 0.0f;
+            /* Deep dark arterial liquid: rich near the meniscus, deeper toward the base */
+            float depth = (float)(y - liquid_y) / (float)(g_mh > 1 ? g_mh : 1);
+            if (depth < 0.0f) depth = 0.0f;
+            uint32_t lr = 8u + (uint32_t)(t * (54.0f - depth * 18.0f));
+            uint32_t lg = 6u + (uint32_t)(t * 3.0f);
+            uint32_t lb = 9u + (uint32_t)(t * 8.0f);
+            rail_px = (lr << 16) | (lg << 8) | lb;
+        }
+        /* Subtle 1px film-grain micro-dither on left rail for tactile matte finish */
+        uint32_t hrow = (uint32_t)y * 2654435761u;
+        for (int x = 0; x < rail_w && x < g_mw; x++) {
+            uint32_t gbit = ((hrow ^ ((uint32_t)x * 2246822519u)) >> 30) & 1u;
+            row[x] = rail_px + (gbit ? 0x00010101u : 0u);
+        }
+        for (int x = rail_w; x < g_mw; x++) {
+            row[x] = c_surf;
+        }
+    }
+
+    /* Crisp organic liquid meniscus ripple on the left rail when installing or previewing */
+    if (g_state == ST_RUNNING || g_demo || g_state == ST_DONE) {
+        for (int x = 1; x < rail_w - 1; x++) {
+            float wave = approx_sin((float)x * 0.045f + g_phase * 2.1f) * (float)px(2);
+            int my = liquid_y + (int)wave;
+            if (my > 2 && my < g_mh - 2) {
+                uint32_t *p = g_mbits + (size_t)my * (size_t)g_mw + (size_t)x;
+                *p = blend_bgra(*p, cr_to_bgra(COL_CRIMSON_HI), 115);
+                uint32_t *p2 = g_mbits + (size_t)(my + 1) * (size_t)g_mw + (size_t)x;
+                *p2 = blend_bgra(*p2, cr_to_bgra(COL_CRIMSON), 65);
             }
         }
     }
 
-    /* 3. Oozing crimson blood curtain & rounded drips along top edge */
-    int top_band = px(14);
-    fill_rect_bgra(0, 0, g_mw, top_band, COL_BLOOD_DARK, 255);
-    fill_rect_bgra(0, 0, g_mw, px(6), COL_BLOOD, 255);
+    /* Hairline vertical separator between left rail and main surface */
+    fill_rect_a(rail_w, 0, rail_w + 1, g_mh, COL_HAIRLINE, 255);
+    /* Crisp arterial accent notch on the left edge */
+    fill_rect_a(0, px(36), px(3), px(108), COL_CRIMSON, 255);
 
-    for (int i = 0; i < 34; i++) {
-        BloodDrip *d = &g_drips[i];
-        float cx = d->x * (float)g_mw;
-        float sway = approx_sin(g_time * d->speed + d->phase) * (float)px(7);
-        float len = (float)px((int)d->base_len) + sway;
-        float rad = (float)px((int)d->width) * 0.5f;
-        if (rad < 2.0f) rad = 2.0f;
+    /* SDF Blood-drop mark in upper left rail */
+    draw_drop_emblem((float)rail_w * 0.5f, (float)px(98), (float)g_dpi / 96.0f, pulse);
 
-        /* Dark outer blood column + bright arterial core + glossy wet highlight */
-        fill_round((int)(cx - rad), 0, (int)(cx + rad), (int)len, (int)rad, COL_BLOOD_DARK, 245);
-        fill_round((int)(cx - rad * 0.72f), 0, (int)(cx + rad * 0.72f), (int)(len - rad * 0.25f), (int)(rad * 0.72f), COL_BLOOD, 235);
-        fill_circle(cx, len - rad * 0.2f, rad * 1.12f, COL_BLOOD, 255);
-        fill_circle(cx - rad * 0.28f, len - rad * 0.45f, rad * 0.34f, COL_BLOOD_GLOW, 175);
-
-        /* Detached falling droplet */
-        if (d->falling) {
-            float dy = (float)px((int)d->drop_y);
-            if (dy > len + rad * 2.0f && dy < (float)g_mh - (float)px(8)) {
-                float dr = rad * 0.65f;
-                fill_circle(cx, dy, dr, COL_BLOOD_HI, 230);
-                fill_circle(cx, dy - dr * 1.1f, dr * 0.55f, COL_BLOOD, 200);
-                fill_circle(cx - dr * 0.25f, dy - dr * 0.2f, dr * 0.26f, COL_BLOOD_GLOW, 180);
-            }
-        }
-    }
-
-    /* 3b. Subtle organic crimson splatter accents on the right header */
-    fill_circle((float)g_mw - (float)px(178), (float)px(76), (float)px(4), COL_BLOOD_HI, 170);
-    fill_circle((float)g_mw - (float)px(164), (float)px(68), (float)px(2), COL_BLOOD_GLOW, 155);
-    fill_circle((float)g_mw - (float)px(190), (float)px(88), (float)px(2), COL_BLOOD, 145);
-    fill_circle((float)g_mw - (float)px(124), (float)px(96), (float)px(3), COL_BLOOD, 160);
-
-    /* 4. Live beating crimson EKG heartbeat pulse line below header */
-    int hy = px(118);
-    int x0 = px(28), x1 = g_mw - px(28);
-    int span = x1 - x0;
-    if (span > 20) {
-        int prev_x = x0, prev_y = hy;
-        int beat_cx = x0 + (int)(((int)(g_time * 42.0f)) % span);
-        for (int x = x0; x <= x1; x += 3) {
-            int rel = x - beat_cx;
-            if (rel < -span / 2) rel += span;
-            if (rel > span / 2) rel -= span;
-            int dy = 0;
-            if (rel > -22 && rel < -15) dy = -px(3);
-            else if (rel >= -15 && rel < -9) dy = px(4);
-            else if (rel >= -9 && rel < -2) dy = -px(15);
-            else if (rel >= -2 && rel < 5) dy = px(9);
-            else if (rel >= 5 && rel < 14) dy = -px(4);
-            int y = hy + dy;
-            uint32_t col = (dy != 0) ? COL_BLOOD_GLOW : COL_BLOOD_DARK;
-            uint32_t al = (dy != 0) ? 235 : 150;
-            draw_line_a(prev_x, prev_y, x, y, col, al, dy != 0 ? 2 : 1);
-            prev_x = x; prev_y = y;
-        }
-    }
-
-    /* 5. Subtle crimson hairline border around window */
-    fill_rect_bgra(0, 0, g_mw, 1, COL_BLOOD, 200);
-    fill_rect_bgra(0, g_mh - 1, g_mw, g_mh, COL_BLOOD_DARK, 220);
-    fill_rect_bgra(0, 0, 1, g_mh, COL_BLOOD_DARK, 200);
-    fill_rect_bgra(g_mw - 1, 0, g_mw, g_mh, COL_BLOOD_DARK, 200);
+    /* Subtle 1px dark outer window border */
+    fill_rect_a(0, 0, g_mw, 1, COL_HAIRLINE, 255);
+    fill_rect_a(0, g_mh - 1, g_mw, g_mh, COL_HAIRLINE, 255);
+    fill_rect_a(0, 0, 1, g_mh, COL_HAIRLINE, 255);
+    fill_rect_a(g_mw - 1, 0, g_mw, g_mh, COL_HAIRLINE, 255);
 }
 
 static void init_fonts(void) {
-    HFONT *all[] = { &g_fTitle, &g_fSub, &g_fBold, &g_fBody, &g_fSmall, &g_fBtn };
-    for (int i = 0; i < 6; i++) if (*all[i]) { DeleteObject(*all[i]); *all[i] = NULL; }
-    g_fTitle = CreateFontW(-px(30), 0, 0, 0, FW_HEAVY, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Georgia");
-    g_fSub   = CreateFontW(-px(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fBold  = CreateFontW(-px(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fBody  = CreateFontW(-px(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fSmall = CreateFontW(-px(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fBtn   = CreateFontW(-px(15), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    HFONT *all[] = { &g_fWord, &g_fH1, &g_fBold, &g_fBody, &g_fSmall, &g_fMono, &g_fBtn };
+    for (int i = 0; i < 7; i++) if (*all[i]) { DeleteObject(*all[i]); *all[i] = NULL; }
+    g_fWord  = CreateFontW(-px(17), 0, 0, 0, FW_BOLD,     0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fH1    = CreateFontW(-px(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fBold  = CreateFontW(-px(13), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fBody  = CreateFontW(-px(13), 0, 0, 0, FW_NORMAL,   0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fSmall = CreateFontW(-px(11), 0, 0, 0, FW_NORMAL,   0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fMono  = CreateFontW(-px(12), 0, 0, 0, FW_NORMAL,   0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Consolas");
+    g_fBtn   = CreateFontW(-px(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
 }
 
 static void draw_txt(HDC dc, HFONT f, uint32_t col, int x, int y, int r, int d, UINT fmt, const wchar_t *s) {
@@ -406,40 +374,51 @@ static void ensure_surface(HDC screen, int w, int h) {
 }
 
 static void layout_controls(void) {
-    int pad = px(28);
-    int y = px(208);
-    int row_h = px(44);
+    int rx = px(RAIL_W) + px(28);
+    int rr = g_w - px(28);
+    int y = px(158);
+    int rh = px(48);
     for (int i = 0; i < g_opt_count; i++) {
-        g_opts[i].x = pad;
-        g_opts[i].y = y + i * (row_h + px(6));
-        g_opts[i].r = g_w - pad;
-        g_opts[i].d = g_opts[i].y + row_h;
+        g_opts[i].x = rx;
+        g_opts[i].y = y + i * rh;
+        g_opts[i].r = rr;
+        g_opts[i].d = g_opts[i].y + rh;
     }
 }
 
 static RECT primary_btn_rc(void) {
-    RECT rc = { g_w - px(258), g_h - px(66), g_w - px(28), g_h - px(22) };
+    RECT rc = { g_w - px(164), g_h - px(62), g_w - px(28), g_h - px(24) };
     return rc;
 }
 
 static RECT browse_btn_rc(void) {
-    RECT rc = { g_w - px(114), px(140), g_w - px(36), px(172) };
+    RECT rc = { g_w - px(102), px(102), g_w - px(34), px(130) };
     return rc;
 }
 
 static RECT vcrt_btn_rc(void) {
-    RECT rc = { px(28), g_h - px(60), px(250), g_h - px(26) };
+    RECT rc = { px(24), g_h - px(52), px(RAIL_W) - px(24), g_h - px(22) };
     return rc;
 }
 
 static RECT close_btn_rc(void) {
-    RECT rc = { g_w - px(44), px(10), g_w - px(12), px(38) };
+    RECT rc = { g_w - px(40), px(12), g_w - px(12), px(38) };
     return rc;
 }
 
 static RECT min_btn_rc(void) {
-    RECT rc = { g_w - px(80), px(10), g_w - px(48), px(38) };
+    RECT rc = { g_w - px(72), px(12), g_w - px(44), px(38) };
     return rc;
+}
+
+static void draw_toggle_pill(int x, int y, int on) {
+    int w = px(36), h = px(20);
+    fill_round(x, y, x + w, y + h, h / 2, on ? COL_CRIMSON : COL_HAIRLINE, 255);
+    if (!on) fill_round(x + 1, y + 1, x + w - 1, y + h - 1, h / 2 - 1, COL_RAIL, 255);
+    float kr = (float)px(7);
+    float kx = on ? (float)(x + w - px(10)) : (float)(x + px(10));
+    float ky = (float)(y + h / 2);
+    fill_circle(kx, ky, kr, on ? COL_TEXT : COL_SUB, 255);
 }
 
 static void paint_window(HWND h) {
@@ -452,117 +431,139 @@ static void paint_window(HWND h) {
     layout_controls();
     SetBkMode(g_mdc, TRANSPARENT);
 
-    draw_blood_backdrop();
+    int rw = px(RAIL_W);
+    draw_backdrop(rw);
 
-    /* Window controls (minimize / close) over dark translucent pills */
+    /* ---- LEFT RAIL: Editorial Identity & Specs ---- */
+    draw_txt(g_mdc, g_fWord, COL_TEXT, 0, px(142), rw, px(166), DT_CENTER | DT_SINGLELINE, L"N O S F E R A T I L E");
+
+    /* Monospace version pill */
+    int pv_w = px(96), pv_x = (rw - pv_w) / 2, pv_y = px(174);
+    fill_round(pv_x, pv_y, pv_x + pv_w, pv_y + px(22), px(11), COL_HAIRLINE, 220);
+    fill_round(pv_x + 1, pv_y + 1, pv_x + pv_w - 1, pv_y + px(21), px(10), COL_RAIL, 235);
+    draw_txt(g_mdc, g_fMono, COL_SUB, pv_x, pv_y, pv_x + pv_w, pv_y + px(22), DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"v1.0.0 \x00B7 x64");
+
+    /* Clean spec rows in lower left rail */
+    int sy = px(274);
+    static const wchar_t *k_lbl[] = { L"BINARIES", L"FOOTPRINT", L"LANGUAGES", L"HOOKS" };
+    static const wchar_t *k_val[] = { L"20 native", L"3.3 MB", L"15 built-in", L"None" };
+    for (int i = 0; i < 4; i++) {
+        int y = sy + i * px(34);
+        fill_rect_a(px(24), y, rw - px(24), y + 1, COL_HAIRLINE, 120);
+        draw_txt(g_mdc, g_fSmall, COL_DIM,  px(24), y + px(8), rw - px(24), y + px(28), DT_LEFT  | DT_SINGLELINE, k_lbl[i]);
+        draw_txt(g_mdc, g_fMono,  COL_TEXT, px(24), y + px(7), rw - px(24), y + px(28), DT_RIGHT | DT_SINGLELINE, k_val[i]);
+    }
+
+    /* Runtime check dot in left rail footer */
+    RECT rv = vcrt_btn_rc();
+    if (g_has_vcrt) {
+        fill_circle((float)rv.left + (float)px(6), (float)(rv.top + rv.bottom) * 0.5f, 3.5f * (float)g_dpi / 96.0f, COL_OK, 255);
+        draw_txt(g_mdc, g_fSmall, COL_SUB, rv.left + px(16), rv.top, rv.right, rv.bottom, DT_LEFT | DT_VCENTER | DT_SINGLELINE, L"VC++ x64 runtime ready");
+    } else {
+        fill_round(rv.left, rv.top, rv.right, rv.bottom, px(6), g_hot == 3 ? COL_CRIMSON_HI : COL_CRIMSON, 255);
+        draw_txt(g_mdc, g_fSmall, COL_TEXT, rv.left, rv.top, rv.right, rv.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"Get VC++ x64 Runtime");
+    }
+
+    /* ---- RIGHT SURFACE: Clean Installer Controls ---- */
+    int rx = rw + px(28);
+    int rr = g_w - px(28);
+
+    /* Minimal window controls */
     RECT rmin = min_btn_rc(), rcls = close_btn_rc();
-    fill_round(rmin.left, rmin.top, rmin.right, rmin.bottom, px(6), g_hot == 5 ? COL_CARD_HOV : COL_CARD, 210);
-    fill_round(rcls.left, rcls.top, rcls.right, rcls.bottom, px(6), g_hot == 4 ? COL_BLOOD_HI : COL_CARD, 225);
-    draw_txt(g_mdc, g_fBold, COL_TEXT, rmin.left, rmin.top, rmin.right, rmin.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"\x2014");
-    draw_txt(g_mdc, g_fBold, COL_TEXT, rcls.left, rcls.top, rcls.right, rcls.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"\x2715");
+    if (g_hot == 5) fill_round(rmin.left, rmin.top, rmin.right, rmin.bottom, px(6), COL_HOVER, 255);
+    if (g_hot == 4) fill_round(rcls.left, rcls.top, rcls.right, rcls.bottom, px(6), COL_CRIMSON, 255);
+    draw_txt(g_mdc, g_fBody, g_hot == 5 ? COL_TEXT : COL_SUB, rmin.left, rmin.top, rmin.right, rmin.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"\x2013");
+    draw_txt(g_mdc, g_fBody, g_hot == 4 ? COL_TEXT : COL_SUB, rcls.left, rcls.top, rcls.right, rcls.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"\x2715");
 
-    /* Crimson Gothic Header */
-    int pad = px(28);
-    /* Blood shadow behind title */
-    draw_txt(g_mdc, g_fTitle, COL_BLOOD_HI, pad + px(2), px(46), g_w - px(90), px(88), DT_LEFT | DT_SINGLELINE, L"NOSFERATILE");
-    draw_txt(g_mdc, g_fTitle, COL_TEXT, pad, px(44), g_w - px(90), px(86), DT_LEFT | DT_SINGLELINE, L"NOSFERATILE");
-    const wchar_t *sub = g_uninstall
-        ? L"v1.0.0  \x2022  UNINSTALLER  \x2022  Clean removal of all 20 native tools"
-        : L"v1.0.0  \x2022  20 Native Blood Tools  \x2022  3.3 MB Total  \x2022  Zero Hooks";
-    draw_txt(g_mdc, g_fSub, COL_MUTED, pad, px(84), g_w - pad, px(106), DT_LEFT | DT_SINGLELINE, sub);
+    /* Section Heading */
+    draw_txt(g_mdc, g_fH1, COL_TEXT, rx, px(28), rr - px(80), px(58), DT_LEFT | DT_SINGLELINE,
+             g_uninstall ? L"Uninstall Nosferatile" : L"Install Nosferatile");
+    draw_txt(g_mdc, g_fBody, COL_SUB, rx, px(58), rr, px(80), DT_LEFT | DT_SINGLELINE,
+             g_uninstall ? L"Clean removal of binaries, services, and shortcuts."
+                         : L"Twenty native Windows utilities, verified with SHA-256.");
 
-    /* Destination card */
-    int dy0 = px(130), dy1 = px(188);
-    fill_round(pad, dy0, g_w - pad, dy1, px(10), COL_BORDER, 255);
-    fill_round(pad + 1, dy0 + 1, g_w - pad - 1, dy1 - 1, px(9), COL_CARD, 255);
-    draw_txt(g_mdc, g_fSmall, COL_BLOOD_GLOW, pad + px(14), dy0 + px(7), g_w - px(130), dy0 + px(25), DT_LEFT | DT_SINGLELINE,
-             g_uninstall ? L"TARGET INSTALLATION TO DRAIN" : L"INSTALL DESTINATION");
-    draw_txt(g_mdc, g_fBold, COL_TEXT, pad + px(14), dy0 + px(27), g_w - px(130), dy1 - px(8), DT_LEFT | DT_SINGLELINE | DT_PATH_ELLIPSIS, g_install_dir);
+    /* Destination input bar */
+    int dy0 = px(94), dy1 = px(138);
+    fill_round(rx, dy0, rr, dy1, px(8), COL_HAIRLINE, 255);
+    fill_round(rx + 1, dy0 + 1, rr - 1, dy1 - 1, px(7), COL_ELEV, 255);
+    draw_txt(g_mdc, g_fMono, COL_TEXT, rx + px(14), dy0, rr - px(84), dy1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS, g_install_dir);
 
     if (!g_uninstall && g_state == ST_READY) {
         RECT rb = browse_btn_rc();
-        fill_round(rb.left, rb.top, rb.right, rb.bottom, px(7), g_hot == 2 ? COL_BLOOD : COL_BORDER, 255);
-        fill_round(rb.left + 1, rb.top + 1, rb.right - 1, rb.bottom - 1, px(6), g_hot == 2 ? COL_CARD_HOV : COL_BG, 255);
-        draw_txt(g_mdc, g_fSmall, COL_TEXT, rb.left, rb.top, rb.right, rb.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"Browse...");
+        fill_round(rb.left, rb.top, rb.right, rb.bottom, px(6), g_hot == 2 ? COL_CRIMSON : COL_HAIRLINE, 255);
+        fill_round(rb.left + 1, rb.top + 1, rb.right - 1, rb.bottom - 1, px(5), g_hot == 2 ? COL_HOVER : COL_SURFACE, 255);
+        draw_txt(g_mdc, g_fSmall, COL_TEXT, rb.left, rb.top, rb.right, rb.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"Change");
     }
 
-    /* Checkboxes (Install mode) or Uninstall summary card */
+    /* Unified options container with hairline dividers */
     if (!g_uninstall) {
+        int list_y0 = g_opts[0].y;
+        int list_y1 = g_opts[g_opt_count - 1].d;
+        fill_round(rx, list_y0, rr, list_y1, px(10), COL_HAIRLINE, 255);
+        fill_round(rx + 1, list_y0 + 1, rr - 1, list_y1 - 1, px(9), COL_ELEV, 255);
+
         for (int i = 0; i < g_opt_count; i++) {
-            CheckOpt *o = &g_opts[i];
-            int hov = (g_hot == 10 + i && g_state == ST_READY);
-            fill_round(o->x, o->y, o->r, o->d, px(9), o->checked ? COL_BLOOD : COL_BORDER, 255);
-            fill_round(o->x + 1, o->y + 1, o->r - 1, o->d - 1, px(8), hov ? COL_CARD_HOV : COL_CARD, 255);
-
-            /* Blood-drop checkbox */
-            int bx = o->x + px(14), by = (o->y + o->d) / 2 - px(10), bs = px(20);
-            fill_round(bx, by, bx + bs, by + bs, px(5), o->checked ? COL_BLOOD_HI : COL_BORDER, 255);
-            if (!o->checked) fill_round(bx + 2, by + 2, bx + bs - 2, by + bs - 2, px(4), COL_BG, 255);
-            else draw_txt(g_mdc, g_fBold, COL_TEXT, bx, by, bx + bs, by + bs, DT_CENTER | DT_VCENTER | DT_SINGLELINE, L"\x2713");
-
-            draw_txt(g_mdc, g_fBold, COL_TEXT, bx + bs + px(12), o->y + px(5), o->r - px(14), o->y + px(23), DT_LEFT | DT_SINGLELINE, o->title);
-            draw_txt(g_mdc, g_fSmall, COL_MUTED, bx + bs + px(12), o->y + px(23), o->r - px(14), o->d - px(4), DT_LEFT | DT_SINGLELINE, o->sub);
+            ToggleRow *o = &g_opts[i];
+            if (g_hot == 10 + i && g_state == ST_READY) {
+                fill_round(o->x + 2, o->y + 2, o->r - 2, o->d - 2, px(7), COL_HOVER, 255);
+            }
+            if (i > 0) {
+                fill_rect_a(o->x + px(14), o->y, o->r - px(14), o->y + 1, COL_HAIRLINE, 160);
+            }
+            draw_txt(g_mdc, g_fBold,  COL_TEXT, o->x + px(14), o->y + px(8),  o->r - px(64), o->y + px(26), DT_LEFT | DT_SINGLELINE, o->title);
+            draw_txt(g_mdc, g_fSmall, COL_SUB,  o->x + px(14), o->y + px(26), o->r - px(64), o->d - px(6),  DT_LEFT | DT_SINGLELINE, o->sub);
+            draw_toggle_pill(o->r - px(50), (o->y + o->d) / 2 - px(10), o->checked);
         }
     } else {
-        int uy0 = px(208), uy1 = px(390);
-        fill_round(pad, uy0, g_w - pad, uy1, px(10), COL_BLOOD, 255);
-        fill_round(pad + 1, uy0 + 1, g_w - pad - 1, uy1 - 1, px(9), COL_CARD, 255);
-        draw_txt(g_mdc, g_fBold, COL_BLOOD_GLOW, pad + px(18), uy0 + px(16), g_w - pad - px(18), uy0 + px(40), DT_LEFT | DT_SINGLELINE,
-                 L"CLEAN REMOVAL PLAN");
-        draw_txt(g_mdc, g_fBody, COL_TEXT, pad + px(18), uy0 + px(48), g_w - pad - px(18), uy1 - px(16), DT_LEFT | DT_WORDBREAK,
-                 L"\x2022  Stops running Nosferatile tools cleanly.\r\n"
-                 L"\x2022  Removes bloodhound search services (if installed).\r\n"
-                 L"\x2022  Removes Start Menu shortcuts, Add/Remove Programs entry, and all 20 binaries.\r\n"
-                 L"\x2022  Preserves your personal themes and shortcuts in %APPDATA%\\WinRust.");
+        int uy0 = px(158), uy1 = px(352);
+        fill_round(rx, uy0, rr, uy1, px(10), COL_HAIRLINE, 255);
+        fill_round(rx + 1, uy0 + 1, rr - 1, uy1 - 1, px(9), COL_ELEV, 255);
+        draw_txt(g_mdc, g_fBold, COL_TEXT, rx + px(18), uy0 + px(16), rr - px(18), uy0 + px(38), DT_LEFT | DT_SINGLELINE, L"What will be removed");
+        draw_txt(g_mdc, g_fBody, COL_SUB, rx + px(18), uy0 + px(46), rr - px(18), uy1 - px(16), DT_LEFT | DT_WORDBREAK,
+                 L"\x2022  All 20 Nosferatile executables and Uninstall.exe\r\n\r\n"
+                 L"\x2022  bloodhound scheduled search services (if installed)\r\n\r\n"
+                 L"\x2022  Start Menu shortcuts, sign-in entries, and Installed Apps record\r\n\r\n"
+                 L"Your personal themes and shortcuts in %APPDATA%\\WinRust are kept.");
     }
 
-    /* Arterial Progress Vein */
-    int py0 = g_h - px(112), py1 = py0 + px(16);
-    fill_round(pad, py0, g_w - pad, py1, px(8), COL_BORDER, 255);
-    fill_round(pad + 1, py0 + 1, g_w - pad - 1, py1 - 1, px(7), COL_BG, 255);
+    /* Razor-thin 3px arterial progress bar */
+    int py = g_h - px(82);
+    fill_round(rx, py, rr, py + px(4), px(2), COL_HAIRLINE, 220);
     LONG pct = g_demo ? 68 : g_pct;
     if (pct > 0) {
         if (pct > 100) pct = 100;
-        int fw = (g_w - pad * 2 - 4) * (int)pct / 100;
-        if (fw > px(8)) {
-            fill_round(pad + 2, py0 + 2, pad + 2 + fw, py1 - 2, px(6), COL_BLOOD, 255);
-            fill_round(pad + 4, py0 + 3, pad + fw, py0 + px(7), px(3), COL_BLOOD_GLOW, 175);
+        int fw = (rr - rx) * (int)pct / 100;
+        if (fw > px(4)) {
+            fill_round(rx, py, rx + fw, py + px(4), px(2), COL_CRIMSON_HI, 255);
+            /* Specular arterial pulse traveling across the progress bar */
+            int sw = px(44);
+            int sx = rx + (int)(((int)(g_phase * 56.0f)) % (fw > 1 ? fw : 1)) - sw / 2;
+            int sx0 = sx > rx ? sx : rx;
+            int sx1 = (sx + sw) < (rx + fw) ? (sx + sw) : (rx + fw);
+            if (sx1 > sx0) fill_round(sx0, py, sx1, py + px(4), px(2), COL_CRIMSON_LT, 170);
         }
     }
 
-    /* Live status line */
+    /* Quiet status text + primary CTA button */
     EnterCriticalSection(&g_cs);
     wchar_t stcopy[256];
     wcsncpy(stcopy, g_status, 255); stcopy[255] = 0;
     LeaveCriticalSection(&g_cs);
-    uint32_t stcol = (g_state == ST_ERROR) ? COL_BLOOD_GLOW : (g_state == ST_DONE ? COL_OK : COL_MUTED);
-    draw_txt(g_mdc, g_fSmall, stcol, pad, py1 + px(6), g_w - pad, py1 + px(26), DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS, stcopy);
-
-    /* Bottom left: VC++ runtime health badge */
-    RECT rv = vcrt_btn_rc();
-    if (g_has_vcrt) {
-        draw_txt(g_mdc, g_fSmall, COL_OK, rv.left, rv.top, rv.right + px(140), rv.bottom, DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-                 L"\x2713  x64 Windows & VC++ Runtime Ready");
-    } else {
-        fill_round(rv.left, rv.top, rv.right + px(40), rv.bottom, px(7), g_hot == 3 ? COL_BLOOD_GLOW : COL_BLOOD, 255);
-        draw_txt(g_mdc, g_fSmall, COL_TEXT, rv.left, rv.top, rv.right + px(40), rv.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-                 L"\x26A0  Missing VC++ Runtime (Click to Download)");
-    }
-
-    /* Bottom right: Glowing Arterial Primary Action Button */
+    uint32_t stcol = (g_state == ST_ERROR) ? COL_CRIMSON_LT : (g_state == ST_DONE ? COL_OK : COL_SUB);
     RECT rb = primary_btn_rc();
-    uint32_t bcol = (g_state == ST_RUNNING) ? COL_BLOOD_DARK : (g_hot == 1 ? COL_BLOOD_GLOW : COL_BLOOD_HI);
-    /* Outer crimson aura */
-    fill_round(rb.left - px(2), rb.top - px(2), rb.right + px(2), rb.bottom + px(2), px(12), COL_BLOOD, 110);
-    fill_round(rb.left, rb.top, rb.right, rb.bottom, px(10), bcol, 255);
-    /* Top wet sheen */
-    fill_round(rb.left + px(8), rb.top + px(2), rb.right - px(8), rb.top + px(8), px(3), 0x008A72FFu, 70);
+    draw_txt(g_mdc, g_fSmall, stcol, rx, rb.top, rb.left - px(14), rb.bottom, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, stcopy);
 
-    const wchar_t *blbl = L"INSTALL NOSFERATILE";
-    if (g_state == ST_RUNNING) blbl = g_uninstall ? L"DRAINING..." : L"BLEEDING IN...";
-    else if (g_state == ST_DONE) blbl = L"CLOSE";
-    else if (g_state == ST_ERROR) blbl = L"RETRY";
-    else if (g_uninstall) blbl = L"DRAIN & UNINSTALL";
+    /* Sharp matte arterial crimson CTA button */
+    uint32_t bcol = (g_state == ST_RUNNING) ? COL_CRIMSON_DK : (g_hot == 1 ? COL_CRIMSON_HI : COL_CRIMSON);
+    fill_round(rb.left, rb.top, rb.right, rb.bottom, px(8), bcol, 255);
+    /* 1px crisp inner top highlight */
+    fill_rect_a(rb.left + px(8), rb.top + 1, rb.right - px(8), rb.top + 2, COL_CRIMSON_LT, 90);
+
+    const wchar_t *blbl = L"Install";
+    if (g_state == ST_RUNNING) blbl = g_uninstall ? L"Removing\x2026" : L"Installing\x2026";
+    else if (g_state == ST_DONE) blbl = L"Done";
+    else if (g_state == ST_ERROR) blbl = L"Retry";
+    else if (g_uninstall) blbl = L"Uninstall";
     draw_txt(g_mdc, g_fBtn, COL_TEXT, rb.left, rb.top, rb.right, rb.bottom, DT_CENTER | DT_VCENTER | DT_SINGLELINE, blbl);
 
     BitBlt(hdc, 0, 0, g_w, g_h, g_mdc, 0, 0, SRCCOPY);
@@ -694,49 +695,37 @@ static void run_hidden(const wchar_t *exe, const wchar_t *args, DWORD wait_ms) {
 static int do_install_work(void) {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     g_pct = 5;
-    set_status(L"Unsealing embedded LZMS payload...");
+    set_status(L"Decompressing LZMS payload\x2026");
 
     HRSRC rsrc = FindResourceW(NULL, MAKEINTRESOURCEW(100), RT_RCDATA);
-    if (!rsrc) {
-        set_status(L"Error: embedded payload resource missing.");
-        CoUninitialize();
-        return 0;
-    }
+    if (!rsrc) { set_status(L"Error: embedded payload missing."); CoUninitialize(); return 0; }
     DWORD rsz = SizeofResource(NULL, rsrc);
     HGLOBAL hres = LoadResource(NULL, rsrc);
     const uint8_t *rdata = hres ? (const uint8_t *)LockResource(hres) : NULL;
     if (!rdata || rsz < 12 || *(const uint32_t *)rdata != 0x5A4C464Eu) {
-        set_status(L"Error: corrupt embedded payload header.");
-        CoUninitialize();
-        return 0;
+        set_status(L"Error: corrupt payload header."); CoUninitialize(); return 0;
     }
     uint32_t raw_size = *(const uint32_t *)(rdata + 4);
     if (raw_size < 16 || raw_size > 64 * 1024 * 1024) {
-        set_status(L"Error: invalid payload size.");
-        CoUninitialize();
-        return 0;
+        set_status(L"Error: invalid payload size."); CoUninitialize(); return 0;
     }
 
     DECOMPRESSOR_HANDLE dec = NULL;
     if (!CreateDecompressor(COMPRESS_ALGORITHM_LZMS, NULL, &dec)) {
-        set_status(L"Error: Windows LZMS decompressor unavailable (%lu).", GetLastError());
-        CoUninitialize();
-        return 0;
+        set_status(L"Error: LZMS decompressor failed (%lu).", GetLastError()); CoUninitialize(); return 0;
     }
     uint8_t *raw = (uint8_t *)VirtualAlloc(NULL, raw_size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     SIZE_T got_raw = 0;
     if (!raw || !Decompress(dec, rdata + 8, rsz - 8, raw, raw_size, &got_raw) || got_raw != raw_size) {
-        set_status(L"Error: LZMS decompression failed (%lu).", GetLastError());
+        set_status(L"Error: decompression failed (%lu).", GetLastError());
         if (raw) VirtualFree(raw, 0, MEM_RELEASE);
-        CloseDecompressor(dec); CoUninitialize();
-        return 0;
+        CloseDecompressor(dec); CoUninitialize(); return 0;
     }
     CloseDecompressor(dec);
 
     if (*(uint32_t *)(raw + 0) != 0x4B50464Eu || *(uint32_t *)(raw + 4) != 1u) {
-        set_status(L"Error: invalid NFPK bundle format.");
-        VirtualFree(raw, 0, MEM_RELEASE); CoUninitialize();
-        return 0;
+        set_status(L"Error: invalid package format.");
+        VirtualFree(raw, 0, MEM_RELEASE); CoUninitialize(); return 0;
     }
     uint32_t file_count = *(uint32_t *)(raw + 8);
     make_dirs_recursive(g_install_dir);
@@ -745,7 +734,7 @@ static int do_install_work(void) {
     uint64_t total_bytes = 0;
     for (uint32_t i = 0; i < file_count; i++) {
         if (pos + 40 > raw_size) {
-            set_status(L"Error: truncated bundle entry %u.", i);
+            set_status(L"Error: truncated entry %u.", i);
             VirtualFree(raw, 0, MEM_RELEASE); CoUninitialize(); return 0;
         }
         uint16_t nlen = *(uint16_t *)(raw + pos);
@@ -760,7 +749,6 @@ static int do_install_work(void) {
         const uint8_t *fdata = raw + pos + nlen;
         pos += (size_t)nlen + (size_t)dlen;
 
-        /* Strict path safety: single filename only, no traversal */
         for (uint16_t k = 0; k < nlen; k++) {
             if (name8[k] == '/' || name8[k] == '\\' || name8[k] == ':') {
                 set_status(L"Error: unsafe filename in package.");
@@ -771,16 +759,16 @@ static int do_install_work(void) {
         int nw = MultiByteToWideChar(CP_UTF8, 0, name8, nlen, namew, 255);
         namew[nw] = 0;
 
-        set_status(L"Verifying SHA-256 & bleeding %ls (%u/%u)...", namew, i + 1, file_count);
+        set_status(L"Verifying SHA-256 \x00B7 %ls (%u/%u)", namew, i + 1, file_count);
         if (!sha256_verify(fdata, dlen, dig)) {
-            set_status(L"Error: SHA-256 integrity mismatch on %ls!", namew);
+            set_status(L"Error: SHA-256 mismatch on %ls.", namew);
             VirtualFree(raw, 0, MEM_RELEASE); CoUninitialize(); return 0;
         }
 
         wchar_t dst[MAX_PATH];
         _snwprintf(dst, MAX_PATH, L"%ls\\%ls", g_install_dir, namew); dst[MAX_PATH - 1] = 0;
         if (!write_file_atomic(dst, fdata, dlen)) {
-            set_status(L"Error: cannot write %ls (close running app or run as admin).", namew);
+            set_status(L"Error: cannot write %ls (close app or run as admin).", namew);
             VirtualFree(raw, 0, MEM_RELEASE); CoUninitialize(); return 0;
         }
         total_bytes += dlen;
@@ -788,8 +776,7 @@ static int do_install_work(void) {
     }
     VirtualFree(raw, 0, MEM_RELEASE);
 
-    /* Copy self as Uninstall.exe */
-    set_status(L"Registering Uninstaller & Add/Remove Programs...");
+    set_status(L"Registering uninstaller\x2026");
     wchar_t selfp[MAX_PATH], uninstp[MAX_PATH];
     if (GetModuleFileNameW(NULL, selfp, MAX_PATH) > 0) {
         _snwprintf(uninstp, MAX_PATH, L"%ls\\Uninstall.exe", g_install_dir);
@@ -798,9 +785,8 @@ static int do_install_work(void) {
     register_arp(g_install_dir, total_bytes);
     g_pct = 88;
 
-    /* Create Start Menu shortcuts */
     if (!g_no_shortcuts && g_opts[1].checked) {
-        set_status(L"Carving Start Menu shortcuts...");
+        set_status(L"Creating Start Menu shortcuts\x2026");
         wchar_t sm[MAX_PATH] = {0};
         if (SUCCEEDED(SHGetFolderPathW(NULL, g_is_admin ? CSIDL_COMMON_PROGRAMS : CSIDL_PROGRAMS, NULL, 0, sm))) {
             wchar_t folder[MAX_PATH];
@@ -827,7 +813,6 @@ static int do_install_work(void) {
     }
     g_pct = 94;
 
-    /* Optional post-install hooks (only in non-isolated real installs) */
     if (g_reg_subkey[0] == 0) {
         if (g_opts[0].checked) {
             wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
@@ -835,11 +820,8 @@ static int do_install_work(void) {
         }
         if (g_opts[2].checked) {
             wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
-            if (g_is_admin) {
-                run_hidden(bh, L"--install", 15000);
-            } else {
-                ShellExecuteW(g_hwnd, L"runas", bh, L"--install", g_install_dir, SW_HIDE);
-            }
+            if (g_is_admin) run_hidden(bh, L"--install", 15000);
+            else ShellExecuteW(g_hwnd, L"runas", bh, L"--install", g_install_dir, SW_HIDE);
         }
         if (g_opts[3].checked) {
             HKEY rk = NULL;
@@ -857,14 +839,14 @@ static int do_install_work(void) {
     }
 
     g_pct = 100;
-    set_status(L"Complete! 20 native tools installed (%.2f MB verified). Press Alt+Space to summon.", (double)total_bytes / (1024.0 * 1024.0));
+    set_status(L"Installed 20 tools (%.2f MB). Press Alt+Space.", (double)total_bytes / (1024.0 * 1024.0));
     CoUninitialize();
     return 1;
 }
 
 static int do_uninstall_work(void) {
     g_pct = 10;
-    set_status(L"Removing Nosferatile binaries and metadata...");
+    set_status(L"Removing binaries and shortcuts\x2026");
 
     static const wchar_t *files[] = {
         L"arteria.exe", L"banshee.exe", L"bloodhound.exe", L"bloodmoon.exe", L"cautery.exe",
@@ -887,7 +869,6 @@ static int do_uninstall_work(void) {
         g_pct = 15 + (LONG)((i + 1) * 65 / nf);
     }
 
-    /* Remove Start Menu shortcuts if real uninstall */
     if (g_reg_subkey[0] == 0) {
         int csids[2] = { CSIDL_PROGRAMS, CSIDL_COMMON_PROGRAMS };
         for (int c = 0; c < 2; c++) {
@@ -908,7 +889,6 @@ static int do_uninstall_work(void) {
                 RemoveDirectoryW(folder);
             }
         }
-        /* Clean autostart Run entries */
         HKEY rk = NULL;
         if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_WRITE, &rk) == ERROR_SUCCESS) {
             RegDeleteValueW(rk, L"familiar");
@@ -917,19 +897,17 @@ static int do_uninstall_work(void) {
         }
     }
 
-    /* Remove ARP registry key */
     HKEY root = (g_reg_subkey[0] != 0 || !g_is_admin) ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE;
     const wchar_t *sub = g_reg_subkey[0] ? g_reg_subkey : L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nosferatile";
     RegDeleteKeyW(root, sub);
 
-    /* Schedule self-removal of Uninstall.exe if running from inside install_dir, else delete directly */
     wchar_t uninstp[MAX_PATH];
     _snwprintf(uninstp, MAX_PATH, L"%ls\\Uninstall.exe", g_install_dir);
     if (!DeleteFileW(uninstp)) MoveFileExW(uninstp, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
     if (!RemoveDirectoryW(g_install_dir)) MoveFileExW(g_install_dir, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
 
     g_pct = 100;
-    set_status(L"Drained cleanly. Nosferatile has been removed from this system.");
+    set_status(L"Nosferatile has been removed.");
     return 1;
 }
 
@@ -944,7 +922,7 @@ static DWORD WINAPI worker_thread(LPVOID unused) {
 static void browse_folder(HWND h) {
     BROWSEINFOW bi; ZeroMemory(&bi, sizeof(bi));
     bi.hwndOwner = h;
-    bi.lpszTitle = L"Choose Nosferatile installation folder";
+    bi.lpszTitle = L"Select installation folder";
     bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
     if (pidl) {
@@ -953,7 +931,7 @@ static void browse_folder(HWND h) {
             wcsncpy(g_install_dir, path, MAX_PATH - 1); g_install_dir[MAX_PATH - 1] = 0;
             InvalidateRect(h, NULL, FALSE);
         }
-        CoTaskMemFree(pidl);
+        CoTaskMemFree((void *)pidl);
     }
 }
 
@@ -977,7 +955,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_ERASEBKGND) return 1;
     if (m == WM_PAINT) { paint_window(h); return 0; }
     if (m == WM_TIMER && w == TIMER_ANIM) {
-        step_drips();
+        g_phase += 0.055f;
         InvalidateRect(h, NULL, FALSE);
         return 0;
     }
@@ -1021,8 +999,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         }
-        /* Drag borderless window by header */
-        if (y < px(120)) {
+        if (y < px(88) || x < px(RAIL_W)) {
             ReleaseCapture();
             SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION, 0);
             return 0;
@@ -1063,7 +1040,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     (void)prev; (void)cmd; (void)show;
     InitializeCriticalSection(&g_cs);
 
-    /* DLL-hijack hardening */
     typedef BOOL (WINAPI *PFN_SetDef)(DWORD);
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
     if (k32) {
@@ -1072,7 +1048,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     }
     HeapSetInformation(NULL, HeapEnableTerminationOnCorruption, NULL, 0);
 
-    /* Check admin status */
     BOOL admin = FALSE;
     SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
     PSID sid = NULL;
@@ -1082,7 +1057,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     }
     g_is_admin = admin ? 1 : 0;
 
-    /* Check VCRUNTIME140.dll */
     wchar_t vcp[MAX_PATH];
     GetSystemDirectoryW(vcp, MAX_PATH);
     wcsncat(vcp, L"\\vcruntime140.dll", MAX_PATH - wcslen(vcp) - 1);
@@ -1104,22 +1078,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
         }
     }
 
-    g_opts[0].checked = 1; g_opts[0].title = L"Start Launcher (Alt+Space / Win+S) at sign-in";
-    g_opts[0].sub   = L"Summon apps, files, math, and full-text search in 17 ms";
-    g_opts[1].checked = g_no_shortcuts ? 0 : 1; g_opts[1].title = L"Create Start Menu shortcuts";
-    g_opts[1].sub   = L"Adds Nosferatile folder to Windows Start Menu";
-    g_opts[2].checked = 1; g_opts[2].title = L"Enable Instant File Search (bloodhound service)";
-    g_opts[2].sub   = L"14 ms NTFS/ReFS search across drives (prompts for admin if needed)";
-    g_opts[3].checked = 0; g_opts[3].title = L"Start Topbar (diadem) at Windows sign-in";
-    g_opts[3].sub   = L"Multi-monitor native topbar with AppBar reservation & calendar";
-    g_opts[4].checked = 1; g_opts[4].title = L"Unleash Nosferatile Launcher after setup";
-    g_opts[4].sub   = L"Runs familiar.exe immediately when installation finishes";
+    g_opts[0].checked = 1; g_opts[0].title = L"Start Launcher at sign-in";
+    g_opts[0].sub   = L"Alt+Space / Win+S for apps, files, math, and text search";
+    g_opts[1].checked = g_no_shortcuts ? 0 : 1; g_opts[1].title = L"Start Menu shortcuts";
+    g_opts[1].sub   = L"Add Nosferatile folder to Windows Start Menu";
+    g_opts[2].checked = 1; g_opts[2].title = L"Instant file search service";
+    g_opts[2].sub   = L"Background NTFS/ReFS index via bloodhound (~14 ms)";
+    g_opts[3].checked = 0; g_opts[3].title = L"Desktop topbar at sign-in";
+    g_opts[3].sub   = L"Multi-monitor native AppBar with window pills & calendar";
+    g_opts[4].checked = 1; g_opts[4].title = L"Open Launcher when done";
+    g_opts[4].sub   = L"Start familiar.exe immediately after installation";
 
     if (g_uninstall) {
-        set_status(L"Ready to drain Nosferatile cleanly from %ls.", g_install_dir);
+        set_status(L"Ready to remove from %ls.", g_install_dir);
     } else if (g_demo) {
         g_state = ST_RUNNING;
-        set_status(L"Verifying SHA-256 & bleeding vena.exe (14/20)...");
+        set_status(L"Verifying SHA-256 \x00B7 vena.exe (14/20)");
     }
 
     if (g_silent) {
@@ -1129,7 +1103,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     }
 
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    init_drips();
 
     WNDCLASSW wc; ZeroMemory(&wc, sizeof(wc));
     wc.lpfnWndProc = wnd_proc;
@@ -1155,14 +1128,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     );
     if (!g_hwnd) return 1;
 
-    /* Windows 11 rounded corners + crimson border if DWM supports it */
     typedef HRESULT (WINAPI *PFN_DwmSet)(HWND, DWORD, LPCVOID, DWORD);
     HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (dwm) {
         PFN_DwmSet pDwm = (PFN_DwmSet)GetProcAddress(dwm, "DwmSetWindowAttribute");
         if (pDwm) {
             DWORD corner = 2; /* DWMWCP_ROUND */
-            DWORD bcol = COL_BLOOD;
+            DWORD bcol = COL_HAIRLINE;
             pDwm(g_hwnd, 33, &corner, sizeof(corner));
             pDwm(g_hwnd, 34, &bcol, sizeof(bcol));
         }

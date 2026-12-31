@@ -89,7 +89,7 @@ Nosferatile beats WinRust 0.9.1 on every measured speed, binary size, disk index
 ## Install (Windows 10 1809+ / Windows 11 x64)
 
 1. Download **`Nosferatile-Setup-v1.0.0-win-x64.exe`** (~1.9 MB single-file installer — contains all 20 programs, 15 languages, icons, and built-in uninstaller; requires no PowerShell or zip extraction).
-2. Double-click **`Nosferatile-Setup-v1.0.0-win-x64.exe`**, choose your options (autostart `Alt+Space` launcher, Start Menu shortcuts, `bloodhound` instant search service, optional `diadem` topbar), and click **INSTALL NOSFERATILE** (~1 second install with per-file SHA-256 verification).
+2. Double-click **`Nosferatile-Setup-v1.0.0-win-x64.exe`**, choose your options (autostart `Alt+Space` launcher, Start Menu shortcuts, `bloodhound` instant search service, optional `diadem` topbar), and click **Install** (~1 second install with per-file SHA-256 verification).
 3. Press **`Alt+Space`** or **`Win+S`** anywhere to summon the launcher, or open any tool from **Start Menu → Nosferatile**.
 4. To uninstall cleanly at any time, use **Windows Settings → Apps → Installed Apps → Nosferatile → Uninstall**.
 
