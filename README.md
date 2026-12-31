@@ -86,11 +86,20 @@ Nosferatile beats WinRust 0.9.1 on every measured speed, binary size, disk index
 - **Nothing runs without need.** Services sleep until asked, and `sigil`, `vena`, `humours` and `diadem` release idle paint
   buffers (`Veil.thin()`) a second after the last movement.
 
+## Install (Windows 10 1809+ / Windows 11 x64)
+
+1. Download **`Nosferatile-Setup-v1.0.0-win-x64.exe`** (~1.9 MB single-file installer — contains all 20 programs, 15 languages, icons, and built-in uninstaller; requires no PowerShell or zip extraction).
+2. Double-click **`Nosferatile-Setup-v1.0.0-win-x64.exe`**, choose your options (autostart `Alt+Space` launcher, Start Menu shortcuts, `bloodhound` instant search service, optional `diadem` topbar), and click **INSTALL NOSFERATILE** (~1 second install with per-file SHA-256 verification).
+3. Press **`Alt+Space`** or **`Win+S`** anywhere to summon the launcher, or open any tool from **Start Menu → Nosferatile**.
+4. To uninstall cleanly at any time, use **Windows Settings → Apps → Installed Apps → Nosferatile → Uninstall**.
+
 ## Building
 
 [docs/building.md](docs/building.md) explains how to build from source. The programs need Microsoft's Visual C++ runtime
-(`VCRUNTIME140.dll`) on the PC. `build.ps1` checks, runs all 215 tests, builds all 20 programs, stamps icons and packs all 15
-languages into `build\`.
+(`VCRUNTIME140.dll`) on the PC (`Nosferatile-Setup.exe` itself uses a static CRT so it runs and guides installation even on
+a fresh machine missing the runtime). `build.ps1` checks, runs all 215 tests, builds all 20 programs, stamps icons and packs
+all 15 languages into `build\`. `tools\release.ps1 -Version 1.0.0` builds the single-file `Nosferatile-Setup-v1.0.0-win-x64.exe`
+and verified release zip.
 
 | Folder | |
 |---|---|
