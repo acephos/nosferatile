@@ -1,4 +1,4 @@
-/// `heart`: desktop shell supervisor, autostart auditor, RunOnce runner, and hotkey daemon (Vanguard-safe, zero injection).
+/// `heart`: desktop shell supervisor, StartupApproved + Store autostart runner, RunOnce executor, and Vanguard-safe hotkey daemon.
 Package {
     name: "heart"
     version: "0.1.0"
@@ -9,6 +9,7 @@ Package {
     ]
     ffi: Ffi { symbols: [
         "RegOpenKeyExW",
+        "RegEnumKeyExW",
         "RegEnumValueW",
         "RegSetKeyValueW",
         "RegDeleteKeyValueW",
@@ -33,8 +34,21 @@ Package {
         "RegCreateKeyExW",
         "RegDeleteTreeW",
         "SetEnvironmentVariableW",
-    ], windows: Link {
+        "heart_attach_console",
+        "heart_hide_minimized_stubs",
+        "heart_park_minimized",
+        "heart_toggle_desktop",
+        "heart_launch_store_app",
+        "heart_start_hotkeys",
+        "heart_stop_hotkeys",
+    ], common: Link { c_sources: ["shell_win.c"] }, windows: Link {
         libs: ["kernel32", "advapi32", "user32", "shell32", "ole32"],
-        ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll", "-Wl,/DELAYLOAD:user32.dll", "-Wl,/DELAYLOAD:shell32.dll", "-Wl,/DELAYLOAD:ole32.dll"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:advapi32.dll",
+            "-Wl,/DELAYLOAD:user32.dll",
+            "-Wl,/DELAYLOAD:shell32.dll",
+            "-Wl,/DELAYLOAD:ole32.dll",
+        ],
     } }
 }

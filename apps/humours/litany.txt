@@ -1,0 +1,274 @@
+# Translations for humours (15 languages: English + 14 translated).
+# Drawn from WinRust's rust-settings where present; remaining labels were translated automatically and have not been human-reviewed.
+
+Humours - Settings
+  ru Настройки
+  ja 設定
+  pt Configurações
+  zh 设置
+  cs Nastavení
+  es Configuración
+  de Einstellungen
+  fr Paramètres
+  tr Ayarlar
+  tw 設定
+  ko 설정
+  uk Налаштування
+  ar الإعدادات
+  pl Ustawienia
+
+Search settings...
+  ru Поиск настроек...
+  ja 設定を検索...
+  pt Pesquisar configurações...
+  zh 搜索设置...
+  cs Hledat nastavení...
+  es Buscar configuración...
+  de Einstellungen suchen...
+  fr Rechercher...
+  tr Ayarlarda ara...
+  tw 搜尋設定...
+  ko 설정 검색...
+  uk Пошук налаштувань...
+  ar البحث في الإعدادات...
+  pl Szukaj ustawień...
+
+Overview
+  ru Обзор
+  ja 概要
+  pt Visão geral
+  zh 概览
+  cs Přehled
+  es Resumen
+  de Übersicht
+  fr Aperçu
+  tr Genel bakış
+  tw 概覽
+  ko 개요
+  uk Огляд
+  ar نظرة عامة
+  pl Przegląd
+
+Sound
+  ru Звук
+  ja サウンド
+  pt Som
+  zh 声音
+  cs Zvuk
+  es Sonido
+  de Sound
+  fr Son
+  tr Ses
+  tw 音效
+  ko 소리
+  uk Звук
+  ar الصوت
+  pl Dźwięk
+
+Display
+  ru Дисплей
+  ja ディスプレイ
+  pt Tela
+  zh 显示
+  cs Displej
+  es Pantalla
+  de Anzeige
+  fr Affichage
+  tr Ekran
+  tw 顯示器
+  ko 디스플레이
+  uk Дисплей
+  ar العرض
+  pl Wyświetlacz
+
+Power & Storage
+  ru Питание и диски
+  ja 電源とストレージ
+  pt Energia e disco
+  zh 电源和存储
+  cs Napájení a disky
+  es Energía y disco
+  de Energie & Speicher
+  fr Énergie et stockage
+  tr Güç ve depolama
+  tw 電源與儲存
+  ko 전원 및 저장소
+  uk Живлення і диски
+  ar الطاقة والتخزين
+  pl Zasilanie i dyski
+
+Network
+  ru Сеть
+  ja ネットワーク
+  pt Rede
+  zh 网络
+  cs Síť
+  es Red
+  de Netzwerk
+  fr Réseau
+  tr Ağ
+  tw 網路
+  ko 네트워크
+  uk Мережа
+  ar الشبكة
+  pl Sieć
+
+Wi-Fi
+  ru Wi-Fi
+  ja Wi-Fi
+  pt Wi-Fi
+  zh Wi-Fi
+  cs Wi-Fi
+  es Wi-Fi
+  de Wi-Fi
+  fr Wi-Fi
+  tr Wi-Fi
+  tw Wi-Fi
+  ko Wi-Fi
+  uk Wi-Fi
+  ar Wi-Fi
+  pl Wi-Fi
+
+Bluetooth
+  ru Bluetooth
+  ja Bluetooth
+  pt Bluetooth
+  zh 蓝牙
+  cs Bluetooth
+  es Bluetooth
+  de Bluetooth
+  fr Bluetooth
+  tr Bluetooth
+  tw 藍牙
+  ko 블루투스
+  uk Bluetooth
+  ar بلوتوث
+  pl Bluetooth
+
+Personalization
+  ru Персонализация
+  ja 個人用設定
+  pt Personalização
+  zh 个性化
+  cs Přizpůsobení
+  es Personalización
+  de Personalisierung
+  fr Personnalisation
+  tr Kişiselleştirme
+  tw 個人化
+  ko 개인 설정
+  uk Персоналізація
+  ar إضفاء طابع شخصي
+  pl Personalizacja
+
+Installed Apps
+  ru Приложения
+  ja インストール済みアプリ
+  pt Aplicativos
+  zh 已安装的应用
+  cs Aplikace
+  es Aplicaciones
+  de Installierte Apps
+  fr Applications
+  tr Yüklü uygulamalar
+  tw 已安裝的應用程式
+  ko 설치된 앱
+  uk Програми
+  ar التطبيقات المثبتة
+  pl Zainstalowane aplikacje
+
+Proxy & VPN
+  ru Прокси и VPN
+  ja プロキシと VPN
+  pt Proxy e VPN
+  zh 代理和 VPN
+  cs Proxy a VPN
+  es Proxy y VPN
+  de Proxy & VPN
+  fr Proxy et VPN
+  tr Proxy ve VPN
+  tw Proxy 與 VPN
+  ko 프록시 및 VPN
+  uk Проксі та VPN
+  ar الوكيل و VPN
+  pl Proxy i VPN
+
+Security
+  ru Безопасность
+  ja セキュリティ
+  pt Segurança
+  zh 安全
+  cs Zabezpečení
+  es Seguridad
+  de Sicherheit
+  fr Sécurité
+  tr Güvenlik
+  tw 安全性
+  ko 보안
+  uk Безпека
+  ar الأمان
+  pl Zabezpieczenia
+
+Windows Update
+  ru Обновление Windows
+  ja Windows Update
+  pt Windows Update
+  zh Windows 更新
+  cs Windows Update
+  es Windows Update
+  de Windows Update
+  fr Windows Update
+  tr Windows Update
+  tw Windows Update
+  ko Windows 업데이트
+  uk Оновлення Windows
+  ar تحديث Windows
+  pl Windows Update
+
+Bar Options
+  ru Панель
+  ja バー設定
+  pt Opções da barra
+  zh 状态栏选项
+  cs Možnosti panelu
+  es Opciones de barra
+  de Leistenoptionen
+  fr Options de barre
+  tr Çubuk seçenekleri
+  tw 工具列選項
+  ko 막대 옵션
+  uk Параметри панелі
+  ar خيارات الشريط
+  pl Opcje paska
+
+Updater
+  ru Обновления
+  ja アップデーター
+  pt Atualizador
+  zh 更新程序
+  cs Aktualizace
+  es Actualizador
+  de Updater
+  fr Mise à jour
+  tr Güncelleyici
+  tw 更新程式
+  ko 업데이터
+  uk Оновлення
+  ar المحدّث
+  pl Aktualizator
+
+Windows Settings
+  ru Параметры Windows
+  ja Windows 設定
+  pt Config. do Windows
+  zh Windows 设置
+  cs Nastavení Windows
+  es Config. de Windows
+  de Windows-Einstell.
+  fr Param. Windows
+  tr Windows Ayarları
+  tw Windows 設定
+  ko Windows 설정
+  uk Налаштування Win
+  ar إعدادات Windows
+  pl Ustawienia Win

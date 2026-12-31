@@ -1,0 +1,492 @@
+/// Scheduled tasks (`base` telemetry + `updaters` + weekly winget task) and Defender build/game exclusions.
+namespace phlebotomy
+
+/// Runs a headless child command and captures stdout bytes into `cap`. Returns true on exit code 0.
+@overflow(wrap)
+pub fn run_capture(cmd: marrow.Vein, mut cap: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    cap.len = 0
+    let sa = marrow.Vein.open(32); let _ = sa.grow(24)
+    sa.put32(0, 24); sa.put64(8, 0); sa.put32(16, 1)
+    let out_r: u64 = 0; let out_w: u64 = 0
+    if TweakApi.create_pipe(mut out_r, mut out_w, marrow.addr(sa.base), 0) == 0 { sa.close(); return false }
+    let _ = TweakApi.set_hinfo(out_r, 1, 0)
+    let si = marrow.Vein.open(128); let _ = si.grow(104)
+    si.put32(0, 104); si.put32(60, 0x100) // STARTF_USESTDHANDLES
+    si.put64(80, 0); si.put64(88, out_w); si.put64(96, 0)
+    let pi = marrow.Vein.open(64); let _ = pi.grow(24)
+    let c = marrow.Vein.open(4096); c.append(cmd)
+    let ok = false
+    if marrow.Win.create_process(.None, c.sealed(), .None, .None, 1, 0x0800_0000, .None, .None, marrow.addr(si.base), marrow.addr(pi.base)) != 0 {
+        let _ = marrow.Win.close(out_w)
+        out_w = 0
+        let chunk = marrow.Vein.open(4096); let _ = chunk.grow(4096)
+        loop {
+            let got: u32 = 0
+            if TweakApi.read_file(out_r, marrow.addr(chunk.base), 4096, mut got, .None) == 0 || got == 0 { break }
+            let d = cap.grow(got.to_u64())
+            for i in 0..got.to_u64() { cap.put8(d + i, chunk.get8(i)) }
+            if cap.len > 4_194_304 { break }
+        }
+        chunk.close()
+        let proc = pi.get64(0); let thr = pi.get64(8)
+        let _ = marrow.Win.wait_for(proc, 120_000)
+        let code: u32 = 1
+        let _ = marrow.Win.exit_code(proc, mut code)
+        let _ = marrow.Win.close(thr); let _ = marrow.Win.close(proc)
+        ok = code == 0
+    }
+    if out_w != 0 { let _ = marrow.Win.close(out_w) }
+    let _ = marrow.Win.close(out_r)
+    c.close(); sa.close(); si.close(); pi.close()
+    ok
+}
+
+/// Appends PowerShell single-quoted string `'...'` (doubling internal `'`) into UTF-16 `dst`.
+@overflow(wrap)
+pub fn ps_quote_w(src_ascii: marrow.Vein, mut dst: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    dst.ink(39)
+    for i in 0..src_ascii.len {
+        let b = src_ascii.get8(i)
+        if b == 39 { dst.ink(39); dst.ink(39) } else { dst.ink(b.to_u16()) }
+    }
+    dst.ink(39)
+}
+
+/// Runs a hardened PowerShell command (`-NoProfile -NonInteractive`, `$ErrorActionPreference='Stop'`) capturing stdout.
+@overflow(wrap)
+pub fn run_ps(script: marrow.Vein, mut cap: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    let cmd = marrow.Vein.open(8192)
+    let sr = litany.whereabouts("SystemRoot")
+    if sr.len > 0 { cmd.append(sr) } else { cmd.write("C:\\Windows") }
+    sr.close()
+    cmd.write("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -Command \"$$ErrorActionPreference='Stop'; ")
+    cmd.append(script)
+    cmd.ink(34)
+    let ok = run_capture(cmd, mut cap)
+    cmd.close()
+    ok
+}
+
+/// Checks whether ASCII task path `tn` matches any of the 9 Windows telemetry task prefixes.
+@overflow(wrap)
+pub fn is_telemetry_task(tn: marrow.Vein) -> bool needs { std.Unsafe } {
+    ascii_starts_ci(tn, "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Application Experience\\StartupAppTask")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient")
+        || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting")
+}
+
+/// Checks whether ASCII task path `tn` matches any of the 14 third-party updater task prefixes.
+@overflow(wrap)
+pub fn is_updater_task(tn: marrow.Vein) -> bool needs { std.Unsafe } {
+    ascii_starts_ci(tn, "\\Adobe Acrobat Update Task")
+        || ascii_starts_ci(tn, "\\AdobeGCInvoker")
+        || ascii_starts_ci(tn, "\\Mozilla\\Firefox Background Update")
+        || ascii_starts_ci(tn, "\\Mozilla\\Firefox Default Browser Agent")
+        || ascii_starts_ci(tn, "\\DropboxUpdateTaskMachine")
+        || ascii_starts_ci(tn, "\\CCleaner Update")
+        || ascii_starts_ci(tn, "\\CCleanerSkipUAC")
+        || ascii_starts_ci(tn, "\\Opera scheduled Autoupdate")
+        || ascii_starts_ci(tn, "\\Opera GX scheduled Autoupdate")
+        || ascii_starts_ci(tn, "\\Opera scheduled assistant Autoupdate")
+        || ascii_starts_ci(tn, "\\AppleSoftwareUpdate")
+        || ascii_starts_ci(tn, "\\OneDrive Standalone Update Task")
+        || ascii_starts_ci(tn, "\\OneDrive Reporting Task")
+        || ascii_starts_ci(tn, "\\ZoomUpdateTask")
+}
+
+/// Checks whether ASCII newline-delimited list `list` already holds `item` (case-insensitive).
+@overflow(wrap)
+priv fn list_has_ci(list: marrow.Vein, item: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < list.len {
+        let ln = litany.piece(list, mut at, 10, 10)
+        if ln.len == item.len {
+            let eq = true
+            for i in 0..ln.len {
+                let a = ln.get8(i); let b = item.get8(i)
+                let la = if a >= 65 && a <= 90 { a + 32 } else { a }
+                let lb = if b >= 65 && b <= 90 { b + 32 } else { b }
+                if la != lb { eq = false; break }
+            }
+            if eq { return true }
+        }
+    }
+    false
+}
+
+/// Extracts unique `\Folder\Name` task paths from `schtasks /query /fo csv /nh` output into newline-delimited ASCII `out`.
+@overflow(wrap)
+pub fn parse_task_names_csv(csv: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let at: u64 = 0
+    while at < csv.len {
+        let ln = litany.trim(litany.piece(csv, mut at, 10, 10))
+        if ln.len > 3 && ln.get8(0) == 34 && ln.get8(1) == 92 {
+            let e: u64 = 1
+            while e < ln.len && ln.get8(e) != 34 { e += 1 }
+            if e > 2 && e < ln.len {
+                let nm = ln.window(1, e - 1)
+                if !list_has_ci(out, nm) {
+                    litany.engrave(mut out, nm)
+                    let p = out.grow(1); out.put8(p, 10)
+                }
+            }
+        }
+    }
+}
+
+/// Parses `<Settings>...</Settings>` from `schtasks /query /tn <name> /xml` to determine if the task is enabled.
+/// Returns 1 = enabled, 0 = disabled, 2 = unknown/not found.
+@overflow(wrap)
+pub fn task_enabled_from_xml(xml: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let s = bytes_find(xml, "<Settings>")
+    if s == std.u64.MAX { return 2 }
+    let e = bytes_find(xml.window(s, xml.len - s), "</Settings>")
+    if e == std.u64.MAX { return 2 }
+    let seg = xml.window(s, e)
+    if bytes_find(seg, "<Enabled>false</Enabled>") != std.u64.MAX { 0 } else { 1 }
+}
+
+/// Queries `schtasks.exe` for matching telemetry (`for_updaters == false`) or updater (`for_updaters == true`) tasks.
+@overflow(wrap)
+pub fn query_matching_tasks(for_updaters: bool, mut out_lines: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    out_lines.len = 0
+    let cmd = marrow.Vein.open(128); cmd.write("schtasks.exe /query /fo csv /nh")
+    let raw = marrow.Vein.open(262_144)
+    let all = marrow.Vein.open(131_072)
+    if run_capture(cmd, mut raw) {
+        parse_task_names_csv(raw, mut all)
+        let at: u64 = 0
+        while at < all.len {
+            let tn = litany.piece(all, mut at, 10, 10)
+            let hit = if for_updaters { is_updater_task(tn) } else { is_telemetry_task(tn) }
+            if hit {
+                litany.engrave(mut out_lines, tn)
+                let p = out_lines.grow(1); out_lines.put8(p, 10)
+            }
+        }
+    }
+    cmd.close(); raw.close(); all.close()
+}
+
+/// Returns 1 if scheduled task `tn` (ASCII) is enabled, 0 if disabled, 2 if missing.
+@overflow(wrap)
+pub fn task_enabled(tn: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, TweakApi } {
+    let cmd = marrow.Vein.open(1024); cmd.write("schtasks.exe /query /tn \"")
+    let tw = marrow.Vein.open(512); ascii_to_wide(tn, mut tw); cmd.append(tw); tw.close()
+    cmd.write("\" /xml")
+    let xml = marrow.Vein.open(65_536)
+    let res: u32 = if run_capture(cmd, mut xml) { task_enabled_from_xml(xml) } else { 2 }
+    cmd.close(); xml.close()
+    res
+}
+
+/// Disables all matching enabled tasks, recording `task|<path>\n` to `log` before changing each one.
+@overflow(wrap)
+pub fn apply_matching_tasks(for_updaters: bool, log: Journal, mut failed: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    let list = marrow.Vein.open(65_536)
+    query_matching_tasks(for_updaters, mut list)
+    let at: u64 = 0
+    while at < list.len {
+        let tn = litany.piece(list, mut at, 10, 10)
+        if tn.len == 0 { continue }
+        let tw = marrow.Vein.open(512); ascii_to_wide(tn, mut tw)
+        if task_enabled(tn) != 1 {
+            out.write("skip   "); out.append(tw); out.write(": already disabled\n")
+            tw.close(); continue
+        }
+        let rec = marrow.Vein.open(512)
+        litany.scrawl(mut rec, "task|"); litany.engrave(mut rec, tn); let nl = rec.grow(1); rec.put8(nl, 10)
+        let before = log.size()
+        let ok = log.note(rec)
+        rec.close()
+        if ok {
+            let cmd = marrow.Vein.open(1024); cmd.write("schtasks.exe /change /tn \""); cmd.append(tw); cmd.write("\" /disable")
+            ok = run_cmd(cmd)
+            cmd.close()
+            if !ok { log.cut(before) }
+        }
+        if ok { out.write("done   ") } else { out.write("FAILED "); failed += 1 }
+        out.append(tw); out.write(": disabled\n")
+        tw.close()
+    }
+    list.close()
+}
+
+/// Checks whether `winget` is installed.
+@overflow(wrap)
+pub fn has_winget() -> bool needs { marrow.Win, std.Unsafe } {
+    let cmd = marrow.Vein.open(64); cmd.write("where.exe winget")
+    let ok = run_cmd(cmd)
+    cmd.close()
+    ok
+}
+
+/// Registers the weekly `\WinRust\Update apps` task (hardened to resolve winget from the Store package, never PATH)
+/// and journals `newtask|\WinRust\Update apps\n` before registration.
+@overflow(wrap)
+pub fn ensure_winget_task(log: Journal, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    let tname = marrow.Vein.open(64); litany.scrawl(mut tname, "\\WinRust\\Update apps")
+    if task_enabled(tname) != 2 {
+        out.write("skip   \\WinRust\\Update apps: already present\n")
+        tname.close()
+        return true
+    }
+    tname.close()
+    if !has_winget() {
+        out.write("skip   \\WinRust\\Update apps: winget is not installed; updaters left enabled\n")
+        return false
+    }
+    let rec = marrow.Vein.open(64); litany.scrawl(mut rec, "newtask|\\WinRust\\Update apps\n")
+    let before = log.size()
+    if !log.note(rec) { rec.close(); return false }
+    rec.close()
+    let sr = litany.whereabouts("SystemRoot")
+    let sys32 = marrow.Vein.open(512)
+    if sr.len > 0 { sys32.append(sr) } else { sys32.write("C:\\Windows") }
+    sr.close()
+    sys32.write("\\System32")
+    let script = marrow.Vein.open(4096)
+    script.write("$$a=New-ScheduledTaskAction -Execute '")
+    script.append(sys32); script.write("\\conhost.exe' -WorkingDirectory '")
+    script.append(sys32); script.write("' -Argument '--headless ")
+    script.append(sys32); script.write("\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -Command \"$$env:PSModulePath=$$PSHOME+''\\Modules''; $$p=Get-AppxPackage Microsoft.DesktopAppInstaller | Select-Object -First 1; & ($$p.InstallLocation+''\\winget.exe'') upgrade --all --silent --accept-source-agreements --accept-package-agreements --disable-interactivity\"'; ")
+    script.write("$$t=New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 12:00; ")
+    script.write("$$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2); ")
+    script.write("$$p=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest; ")
+    script.write("Register-ScheduledTask -TaskPath '\\WinRust\\' -TaskName 'Update apps' -Action $$a -Trigger $$t -Settings $$s -Principal $$p -Force | Out-Null")
+    let cap = marrow.Vein.open(4096)
+    let ok = run_ps(script, mut cap)
+    cap.close(); script.close(); sys32.close()
+    if !ok { log.cut(before) }
+    if ok { out.write("done   \\WinRust\\Update apps: weekly winget upgrade --all\n") }
+    else { out.write("FAILED \\WinRust\\Update apps\n") }
+    ok
+}
+
+/// Parses `"path" "..."` lines from Steam `libraryfolders.vdf` (unescaping `\\` -> `\`) into newline-delimited ASCII `out`.
+@overflow(wrap)
+pub fn parse_vdf_paths(vdf: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let at: u64 = 0
+    while at < vdf.len {
+        let ln = litany.piece(vdf, mut at, 10, 10)
+        // Find 4 quotes: "path" ... "D:\\SteamLibrary"
+        let q0 = std.u64.MAX; let q1 = std.u64.MAX; let q2 = std.u64.MAX; let q3 = std.u64.MAX
+        for i in 0..ln.len {
+            if ln.get8(i) == 34 {
+                if q0 == std.u64.MAX { q0 = i }
+                else if q1 == std.u64.MAX { q1 = i }
+                else if q2 == std.u64.MAX { q2 = i }
+                else if q3 == std.u64.MAX { q3 = i; break }
+            }
+        }
+        if q3 != std.u64.MAX && ascii_eq_ci(ln.window(q0 + 1, q1 - q0 - 1), "path") {
+            let p = q2 + 1
+            while p < q3 {
+                let c = ln.get8(p)
+                if c == 92 && p + 1 < q3 && ln.get8(p + 1) == 92 { p += 1 }
+                let d = out.grow(1); out.put8(d, if c == 47 { 92 } else { ln.get8(p) })
+                p += 1
+            }
+            let nl = out.grow(1); out.put8(nl, 10)
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn maybe_add_dir(base: marrow.Vein, rel: str, mut out_lines: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if base.len == 0 { return }
+    let p = marrow.Vein.open(1024); p.append(base); p.ink(92); p.write(rel)
+    let attr = marrow.Win.attributes(p.sealed())
+    if attr != std.u32.MAX && (attr & 0x10) != 0 {
+        let asc = marrow.Vein.open(1024)
+        for i in 0..p.len / 2 {
+            let u = p.get16(i * 2)
+            let c: u8 = if u == 47 { 92 } else if u < 128 { u.to_u8() } else { 63 }
+            let d = asc.grow(1); asc.put8(d, c)
+        }
+        if !list_has_ci(out_lines, asc) {
+            litany.engrave(mut out_lines, asc)
+            let nl = out_lines.grow(1); out_lines.put8(nl, 10)
+        }
+        asc.close()
+    }
+    p.close()
+}
+
+/// Collects existing build cache & game library folders for Defender exclusion (newline-delimited ASCII into `out`).
+@overflow(wrap)
+pub fn collect_defender_paths(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let home = litany.whereabouts("USERPROFILE")
+    maybe_add_dir(home, ".cargo", mut out)
+    maybe_add_dir(home, ".rustup", mut out)
+    maybe_add_dir(home, ".nuget\\packages", mut out)
+    maybe_add_dir(home, ".gradle\\caches", mut out)
+    maybe_add_dir(home, ".m2\\repository", mut out)
+    home.close()
+
+    let la = litany.whereabouts("LOCALAPPDATA")
+    maybe_add_dir(la, "npm-cache", mut out)
+    maybe_add_dir(la, "pip\\cache", mut out)
+    maybe_add_dir(la, "Yarn\\Cache", mut out)
+    maybe_add_dir(la, "pnpm\\store", mut out)
+    la.close()
+
+    let pf = litany.whereabouts("ProgramFiles")
+    maybe_add_dir(pf, "Epic Games", mut out)
+    pf.close()
+
+    // Steam libraries from HKCU\Software\Valve\Steam\SteamPath + libraryfolders.vdf
+    let sk = marrow.Vein.open(128); sk.write("Software\\Valve\\Steam")
+    let sv = marrow.Vein.open(64); sv.write("SteamPath")
+    let sbuf = marrow.Vein.open(1024); let _ = sbuf.grow(1024)
+    let slen: u32 = 1024
+    if marrow.Win.reg_text(HKCU, sk.sealed(), sv.sealed(), 2, .None, marrow.addr(sbuf.base), mut slen) == 0 && slen >= 2 {
+        let bl = slen.to_u64(); while bl >= 2 && sbuf.get16(bl - 2) == 0 { bl -= 2 }
+        sbuf.len = bl
+        for i in 0..sbuf.len / 2 { if sbuf.get16(i * 2) == 47 { sbuf.put16(i * 2, 92) } }
+        maybe_add_dir(sbuf, "steamapps\\common", mut out)
+        let vdfp = marrow.Vein.open(1024); vdfp.append(sbuf); vdfp.write("\\steamapps\\libraryfolders.vdf")
+        let vdf = litany.read_whole(vdfp)
+        if vdf.base != 0 {
+            let libs = marrow.Vein.open(8192)
+            parse_vdf_paths(vdf, mut libs)
+            let at: u64 = 0
+            while at < libs.len {
+                let lib = litany.piece(libs, mut at, 10, 10)
+                if lib.len > 0 {
+                    let lw = marrow.Vein.open(1024); ascii_to_wide(lib, mut lw)
+                    maybe_add_dir(lw, "steamapps\\common", mut out)
+                    lw.close()
+                }
+            }
+            libs.close()
+            litany.furl(vdf)
+        }
+        vdfp.close()
+    }
+    sk.close(); sv.close(); sbuf.close()
+}
+
+/// Applies Defender exclusions for existing build caches / game libraries + `cargo.exe`/`rustc.exe`,
+/// journaling every `mpx|path|...` and `mpx|proc|...` record before calling `Add-MpPreference`, rolling back on failure.
+@overflow(wrap)
+pub fn apply_defender_group(log: Journal, mut failed: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    let q = marrow.Vein.open(256); q.write("$$p=Get-MpPreference; $$p.ExclusionPath; $$p.ExclusionProcess")
+    let have = marrow.Vein.open(65_536)
+    if !run_ps(q, mut have) {
+        q.close(); have.close()
+        out.write("Microsoft Defender is not active here (another antivirus?): nothing to exclude\n")
+        failed += 1
+        return
+    }
+    q.close()
+    let cands = marrow.Vein.open(16_384)
+    collect_defender_paths(mut cands)
+    let new_paths = marrow.Vein.open(16_384)
+    let at: u64 = 0
+    while at < cands.len {
+        let p = litany.piece(cands, mut at, 10, 10)
+        if p.len > 0 && !list_has_ci(have, p) {
+            litany.engrave(mut new_paths, p); let nl = new_paths.grow(1); new_paths.put8(nl, 10)
+        }
+    }
+    cands.close()
+    let new_procs = marrow.Vein.open(256)
+    let p1 = marrow.Vein.open(32); litany.scrawl(mut p1, "cargo.exe")
+    let p2 = marrow.Vein.open(32); litany.scrawl(mut p2, "rustc.exe")
+    if !list_has_ci(have, p1) { litany.scrawl(mut new_procs, "cargo.exe\n") }
+    if !list_has_ci(have, p2) { litany.scrawl(mut new_procs, "rustc.exe\n") }
+    p1.close(); p2.close(); have.close()
+
+    if new_paths.len == 0 && new_procs.len == 0 {
+        out.write("skip   nothing new to exclude\n")
+        new_paths.close(); new_procs.close()
+        return
+    }
+
+    let before = log.size()
+    let j_ok = true
+    let pa: u64 = 0
+    while pa < new_paths.len && j_ok {
+        let p = litany.piece(new_paths, mut pa, 10, 10)
+        let rec = marrow.Vein.open(1024); litany.scrawl(mut rec, "mpx|path|"); litany.engrave(mut rec, p); let nl = rec.grow(1); rec.put8(nl, 10)
+        j_ok = log.note(rec); rec.close()
+    }
+    let qa: u64 = 0
+    while qa < new_procs.len && j_ok {
+        let p = litany.piece(new_procs, mut qa, 10, 10)
+        let rec = marrow.Vein.open(128); litany.scrawl(mut rec, "mpx|proc|"); litany.engrave(mut rec, p); let nl = rec.grow(1); rec.put8(nl, 10)
+        j_ok = log.note(rec); rec.close()
+    }
+    if !j_ok { log.cut(before); failed += 1; new_paths.close(); new_procs.close(); return }
+
+    let add_s = marrow.Vein.open(16_384); add_s.write("Add-MpPreference")
+    let rem_s = marrow.Vein.open(16_384); rem_s.write("Remove-MpPreference")
+    if new_paths.len > 0 {
+        add_s.write(" -ExclusionPath "); rem_s.write(" -ExclusionPath ")
+        let idx: u64 = 0; let first = true
+        while idx < new_paths.len {
+            let p = litany.piece(new_paths, mut idx, 10, 10)
+            if !first { add_s.ink(44); rem_s.ink(44) }
+            ps_quote_w(p, mut add_s); ps_quote_w(p, mut rem_s)
+            first = false
+        }
+    }
+    if new_procs.len > 0 {
+        add_s.write(" -ExclusionProcess "); rem_s.write(" -ExclusionProcess ")
+        let idx: u64 = 0; let first = true
+        while idx < new_procs.len {
+            let p = litany.piece(new_procs, mut idx, 10, 10)
+            if !first { add_s.ink(44); rem_s.ink(44) }
+            ps_quote_w(p, mut add_s); ps_quote_w(p, mut rem_s)
+            first = false
+        }
+    }
+    let cap = marrow.Vein.open(4096)
+    let ok = run_ps(add_s, mut cap)
+    if !ok {
+        let _ = run_ps(rem_s, mut cap)
+        log.cut(before)
+        failed += 1
+    }
+    cap.close(); add_s.close(); rem_s.close()
+
+    let oa: u64 = 0
+    while oa < new_paths.len {
+        let p = litany.piece(new_paths, mut oa, 10, 10)
+        let pw = marrow.Vein.open(1024); ascii_to_wide(p, mut pw)
+        out.write(if ok { "done   exclude " } else { "FAILED exclude " }); out.append(pw); out.ink(10)
+        pw.close()
+    }
+    let ob: u64 = 0
+    while ob < new_procs.len {
+        let p = litany.piece(new_procs, mut ob, 10, 10)
+        let pw = marrow.Vein.open(128); ascii_to_wide(p, mut pw)
+        out.write(if ok { "done   exclude " } else { "FAILED exclude " }); out.append(pw); out.ink(10)
+        pw.close()
+    }
+    new_paths.close(); new_procs.close()
+}
+
+/// Removes one Defender exclusion (`mpx|path|...` or `mpx|proc|...`) during `--undo`.
+@overflow(wrap)
+pub fn restore_defender_entry(kind: marrow.Vein, target: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    let sc = marrow.Vein.open(2048)
+    sc.write("Remove-MpPreference ")
+    if litany.reads(kind, "path") { sc.write("-ExclusionPath ") }
+    else if litany.reads(kind, "proc") { sc.write("-ExclusionProcess ") }
+    else { sc.close(); return false }
+    ps_quote_w(target, mut sc)
+    let cap = marrow.Vein.open(1024)
+    let ok = run_ps(sc, mut cap)
+    cap.close(); sc.close()
+    ok
+}

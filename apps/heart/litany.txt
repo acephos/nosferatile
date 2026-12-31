@@ -1,0 +1,274 @@
+# Translations for heart (15 languages: English + 14 translated).
+# Translations were generated automatically and have not been human-reviewed.
+
+heart --dry-run (no changes made)
+  ru heart --dry-run (изменения не вносятся)
+  ja heart --dry-run (変更は行われません)
+  pt heart --dry-run (nenhuma alteração feita)
+  zh heart --dry-run（未做任何更改）
+  cs heart --dry-run (žádné změny)
+  es heart --dry-run (sin cambios)
+  de heart --dry-run (keine Änderungen)
+  fr heart --dry-run (aucune modification)
+  tr heart --dry-run (değişiklik yapılmadı)
+  tw heart --dry-run（未進行任何變更）
+  ko heart --dry-run (변경 사항 없음)
+  uk heart --dry-run (зміни не вносяться)
+  ar heart --dry-run (لم تُجرَ أي تغييرات)
+  pl heart --dry-run (bez zmian)
+
+desktop policy: 
+  ru политика рабочего стола: 
+  ja デスクトップポリシー: 
+  pt política da área de trabalho: 
+  zh 桌面策略：
+  cs zásada plochy: 
+  es política de escritorio: 
+  de Desktop-Richtlinie: 
+  fr politique de bureau : 
+  tr masaüstü ilkesi: 
+  tw 桌面原則：
+  ko 바탕 화면 정책: 
+  uk політика робочого столу: 
+  ar سياسة سطح المكتب: 
+  pl zasady pulpitu: 
+
+custom-desktop
+  ru свой рабочий стол
+  ja カスタムデスクトップ
+  pt área de trabalho personalizada
+  zh 自定义桌面
+  cs vlastní plocha
+  es escritorio personalizado
+  de eigener Desktop
+  fr bureau personnalisé
+  tr özel masaüstü
+  tw 自訂桌面
+  ko 사용자 지정 바탕 화면
+  uk власний робочий стіл
+  ar سطح مكتب مخصص
+  pl własny pulpit
+
+native-desktop
+  ru системный рабочий стол
+  ja 標準デスクトップ
+  pt área de trabalho nativa
+  zh 系统桌面
+  cs výchozí plocha
+  es escritorio nativo
+  de nativer Desktop
+  fr bureau natif
+  tr yerel masaüstü
+  tw 系統桌面
+  ko 기본 바탕 화면
+  uk системний робочий стіл
+  ar سطح المكتب الأصلي
+  pl natywny pulpit
+
+wallpaper: 
+  ru обои: 
+  ja 壁紙: 
+  pt papel de parede: 
+  zh 壁纸：
+  cs tapeta: 
+  es fondo de pantalla: 
+  de Hintergrundbild: 
+  fr fond d'écran : 
+  tr duvar kağıdı: 
+  tw 桌布：
+  ko 배경 화면: 
+  uk шпалери: 
+  ar الخلفية: 
+  pl tapeta: 
+
+(none)
+  ru (нет)
+  ja (なし)
+  pt (nenhum)
+  zh （无）
+  cs (žádný)
+  es (ninguno)
+  de (keines)
+  fr (aucun)
+  tr (yok)
+  tw （無）
+  ko (없음)
+  uk (немає)
+  ar (لا شيء)
+  pl (brak)
+
+bar: 
+  ru панель: 
+  ja バー: 
+  pt barra: 
+  zh 顶部栏：
+  cs lišta: 
+  es barra: 
+  de Leiste: 
+  fr barre : 
+  tr çubuk: 
+  tw 頂部列：
+  ko 상단 바: 
+  uk панель: 
+  ar الشريط: 
+  pl pasek: 
+
+(found)
+  ru (найден)
+  ja (検出)
+  pt (encontrado)
+  zh （已找到）
+  cs (nalezeno)
+  es (encontrado)
+  de (gefunden)
+  fr (trouvé)
+  tr (bulundu)
+  tw （已找到）
+  ko (찾음)
+  uk (знайдено)
+  ar (موجود)
+  pl (znaleziono)
+
+(missing)
+  ru (отсутствует)
+  ja (見つかりません)
+  pt (ausente)
+  zh （缺失）
+  cs (chybí)
+  es (falta)
+  de (fehlt)
+  fr (manquant)
+  tr (eksik)
+  tw （遺失）
+  ko (없음)
+  uk (відсутній)
+  ar (مفقود)
+  pl (brak)
+
+file manager: 
+  ru файловый менеджер: 
+  ja ファイルマネージャー: 
+  pt gerenciador de arquivos: 
+  zh 文件管理器：
+  cs správce souborů: 
+  es gestor de archivos: 
+  de Dateimanager: 
+  fr gestionnaire de fichiers : 
+  tr dosya yöneticisi: 
+  tw 檔案管理員：
+  ko 파일 관리자: 
+  uk файловий менеджер: 
+  ar مدير الملفات: 
+  pl menedżer plików: 
+
+launcher: 
+  ru запуск программ: 
+  ja ランチャー: 
+  pt lançador: 
+  zh 启动器：
+  cs spouštěč: 
+  es lanzador: 
+  de Starter: 
+  fr lanceur : 
+  tr başlatıcı: 
+  tw 啟動器：
+  ko 런처: 
+  uk запуск програм: 
+  ar المشغّل: 
+  pl uruchamiacz: 
+
+hotkeys: Win+D (desktop), Win+E (files), Win+R (launcher)
+  ru клавиши: Win+D (рабочий стол), Win+E (файлы), Win+R (запуск)
+  ja ホットキー: Win+D (デスクトップ), Win+E (ファイル), Win+R (ランチャー)
+  pt atalhos: Win+D (área de trabalho), Win+E (arquivos), Win+R (lançador)
+  zh 快捷键：Win+D（桌面）、Win+E（文件）、Win+R（启动器）
+  cs klávesy: Win+D (plocha), Win+E (soubory), Win+R (spouštěč)
+  es atajos: Win+D (escritorio), Win+E (archivos), Win+R (lanzador)
+  de Tastenkürzel: Win+D (Desktop), Win+E (Dateien), Win+R (Starter)
+  fr raccourcis : Win+D (bureau), Win+E (fichiers), Win+R (lanceur)
+  tr kısayollar: Win+D (masaüstü), Win+E (dosyalar), Win+R (başlatıcı)
+  tw 快速鍵：Win+D（桌面）、Win+E（檔案）、Win+R（啟動器）
+  ko 단축키: Win+D (바탕 화면), Win+E (파일), Win+R (런처)
+  uk клавіші: Win+D (робочий стіл), Win+E (файли), Win+R (запуск)
+  ar الاختصارات: Win+D (سطح المكتب)، Win+E (الملفات)، Win+R (المشغّل)
+  pl skróty: Win+D (pulpit), Win+E (pliki), Win+R (uruchamiacz)
+
+refusing --enable: neither diadem.exe nor topbar.exe found beside heart.exe
+  ru отказ --enable: рядом с heart.exe нет diadem.exe или topbar.exe
+  ja --enable を拒否: heart.exe の横に diadem.exe または topbar.exe がありません
+  pt recusando --enable: nem diadem.exe nem topbar.exe encontrado ao lado de heart.exe
+  zh 拒绝 --enable：heart.exe 旁未找到 diadem.exe 或 topbar.exe
+  cs zamítnuto --enable: vedle heart.exe chybí diadem.exe i topbar.exe
+  es se rechaza --enable: no se encontró diadem.exe ni topbar.exe junto a heart.exe
+  de --enable abgelehnt: weder diadem.exe noch topbar.exe neben heart.exe gefunden
+  fr refus de --enable : ni diadem.exe ni topbar.exe trouvé à côté de heart.exe
+  tr --enable reddedildi: heart.exe yanında diadem.exe veya topbar.exe yok
+  tw 拒絕 --enable：heart.exe 旁找不到 diadem.exe 或 topbar.exe
+  ko --enable 거부: heart.exe 옆에 diadem.exe 또는 topbar.exe가 없습니다
+  uk відмова --enable: поруч із heart.exe немає diadem.exe або topbar.exe
+  ar رفض --enable: لم يُعثر على diadem.exe أو topbar.exe بجانب heart.exe
+  pl odrzucono --enable: obok heart.exe brak diadem.exe i topbar.exe
+
+failed to write HKCU Shell
+  ru не удалось записать HKCU Shell
+  ja HKCU Shell の書き込みに失敗しました
+  pt falha ao gravar HKCU Shell
+  zh 写入 HKCU Shell 失败
+  cs zápis HKCU Shell selhal
+  es error al escribir HKCU Shell
+  de Schreiben von HKCU Shell fehlgeschlagen
+  fr échec de l'écriture de HKCU Shell
+  tr HKCU Shell yazılamadı
+  tw 寫入 HKCU Shell 失敗
+  ko HKCU Shell 쓰기 실패
+  uk не вдалося записати HKCU Shell
+  ar فشل كتابة HKCU Shell
+  pl nie udało się zapisać HKCU Shell
+
+enabled heart as HKCU shell (undo with: heart --disable)
+  ru heart включён как оболочка HKCU (откат: heart --disable)
+  ja heart を HKCU シェルに設定しました (戻すには: heart --disable)
+  pt heart ativado como shell HKCU (desfazer com: heart --disable)
+  zh 已将 heart 设为 HKCU 外壳（撤销：heart --disable）
+  cs heart nastaven jako HKCU shell (vrátit: heart --disable)
+  es heart activado como shell de HKCU (deshacer con: heart --disable)
+  de heart als HKCU-Shell aktiviert (rückgängig: heart --disable)
+  fr heart activé comme shell HKCU (annuler : heart --disable)
+  tr heart HKCU kabuğu olarak etkinleştirildi (geri al: heart --disable)
+  tw 已將 heart 設為 HKCU 外殼（復原：heart --disable）
+  ko heart가 HKCU 셸로 설정됨 (복구: heart --disable)
+  uk heart увімкнено як оболонку HKCU (відкат: heart --disable)
+  ar تم تفعيل heart كواجهة HKCU (للتراجع: heart --disable)
+  pl ustawiono heart jako powłokę HKCU (cofnij: heart --disable)
+
+restored default Windows shell for next sign-in
+  ru стандартная оболочка Windows восстановлена для следующего входа
+  ja 次回サインイン時の既定の Windows シェルを復元しました
+  pt shell padrão do Windows restaurado para o próximo login
+  zh 已为下次登录恢复默认 Windows 外壳
+  cs výchozí prostředí Windows obnoveno pro příští přihlášení
+  es shell predeterminado de Windows restaurado para el próximo inicio de sesión
+  de Standard-Windows-Shell für die nächste Anmeldung wiederhergestellt
+  fr shell Windows par défaut restauré pour la prochaine connexion
+  tr sonraki oturum için varsayılan Windows kabuğu geri yüklendi
+  tw 已為下次登入還原預設 Windows 外殼
+  ko 다음 로그인을 위해 기본 Windows 셸이 복원됨
+  uk стандартну оболонку Windows відновлено для наступного входу
+  ar تمت استعادة واجهة Windows الافتراضية لتسجيل الدخول التالي
+  pl przywrócono domyślną powłokę Windows dla kolejnego logowania
+
+usage: heart [--dry-run | --overlay | --enable | --disable]
+  ru использование: heart [--dry-run | --overlay | --enable | --disable]
+  ja 使い方: heart [--dry-run | --overlay | --enable | --disable]
+  pt uso: heart [--dry-run | --overlay | --enable | --disable]
+  zh 用法：heart [--dry-run | --overlay | --enable | --disable]
+  cs použití: heart [--dry-run | --overlay | --enable | --disable]
+  es uso: heart [--dry-run | --overlay | --enable | --disable]
+  de Verwendung: heart [--dry-run | --overlay | --enable | --disable]
+  fr utilisation : heart [--dry-run | --overlay | --enable | --disable]
+  tr kullanım: heart [--dry-run | --overlay | --enable | --disable]
+  tw 用法：heart [--dry-run | --overlay | --enable | --disable]
+  ko 사용법: heart [--dry-run | --overlay | --enable | --disable]
+  uk використання: heart [--dry-run | --overlay | --enable | --disable]
+  ar الاستخدام: heart [--dry-run | --overlay | --enable | --disable]
+  pl użycie: heart [--dry-run | --overlay | --enable | --disable]

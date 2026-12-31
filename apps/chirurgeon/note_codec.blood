@@ -1,0 +1,479 @@
+/// Text encoding, line-ending preservation, search/replace, line/column lookup, and font/wrap persistence for `chirurgeon` Notepad.
+namespace chirurgeon
+
+pub extern service NoteApi {
+    fn load_richedit() -> i32 = "chir_load_richedit"
+    fn re_create(parent: u64, wrap: i32) -> u64 = "chir_re_create"
+    fn re_theme(h: u64, bg: u32, fg: u32, font: u64, zoom: u32) = "chir_re_theme"
+    fn set_ctrl_font(h: u64, font: u64) = "chir_set_ctrl_font"
+    fn ctl_edit_color(hdc: u64, bg: u32, fg: u32) -> u64 = "chir_ctl_edit_color"
+    fn re_wrap(h: u64, wrap: i32) = "chir_re_wrap"
+    fn re_zoom(h: u64, zoom: u32) = "chir_re_zoom"
+    fn re_get_sel(h: u64, mut lo: i32, mut hi: i32) = "chir_re_get_sel"
+    fn re_set_sel(h: u64, lo: i32, hi: i32) = "chir_re_set_sel"
+    fn re_cmd(h: u64, op: i32, arg: i32) -> i32 = "chir_re_cmd"
+    fn re_replace_sel(h: u64, txt: Option<marrow.Addr>) = "chir_re_replace_sel"
+    fn re_print(parent: u64, edit_h: u64, title: Option<marrow.Addr>, screen_fg: u32) -> i32 = "chir_re_print"
+    fn re_print_test() -> i32 = "chir_re_print_test"
+    fn choose_font(parent: u64, face32: Option<marrow.Addr>, mut height: i32, mut weight: i32, mut italic: i32) -> i32 = "chir_choose_font"
+    fn ansi_to_utf16(src: Option<marrow.Addr>, slen: i32, dst: Option<marrow.Addr>, dcap: i32) -> i32 = "chir_ansi_to_utf16"
+    fn utf16_to_ansi(src: Option<marrow.Addr>, slen: i32, dst: Option<marrow.Addr>, dcap: i32) -> i32 = "chir_utf16_to_ansi"
+    fn write_atomic(path: Option<marrow.Addr>, data: Option<marrow.Addr>, len: u32, fail_stage: i32) -> i32 = "chir_write_atomic"
+    fn lock_file_excl(path: Option<marrow.Addr>) -> u64 = "chir_lock_file_excl"
+    fn unlock_file(h: u64) = "chir_unlock_file"
+    fn format_datetime(buf: Option<marrow.Addr>, cap: i32) -> i32 = "chir_format_datetime"
+    fn get_focus() -> u64 = "chir_get_focus"
+}
+
+pub const ENC_UTF8: u32 = 0
+pub const ENC_UTF8_BOM: u32 = 1
+pub const ENC_UTF16_LE: u32 = 2
+pub const ENC_UTF16_BE: u32 = 3
+pub const ENC_ANSI: u32 = 4
+
+pub const EOL_CRLF: u32 = 0
+pub const EOL_LF: u32 = 1
+pub const EOL_CR: u32 = 2
+
+@overflow(wrap)
+pub fn enc_name(enc: u32) -> str {
+    if enc == ENC_UTF8 { "UTF-8" }
+    else if enc == ENC_UTF8_BOM { "UTF-8 BOM" }
+    else if enc == ENC_UTF16_LE { "UTF-16 LE" }
+    else if enc == ENC_UTF16_BE { "UTF-16 BE" }
+    else { "ANSI" }
+}
+
+@overflow(wrap)
+pub fn eol_name(eol: u32) -> str {
+    if eol == EOL_LF { "Unix (LF)" }
+    else if eol == EOL_CR { "Mac (CR)" }
+    else { "Windows (CRLF)" }
+}
+
+/// Detects dominant line ending (`CRLF`, `LF`, or `CR`) in UTF-16 `wtext`.
+@overflow(wrap)
+pub fn note_detect_eol(wtext: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let crlf: u64 = 0
+    let lf: u64 = 0
+    let cr: u64 = 0
+    let i: u64 = 0
+    while i < wtext.len {
+        let c = wtext.get16(i)
+        if c == 13 {
+            if i + 2 < wtext.len && wtext.get16(i + 2) == 10 {
+                crlf += 1
+                i += 4
+                continue
+            }
+            cr += 1
+        } else if c == 10 {
+            lf += 1
+        }
+        i += 2
+    }
+    if crlf == 0 && lf == 0 && cr == 0 { return EOL_CRLF }
+    if lf > crlf && lf >= cr { return EOL_LF }
+    if cr > crlf && cr > lf { return EOL_CR }
+    EOL_CRLF
+}
+
+/// Strictly validates UTF-8 bytes in `raw[start..end)` and decodes to UTF-16 `out`. Rejects embedded NUL (`0x00`).
+@overflow(wrap)
+priv fn decode_utf8_strict(raw: marrow.Vein, start: u64, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let i = start
+    while i < raw.len {
+        let b0 = raw.get8(i).to_u32()
+        if b0 == 0 { return false }
+        if b0 < 0x80 {
+            out.ink(b0.to_u16())
+            i += 1
+        } else if (b0 & 0xE0) == 0xC0 {
+            if i + 1 >= raw.len { return false }
+            let b1 = raw.get8(i + 1).to_u32()
+            if (b1 & 0xC0) != 0x80 { return false }
+            let cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F)
+            if cp < 0x80 { return false }
+            out.ink(cp.to_u16())
+            i += 2
+        } else if (b0 & 0xF0) == 0xE0 {
+            if i + 2 >= raw.len { return false }
+            let b1 = raw.get8(i + 1).to_u32()
+            let b2 = raw.get8(i + 2).to_u32()
+            if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 { return false }
+            let cp = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+            if cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF) { return false }
+            out.ink(cp.to_u16())
+            i += 3
+        } else if (b0 & 0xF8) == 0xF0 {
+            if i + 3 >= raw.len { return false }
+            let b1 = raw.get8(i + 1).to_u32()
+            let b2 = raw.get8(i + 2).to_u32()
+            let b3 = raw.get8(i + 3).to_u32()
+            if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 { return false }
+            let cp = ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)
+            if cp < 0x10000 || cp > 0x10FFFF { return false }
+            let u = cp - 0x10000
+            out.ink((0xD800 | (u >> 10)).to_u16())
+            out.ink((0xDC00 | (u & 0x3FF)).to_u16())
+            i += 4
+        } else {
+            return false
+        }
+    }
+    true
+}
+
+/// Decodes raw file bytes into UTF-16 `out_w`, setting detected `enc` and `eol`. Returns false for binary/invalid files.
+@overflow(wrap)
+pub fn note_decode(raw: marrow.Vein, mut out_w: marrow.Vein, mut enc: u32, mut eol: u32) -> bool needs { marrow.Win, std.Unsafe, NoteApi } {
+    out_w.len = 0
+    if raw.len >= 3 && raw.get8(0) == 0xEF && raw.get8(1) == 0xBB && raw.get8(2) == 0xBF {
+        if !decode_utf8_strict(raw, 3, mut out_w) { return false }
+        enc = ENC_UTF8_BOM
+        eol = note_detect_eol(out_w)
+        return true
+    }
+    if raw.len >= 2 && raw.get8(0) == 0xFF && raw.get8(1) == 0xFE {
+        if ((raw.len - 2) & 1) != 0 { return false }
+        let i: u64 = 2
+        while i + 2 <= raw.len {
+            let cu = raw.get8(i).to_u16() | (raw.get8(i + 1).to_u16() << 8)
+            if cu == 0 { return false }
+            out_w.ink(cu)
+            i += 2
+        }
+        enc = ENC_UTF16_LE
+        eol = note_detect_eol(out_w)
+        return true
+    }
+    if raw.len >= 2 && raw.get8(0) == 0xFE && raw.get8(1) == 0xFF {
+        if ((raw.len - 2) & 1) != 0 { return false }
+        let i: u64 = 2
+        while i + 2 <= raw.len {
+            let cu = (raw.get8(i).to_u16() << 8) | raw.get8(i + 1).to_u16()
+            if cu == 0 { return false }
+            out_w.ink(cu)
+            i += 2
+        }
+        enc = ENC_UTF16_BE
+        eol = note_detect_eol(out_w)
+        return true
+    }
+    if decode_utf8_strict(raw, 0, mut out_w) {
+        enc = ENC_UTF8
+        eol = note_detect_eol(out_w)
+        return true
+    }
+    // Reject embedded NUL bytes before trying ANSI
+    for i in 0..raw.len { if raw.get8(i) == 0 { return false } }
+    out_w.len = 0
+    let cap = (raw.len + 4).to_i32()
+    let _ = out_w.grow(cap.to_u64() * 2)
+    let got = NoteApi.ansi_to_utf16(marrow.addr(raw.base), raw.len.to_i32(), marrow.addr(out_w.base), cap)
+    if got < 0 { out_w.len = 0; return false }
+    out_w.len = got.to_u64() * 2
+    enc = ENC_ANSI
+    eol = note_detect_eol(out_w)
+    true
+}
+
+/// Normalizes all `\r\n`, `\r`, `\n` line breaks in UTF-16 `src` to `eol` (`CRLF`, `LF`, or `CR`).
+@overflow(wrap)
+pub fn note_normalize_eol(src: marrow.Vein, eol: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.get16(i)
+        if c == 13 || c == 10 {
+            if c == 13 && i + 2 < src.len && src.get16(i + 2) == 10 { i += 2 }
+            if eol == EOL_CRLF { out.ink(13); out.ink(10) }
+            else if eol == EOL_LF { out.ink(10) }
+            else { out.ink(13) }
+        } else {
+            out.ink(c)
+        }
+        i += 2
+    }
+}
+
+/// Encodes UTF-16 `wtext` with line endings normalized to `eol` into bytes using `enc`.
+/// Returns false if `ENC_ANSI` cannot represent all characters without data loss.
+@overflow(wrap)
+pub fn note_encode(wtext: marrow.Vein, enc: u32, eol: u32, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, NoteApi } {
+    out.len = 0
+    let norm = marrow.Vein.open(std.num.max(wtext.len * 2 + 16, 256))
+    note_normalize_eol(wtext, eol, mut norm)
+
+    if enc == ENC_UTF16_LE {
+        let p0 = out.grow(2); out.put8(p0, 0xFF); out.put8(p0 + 1, 0xFE)
+        let i: u64 = 0
+        while i < norm.len {
+            let cu = norm.get16(i)
+            let p = out.grow(2)
+            out.put8(p, (cu & 0xFF).to_u8())
+            out.put8(p + 1, (cu >> 8).to_u8())
+            i += 2
+        }
+        norm.close()
+        return true
+    }
+    if enc == ENC_UTF16_BE {
+        let p0 = out.grow(2); out.put8(p0, 0xFE); out.put8(p0 + 1, 0xFF)
+        let i: u64 = 0
+        while i < norm.len {
+            let cu = norm.get16(i)
+            let p = out.grow(2)
+            out.put8(p, (cu >> 8).to_u8())
+            out.put8(p + 1, (cu & 0xFF).to_u8())
+            i += 2
+        }
+        norm.close()
+        return true
+    }
+    if enc == ENC_ANSI {
+        let wlen = (norm.len / 2).to_i32()
+        if wlen == 0 { norm.close(); return true }
+        let cap = (wlen * 4 + 16).to_u64()
+        let _ = out.grow(cap)
+        let got = NoteApi.utf16_to_ansi(marrow.addr(norm.base), wlen, marrow.addr(out.base), cap.to_i32())
+        norm.close()
+        if got < 0 { out.len = 0; return false }
+        out.len = got.to_u64()
+        return true
+    }
+    // UTF-8 or UTF-8 BOM
+    if enc == ENC_UTF8_BOM {
+        let p0 = out.grow(3); out.put8(p0, 0xEF); out.put8(p0 + 1, 0xBB); out.put8(p0 + 2, 0xBF)
+    }
+    let i: u64 = 0
+    while i < norm.len {
+        let cu = norm.get16(i).to_u32()
+        if cu >= 0xD800 && cu <= 0xDBFF && i + 2 < norm.len {
+            let lo = norm.get16(i + 2).to_u32()
+            if lo >= 0xDC00 && lo <= 0xDFFF {
+                let cp = 0x10000 + ((cu - 0xD800) << 10) + (lo - 0xDC00)
+                let p = out.grow(4)
+                out.put8(p, (0xF0 | (cp >> 18)).to_u8())
+                out.put8(p + 1, (0x80 | ((cp >> 12) & 0x3F)).to_u8())
+                out.put8(p + 2, (0x80 | ((cp >> 6) & 0x3F)).to_u8())
+                out.put8(p + 3, (0x80 | (cp & 0x3F)).to_u8())
+                i += 4
+                continue
+            }
+        }
+        if cu < 0x80 {
+            let p = out.grow(1); out.put8(p, cu.to_u8())
+        } else if cu < 0x800 {
+            let p = out.grow(2)
+            out.put8(p, (0xC0 | (cu >> 6)).to_u8())
+            out.put8(p + 1, (0x80 | (cu & 0x3F)).to_u8())
+        } else {
+            let p = out.grow(3)
+            out.put8(p, (0xE0 | (cu >> 12)).to_u8())
+            out.put8(p + 1, (0x80 | ((cu >> 6) & 0x3F)).to_u8())
+            out.put8(p + 2, (0x80 | (cu & 0x3F)).to_u8())
+        }
+        i += 2
+    }
+    norm.close()
+    true
+}
+
+/// Computes 1-based `(line, col)` at UTF-16 code-unit index `cp` in `wtext` (handles CRLF, CR, and LF).
+@overflow(wrap)
+pub fn note_line_col(wtext: marrow.Vein, cp: u64, mut line: u64, mut col: u64) needs { std.Unsafe } {
+    let lim = std.num.min(cp * 2, wtext.len)
+    let ln: u64 = 1
+    let cl: u64 = 1
+    let i: u64 = 0
+    while i < lim {
+        let c = wtext.get16(i)
+        if c == 13 {
+            ln += 1; cl = 1
+            if i + 2 < lim && wtext.get16(i + 2) == 10 { i += 4; continue }
+        } else if c == 10 {
+            ln += 1; cl = 1
+        } else {
+            cl += 1
+        }
+        i += 2
+    }
+    line = ln
+    col = cl
+}
+
+/// Returns the UTF-16 code-unit index of the start of 1-based `target_line` (clamped to end).
+@overflow(wrap)
+pub fn note_line_offset(wtext: marrow.Vein, target_line: u64) -> u64 needs { std.Unsafe } {
+    if target_line <= 1 { return 0 }
+    let ln: u64 = 1
+    let i: u64 = 0
+    while i < wtext.len {
+        let c = wtext.get16(i)
+        if c == 13 {
+            if i + 2 < wtext.len && wtext.get16(i + 2) == 10 { i += 4 } else { i += 2 }
+            ln += 1
+            if ln == target_line { return i / 2 }
+            continue
+        }
+        if c == 10 {
+            i += 2
+            ln += 1
+            if ln == target_line { return i / 2 }
+            continue
+        }
+        i += 2
+    }
+    wtext.len / 2
+}
+
+@overflow(wrap)
+priv fn fold_u16(c: u16, match_case: bool) -> u16 {
+    if match_case { return c }
+    if c >= 65 && c <= 90 { return c + 32 } // A-Z
+    if c >= 0x0410 && c <= 0x042F { return c + 32 } // Cyrillic А-Я
+    if c == 0x0401 { return 0x0451 } // Ё -> ё
+    if c >= 0x00C0 && c <= 0x00DE && c != 0x00D7 { return c + 32 } // Latin-1 accented
+    c
+}
+
+@overflow(wrap)
+priv fn match_at(hay: marrow.Vein, pos_cu: u64, needle: marrow.Vein, match_case: bool) -> bool needs { std.Unsafe } {
+    let nlen = needle.len / 2
+    if (pos_cu + nlen) * 2 > hay.len { return false }
+    for k in 0..nlen {
+        if fold_u16(hay.get16((pos_cu + k) * 2), match_case) != fold_u16(needle.get16(k * 2), match_case) { return false }
+    }
+    true
+}
+
+/// Finds next/previous match of `needle` in UTF-16 `hay` starting at code-unit `from_cp` (wrapping around).
+@overflow(wrap)
+pub fn note_find(hay: marrow.Vein, needle: marrow.Vein, from_cp: u64, backward: bool, match_case: bool, mut hit_start: u64, mut hit_end: u64) -> bool needs { std.Unsafe } {
+    let hlen = hay.len / 2
+    let nlen = needle.len / 2
+    if nlen == 0 || nlen > hlen { return false }
+    let max_pos = hlen - nlen
+    if !backward {
+        let start = std.num.min(from_cp, hlen)
+        let p = start
+        while p <= max_pos {
+            if match_at(hay, p, needle, match_case) { hit_start = p; hit_end = p + nlen; return true }
+            p += 1
+        }
+        let wrap_lim = std.num.min(start, max_pos + 1)
+        let q: u64 = 0
+        while q < wrap_lim {
+            if match_at(hay, q, needle, match_case) { hit_start = q; hit_end = q + nlen; return true }
+            q += 1
+        }
+        return false
+    }
+    // Backward search before `from_cp`, then wrap to end
+    if from_cp > 0 {
+        let p = std.num.min(from_cp - 1, max_pos)
+        loop {
+            if match_at(hay, p, needle, match_case) { hit_start = p; hit_end = p + nlen; return true }
+            if p == 0 { break }
+            p -= 1
+        }
+    }
+    let q = max_pos
+    loop {
+        if match_at(hay, q, needle, match_case) { hit_start = q; hit_end = q + nlen; return true }
+        if q == 0 || q <= from_cp { break }
+        q -= 1
+    }
+    false
+}
+
+/// Replaces all non-overlapping matches of `needle` with `repl` in `hay`, keeping caret position accurate. Returns match count.
+@overflow(wrap)
+pub fn note_replace_all(hay: marrow.Vein, needle: marrow.Vein, repl: marrow.Vein, match_case: bool, caret_cp: u64, mut out: marrow.Vein, mut new_caret: u64) -> u64 needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let hlen = hay.len / 2
+    let nlen = needle.len / 2
+    let rlen = repl.len / 2
+    if nlen == 0 {
+        out.append(hay)
+        new_caret = std.num.min(caret_cp, hlen)
+        return 0
+    }
+    let count: u64 = 0
+    let caret = caret_cp
+    let i: u64 = 0
+    while i < hlen {
+        if i + nlen <= hlen && match_at(hay, i, needle, match_case) {
+            out.append(repl)
+            count += 1
+            if i + nlen <= caret_cp {
+                caret = out.len / 2 + (caret_cp - (i + nlen))
+            }
+            i += nlen
+        } else {
+            out.ink(hay.get16(i * 2))
+            i += 1
+        }
+    }
+    new_caret = std.num.min(caret, out.len / 2)
+    count
+}
+
+/// Loads saved Word Wrap setting from `%LOCALAPPDATA%\WinRust\notepad-wrap.txt` (default `true`).
+@overflow(wrap)
+pub fn note_load_wrap() -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = litany.whereabouts("LOCALAPPDATA")
+    if p.len == 0 { p.close(); return true }
+    p.write("\\WinRust\\notepad-wrap.txt")
+    let raw = litany.read_whole(p)
+    p.close()
+    if raw.base == 0 { return true }
+    let t = litany.trim(raw)
+    let on = !litany.reads(t, "0")
+    litany.furl(raw)
+    on
+}
+
+/// Saves Word Wrap setting atomically to `%LOCALAPPDATA%\WinRust\notepad-wrap.txt`.
+@overflow(wrap)
+pub fn note_save_wrap(on: bool) needs { marrow.Win, std.Unsafe, litany.Choir, NoteApi } {
+    let dir = litany.whereabouts("LOCALAPPDATA")
+    if dir.len == 0 { dir.close(); return }
+    dir.write("\\WinRust")
+    let _ = marrow.Win.make_folder(dir.sealed(), .None)
+    let p = marrow.Vein.open(512); p.append(dir); p.write("\\notepad-wrap.txt")
+    dir.close()
+    let b = marrow.Vein.open(8); let pos = b.grow(1); b.put8(pos, if on { 49 } else { 48 })
+    let _ = NoteApi.write_atomic(p.sealed(), marrow.addr(b.base), 1, 0)
+    b.close(); p.close()
+}
+
+/// Parses a `notepad-font.txt` line (`height\tdpi\tweight\titalic\tcharset\tface`), scaling height to `dpi`.
+@overflow(wrap)
+pub fn note_parse_font_line(raw: marrow.Vein, dpi: i32, mut height: i32, mut weight: i32, mut italic: i32, mut face: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    face.len = 0
+    let line = litany.trim(raw)
+    if line.len == 0 { return false }
+    let at: u64 = 0
+    let f0 = litany.piece(line, mut at, 9, 9)
+    let f1 = litany.piece(line, mut at, 9, 9)
+    let f2 = litany.piece(line, mut at, 9, 9)
+    let f3 = litany.piece(line, mut at, 9, 9)
+    let _f4 = litany.piece(line, mut at, 9, 9)
+    if at >= line.len { return false }
+    let f5 = line.window(at, line.len - at)
+    if f5.len == 0 || f5.len >= 32 { return false }
+    let neg = f0.len > 0 && f0.get8(0) == 45
+    let h_slice = if neg { f0.window(1, f0.len - 1) } else { f0 }
+    let h_abs = litany.number(h_slice, 0)
+    let src_dpi = litany.number(f1, 0)
+    if h_abs < 1 || h_abs > 2000 || src_dpi < 48 || src_dpi > 960 { return false }
+    let h_signed: i32 = if neg { 0 - h_abs.to_i32() } else { h_abs.to_i32() }
+    height = h_signed * dpi / src_dpi.to_i32()
+    weight = litany.number(f2, 400).to_i32()
+    italic = if litany.number(f3, 0) != 0 { 1 } else { 0 }
+    litany.widen(f5, mut face)
+    true
+}

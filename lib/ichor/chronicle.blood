@@ -3,7 +3,7 @@
 namespace ichor
 
 // A chapter: this mark, its length, how many entries; then the entries, each followed by its sieve.
-priv const MARK: u64 = 0x3352_4F48_4349_464E
+priv const MARK: u64 = 0x3452_4F48_4349_464E
 priv const HEAD: u64 = 32
 /// An entry: the file's number, last change, last change of anything about it, size, how long its sieve is, and a seal
 /// over all of this.
@@ -140,7 +140,7 @@ pub fn Chronicle.recall(c: Chronicle, id: u64, write: u64, change: u64, size: u6
 priv fn Chronicle.fits(c: Chronicle, e: u64, end: u64) -> bool needs { std.Unsafe } {
     if e + ENTRY > end { return false }
     let long = marrow.Vein.over(c.base, c.len).get32(e + 32).to_u64()
-    long <= end - e - ENTRY && long <= SIEVE && (long == 0 || (long >= 16 && long.popcount() == 1))
+    long <= end - e - ENTRY && long <= SIEVE && (long == 0 || (long >= 8 && long.popcount() == 1))
 }
 /// The seal of an entry. Whatever a crash, a full disk or a fault left half written doesn't match its own.
 @overflow(wrap)

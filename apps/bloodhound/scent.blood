@@ -176,10 +176,74 @@ pub fn Scent.close(s: Scent) needs { marrow.Win } {
     for v in [s.used, s.ranks, s.main.names, s.main.starts, s.main.up, s.stray.names, s.stray.starts, s.stray.up, s.slots, s.twins] { v.close() }
 }
 
-/// Reads a whole drive.
+/// Builds a drive index by walking a folder tree (for ReFS or any non-NTFS volume without an MFT).
+@overflow(wrap)
+pub fn track_walk(drive: u8, root_path: marrow.Vein) -> Scent needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
+    let t = marrow.Tendril.new(false)
+    defer t.close()
+    let code = t.go(root_path)
+    if code != 0 { fail .Open { code } }
+    let s = Scent.open(drive, 1_048_576)
+    t.set_tag(ROOT)
+    let next_slot: u64 = OWN
+    while next_slot < 1_048_000 {
+        match t.next() {
+            .Done => { break }
+            .Leave => {}
+            .Denied { code: _ } => {}
+            .Enter => {
+                let sl = next_slot
+                next_slot += 1
+                if sl / 8 >= s.used.len {
+                    let _ = s.used.grow(sl / 8 + 4096 - s.used.len)
+                    let _ = s.twins.grow(sl / 8 + 4096 - s.twins.len)
+                }
+                let p = t.path
+                let end = p.len - 2
+                let start = end
+                while start > 0 && p.get16(start - 2) != 92 { start -= 2 }
+                let up = (t.tag(1) & 0x7FFF_FFFF).to_u32() | FOLDER
+                mark(s.used, sl)
+                s.main.add(up, p, start, end - start)
+                t.set_tag(sl)
+            }
+            .File => {
+                let e = t.entry
+                let nbytes = e.get32(60).to_u64()
+                let sl = next_slot
+                next_slot += 1
+                if sl / 8 >= s.used.len {
+                    let _ = s.used.grow(sl / 8 + 4096 - s.used.len)
+                    let _ = s.twins.grow(sl / 8 + 4096 - s.twins.len)
+                }
+                let up = (t.tag(0) & 0x7FFF_FFFF).to_u32()
+                mark(s.used, sl)
+                s.main.add(up, e, marrow.ENTRY_NAME, nbytes)
+            }
+        }
+    }
+    s.settle()
+    s
+}
+
+/// Reads a whole drive (NTFS MFT fast path, falling back to folder walk for ReFS/non-NTFS).
 @overflow(wrap)
 pub fn track(drive: u8) -> Scent needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
-    let f = marrow.Fang.bite(drive)?
+    let f = match try marrow.Fang.bite(drive) {
+        .Ok(f) => f
+        .Err(e) => {
+            if e is .NotNtfs {
+                let root = marrow.Vein.open(64)
+                root.write("\\\\?\\")
+                root.ink(drive.to_u16())
+                root.ink(58)
+                let res = try track_walk(drive, root)
+                root.close()
+                return res?
+            }
+            fail e
+        }
+    }
     defer f.withdraw()
     let s = Scent.open(drive, f.slots)
     errdefer s.close()

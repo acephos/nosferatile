@@ -1,4 +1,4 @@
-/// `humours`: native Windows Settings replacement with live Core Audio, Night Light gamma, Power Plans, Display, Network, Apps, and About.
+/// `humours`: native 14-page Windows Settings replacement with live system probes, safe plans, 15s display revert, and 15 languages.
 Package {
     name: "humours"
     version: "0.1.0"
@@ -23,12 +23,25 @@ Package {
         "RegCloseKey",
         "hum_get_volume",
         "hum_set_volume",
+        "hum_enum_audio",
         "hum_set_nightlight",
+        "hum_enum_disp_modes",
+        "hum_current_disp_mode",
+        "hum_apply_disp_mode",
         "hum_get_power_plan",
         "hum_set_power_plan",
+        "hum_read_adapters",
+        "hum_read_wifi",
+        "hum_wifi_toggle",
+        "hum_read_bluetooth",
+        "hum_get_wallpaper",
+        "hum_pick_wallpaper",
+        "hum_reg_dword",
+        "hum_set_proxy",
+        "hum_launch_cmd",
         "nf_proc",
     ], common: Link { c_sources: ["ctl.c"] }, windows: Link {
-        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "iphlpapi", "ntdll", "ole32", "powrprof", "shell32"],
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "iphlpapi", "ntdll", "ole32", "powrprof", "shell32", "comdlg32"],
         ld_flags: [
             "-Wl,/SUBSYSTEM:WINDOWS",
             "-Wl,/DELAYLOAD:dwmapi.dll",
@@ -38,6 +51,7 @@ Package {
             "-Wl,/DELAYLOAD:ole32.dll",
             "-Wl,/DELAYLOAD:powrprof.dll",
             "-Wl,/DELAYLOAD:shell32.dll",
+            "-Wl,/DELAYLOAD:comdlg32.dll",
         ],
     } }
 }

@@ -452,6 +452,56 @@ pub fn weigh_folders(l: Lair, mut plan: marrow.Vein, mut out: marrow.Vein) needs
     weigh_folder(l, l.machine, "ProgramData", "startup-folder-all", mut plan, mut out)
 }
 
+/// Windows StartupTaskState: 2 = Enabled, 4 = EnabledByPolicy; 0/1/3 = Disabled.
+@overflow(wrap)
+pub fn store_state_enabled(state: u32) -> bool { state == 2 || state == 4 }
+
+/// Enumerates packaged (Store/MSIX) startup tasks under `AppModel\SystemAppData\<PackageFamilyName>\<TaskId>\State`.
+/// Appends enabled `PackageFamilyName!TaskId` entries to `store_plan` and reports all entries to `out`.
+@overflow(wrap)
+pub fn weigh_store_apps(l: Lair, mut store_plan: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ShellApi } {
+    let base = key_path("Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData", "")
+    let root_k: u64 = 0
+    if ShellApi.reg_open(l.user, base.sealed(), 0, 0x20019, mut root_k) == 0 {
+        let pkg = marrow.Vein.open(1024)
+        let task = marrow.Vein.open(1024)
+        let st_name = marrow.Vein.open(32); st_name.write("State")
+        let aumid = marrow.Vein.open(2048)
+        let buf = marrow.Vein.open(16); let _ = buf.grow(8)
+        let pi: u32 = 0
+        loop {
+            pkg.len = 0; let _ = pkg.grow(512)
+            let plen: u32 = 256
+            if ShellApi.reg_enum_key(root_k, pi, marrow.addr(pkg.base), mut plen, 0, 0, 0, 0) != 0 { break }
+            pi += 1
+            pkg.len = plen.to_u64() * 2
+            let pkg_k: u64 = 0
+            if ShellApi.reg_open(root_k, pkg.sealed(), 0, 0x20019, mut pkg_k) != 0 { continue }
+            let ti: u32 = 0
+            loop {
+                task.len = 0; let _ = task.grow(512)
+                let tlen: u32 = 256
+                if ShellApi.reg_enum_key(pkg_k, ti, marrow.addr(task.base), mut tlen, 0, 0, 0, 0) != 0 { break }
+                ti += 1
+                task.len = tlen.to_u64() * 2
+                let dlen: u32 = 4
+                if marrow.Win.reg_text(pkg_k, task.sealed(), st_name.sealed(), 0x10, .None, marrow.addr(buf.base), mut dlen) == 0 {
+                    let st = buf.get32(0)
+                    let on = store_state_enabled(st)
+                    aumid.len = 0; aumid.append(pkg); aumid.ink(33); aumid.append(task)
+                    out.write("store-app")
+                    if !on { out.write(" [disabled]") } else { enlist(mut store_plan, aumid) }
+                    out.write(": "); out.append(pkg); out.ink(92); out.append(task); out.ink(10)
+                }
+            }
+            let _ = ShellApi.reg_close(pkg_k)
+        }
+        let _ = ShellApi.reg_close(root_k)
+        pkg.close(); task.close(); st_name.close(); aumid.close(); buf.close()
+    }
+    base.close()
+}
+
 /// One fact about our own rights: 12 is the session, and 18 is 2 if we are the raised half of two.
 @overflow(wrap)
 priv fn right(which: i32) -> u32 needs { marrow.Win, std.Unsafe } {
@@ -527,16 +577,30 @@ pub fn wake(l: Lair) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, ShellA
     let _ = Errands.com(0, 6)
     let out = marrow.Vein.open(4_194_304)
     let plan = marrow.Vein.open(4_194_304)
+    let store_plan = marrow.Vein.open(262_144)
     let n: u32 = 0
     // Safe mode has neither Run keys nor Startup folders, and WinRust's shell may have been here before us.
     if !safe && !is_done(l, "WinRustAutostartDone") {
         // Claimed first: whatever goes wrong after that, nothing starts twice.
         if claim(l, "RunStuffHasBeenRun") { weigh_keys(l, mut plan, mut out) }
-        if claim(l, "StartupHasBeenRun") { weigh_folders(l, mut plan, mut out) }
+        if claim(l, "StartupHasBeenRun") {
+            weigh_folders(l, mut plan, mut out)
+            weigh_store_apps(l, mut store_plan, mut out)
+        }
         n = start_all(plan, l.hushed)
+        if !l.hushed {
+            let sat: u64 = 0
+            while sat < store_plan.len {
+                let item = next_listed(store_plan, mut sat)
+                let copy = marrow.Vein.open(item.len + 2); copy.append(item)
+                if ShellApi.launch_store(copy.sealed()) != 0 { n += 1 }
+                copy.close()
+            }
+        }
     }
     out.close()
     plan.close()
+    store_plan.close()
     if !is_done(l, "WinRustRunOnceDone") && claim(l, "NosferatileRunOnceDone") { n += run_once(l, safe) }
     n
 }
@@ -607,6 +671,9 @@ pub fn foretell(l: Lair, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, l
     out.write("startup folders: ")
     if is_done(l, "StartupHasBeenRun") || is_done(l, "WinRustAutostartDone") { out.write("already started in this session\n") } else { out.write("to be started\n") }
     weigh_folders(l, mut plan, mut out)
+    let splan = marrow.Vein.open(262_144)
+    weigh_store_apps(l, mut splan, mut out)
+    splan.close()
     if is_raised() { out.write("run as administrator: nothing would start, since it would get these rights too\n") }
     let sub = key_path("Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "")
     let key: u64 = 0

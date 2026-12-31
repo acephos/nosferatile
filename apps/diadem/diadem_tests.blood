@@ -1,14 +1,42 @@
 namespace diadem
 
-test "diadem enumerates live windows and telemetry safely without injection" {
+test "diadem enumerates live windows, monitors, and telemetry safely without injection" {
     provide { std.Unsafe, marrow.Win, hemogram.Kernel, hemogram.MemApi, BarApi } {
         let hwnds = marrow.Vein.open(512); let _ = hwnds.grow(MAX_WINS * 8)
+        let win_mons = marrow.Vein.open(512); let _ = win_mons.grow(MAX_WINS * 8)
         let titles = marrow.Vein.open(4096); let _ = titles.grow(MAX_WINS * 128)
         let lens = marrow.Vein.open(256); let _ = lens.grow(MAX_WINS * 4)
-        let n = BarApi.enum_wins(0, marrow.addr(hwnds.base), marrow.addr(titles.base), marrow.addr(lens.base), MAX_WINS.to_u32())
+        let n = BarApi.enum_wins(0, marrow.addr(hwnds.base), marrow.addr(win_mons.base), marrow.addr(titles.base), marrow.addr(lens.base), MAX_WINS.to_u32())
         assert n <= MAX_WINS.to_u32()
+        // Per-monitor window filtering & AppBar top-edge math
+        assert window_on_bar(100, 100, true) && !window_on_bar(100, 200, true)
+        assert window_on_bar(100, 200, false) && window_on_bar(0, 200, true)
+        assert appbar_work_top(0, 40) == 40 && appbar_work_top(1080, 48) == 1128
+        win_mons.close()
+        let mons = marrow.Vein.open(128); let _ = mons.grow(64)
+        let mc = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)
+        assert mc >= 1
+        assert mons.get32(8).to_i32() > mons.get32(0).to_i32()
         let c = hemogram.Census.new(); assert c.take(100); c.close()
         let m = hemogram.Memory.new(); assert m.take(); m.close()
-        hwnds.close(); titles.close(); lens.close()
+        mons.close(); hwnds.close(); titles.close(); lens.close()
     }
+}
+
+test "calendar leap-year and weekday math and slider clamping are exact" {
+    // Leap years: 2024 & 2000 leap, 1900 & 2026 common
+    assert days_in_month(2024, 2) == 29
+    assert days_in_month(2000, 2) == 29
+    assert days_in_month(1900, 2) == 28
+    assert days_in_month(2026, 2) == 28
+    assert days_in_month(2026, 4) == 30 && days_in_month(2026, 12) == 31
+    // Known dates: 2026-12-31 = Thursday (3), 2027-01-01 = Friday (4), 2000-02-29 = Tuesday (1)
+    assert weekday_mon0(2026, 12, 31) == 3
+    assert weekday_mon0(2027, 1, 1) == 4
+    assert weekday_mon0(2000, 2, 29) == 1
+    // Slider clamping
+    assert slider_pct(50, 100, 300, 0) == 0
+    assert slider_pct(200, 100, 300, 0) == 50
+    assert slider_pct(350, 100, 300, 0) == 100
+    assert slider_pct(100, 100, 300, 20) == 20
 }

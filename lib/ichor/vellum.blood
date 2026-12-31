@@ -187,6 +187,146 @@ priv fn seek(s: Spot, what: str) -> u64 needs { std.Unsafe } {
     NONE
 }
 
+/// Decodes PDF ASCIIHexDecode stream bytes into `into`.
+@overflow(wrap)
+priv fn decode_ascii_hex(data: marrow.Vein, most: u64, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let hi: u64 = 16
+    let wrote: u64 = 0
+    for i in 0..data.len {
+        let c = data.get8(i)
+        if c == 62 { break } // '>' EOD
+        let d = digit(c)
+        if d > 15 { continue }
+        if hi == 16 {
+            hi = d
+        } else {
+            if wrote >= most { break }
+            let at = into.grow(1)
+            into.put8(at, ((hi << 4) | d).to_u8())
+            wrote += 1
+            hi = 16
+        }
+    }
+    if hi < 16 && wrote < most {
+        let at = into.grow(1)
+        into.put8(at, (hi << 4).to_u8())
+    }
+    true
+}
+
+/// Decodes PDF ASCII85Decode stream bytes into `into`.
+@overflow(wrap)
+priv fn decode_ascii85(data: marrow.Vein, most: u64, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let acc: u64 = 0
+    let cnt: u32 = 0
+    let wrote: u64 = 0
+    let i: u64 = 0
+    while i < data.len && wrote < most {
+        let c = data.get8(i)
+        i += 1
+        if blank(c) { continue }
+        if c == 126 { break } // '~>' EOD
+        if c == 122 && cnt == 0 { // 'z' -> four zero bytes
+            let n = std.num.min(4, most - wrote)
+            let at = into.grow(n)
+            for k in 0..n { into.put8(at + k, 0) }
+            wrote += n
+            continue
+        }
+        if c < 33 || c > 117 { return false }
+        acc = acc * 85 + (c - 33).to_u64()
+        cnt += 1
+        if cnt == 5 {
+            let n = std.num.min(4, most - wrote)
+            let at = into.grow(n)
+            if n >= 1 { into.put8(at, ((acc >> 24) & 255).to_u8()) }
+            if n >= 2 { into.put8(at + 1, ((acc >> 16) & 255).to_u8()) }
+            if n >= 3 { into.put8(at + 2, ((acc >> 8) & 255).to_u8()) }
+            if n >= 4 { into.put8(at + 3, (acc & 255).to_u8()) }
+            wrote += n
+            acc = 0
+            cnt = 0
+        }
+    }
+    if cnt >= 2 && wrote < most {
+        let pad = 5 - cnt
+        for _ in 0..pad { acc = acc * 85 + 84 }
+        let out_n = std.num.min((cnt - 1).to_u64(), most - wrote)
+        let at = into.grow(out_n)
+        if out_n >= 1 { into.put8(at, ((acc >> 24) & 255).to_u8()) }
+        if out_n >= 2 { into.put8(at + 1, ((acc >> 16) & 255).to_u8()) }
+        if out_n >= 3 { into.put8(at + 2, ((acc >> 8) & 255).to_u8()) }
+    }
+    true
+}
+
+/// Decodes PDF RunLengthDecode stream bytes into `into`.
+@overflow(wrap)
+priv fn decode_rle(data: marrow.Vein, most: u64, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    let wrote: u64 = 0
+    while i < data.len && wrote < most {
+        let b = data.get8(i).to_u64()
+        i += 1
+        if b == 128 { break }
+        if b < 128 {
+            let n = std.num.min(b + 1, std.num.min(data.len - i, most - wrote))
+            let at = into.grow(n)
+            for k in 0..n { into.put8(at + k, data.get8(i + k)) }
+            i += b + 1
+            wrote += n
+        } else {
+            if i >= data.len { break }
+            let val = data.get8(i)
+            i += 1
+            let n = std.num.min(257 - b, most - wrote)
+            let at = into.grow(n)
+            for k in 0..n { into.put8(at + k, val) }
+            wrote += n
+        }
+    }
+    true
+}
+
+/// Applies one PDF stream filter (`how`) to `data`, appending into `into`.
+@overflow(wrap)
+priv fn Vellum.apply_filter(mut v: Vellum, how: Spot, data: marrow.Vein, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if how.says("/Fl") {
+        if data.len < 3 { return false }
+        let was = into.len
+        let _ = inflate(data.window(2, data.len - 2), v.room, MOST, mut into)
+        v.spent += into.len - was
+        let _ = into.grow(64)
+        into.len -= 64
+        return true
+    }
+    if how.says("/ASCIIHex") || how.says("/AHx") {
+        let was = into.len
+        let ok = decode_ascii_hex(data, MOST, mut into)
+        v.spent += into.len - was
+        let _ = into.grow(64)
+        into.len -= 64
+        return ok
+    }
+    if how.says("/ASCII85") || how.says("/A85") {
+        let was = into.len
+        let ok = decode_ascii85(data, MOST, mut into)
+        v.spent += into.len - was
+        let _ = into.grow(64)
+        into.len -= 64
+        return ok
+    }
+    if how.says("/RunLength") || how.says("/RL") {
+        let was = into.len
+        let ok = decode_rle(data, MOST, mut into)
+        v.spent += into.len - was
+        let _ = into.grow(64)
+        into.len -= 64
+        return ok
+    }
+    false
+}
+
 /// Appends what is in a stream, unpacked. `false` if it is packed in a way nobody uses for text.
 @overflow(wrap)
 priv fn Vellum.pour(mut v: Vellum, dict: Spot, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
@@ -219,13 +359,27 @@ priv fn Vellum.pour(mut v: Vellum, dict: Spot, mut into: marrow.Vein) -> bool ne
     let how = v.entry(dict, "/Filter")
     if how.at != 0 && how.says("[") {
         how.at += 1
-        how = v.real(how)
-        let rest = how
-        rest.skip()
-        rest.trim()
-        // Several, one after the other.
-        if !rest.says("]") && how.says("/") { return false }
-        if how.says("]") { how.at = 0 }
+        let f1 = v.real(how)
+        if f1.says("]") { how.at = 0 } else {
+            let rest = f1
+            rest.skip()
+            rest.trim()
+            if rest.says("]") {
+                how = f1
+            } else if f1.says("/") && rest.says("/") {
+                // Two-stage filter chain (e.g. [/ASCII85Decode /FlateDecode]).
+                let f2 = v.real(rest)
+                let after2 = f2
+                after2.skip()
+                after2.trim()
+                if !after2.says("]") { return false }
+                let mid = marrow.Vein.open(MOST + 1_048_576)
+                let ok1 = v.apply_filter(f1, data, mut mid)
+                let ok2 = ok1 && v.apply_filter(f2, mid, mut into)
+                mid.close()
+                return ok2
+            } else { return false }
+        }
     }
     if how.at == 0 {
         len = std.num.min(len, MOST)
@@ -235,14 +389,7 @@ priv fn Vellum.pour(mut v: Vellum, dict: Spot, mut into: marrow.Vein) -> bool ne
         into.len = at + len
         return true
     }
-    if !how.says("/Fl") || len < 3 { return false }
-    let was = into.len
-    // Whatever came out before something went wrong is worth having.
-    let _ = inflate(data.window(2, len - 2), v.room, MOST, mut into)
-    v.spent += into.len - was
-    let _ = into.grow(64)
-    into.len -= 64
-    true
+    v.apply_filter(how, data, mut into)
 }
 
 /// Notes where all objects are. Going through the file is safer than its own list, which is wrong in many.
@@ -765,6 +912,23 @@ priv fn Vellum.under(v: Vellum, dict: Spot, name: Spot) -> Spot needs { std.Unsa
     none
 }
 
+/// Checks whether the PDF declares an encryption dictionary (`/Encrypt` in trailer or `/Filter /Standard` object).
+@overflow(wrap)
+priv fn Vellum.is_encrypted(v: Vellum) -> bool needs { std.Unsafe } {
+    let tail_off = if v.raw.len > 4096 { v.raw.len - 4096 } else { 0 }
+    let tail = Spot { at: v.raw.base + tail_off, end: v.raw.base + v.raw.len }
+    let tr = seek(tail, "trailer")
+    if tr != NONE {
+        let enc = seek(Spot { at: tr, end: tail.end }, "/Encrypt")
+        if enc != NONE && (enc + 8 >= tail.end || edge(peek(enc + 8))) { return true }
+    }
+    for n in 0..v.where_at.len / 8 {
+        let o = v.object(n)
+        if o.at != 0 && v.is(o, "/Filter", "/Standard") { return true }
+    }
+    false
+}
+
 /// Appends the text of a PDF as UTF-16. `room` has `BENCH` bytes and 4 KB more.
 @overflow(wrap)
 pub fn unroll(raw: marrow.Vein, room: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
@@ -775,6 +939,10 @@ pub fn unroll(raw: marrow.Vein, room: marrow.Vein, mut out: marrow.Vein) needs {
     // Place 0 means none.
     let _ = v.shapes.grow(8)
     v.survey()
+    if v.is_encrypted() {
+        for x in [v.where_at, v.attic, v.fonts, v.shapes, v.many, v.slip, v.out, v.tight] { x.close() }
+        return
+    }
     let sheet = marrow.Vein.open(MOST * 2 + 1_048_576)
     for n in 0..v.where_at.len / 8 {
         let o = v.object(n)

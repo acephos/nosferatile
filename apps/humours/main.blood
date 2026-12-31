@@ -1,10 +1,12 @@
-/// `humours`: lightweight native Windows Settings replacement.
+/// `humours`: lightweight native 14-page Windows Settings replacement with sidebar search, 15s display revert, and 15 languages.
 namespace humours
 
 priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
 priv const DT_LEFT: u32 = 0x8824
+priv const DT_CENTER: u32 = 0x0825
 priv const DT_RIGHT: u32 = 0x8826
 priv const REST: u64 = 1
+priv const TIMER_REVERT: u64 = 2
 
 @derive(Copy)
 pub struct App {
@@ -14,12 +16,15 @@ pub struct App {
     pub w: i32
     pub h: i32
     pub flesh: visage.Flesh
+    pub words: litany.Litany
     pub fonts: marrow.Vein
     pub veil: visage.Veil
     pub rect: marrow.Vein
     pub scratch: marrow.Vein
     pub page: u32
     pub nightlight: bool
+    pub revert: DisplayRevertPlan
+    pub search: marrow.Vein
     pub cards: Cards
     pub scroll: i32
     pub looks_msg: u32
@@ -40,7 +45,7 @@ priv fn App.make_fonts(a: App) needs { marrow.Win, std.Unsafe, visage.Gui, litan
         if a.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(a.fonts.get64(i * 8)) }
         let face = a.scratch; face.len = 0
         a.flesh.write_voice(mut face)
-        let sz: i32 = if i == 0 { 26 } else if i == 1 { 40 } else if i == 2 { 22 } else { 25 }
+        let sz: i32 = if i == 0 { 25 } else if i == 1 { 36 } else if i == 2 { 21 } else { 24 }
         let wt: i32 = if i == 1 || i == 3 { 600 } else { 400 }
         a.fonts.put64(i * 8, visage.Gui.font(0 - (sz * a.dpi + 96) / 192, 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
     }
@@ -54,35 +59,69 @@ priv fn App.text_v(a: App, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how
     let _ = visage.Gui.draw_text(a.veil.dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(a.rect.base), how)
 }
 
+// Tells: text_s 0
 @overflow(wrap)
 priv fn App.text_s(a: App, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
-    let v = a.scratch; v.len = 0; v.write(s)
+    let v = a.scratch; v.len = 0; a.words.tell(mut v, s)
     a.text_v(f, col, x, y, r, d, how, v)
 }
 
 @overflow(wrap)
-priv fn App.load_page(mut a: App, pg: u32) needs { marrow.Win, std.Unsafe, visage.Gui, SysApi, hemogram.Kernel, hemogram.MemApi, hemogram.NetApi } {
+priv fn launch_uri(h: u64, uri: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let u = marrow.Vein.open(256); u.write(uri)
+    let _ = visage.Gui.run(h, .None, u.sealed(), .None, .None, 1)
+    u.close()
+}
+
+@overflow(wrap)
+priv fn launch_sibling(h: u64, exe_name: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let ph = marrow.Vein.open(512); let _ = ph.grow(512)
+    ph.len = marrow.Win.program_path(0, marrow.addr(ph.base), 256).to_u64() * 2
+    while ph.len >= 2 && ph.get16(ph.len - 2) != 92 { ph.len -= 2 }
+    ph.write(exe_name)
+    if marrow.Win.attributes(ph.sealed()) != 0xFFFF_FFFF { let _ = visage.Gui.run(h, .None, ph.sealed(), .None, .None, 1) }
+    ph.close()
+}
+
+@overflow(wrap)
+priv fn App.load_page(mut a: App, pg: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, SysApi, hemogram.Kernel, hemogram.MemApi } {
     a.page = pg
     a.scroll = 0
-    if pg == PG_DISPLAY {
+    if pg == PG_OVERVIEW { read_overview(mut a.cards) }
+    else if pg == PG_SOUND { read_sound(mut a.cards) }
+    else if pg == PG_DISPLAY {
         read_displays(mut a.cards)
         let v = a.scratch; v.len = 0
         if a.nightlight { v.write("On - 3800K warm  (click to toggle)") } else { v.write("Off - 6500K neutral  (click to toggle)") }
         a.cards.push_s("Night Light (gamma ramp)", v)
-    } else if pg == PG_SOUND { read_sound(mut a.cards) }
+        a.cards.push_ss("Windows Display settings", "Click to open ms-settings:display")
+    }
     else if pg == PG_POWER { read_power_storage(mut a.cards) }
     else if pg == PG_NETWORK { read_network(mut a.cards) }
+    else if pg == PG_WIFI { read_wifi(mut a.cards) }
+    else if pg == PG_BLUETOOTH { read_bluetooth(mut a.cards) }
+    else if pg == PG_PERSONAL { read_personalization(a.flesh, mut a.cards) }
     else if pg == PG_APPS { read_apps(mut a.cards) }
-    else if pg == PG_ABOUT { read_about(mut a.cards) }
-    else {
-        a.cards.clear()
-        let v = a.scratch; v.len = 0
-        if a.flesh.light { v.write("Light") } else { v.write("Dark") }
-        a.cards.push_s("Active appearance", v)
-        v.len = 0; v.write("Click to open philtre.exe")
-        a.cards.push_s("Glass dock, theme & accents", v)
-    }
+    else if pg == PG_PROXY { read_proxy_vpn(mut a.cards) }
+    else if pg == PG_SECURITY { read_security(mut a.cards) }
+    else if pg == PG_UPDATE { read_update(mut a.cards) }
+    else if pg == PG_BAR { read_bar_options(mut a.cards) }
+    else { read_updater(mut a.cards) }
     a.spoil()
+}
+
+@overflow(wrap)
+priv fn App.page_matches_search(a: App, pg: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    if a.search.len == 0 { return true }
+    let nm = marrow.Vein.open(128)
+    a.words.tell(mut nm, page_name(pg))
+    let ok = contains_ci(nm, a.search)
+    if !ok {
+        nm.len = 0; nm.write(page_name(pg))
+        ok = contains_ci(nm, a.search)
+    }
+    nm.close()
+    ok
 }
 
 @overflow(wrap)
@@ -91,41 +130,85 @@ priv fn App.paint(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, visage
     if a.w > 0 && a.h > 0 && a.veil.fit(dc, a.w, a.h) {
         a.veil.block(0, 0, a.w, a.h, a.flesh.back)
         let _ = visage.Gui.see_through(a.veil.dc, 1)
-        let nw = a.px(190)
+        let nw = a.px(210)
         a.veil.block(0, 0, nw, a.h, visage.mix(a.flesh.back, a.flesh.card(), 50))
         a.veil.block(nw - 1, 0, nw, a.h, a.flesh.line)
 
-        let ih = a.px(38)
-        for i in 0..PG_COUNT {
-            let y = a.px(14) + i.to_i32() * (ih + a.px(4))
-            if i == a.page {
-                a.veil.round(a.px(8).to_f64(), y.to_f64(), (nw - a.px(17)).to_f64(), ih.to_f64(), a.px(6).to_f64(), a.flesh.active)
-                a.veil.block(a.px(10), y + a.px(8), a.px(13), y + ih - a.px(8), a.flesh.accent)
-            }
-            let col = if i == a.page { a.flesh.text } else { a.flesh.quiet }
-            let f: u64 = if i == a.page { 3 } else { 0 }
-            if i == PG_DISPLAY { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "Display") }
-            else if i == PG_SOUND { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "Sound") }
-            else if i == PG_POWER { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "Power & Storage") }
-            else if i == PG_NETWORK { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "Network") }
-            else if i == PG_APPS { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "Installed Apps") }
-            else if i == PG_PERSONAL { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "Personalization") }
-            else { a.text_s(f, col, a.px(22), y, nw - a.px(10), y + ih, DT_LEFT, "About") }
+        // Sidebar search box at top
+        let sx = a.px(10); let sy = a.px(10); let sw = nw - a.px(20); let sh = a.px(30)
+        a.veil.round(sx.to_f64(), sy.to_f64(), sw.to_f64(), sh.to_f64(), a.px(6).to_f64(), a.flesh.line)
+        a.veil.round((sx + 1).to_f64(), (sy + 1).to_f64(), (sw - 2).to_f64(), (sh - 2).to_f64(), a.px(5).to_f64(), a.flesh.card())
+        if a.search.len > 0 {
+            a.text_v(2, a.flesh.text, sx + a.px(10), sy, sx + sw - a.px(8), sy + sh, DT_LEFT, a.search)
+        } else {
+            a.text_s(2, a.flesh.quiet, sx + a.px(10), sy, sx + sw - a.px(8), sy + sh, DT_LEFT, "Search settings...")
         }
 
-        // Content cards
+        // 14 sidebar pages (filtered by search)
+        let ih = a.px(34)
+        let row_y = sy + sh + a.px(8)
+        for i in 0..PG_COUNT {
+            if !a.page_matches_search(i) { continue }
+            if i == a.page {
+                a.veil.round(a.px(8).to_f64(), row_y.to_f64(), (nw - a.px(17)).to_f64(), ih.to_f64(), a.px(6).to_f64(), a.flesh.active)
+                a.veil.block(a.px(10), row_y + a.px(7), a.px(13), row_y + ih - a.px(7), a.flesh.accent)
+            }
+            let col = if i == a.page { a.flesh.text } else { a.flesh.quiet }
+            let f: u64 = if i == a.page { 3 } else { 2 }
+            if i == PG_OVERVIEW { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Overview") }
+            else if i == PG_SOUND { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Sound") }
+            else if i == PG_DISPLAY { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Display") }
+            else if i == PG_POWER { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Power & Storage") }
+            else if i == PG_NETWORK { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Network") }
+            else if i == PG_WIFI { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Wi-Fi") }
+            else if i == PG_BLUETOOTH { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Bluetooth") }
+            else if i == PG_PERSONAL { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Personalization") }
+            else if i == PG_APPS { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Installed Apps") }
+            else if i == PG_PROXY { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Proxy & VPN") }
+            else if i == PG_SECURITY { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Security") }
+            else if i == PG_UPDATE { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Windows Update") }
+            else if i == PG_BAR { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Bar Options") }
+            else { a.text_s(f, col, a.px(22), row_y, nw - a.px(10), row_y + ih, DT_LEFT, "Updater") }
+            row_y += ih + a.px(2)
+        }
+
+        // Right page heading + Open in Windows button
         let cx = nw + a.px(20)
         let cw = std.num.max(a.w - cx - a.px(20), a.px(240))
-        let ch = a.px(52)
-        let gap = a.px(8)
-        let y0 = a.px(18)
+        let hdr_y = a.px(14)
+        let hdr_h = a.px(36)
+        let ptitle = a.scratch; ptitle.len = 0; a.words.tell(mut ptitle, page_name(a.page))
+        a.text_v(1, a.flesh.text, cx, hdr_y, cx + cw - a.px(160), hdr_y + hdr_h, DT_LEFT, ptitle)
+        let obx = cx + cw - a.px(152)
+        a.veil.round(obx.to_f64(), (hdr_y + a.px(4)).to_f64(), a.px(152).to_f64(), a.px(28).to_f64(), a.px(6).to_f64(), a.flesh.card())
+        a.text_s(2, a.flesh.accent, obx, hdr_y + a.px(4), obx + a.px(152), hdr_y + a.px(32), DT_CENTER, "Windows Settings")
+
+        let y0 = hdr_y + hdr_h + a.px(10)
+        // Optional 15-second display revert banner
+        if a.revert.active {
+            let bh = a.px(44)
+            a.veil.round(cx.to_f64(), y0.to_f64(), cw.to_f64(), bh.to_f64(), a.px(6).to_f64(), a.flesh.accent)
+            let btxt = a.scratch; btxt.len = 0
+            btxt.write("Keep display changes? Reverting in "); btxt.write_u64(a.revert.seconds_left.to_u64()); btxt.write("s  (click to keep)")
+            a.text_v(3, if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF }, cx + a.px(14), y0, cx + cw - a.px(14), y0 + bh, DT_LEFT, btxt)
+            y0 += bh + a.px(10)
+        }
+
+        // Content cards (also filtered by search when on Installed Apps or general list)
+        let ch = a.px(48)
+        let gap = a.px(7)
+        let shown: i32 = 0
         for i in 0..a.cards.count {
-            let y = y0 + i.to_i32() * (ch + gap) - a.scroll
-            if y + ch < 0 || y > a.h { continue }
+            let kk = a.cards.key(i)
+            let vv = a.cards.val(i)
+            if a.search.len > 0 && a.page == PG_APPS && !contains_ci(kk, a.search) && !contains_ci(vv, a.search) { continue }
+            let y = y0 + shown * (ch + gap) - a.scroll
+            shown += 1
+            if y + ch < y0 || y > a.h { continue }
             a.veil.round(cx.to_f64(), y.to_f64(), cw.to_f64(), ch.to_f64(), a.px(7).to_f64(), a.flesh.line)
             a.veil.round((cx + 1).to_f64(), (y + 1).to_f64(), (cw - 2).to_f64(), (ch - 2).to_f64(), a.px(6).to_f64(), a.flesh.card())
-            a.text_v(3, a.flesh.text, cx + a.px(14), y, cx + cw / 2, y + ch, DT_LEFT, a.cards.key(i))
-            a.text_v(0, a.flesh.quiet, cx + cw / 2, y, cx + cw - a.px(14), y + ch, DT_RIGHT, a.cards.val(i))
+            a.text_v(3, a.flesh.text, cx + a.px(14), y, cx + cw * 45 / 100, y + ch, DT_LEFT, kk)
+            a.text_v(2, a.flesh.quiet, cx + cw * 45 / 100, y, cx + cw - a.px(14), y + ch, DT_RIGHT, vv)
         }
         let _ = visage.Brushes.copy_over(dc, 0, 0, a.w, a.h, a.veil.dc, 0, 0, 0x00CC_0020)
     }
@@ -135,7 +218,7 @@ priv fn App.paint(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, visage
 @c_fn("nf_proc")
 @overflow(wrap)
 pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
-    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, litany.Choir, SysApi, hemogram.Kernel, hemogram.MemApi, hemogram.NetApi } {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, litany.Choir, SysApi, hemogram.Kernel, hemogram.MemApi } {
         if m == 0x14 { return 1 }
         if m == 2 { visage.remember(h, "Humours"); visage.Gui.quit(0); return 0 }
         let at = visage.Gui.get_long(h, -21)
@@ -145,52 +228,143 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
         let out: u64 = USUALLY
         if m == 5 { a.w = low16(l); a.h = hi16(l); a.spoil(); out = 0 }
         else if m == 15 { a.paint(); let _ = visage.Gui.timer(h, REST, 1000, 0); out = 0 }
-        else if m == 0x113 && w == REST { let _ = visage.Gui.no_timer(h, REST); a.veil.drop(); out = 0 }
-        else if m == 0x201 {
-            let x = low16(l); let y = hi16(l)
-            if x < a.px(190) {
-                let idx = (y - a.px(14)) / (a.px(38) + a.px(4))
-                if idx >= 0 && idx.to_u32() < PG_COUNT { a.load_page(idx.to_u32()) }
+        else if m == 0x113 && w == REST { let _ = visage.Gui.no_timer(h, REST); a.veil.thin(); out = 0 }
+        else if m == 0x113 && w == TIMER_REVERT {
+            if a.revert.tick() {
+                let _ = visage.Gui.no_timer(h, TIMER_REVERT)
+                let _ = SysApi.apply_disp_mode(a.revert.prev_w, a.revert.prev_h, a.revert.prev_hz)
+                a.load_page(PG_DISPLAY)
             } else {
-                let card_idx = (y - a.px(18) + a.scroll) / a.px(60)
-                if card_idx >= 0 && card_idx.to_u64() < a.cards.count {
-                    if a.page == PG_DISPLAY && card_idx.to_u64() == a.cards.count - 1 {
-                        a.nightlight = !a.nightlight
-                        let _ = SysApi.set_nightlight(if a.nightlight { 1 } else { 0 })
-                        a.load_page(PG_DISPLAY)
-                    } else if a.page == PG_SOUND {
-                        let mut_m: i32 = 0
-                        let cur = SysApi.get_vol(mut mut_m)
-                        if cur >= 0 {
-                            if card_idx == 0 { let _ = SysApi.set_vol(std.num.min(cur + 10, 100), -1) }
-                            else if card_idx == 1 { let _ = SysApi.set_vol(-1, if mut_m != 0 { 0 } else { 1 }) }
-                            else if card_idx == 2 { let _ = SysApi.set_vol(std.num.max(cur - 10, 0), -1) }
-                            a.load_page(PG_SOUND)
+                a.spoil()
+            }
+            out = 0
+        } else if m == 0x201 {
+            let x = low16(l); let y = hi16(l)
+            let nw = a.px(210)
+            if x < nw {
+                let sy0 = a.px(48)
+                let step = a.px(36)
+                if y >= sy0 {
+                    let row = (y - sy0) / step
+                    let vis: i32 = 0
+                    for i in 0..PG_COUNT {
+                        if !a.page_matches_search(i) { continue }
+                        if vis == row { a.load_page(i); break }
+                        vis += 1
+                    }
+                }
+            } else {
+                let cx = nw + a.px(20)
+                let cw = std.num.max(a.w - cx - a.px(20), a.px(240))
+                if y >= a.px(14) && y < a.px(50) && x >= cx + cw - a.px(156) {
+                    launch_uri(h, windows_uri_for(a.page))
+                } else if a.revert.active && y >= a.px(60) && y < a.px(108) {
+                    a.revert.confirm()
+                    let _ = visage.Gui.no_timer(h, TIMER_REVERT)
+                    a.spoil()
+                } else {
+                    let y0 = a.px(60) + (if a.revert.active { a.px(54) } else { 0 })
+                    let card_idx = (y - y0 + a.scroll) / a.px(55)
+                    if card_idx >= 0 && card_idx.to_u64() < a.cards.count {
+                        let ci = card_idx.to_u64()
+                        if a.page == PG_DISPLAY && ci + 2 == a.cards.count {
+                            a.nightlight = !a.nightlight
+                            let _ = SysApi.set_nightlight(if a.nightlight { 1 } else { 0 })
+                            a.load_page(PG_DISPLAY)
+                        } else if a.page == PG_DISPLAY && ci + 1 == a.cards.count {
+                            launch_uri(h, "ms-settings:display")
+                        } else if a.page == PG_DISPLAY && marrow.is(a.cards.key(ci), "Mode") {
+                            let nw: u32 = 0; let nh: u32 = 0; let nhz: u32 = 0
+                            if parse_disp_mode_card(a.cards.val(ci), mut nw, mut nh, mut nhz) {
+                                let pw: u32 = 0; let ph: u32 = 0; let phz: u32 = 0
+                                if SysApi.cur_disp_mode(mut pw, mut ph, mut phz) != 0 && (pw != nw || ph != nh || phz != nhz) {
+                                    if SysApi.apply_disp_mode(nw, nh, nhz) != 0 {
+                                        a.revert = DisplayRevertPlan.begin(pw, ph, phz, nw, nh, nhz)
+                                        let _ = visage.Gui.timer(h, TIMER_REVERT, 1000, 0)
+                                        a.load_page(PG_DISPLAY)
+                                    }
+                                }
+                            }
+                        } else if a.page == PG_SOUND {
+                            let mut_m: i32 = 0
+                            let cur = SysApi.get_vol(mut mut_m)
+                            if cur >= 0 {
+                                let nv: i32 = cur; let nm = mut_m != 0
+                                if card_idx == 0 { sound_change_plan(cur, 10, nm, false, mut nv, mut nm); let _ = SysApi.set_vol(nv, -1) }
+                                else if card_idx == 1 { sound_change_plan(cur, 0, nm, true, mut nv, mut nm); let _ = SysApi.set_vol(-1, if nm { 1 } else { 0 }) }
+                                else if card_idx == 2 { sound_change_plan(cur, -10, nm, false, mut nv, mut nm); let _ = SysApi.set_vol(nv, -1) }
+                                a.load_page(PG_SOUND)
+                            }
+                        } else if a.page == PG_POWER && card_idx == 0 {
+                            let _ = SysApi.set_plan(power_next_plan(SysApi.get_plan()))
+                            a.load_page(PG_POWER)
+                        } else if a.page == PG_PROXY && card_idx == 0 {
+                            let cur_p = SysApi.reg_dword(1, a.scratch.window(0, 0).sealed(), a.scratch.window(0, 0).sealed(), 0)
+                            let pk = marrow.Vein.open(256); pk.write("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+                            let vn = marrow.Vein.open(64); vn.write("ProxyEnable")
+                            let en = SysApi.reg_dword(1, pk.sealed(), vn.sealed(), 0)
+                            pk.close(); vn.close()
+                            let _ = cur_p
+                            let _ = SysApi.set_proxy(proxy_toggle_plan(en))
+                            a.load_page(PG_PROXY)
+                        } else if a.page == PG_WIFI && ci + 1 < a.cards.count {
+                            let kk = a.cards.key(ci)
+                            if marrow.starts(kk, "Wi-Fi: ") {
+                                let prof = marrow.Vein.open(256); prof.append(kk.window(14, kk.len - 14))
+                                let is_conn = marrow.holds(a.cards.val(ci), "(connected)")
+                                let _ = SysApi.wifi_toggle(prof.sealed(), if is_conn { 1 } else { 0 })
+                                prof.close()
+                                a.load_page(PG_WIFI)
+                            }
+                        } else if a.page == PG_APPS {
+                            // Map visible filtered index back to real card index
+                            let vis: i32 = 0
+                            for ai in 0..a.cards.count {
+                                let kk = a.cards.key(ai); let vv = a.cards.val(ai)
+                                if a.search.len > 0 && !contains_ci(kk, a.search) && !contains_ci(vv, a.search) { continue }
+                                if vis == card_idx {
+                                    let ucmd = marrow.Vein.open(1024)
+                                    if find_app_uninstall(kk, mut ucmd) {
+                                        let _ = SysApi.launch_cmd(ucmd.sealed())
+                                    } else {
+                                        launch_uri(h, "ms-settings:appsfeatures")
+                                    }
+                                    ucmd.close()
+                                    break
+                                }
+                                vis += 1
+                            }
+                        } else if a.page == PG_PERSONAL && card_idx == 1 {
+                            if SysApi.pick_wallpaper(h) != 0 { a.load_page(PG_PERSONAL) }
+                        } else if a.page == PG_PERSONAL && card_idx == 2 { launch_sibling(h, "philtre.exe") }
+                        else if a.page == PG_PERSONAL && card_idx == 3 { launch_uri(h, "ms-settings:personalization") }
+                        else if a.page == PG_BAR && card_idx == 3 { launch_sibling(h, "philtre.exe") }
+                        else if a.page == PG_BAR && card_idx == 4 { launch_sibling(h, "sigil.exe") }
+                        else if (a.page == PG_WIFI || a.page == PG_BLUETOOTH || a.page == PG_PROXY || a.page == PG_SECURITY || a.page == PG_UPDATE)
+                            && ci + 1 == a.cards.count
+                        {
+                            launch_uri(h, windows_uri_for(a.page))
                         }
-                    } else if a.page == PG_POWER && card_idx == 0 {
-                        let next_p = (SysApi.get_plan() + 1) % 3
-                        let _ = SysApi.set_plan(next_p)
-                        a.load_page(PG_POWER)
-                    } else if a.page == PG_PERSONAL && card_idx == 1 {
-                        let ph = marrow.Vein.open(512); let _ = ph.grow(512)
-                        ph.len = marrow.Win.program_path(0, marrow.addr(ph.base), 256).to_u64() * 2
-                        while ph.len >= 2 && ph.get16(ph.len - 2) != 92 { ph.len -= 2 }
-                        ph.write("philtre.exe")
-                        if marrow.Win.attributes(ph.sealed()) != 0xFFFF_FFFF { let _ = visage.Gui.run(h, .None, ph.sealed(), .None, .None, 1) }
-                        ph.close()
                     }
                 }
             }
             out = 0
         } else if m == 0x20A {
             let delta = hi16(w)
-            let max_s = std.num.max(a.cards.count.to_i32() * a.px(60) - std.num.max(a.h - a.px(36), 0), 0)
+            let max_s = std.num.max(a.cards.count.to_i32() * a.px(55) - std.num.max(a.h - a.px(80), 0), 0)
             a.scroll = std.num.max(std.num.min(a.scroll - delta * a.px(90) / 120, max_s), 0)
             a.spoil(); out = 0
         } else if m == 0x100 {
-            if w == 27 { let _ = visage.Gui.destroy(h); out = 0 }
-            else if w == 38 && a.page > 0 { a.load_page(a.page - 1); out = 0 }
+            if w == 27 {
+                if a.search.len > 0 { a.search.len = 0; a.spoil() } else { let _ = visage.Gui.destroy(h) }
+                out = 0
+            } else if w == 38 && a.page > 0 { a.load_page(a.page - 1); out = 0 }
             else if w == 40 && a.page + 1 < PG_COUNT { a.load_page(a.page + 1); out = 0 }
+        } else if m == 0x102 {
+            let ch = (w & 0xFFFF).to_u16()
+            if ch == 8 { if a.search.len >= 2 { a.search.len -= 2; a.scroll = 0; a.spoil() } }
+            else if ch >= 32 && ch < 127 && a.search.len < 64 { a.search.ink(ch); a.scroll = 0; a.spoil() }
+            out = 0
         } else if m == a.looks_msg && a.looks_msg != 0 {
             a.flesh = visage.Flesh.wear(); a.make_fonts(); a.flesh.frame(h); a.spoil(); out = 0
         }
@@ -201,7 +375,7 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
 
 @overflow(wrap)
 pub fn main() -> u8 {
-    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, SysApi, hemogram.Kernel, hemogram.MemApi, hemogram.NetApi } {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, SysApi, hemogram.Kernel, hemogram.MemApi } {
         let line = marrow.command_line()
         let at: u64 = 0
         let _ = marrow.next_word(line, mut at)
@@ -210,23 +384,27 @@ pub fn main() -> u8 {
             let _ = SysApi.set_nightlight(1)
             return 0
         }
-        let pg = if arg.len > 0 { page_for(arg) } else { PG_ABOUT }
+        let pg = if arg.len > 0 { page_for(arg) } else { PG_OVERVIEW }
         let h = visage.conjure("Humours", 0)
         if h == 0 { return 1 }
-        let how = visage.size_up(h, "Humours", 920, 620)
+        let how = visage.size_up(h, "Humours", 960, 640)
         let home_v = marrow.Vein.open(4096); let _ = home_v.grow(4096)
         let rect_v = marrow.Vein.open(4096); let _ = rect_v.grow(256)
         let fonts_v = marrow.Vein.open(64); let _ = fonts_v.grow(64)
         let a = App {
             home: home_v.base, window: h, dpi: visage.Gui.dpi(h).to_i32(), w: 0, h: 0,
-            flesh: visage.Flesh.wear(), fonts: fonts_v, veil: visage.Veil.none(),
+            flesh: visage.Flesh.wear(), words: litany.Litany.open(),
+            fonts: fonts_v, veil: visage.Veil.none(),
             rect: rect_v, scratch: marrow.Vein.open(16_384),
-            page: pg, nightlight: false, cards: Cards.new(), scroll: 0,
+            page: pg, nightlight: false,
+            revert: DisplayRevertPlan { active: false, seconds_left: 0, prev_w: 0, prev_h: 0, prev_hz: 0, next_w: 0, next_h: 0, next_hz: 0 },
+            search: marrow.Vein.open(128),
+            cards: Cards.new(), scroll: 0,
             looks_msg: visage.omen(h, "WinRustStyleChanged"),
         }
         visage.inherit()
         a.make_fonts()
-        let t = a.scratch; t.len = 0; t.write("Humours - Settings")
+        let t = a.scratch; t.len = 0; a.words.tell(mut t, "Humours - Settings")
         let _ = visage.Gui.title(h, t.sealed())
         a.flesh.frame(h)
         a.load_page(pg)
@@ -234,7 +412,12 @@ pub fn main() -> u8 {
         let _ = visage.Gui.set_long(h, -21, a.home)
         let _ = visage.Gui.show(h, how)
         let _ = visage.Gui.paint_now(h)
-        visage.live()
+        let msg = marrow.Vein.open(64); let _ = msg.grow(64)
+        let to = marrow.addr(msg.base)
+        while visage.Gui.next_message(to, 0, 0, 0) > 0 {
+            let _ = SysApi.translate(to)
+            let _ = visage.Gui.dispatch(to)
+        }
         0
     }
 }

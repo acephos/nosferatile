@@ -37,3 +37,64 @@ test "SHA-256 NIST vector, strict dev-download ID parsing, JSON field extraction
         msg.close(); dig.close(); hex.close(); w.close(); empty.close(); err.close(); st.close(); js.close(); val.close()
     }
 }
+
+test "manifest parsing, traversal refusal, semver rollback guard, directory verification, and atomic swap/recovery" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, signet.Wax, HttpApi } {
+        // Semver comparison and rollback/partial-update guard (#429 / #648)
+        let s = marrow.Vein.open(64)
+        litany.scrawl(mut s, "v0.10.0"); let v10 = parse_semver(s)
+        s.len = 0; litany.scrawl(mut s, "v0.9.9"); let v9 = parse_semver(s)
+        s.len = 0; litany.scrawl(mut s, "v0.8.3"); let v3 = parse_semver(s)
+        s.len = 0; litany.scrawl(mut s, "v0.8.4"); let v4 = parse_semver(s)
+        s.len = 0; litany.scrawl(mut s, "v0.8.5"); let v5 = parse_semver(s)
+        s.len = 0; litany.scrawl(mut s, "0.5.4"); assert parse_semver(s) == 0
+        assert v10 > v9 && v5 > v4 && v4 > v3
+        assert version_action(v4, v3, v4) == ACT_PROCEED
+        assert version_action(v3, v3, v4) == ACT_ROLLBACK
+        assert version_action(v4, v4, v4) == ACT_UP_TO_DATE
+        assert version_action(v5, v4, v4) == ACT_PROCEED
+
+        // Manifest parsing + unsafe filename refusal
+        let good = marrow.Vein.open(512)
+        litany.scrawl(mut good, "winrust-manifest 1\nversion v0.5.4\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad app.exe\n")
+        let mv = marrow.Vein.open(64); let me = marrow.Vein.open(512)
+        assert parse_manifest(good, mut mv, mut me)
+        assert litany.reads(mv, "v0.5.4")
+
+        let bad = marrow.Vein.open(512)
+        litany.scrawl(mut bad, "winrust-manifest 1\nversion v1\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad ..\\evil.exe\n")
+        assert !parse_manifest(bad, mut mv, mut me)
+        bad.len = 0; litany.scrawl(mut bad, "winrust-manifest 1\nversion v1\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad evil.dll\n")
+        assert !parse_manifest(bad, mut mv, mut me)
+
+        // Isolated temp directory: verify_manifest_dir + atomic swap_exe + interrupted recover_exe
+        let dir = litany.whereabouts("TEMP"); dir.write("\\zz-nosferatile-transfusion")
+        let _ = marrow.Win.make_folder(dir.sealed(), .None)
+        let app = marrow.Vein.open(1024); app.append(dir); app.write("\\app.exe")
+        let neu = marrow.Vein.open(1024); neu.append(dir); neu.write("\\new.exe")
+        let old = marrow.Vein.open(1024); old.append(dir); old.write("\\app.exe.old")
+        let b_abc = marrow.Vein.open(16); litany.scrawl(mut b_abc, "abc")
+        let b_new = marrow.Vein.open(16); litany.scrawl(mut b_new, "v2-bytes")
+        assert litany.inscribe(app, b_abc) == 0
+        assert litany.inscribe(neu, b_new) == 0
+
+        let vout = marrow.Vein.open(1024)
+        assert verify_manifest_dir(good, dir, mut vout)
+
+        // Atomic swap replaces app.exe with new.exe and saves old version to app.exe.old
+        assert swap_exe(neu, app)
+        let cur = litany.read_whole(app); assert cur.base != 0 && litany.reads(cur, "v2-bytes"); litany.furl(cur)
+        let bak = litany.read_whole(old); assert bak.base != 0 && litany.reads(bak, "abc"); litany.furl(bak)
+        // Interrupted swap recovery: delete live app.exe and recover from app.exe.old
+        assert HttpApi.del_file(app.sealed()) != 0
+        assert recover_exe(app)
+        let rec = litany.read_whole(app); assert rec.base != 0 && litany.reads(rec, "abc"); litany.furl(rec)
+
+        // Cleanup
+        let _ = HttpApi.del_file(app.sealed())
+        let _ = HttpApi.del_file(neu.sealed())
+        let _ = HttpApi.del_file(old.sealed())
+        let _ = marrow.Win.remove_folder(dir.sealed())
+        s.close(); good.close(); bad.close(); mv.close(); me.close(); dir.close(); app.close(); neu.close(); old.close(); b_abc.close(); b_new.close(); vout.close()
+    }
+}

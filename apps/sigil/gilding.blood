@@ -73,13 +73,13 @@ pub fn Codex.dress(mut b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, lit
 
 /// A shape in pixels, `round` across its corners at 96 dots per inch.
 @overflow(wrap)
-priv fn Codex.shape(b: Codex, at: Pane, round: i32, colour: u32) needs { std.Unsafe } {
+priv fn Codex.shape(b: Codex, at: Pane, round: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
     if b.flesh.square || round == 0 { b.veil.block(at.x, at.y, at.r, at.d, colour) } else { b.veil.round(at.x.to_f64(), at.y.to_f64(), (at.r - at.x).to_f64(), (at.d - at.y).to_f64(), b.px(round).to_f64() / 2.0, colour) }
 }
 
 /// The same with an edge one pixel wide.
 @overflow(wrap)
-priv fn Codex.framed(b: Codex, at: Pane, round: i32, edge: u32, inside: u32) needs { std.Unsafe } {
+priv fn Codex.framed(b: Codex, at: Pane, round: i32, edge: u32, inside: u32) needs { std.Unsafe, visage.Gui } {
     b.shape(at, round, edge)
     let in_ = Pane { x: at.x + 1, y: at.y + 1, r: at.r - 1, d: at.d - 1 }
     if b.flesh.square { b.shape(in_, 0, inside) } else { b.veil.round(in_.x.to_f64(), in_.y.to_f64(), (in_.r - in_.x).to_f64(), (in_.d - in_.y).to_f64(), b.px(round).to_f64() / 2.0 - 1.0, inside) }

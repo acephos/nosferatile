@@ -372,3 +372,110 @@ test "only the internet and blocked sites leave a mark" {
         assert zone_of("") == 0
     }
 }
+
+test "the desktop's cells fill a monitor" {
+    provide { marrow.Win, std.Unsafe } {
+        assert floor_by(-1, 10) == -1
+        assert ceil_by(-1, 10) == 0
+        assert ceil_by(11, 10) == 2
+        assert wide_cell(1920, 78) == 80
+        assert wide_cell(90, 78) == 78
+        let g = Grid.new()
+        // A main monitor of 10 by 5 cells and one on its left with a lattice of its own.
+        g.add(Area.new(0, 0, 800, 500, 0, 0, 80, 100))
+        g.add(Area.new(-1000, 0, 0, 450, -1000, 8, 90, 100))
+        assert g.area(0).size() == 50
+        // 1000 / 90 leaves less than five sixths of a column.
+        assert g.area(1).cols == 11
+        assert g.area(1).rows == 4
+        assert g.cells == 94
+        g.clear()
+        let x: i32 = 0
+        let y: i32 = 0
+        g.corner(6, mut x, mut y)
+        assert x == 80 && y == 100
+        assert g.cell(85, 95) == 6
+        assert g.cell(-1000, 8) == 50
+        assert g.cell(5000, 5) == NO
+        g.take(6)
+        let n = g.near(80, 100, true)
+        g.corner(n, mut x, mut y)
+        assert (x == 0 && y == 100) || (x == 80 && y == 0)
+        // A column that nearly fits is moved in.
+        let a = Area.new(0, 0, 475, 100, 0, 0, 80, 100)
+        assert a.tucked && a.cols == 6 && a.x_of(5) == 395 && a.col_at(395) == 5 && a.x_of(4) == 320
+        g.close()
+    }
+}
+
+@overflow(wrap)
+priv fn places(s: str, mut out: Seats) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    litany.scrawl(mut v, s)
+    let ok = out.read(v)
+    if ok { let w = marrow.Vein.open(4096); out.write(mut w, true); assert litany.reads(w, s); w.close() }
+    v.close()
+    ok
+}
+
+test "the file of places is read whole or not at all" {
+    provide { marrow.Win, std.Unsafe } {
+        let s = Seats.new()
+        assert places("10\t-20\ta b.txt\n0\t0\tx\n", mut s)
+        assert s.count == 2 && says(s.name(0), "a b.txt") && s.at(0).get32(4).to_i32() == -20
+        assert places("#cell\t80\t100\n1\t2\tx\n", mut s)
+        assert s.cw == 80 && s.ch == 100 && s.count == 1
+        for bad in ["", "1\t2\tx", "1\t2\n", "1\ta\tx\n", "1\t2\tx\n1\t2\ty\n", "1\t2\tx\n3\t4\tX\n", "#cell\t8\t100\n1\t2\tx\n", "2000000\t2\tx\n"] { assert !places(bad, mut s); assert s.count == 0 }
+        s.close()
+    }
+}
+
+test "icons keep their places and give way to nobody" {
+    provide { marrow.Win, std.Unsafe, Dirs } {
+        let g = Grid.new()
+        g.add(Area.new(0, 0, 300, 300, 0, 0, 100, 100))
+        let r = Roster.new()
+        for name in ["a", "b", "c", "d"] { let _ = r.add(text(name), 0x20, 0, 0) }
+        r.arrange(Order { col: 0, down: false, by: 0, mixed: false }, true, true, Days.at(2026, 11, 18, 0), nothing())
+        let s = Seats.new()
+        s.put(text("b"), 100, 100)
+        s.put(text("c"), 110, 90)
+        s.put(text("gone"), 0, 0)
+        let seats = marrow.Vein.open(4096)
+        let how = settle_icons(mut g, s, r, mut seats, nothing(), 0, 0)
+        assert how == (LAID_NEW | LAID_MOVED)
+        // b stays, c wanted the same cell and lies beside it, a and d are new.
+        assert seats.get32(8) == 100 && seats.get32(12) == 100
+        assert seats.get32(0) == 0 && seats.get32(4) == 0
+        assert seats.get32(16) != 100 || seats.get32(20) != 100
+        // What was just made comes to where it was asked for.
+        s.put(text("d"), 0, 200)
+        let _ = settle_icons(mut g, s, r, mut seats, text("d"), 200, 200)
+        assert seats.get32(24) == 200 && seats.get32(28) == 200
+        seats.close(); s.close(); g.close()
+    }
+}
+
+test "desktop icon groups, slideshow config, and shortcut-arrow plan round-trip" {
+    provide { marrow.Win, std.Unsafe } {
+        let g = DeskGroups.new()
+        let src = marrow.Vein.open(512)
+        litany.scrawl(mut src, "group\t40\t60\t280\t240\tGames\nmember\tVALORANT.lnk\nmember\tSteam.lnk\n")
+        assert g.read(src) && g.count == 1
+        assert says(g.title(0), "Games")
+        assert g.owner_of(text("VALORANT.lnk")) == 0
+        assert g.owner_of(text("Other.txt")) == NO
+        let back = marrow.Vein.open(512)
+        g.write(mut back)
+        assert litany.reads(back, "group\t40\t60\t280\t240\tGames\nmember\tVALORANT.lnk\nmember\tSteam.lnk\n")
+
+        let sl = marrow.Vein.open(128); litany.scrawl(mut sl, "C:\\Walls\n120\n")
+        let dir = marrow.Vein.open(256)
+        assert parse_slideshow_cfg(sl, mut dir) == 120_000
+        assert says(dir, "C:\\Walls")
+        assert is_wallpaper_ext(text("bg.jpg")) && is_wallpaper_ext(text("bg.PNG")) && !is_wallpaper_ext(text("notes.txt"))
+        assert shortcut_arrow_value(true).len() > 0 && shortcut_arrow_value(false).len() == 0
+
+        g.close(); src.close(); back.close(); sl.close(); dir.close()
+    }
+}

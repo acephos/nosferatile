@@ -40,9 +40,27 @@ test "dry_run, command splitter, .lnk LinkInfo parser, and desktop policy" {
         assert parse_lnk_target(lnk, mut target)
         assert marrow.is(target, "C:\\Program Files\\FxSound\\FxSound.exe")
 
-        // Desktop policy
+        // Desktop policy & hotkey retry state machine (matches rs-shell)
         assert !desktop_policy_custom(true, true)
         assert desktop_policy_custom(true, false)
+
+        let win_e: u32 = 0x0008_0045
+        let win_d: u32 = 0x0008_0044
+        let applied = NEVER_APPLIED
+        assert wants_hotkey(applied, win_e)
+        applied = hotkey_applied(applied, win_e, false)
+        assert applied == NEVER_APPLIED
+        applied = hotkey_applied(applied, win_e, true)
+        assert !wants_hotkey(applied, win_e)
+        assert wants_hotkey(applied, win_d)
+        assert hotkey_applied(win_e, win_d, false) == win_e
+        assert hotkey_action(1) == HK_SHOW_DESKTOP
+        assert hotkey_action(2) == HK_OPEN_FILES
+        assert hotkey_action(3) == HK_OPEN_LAUNCHER
+        assert hotkey_action(99) == HK_NONE
+
+        // Store StartupTaskState mapping
+        assert !store_state_enabled(0) && !store_state_enabled(1) && store_state_enabled(2) && !store_state_enabled(3) && store_state_enabled(4)
 
         out.close(); cmd.close(); exe.close(); args.close(); lnk.close(); target.close()
     }
@@ -184,6 +202,18 @@ test "what belongs to a sign-in starts once, and nothing else does" {
         put(l.user, once, "*!gone", below(place, "gone.exe"))
         put(l.user, once, "h", leaves(place, "h"))
 
+        // Store (MSIX) startup apps: State 2 (enabled) and 4 (policy-enabled) enlist, State 1 (disabled) skipped
+        let sroot: str = "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\"
+        let b2 = marrow.Vein.open(8); let _ = b2.grow(4); b2.put32(0, 2)
+        let b1 = marrow.Vein.open(8); let _ = b1.grow(4); b1.put32(0, 1)
+        let b4 = marrow.Vein.open(8); let _ = b4.grow(4); b4.put32(0, 4)
+        let k_on = wide(sroot); k_on.write("Contoso.App_8wekyb3d8bbwe\\ContosoTask")
+        let k_off = wide(sroot); k_off.write("Contoso.App_8wekyb3d8bbwe\\DisabledTask")
+        let k_pol = wide(sroot); k_pol.write("Fabrikam.Tool_8wekyb3d8bbwe\\PolicyTask")
+        assert ShellApi.reg_set(l.user, k_on.sealed(), wide("State").sealed(), 4, marrow.addr(b2.base), 4) == 0
+        assert ShellApi.reg_set(l.user, k_off.sealed(), wide("State").sealed(), 4, marrow.addr(b1.base), 4) == 0
+        assert ShellApi.reg_set(l.user, k_pol.sealed(), wide("State").sealed(), 4, marrow.addr(b4.base), 4) == 0
+
         let out = marrow.Vein.open(4_194_304)
         foretell(l, mut out)
         assert marrow.holds(out, "run keys: to be started")
@@ -191,6 +221,9 @@ test "what belongs to a sign-in starts once, and nothing else does" {
         assert marrow.holds(out, "hklm-run32 [twice]: again") && marrow.holds(out, "hklm-run32 [disabled]: off32")
         assert marrow.holds(out, "hkcu-run [missing]: gone") && marrow.holds(out, "hkcu-run [ours]: ours")
         assert marrow.holds(out, "startup-folder: e.cmd") && marrow.holds(out, "startup-folder [disabled]: off.cmd")
+        assert marrow.holds(out, "store-app: contoso.app_8wekyb3d8bbwe\\contosotask")
+        assert marrow.holds(out, "store-app [disabled]: contoso.app_8wekyb3d8bbwe\\disabledtask")
+        assert marrow.holds(out, "store-app: fabrikam.tool_8wekyb3d8bbwe\\policytask")
         assert !marrow.holds(out, "desktop.ini")
 
         assert wake(l) == 6

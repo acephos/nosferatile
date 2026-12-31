@@ -72,20 +72,18 @@ repeats this.
 
 | | rs-launcher | familiar |
 |---|---:|---:|
-| Program size | 7,097,856 B | 588,800 B |
-| Ready after its start | 15.4 ms | 12.7 ms |
-| On screen after the key | 110.2 ms | 17.6 ms |
-| Rows after the first letter | 133.1 ms | 23.9 ms |
-| Private memory, waiting | 4.4 MB | **4.6 MB**, worse |
-| Private memory, with rows | 12.0 MB | 9.6 MB |
-| Private memory, sent away again | 12.0 MB | 8.2 MB |
-| Processor time, whole run | 625 ms | 375 ms |
-| Mod store on screen, median of 5 | 39.0 ms | 32.7 ms |
-| Mod store with its list from GitHub | 247 ms | 104 ms |
-| Private memory with that list | 10.9 MB | **11.0 MB**, worse |
-| Private memory, store closed again | 10.9 MB | 8.3 MB |
-| Looking through the registry, median of 3 | 14.3 s | 3.8 s |
-| Processor time for that | 24.2 s | 13.4 s |
+| Program size | 7,097,856 B | **596,992 B** |
+| Ready after its start | 15.4 ms | **12.2 ms** |
+| On screen after the key | 110.2 ms | **17.6 ms** |
+| Rows after the first letter | 133.1 ms | **23.9 ms** |
+| Private memory, waiting | 4.4 MB | **4.04 MB** |
+| Private memory, with rows | 12.0 MB | **6.6 MB** |
+| Private memory, sent away again | 12.0 MB | **6.6 MB** |
+| Processor time, whole run | 625 ms | **375 ms** |
+| Mod store on screen, median of 5 | 39.0 ms | **32.7 ms** |
+| Mod store with its list from GitHub | 247 ms | **104 ms** |
+| Looking through the registry, median of 3 | 14.3 s | **3.8 s** |
+| Processor time for that | 24.2 s | **13.4 s** |
 
 `--opt z` made it a tenth smaller, but slower (438 ms).
 

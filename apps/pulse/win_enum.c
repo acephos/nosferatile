@@ -34,3 +34,39 @@ uint32_t pulse_faces(Face *rows, uint32_t most) {
     EnumWindows(each, (LPARAM)&b);
     return b.count;
 }
+
+uint32_t pulse_numa_nodes(void) {
+    ULONG highest = 0;
+    return GetNumaHighestNodeNumber(&highest) ? (uint32_t)(highest + 1) : 1u;
+}
+
+uint32_t pulse_boot_ms(void) {
+    DWORD ms = 0, cb = sizeof(ms), ty = 0;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
+        L"POSTTime", RRF_RT_REG_DWORD, &ty, &ms, &cb) == ERROR_SUCCESS) {
+        return (uint32_t)ms;
+    }
+    return 0;
+}
+
+uint32_t pulse_npu_desc(uint16_t *out, uint32_t cap) {
+    if (!out || cap < 8) return 0;
+    out[0] = 0;
+    HKEY k = NULL;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+        L"SYSTEM\\CurrentControlSet\\Control\\Class\\{f01a9d53-3ff6-48d2-9f97-c8a7004be10a}",
+        0, KEY_READ, &k) != ERROR_SUCCESS) return 0;
+    WCHAR sub[64];
+    uint32_t len = 0;
+    for (DWORD i = 0; i < 16; i++) {
+        DWORD sl = 64;
+        if (RegEnumKeyExW(k, i, sub, &sl, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) break;
+        DWORD cb = cap * 2;
+        if (RegGetValueW(k, sub, L"DriverDesc", RRF_RT_REG_SZ, NULL, out, &cb) == ERROR_SUCCESS && cb >= 4) {
+            len = (cb / 2) - 1;
+            break;
+        }
+    }
+    RegCloseKey(k);
+    return len;
+}

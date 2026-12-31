@@ -1,4 +1,4 @@
-/// `phlebotomy`: full reversible Windows debloat & optimizer with direct SCM/Registry APIs, DNS hosts block, and atomic undo journals.
+/// `phlebotomy`: full reversible Windows debloat & optimizer with direct SCM/Registry APIs, scheduled tasks, Defender exclusions, DNS hosts block, atomic undo journals, and 15 languages.
 Package {
     name: "phlebotomy"
     version: "0.1.0"
@@ -21,6 +21,9 @@ Package {
         "CloseServiceHandle",
         "DeleteFileW",
         "FlushFileBuffers",
+        "CreatePipe",
+        "SetHandleInformation",
+        "ReadFile",
     ], windows: Link {
         libs: ["kernel32", "advapi32"],
         ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll"],

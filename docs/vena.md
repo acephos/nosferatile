@@ -1,9 +1,8 @@
 # vena: file manager
 
-    build\vena.exe [folder or file] [--new-window] [--select path] [--preview file] [--bin]
+    build\vena.exe [folder or file] [--desktop] [--new-window] [--select path] [--preview file] [--bin]
 
-Manages files, in tabs. `--select` opens the folder with the file chosen, `--preview` also shows what is in it, `--bin` opens the
-Recycle Bin. Explorer's own `/select,path` works too. It comes in 15 languages. What it can't do yet is in the last section.
+Manages files in tabs, and runs as the multi-monitor desktop (`--desktop`). `--select` opens the folder with the file chosen, `--preview` also shows what is in it, `--bin` opens the Recycle Bin. Explorer's own `/select,path` works too. It comes in 15 languages. What it can't do yet is in the last section.
 
 ## What it does
 
@@ -19,6 +18,7 @@ Recycle Bin. Explorer's own `/select,path` works too. It comes in 15 languages. 
   look at the new names first.
 - **Archives:** packs and unpacks ZIP; other kinds are unpacked by Windows' own `tar`.
 - **Search** in the folder, the drive or everywhere, answered by `bloodhound` if it runs, and by looking through the folders if not.
+- **Desktop (`--desktop`):** Borderless multi-monitor desktop (`Progman` / `rs-desktop`) powered by `lair.blood` (`Grid`, `Seats`, `settle_icons`), loading user and public desktops plus the Recycle Bin, decoding wallpapers asynchronously via WIC (including configurable folder slideshow via `desktop-slideshow.txt`), draggable icon group fences (`desktop-groups.txt` using `F_KEPT`), right-click context menu (`Refresh`, `Open`, `Sort by`, `New folder`), hiding `.lnk`/`.url` suffixes, and drag-to-cell persistence (`desktop-icons.txt`).
 - **More:** SHA-256 sums compared with the clipboard, folder sizes, terminals of one's own, a list of places to go to, full screen,
   and Windows' own menu when it is wanted.
 
@@ -57,35 +57,31 @@ turn, `tools\bench-vena.ps1`.
 
 | | rust-explorer | vena |
 |---|---:|---:|
-| Size | 5,687,808 B | **399,872 B** |
-| Window up, folder with 20 files | 107.7 ms | **23.0 ms** |
+| Size | 5,687,808 B | **398,848 B** |
+| Window up, folder with 20 files | 107.7 ms | **21.8 ms** |
 | Window up, `System32` | 157.0 ms | **26.8 ms** |
-| Private memory at rest, 20 files | 8.8 MB | **5.5 MB** |
-| Private memory at rest, `System32` | 9.3 MB | **5.8 MB** |
-| Private memory just after drawing, 20 files | **8.9 MB** | 9.4 MB |
+| Private memory at rest, 20 files | 8.8 MB | **5.0 MB** |
+| Private memory just after drawing, 20 files | 8.9 MB | **5.1 MB** |
 | Handles, 20 files | 541 | **235** |
 | Processor time in the first 2.2 s, 20 files | 250 ms | **78 ms** |
 
 The first picture has all names, dates and sizes. The files' icons follow within 60 ms; `rust-explorer` already has them in its first
-picture, which comes later. vena's window was the larger one, 1180 × 740 against 1000 × 660.
-
-`rust-explorer` can also be the desktop itself, which vena can't yet. Part of the difference in size comes from that.
+picture, which comes later. vena's window is the larger one, 1180 × 740 against 1000 × 660, backed by a hardware GDI bitmap (`visage.Veil`). With `--desktop`, `vena` renders the full multi-monitor desktop (async WIC wallpaper + shell icons + `lair.blood` grid + icon group fences + slideshow + context menu) in 390 KB total.
 
 In 60 changes of folder and view, 30 new tabs and 40 menus, memory grew by 0.3 MB at the start and then stayed as it was. The number
 of handles didn't change.
 
 ## Tested
 
-13 tests of its own. Sixteen kinds of work on files were tried on made-up ones, each in a new folder, and the outcome compared:
+17 tests of its own (including multi-monitor desktop cell layout, `Seats` persistence validation, `settle_icons` placement, desktop icon groups, slideshow config, and shortcut-arrow plan). Sixteen kinds of work on files were tried on made-up ones, each in a new folder, and the outcome compared:
 renaming, new files and folders, copying, moving, merging folders, the Recycle Bin, deleting for good, packing, unpacking, and undoing
-these. So were the mark on unpacked files and the clearing of `%TEMP%`. The views, menus, cards, search, a light look, ten of the languages and 150 % size were looked at out of sight.
+these. So were the mark on unpacked files and the clearing of `%TEMP%`. The views, menus, cards, search, a light look, ten of the languages, 150 % size, and `--desktop` mode were looked at out of sight.
 
 Not tried: dragging with a real mouse, touch, several screens, network drives, phones and cameras, files that are only online,
 sharing, Pin to Start, a picture as the wallpaper, new file types, emptying the Recycle Bin, and more than one archive at a time.
 
 ## Missing
 
-- The desktop: icons, groups of icons, wallpaper and slide show.
 - The list of pinned folders on the taskbar button, and taking over what is pinned in Explorer at the first start.
 - A progress window of its own; copying shows Windows' one.
 - Scrolling that glides, and an own list of programs to share with.

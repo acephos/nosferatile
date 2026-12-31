@@ -54,14 +54,14 @@ pub fn Vena.extent(v: Vena, font: u64, t: marrow.Vein, w: i32, how: u32) -> Rect
 }
 
 @overflow(wrap)
-pub fn Vena.fill(v: Vena, r: Rect, round: i32, colour: u32) needs { std.Unsafe } {
+pub fn Vena.fill(v: Vena, r: Rect, round: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
     if r.r <= r.x || r.d <= r.y { return }
     if v.flesh.square || round == 0 { v.veil.block(r.x, r.y, r.r, r.d, colour) }
     else { v.veil.round(r.x.to_f64(), r.y.to_f64(), (r.r - r.x).to_f64(), (r.d - r.y).to_f64(), v.px(round).to_f64() / 2.0, colour) }
 }
 
 @overflow(wrap)
-pub fn Vena.framed(v: Vena, r: Rect, round: i32, edge: u32, inside: u32) needs { std.Unsafe } {
+pub fn Vena.framed(v: Vena, r: Rect, round: i32, edge: u32, inside: u32) needs { std.Unsafe, visage.Gui } {
     v.fill(r, round, edge)
     v.fill(Rect { x: r.x + 1, y: r.y + 1, r: r.r - 1, d: r.d - 1 }, round, inside)
 }

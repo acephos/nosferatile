@@ -95,7 +95,7 @@ pub fn Parlour.label(p: Parlour, font: u64, colour: u32, at: Pane, text: str, ho
 
 /// A shape with round corners.
 @overflow(wrap)
-pub fn Parlour.tile(p: Parlour, at: Pane, radius: i32, colour: u32) needs { std.Unsafe } {
+pub fn Parlour.tile(p: Parlour, at: Pane, radius: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
     let x = p.px(at.x)
     let y = p.px(at.y)
     p.veil.round(x.to_f64(), y.to_f64(), (p.px(at.r) - x).to_f64(), (p.px(at.d) - y).to_f64(), if p.flesh.square { 0.0 } else { p.px(radius).to_f64() }, colour)
@@ -127,7 +127,7 @@ pub fn Parlour.accent(p: Parlour, what: u32) -> u32 { if p.is_hot(what) { visage
 
 /// What is behind the two buttons in the corner.
 @overflow(wrap)
-pub fn Parlour.shape_brow(p: Parlour) needs { std.Unsafe } {
+pub fn Parlour.shape_brow(p: Parlour) needs { std.Unsafe, visage.Gui } {
     for h in [ON_CLOSE, ON_MIN] {
         let at = p.pane(h)
         if p.is_hot(h) { p.veil.block(p.px(at.x), 0, p.px(at.r), p.px(at.d), if h == ON_CLOSE { BLAZE } else { p.flesh.active }) }
@@ -175,7 +175,7 @@ priv fn tile_of(c: Pane) -> Pane { Pane { x: c.x + 18, y: c.y + 18, r: c.x + 70,
 pub fn Parlour.in_sight(p: Parlour, c: Pane) -> bool { c.d >= p.shelf() && c.y < p.ground() }
 
 @overflow(wrap)
-pub fn Parlour.shape_card(p: Parlour, k: u32) needs { marrow.Win, std.Unsafe } {
+pub fn Parlour.shape_card(p: Parlour, k: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
     let c = p.pane(ON_CARD | k)
     if !p.in_sight(c) { return }
     let f = p.flesh

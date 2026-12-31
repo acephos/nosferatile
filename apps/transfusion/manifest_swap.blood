@@ -1,0 +1,220 @@
+/// Signed manifest parsing, semver rollback protection, directory SHA-256 verification, and atomic crash-safe binary swap.
+namespace transfusion
+
+pub const ACT_ROLLBACK: u32 = 0
+pub const ACT_UP_TO_DATE: u32 = 1
+pub const ACT_PROCEED: u32 = 2
+
+/// Checks whether ASCII `name` is a plain `.exe` filename (no traversal `..`, `/`, `\`, `:`, or leading space).
+@overflow(wrap)
+pub fn is_safe_exe_name(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    if name.len < 5 { return false }
+    if name.get8(0) == 32 { return false }
+    let n = name.len
+    // Must end with `.exe` (case-insensitive)
+    let c0 = name.get8(n - 4)
+    let c1 = name.get8(n - 3); let c2 = name.get8(n - 2); let c3 = name.get8(n - 1)
+    let l1 = if c1 >= 65 && c1 <= 90 { c1 + 32 } else { c1 }
+    let l2 = if c2 >= 65 && c2 <= 90 { c2 + 32 } else { c2 }
+    let l3 = if c3 >= 65 && c3 <= 90 { c3 + 32 } else { c3 }
+    if c0 != 46 || l1 != 101 || l2 != 120 || l3 != 101 { return false }
+    for i in 0..n {
+        let c = name.get8(i)
+        let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 32 || c == 46 || c == 95 || c == 45
+        if !ok { return false }
+        if c == 46 && i + 1 < n && name.get8(i + 1) == 46 { return false }
+    }
+    true
+}
+
+/// Checks whether ASCII `s` is 64 valid hex characters.
+@overflow(wrap)
+pub fn is_hex64(s: marrow.Vein) -> bool needs { std.Unsafe } {
+    if s.len != 64 { return false }
+    for i in 0..64u64 {
+        let c = s.get8(i)
+        let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+        if !ok { return false }
+    }
+    true
+}
+
+/// Parses `vMAJOR.MINOR.PATCH` into packed `(major << 40) | (minor << 20) | patch`, or `0` on invalid syntax.
+@overflow(wrap)
+pub fn parse_semver(s: marrow.Vein) -> u64 needs { std.Unsafe } {
+    if s.len < 2 || s.get8(0) != 118 { return 0 } // 'v'
+    let parts: u64 = 0
+    let shift: u64 = 40
+    let i: u64 = 1
+    let segs: u32 = 0
+    while i <= s.len {
+        let start = i
+        while i < s.len && s.get8(i) != 46 { i += 1 }
+        if i == start || segs >= 3 { return 0 }
+        let v: u64 = 0
+        for k in start..i {
+            let c = s.get8(k)
+            if c < 48 || c > 57 { return 0 }
+            v = v * 10 + (c - 48).to_u64()
+            if v >= 1_000_000 { return 0 }
+        }
+        parts |= v << shift
+        if shift >= 20 { shift -= 20 }
+        segs += 1
+        if i == s.len { break }
+        i += 1
+        if i == s.len { return 0 } // trailing dot
+    }
+    if segs == 0 { 0 } else { parts | (1u64 << 63) }
+}
+
+/// Decides rollback vs up-to-date vs proceed (matching WinRust `version_action` for #429 and #648).
+/// Pass `0` for absent `recorded` or `running_own`.
+@overflow(wrap)
+pub fn version_action(new_v: u64, recorded: u64, running_own: u64) -> u32 {
+    let floor = if recorded > running_own { recorded } else { running_own }
+    if floor != 0 && new_v < floor { return ACT_ROLLBACK }
+    let done = if recorded != 0 { recorded } else { running_own }
+    if done != 0 && new_v == done { return ACT_UP_TO_DATE }
+    ACT_PROCEED
+}
+
+/// Parses a `winrust-manifest 1` text into `ver_out` (ASCII) and newline-delimited `<sha64> <name.exe>` entries into `entries_out`.
+/// Returns true only when header, version, and every single entry are strictly valid and safe.
+@overflow(wrap)
+pub fn parse_manifest(text: marrow.Vein, mut ver_out: marrow.Vein, mut entries_out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    ver_out.len = 0; entries_out.len = 0
+    let at: u64 = 0
+    let stage: u32 = 0 // 0=header, 1=version, 2=files
+    while at < text.len {
+        let ln = litany.trim(litany.piece(text, mut at, 10, 10))
+        if ln.len == 0 { continue }
+        if stage == 0 {
+            if !litany.reads(ln, "winrust-manifest 1") { return false }
+            stage = 1
+        } else if stage == 1 {
+            if ln.len <= 8 || !litany.reads(ln.window(0, 8), "version ") { return false }
+            let vv = ln.window(8, ln.len - 8)
+            for i in 0..vv.len {
+                let c = vv.get8(i)
+                let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 46 || c == 45
+                if !ok { return false }
+            }
+            litany.engrave(mut ver_out, vv)
+            stage = 2
+        } else {
+            if ln.len < 66 || ln.get8(64) != 32 { return false }
+            let sha = ln.window(0, 64)
+            let name = ln.window(65, ln.len - 65)
+            if !is_hex64(sha) || !is_safe_exe_name(name) { return false }
+            // Normalize sha to lowercase
+            for i in 0..64u64 {
+                let c = sha.get8(i)
+                let p = entries_out.grow(1)
+                entries_out.put8(p, if c >= 65 && c <= 70 { c + 32 } else { c })
+            }
+            let sp = entries_out.grow(1); entries_out.put8(sp, 32)
+            litany.engrave(mut entries_out, name)
+            let nl = entries_out.grow(1); entries_out.put8(nl, 10)
+        }
+    }
+    stage == 2
+}
+
+/// Verifies every file listed in `manifest_bytes` inside `dir_w` against its SHA-256 digest via `lib/signet`.
+/// Returns true iff manifest parses cleanly and every single listed file exists and matches its hash.
+@overflow(wrap)
+pub fn verify_manifest_dir(manifest_bytes: marrow.Vein, dir_w: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, signet.Wax } {
+    let ver = marrow.Vein.open(128)
+    let ents = marrow.Vein.open(65_536)
+    if !parse_manifest(manifest_bytes, mut ver, mut ents) {
+        ver.close(); ents.close()
+        return false
+    }
+    let ok_all = true
+    let at: u64 = 0
+    let fpath = marrow.Vein.open(1024)
+    let got = marrow.Vein.open(256)
+    while at < ents.len {
+        let ln = litany.piece(ents, mut at, 10, 10)
+        if ln.len < 66 { continue }
+        let want_sha = ln.window(0, 64)
+        let name = ln.window(65, ln.len - 65)
+        fpath.len = 0
+        fpath.append(dir_w)
+        if fpath.len >= 2 && fpath.get16(fpath.len - 2) != 92 { fpath.ink(92) }
+        for i in 0..name.len { fpath.ink(name.get8(i).to_u16()) }
+        let matched = false
+        if sha256_file(fpath, mut got) && got.len == 128 {
+            matched = true
+            for i in 0..64u64 {
+                if got.get16(i * 2).to_u8() != want_sha.get8(i) { matched = false; break }
+            }
+        }
+        if !matched { ok_all = false }
+        out.write(if matched { "ok       " } else { "MISMATCH " })
+        for i in 0..name.len { out.ink(name.get8(i).to_u16()) }
+        out.ink(10)
+    }
+    fpath.close(); got.close(); ver.close(); ents.close()
+    ok_all
+}
+
+/// Crash-safe atomic swap of `target` with `new_src`:
+/// 1) Writes `new_src` bytes into `<target>.new`.
+/// 2) Moves existing `<target>` (if present) aside to `<target>.old`.
+/// 3) Moves `<target>.new` into `<target>`; if step 3 fails, rolls `<target>.old` back to `<target>`.
+@overflow(wrap)
+pub fn swap_exe(new_src: marrow.Vein, target: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, HttpApi } {
+    let sp = marrow.Vein.open(1024); sp.append(new_src)
+    let data = litany.read_whole(sp)
+    sp.close()
+    if data.base == 0 { return false }
+
+    let stage = marrow.Vein.open(1024); stage.append(target); stage.write(".new")
+    let h = marrow.Win.create_file(stage.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    if h == 0 || h == BAD_HANDLE { litany.furl(data); stage.close(); return false }
+    let wrote: u32 = 0
+    let wok = marrow.Win.write_file(marrow.addr(h), marrow.addr(data.base), data.len.to_u32(), mut wrote, .None) != 0 && wrote.to_u64() == data.len
+    let _ = marrow.Win.close(h)
+    litany.furl(data)
+    if !wok {
+        let _ = HttpApi.del_file(stage.sealed())
+        stage.close()
+        return false
+    }
+
+    let dst = marrow.Vein.open(1024); dst.append(target)
+    let old = marrow.Vein.open(1024); old.append(target); old.write(".old")
+    let had_dst = marrow.Win.attributes(dst.sealed()) != std.u32.MAX
+    let moved_old = false
+    if had_dst {
+        let _ = HttpApi.del_file(old.sealed())
+        if HttpApi.move_ex(dst.sealed(), old.sealed(), 1) == 0 {
+            let _ = HttpApi.del_file(stage.sealed())
+            stage.close(); dst.close(); old.close()
+            return false
+        }
+        moved_old = true
+    }
+    let ok = HttpApi.move_ex(stage.sealed(), dst.sealed(), 1) != 0
+    if !ok {
+        if moved_old { let _ = HttpApi.move_ex(old.sealed(), dst.sealed(), 1) }
+        let _ = HttpApi.del_file(stage.sealed())
+    }
+    stage.close(); dst.close(); old.close()
+    ok
+}
+
+/// Recovers an interrupted swap: if `target` is missing and `<target>.old` exists, renames `<target>.old` back to `target`.
+@overflow(wrap)
+pub fn recover_exe(target: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, HttpApi } {
+    let dst = marrow.Vein.open(1024); dst.append(target)
+    let old = marrow.Vein.open(1024); old.append(target); old.write(".old")
+    let ok = true
+    if marrow.Win.attributes(dst.sealed()) == std.u32.MAX && marrow.Win.attributes(old.sealed()) != std.u32.MAX {
+        ok = HttpApi.move_ex(old.sealed(), dst.sealed(), 1) != 0
+    }
+    dst.close(); old.close()
+    ok
+}

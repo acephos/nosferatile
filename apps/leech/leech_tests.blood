@@ -22,3 +22,40 @@ test "command line" {
         assert parsed("leech --clean --purge") == .None
     }
 }
+
+test "parallel folder walk sums multi-subdirectory tree accurately" {
+    provide { std.Unsafe, marrow.Win } {
+        let root = marrow.Vein.open(512)
+        root.write("\\\\?\\C:\\Windows\\Temp\\zz-nosferatile-leech-mt")
+        let _ = marrow.Win.make_folder(root.sealed(), .None)
+        let payload = marrow.Vein.open(256); let _ = payload.grow(100)
+        for idx in 0..4u64 {
+            let sub = marrow.Vein.open(512); sub.append(root); sub.write("\\dir"); sub.write_u64(idx)
+            let _ = marrow.Win.make_folder(sub.sealed(), .None)
+            let fp = marrow.Vein.open(512); fp.append(sub); fp.write("\\f.bin")
+            let h = marrow.Win.create_file(fp.sealed(), 0x4000_0000, 7, .None, 2, 0x80, 0)
+            if h != std.u64.MAX {
+                let wrote: u32 = 0
+                let _ = marrow.Win.write_file(marrow.addr(h), marrow.addr(payload.base), 100, mut wrote, .None)
+                let _ = marrow.Win.close(h)
+            }
+            fp.close(); sub.close()
+        }
+        let c = marrow.Clot.new(4096, 10, false)
+        let lost = marrow.Vein.open(4096)
+        assert marrow.roam(root, mut c, true, mut lost) == 0
+        c.finish(2)
+        assert c.total == 400
+        assert c.named >= 8
+        c.settle(); c.close(); lost.close()
+        for idx in 0..4u64 {
+            let sub = marrow.Vein.open(512); sub.append(root); sub.write("\\dir"); sub.write_u64(idx)
+            let fp = marrow.Vein.open(512); fp.append(sub); fp.write("\\f.bin")
+            let _ = marrow.Win.remove_file(fp.sealed())
+            let _ = marrow.Win.remove_folder(sub.sealed())
+            fp.close(); sub.close()
+        }
+        let _ = marrow.Win.remove_folder(root.sealed())
+        root.close(); payload.close()
+    }
+}

@@ -55,6 +55,14 @@ uint64_t vn_picture(const WCHAR *path, int32_t size, uint32_t icon) {
 
 /* The symbol for an ending or a folder that need not exist. */
 uint64_t vn_symbol(const WCHAR *name, uint32_t folder, int32_t size) {
+    if (folder == 2) {
+        SHSTOCKICONINFO sii;
+        ZeroMemory(&sii, sizeof(sii));
+        sii.cbSize = sizeof(sii);
+        if (SUCCEEDED(SHGetStockIconInfo(SIID_RECYCLER, SHGSI_ICON | (size <= 16 ? SHGSI_SMALLICON : SHGSI_LARGEICON), &sii))) {
+            return (uint64_t)sii.hIcon;
+        }
+    }
     SHFILEINFOW info;
     IImageList *list = NULL;
     HICON icon = NULL;
@@ -481,4 +489,140 @@ void vn_trim_zip(HANDLE file) {
         if (SetFilePointerEx(file, at, NULL, FILE_BEGIN)) SetEndOfFile(file);
         return;
     }
+}
+
+/* ---- desktop (lair) helpers ---- */
+
+typedef struct { int32_t *out; int32_t count; int32_t max_n; } MonList;
+
+static BOOL CALLBACK vn_mon_cb(HMONITOR hm, HDC dc, LPRECT rc, LPARAM lp) {
+    (void)dc; (void)rc;
+    MonList *ml = (MonList *)lp;
+    if (ml->count >= ml->max_n) return FALSE;
+    MONITORINFO mi;
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(hm, &mi)) {
+        int32_t *p = ml->out + ml->count * 4;
+        p[0] = mi.rcWork.left; p[1] = mi.rcWork.top; p[2] = mi.rcWork.right; p[3] = mi.rcWork.bottom;
+        ml->count++;
+    }
+    return TRUE;
+}
+
+int32_t vn_monitors(int32_t *out, int32_t max_n) {
+    MonList ml = { out, 0, max_n };
+    EnumDisplayMonitors(NULL, NULL, vn_mon_cb, (LPARAM)&ml);
+    return ml.count;
+}
+
+extern LRESULT CALLBACK vn_desk_proc(HWND h, UINT m, WPARAM w, LPARAM l);
+
+uint64_t vn_desk_window(int32_t x, int32_t y, int32_t w, int32_t h) {
+    HINSTANCE hi = GetModuleHandleW(NULL);
+    WNDCLASSW wc;
+    ZeroMemory(&wc, sizeof(wc));
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = vn_desk_proc;
+    wc.hInstance = hi;
+    wc.hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512));
+    wc.lpszClassName = L"Progman";
+    RegisterClassW(&wc);
+    HWND hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Progman", L"rs-desktop",
+        WS_POPUP | WS_CLIPCHILDREN, x, y, w, h, NULL, NULL, hi, NULL);
+    if (hw) SetWindowPos(hw, HWND_BOTTOM, x, y, w, h, SWP_NOACTIVATE);
+    return (uint64_t)hw;
+}
+
+void vn_draw_icon(uint64_t dc, uint64_t icon, int32_t x, int32_t y, int32_t sz) {
+    if (dc && icon) DrawIconEx((HDC)dc, x, y, (HICON)icon, sz, sz, 0, NULL, DI_NORMAL);
+}
+
+/* Decodes a wallpaper image (or current registry wallpaper if wp_in is NULL) via WIC into a 32-bpp DIB HBITMAP. */
+uint64_t vn_wallpaper_path(const WCHAR *wp_in, int32_t tw, int32_t th) {
+    if (tw <= 0 || th <= 0) return 0;
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    WCHAR wp[MAX_PATH * 2];
+    const WCHAR *src = wp_in;
+    if (!src || !src[0]) {
+        DWORD len = sizeof(wp);
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"WallPaper", RRF_RT_REG_SZ, NULL, wp, &len) != 0 || !wp[0]) return 0;
+        src = wp;
+    }
+    IWICImagingFactory *f = NULL;
+    IWICBitmapDecoder *dec = NULL;
+    IWICBitmapFrameDecode *frm = NULL;
+    IWICBitmapScaler *scl = NULL;
+    IWICFormatConverter *conv = NULL;
+    HBITMAP bmp = NULL;
+    HRESULT hr = CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&f);
+    if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateDecoderFromFilename(f, src, NULL, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec);
+    if (SUCCEEDED(hr)) hr = IWICBitmapDecoder_GetFrame(dec, 0, &frm);
+    UINT sw = 0, sh = 0;
+    if (SUCCEEDED(hr)) hr = IWICBitmapFrameDecode_GetSize(frm, &sw, &sh);
+    if (SUCCEEDED(hr) && sw > 0 && sh > 0) {
+        double sx = (double)tw / (double)sw;
+        double sy = (double)th / (double)sh;
+        double sc = sx > sy ? sx : sy;
+        UINT nw = (UINT)(sw * sc + 0.5); if (nw < (UINT)tw) nw = (UINT)tw;
+        UINT nh = (UINT)(sh * sc + 0.5); if (nh < (UINT)th) nh = (UINT)th;
+        hr = IWICImagingFactory_CreateBitmapScaler(f, &scl);
+        if (SUCCEEDED(hr)) hr = IWICBitmapScaler_Initialize(scl, (IWICBitmapSource *)frm, nw, nh, WICBitmapInterpolationModeFant);
+        if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateFormatConverter(f, &conv);
+        if (SUCCEEDED(hr)) hr = IWICFormatConverter_Initialize(conv, (IWICBitmapSource *)scl, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, NULL, 0.0, WICBitmapPaletteTypeCustom);
+        if (SUCCEEDED(hr)) {
+            BITMAPINFO bi;
+            ZeroMemory(&bi, sizeof(bi));
+            bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bi.bmiHeader.biWidth = tw;
+            bi.bmiHeader.biHeight = -th;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            void *bits = NULL;
+            bmp = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+            if (bmp && bits) {
+                WICRect rc = { (INT)((nw - (UINT)tw) / 2), (INT)((nh - (UINT)th) / 2), tw, th };
+                if (FAILED(IWICFormatConverter_CopyPixels(conv, &rc, (UINT)tw * 4, (UINT)tw * (UINT)th * 4, (BYTE *)bits))) {
+                    DeleteObject(bmp);
+                    bmp = NULL;
+                }
+            }
+        }
+    }
+    if (conv) IWICFormatConverter_Release(conv);
+    if (scl) IWICBitmapScaler_Release(scl);
+    if (frm) IWICBitmapFrameDecode_Release(frm);
+    if (dec) IWICBitmapDecoder_Release(dec);
+    if (f) IWICImagingFactory_Release(f);
+    return (uint64_t)bmp;
+}
+
+uint64_t vn_wallpaper(int32_t tw, int32_t th) { return vn_wallpaper_path(NULL, tw, th); }
+
+typedef struct { HWND h; int32_t w; int32_t h_px; WCHAR path[MAX_PATH * 2]; } WpJob;
+
+static DWORD WINAPI vn_wp_thread(LPVOID arg) {
+    WpJob *job = (WpJob *)arg;
+    uint64_t bmp = vn_wallpaper_path(job->path[0] ? job->path : NULL, job->w, job->h_px);
+    if (bmp && IsWindow(job->h)) {
+        if (!PostMessageW(job->h, WM_USER + 50, (WPARAM)bmp, 0)) DeleteObject((HGDIOBJ)bmp);
+    } else if (bmp) {
+        DeleteObject((HGDIOBJ)bmp);
+    }
+    HeapFree(GetProcessHeap(), 0, job);
+    return 0;
+}
+
+void vn_wallpaper_async(uint64_t hwnd, const WCHAR *path, int32_t tw, int32_t th) {
+    WpJob *job = (WpJob *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(WpJob));
+    if (!job) return;
+    job->h = (HWND)(uintptr_t)hwnd;
+    job->w = tw;
+    job->h_px = th;
+    if (path) {
+        int i = 0;
+        while (path[i] && i < MAX_PATH * 2 - 1) { job->path[i] = path[i]; i++; }
+        job->path[i] = 0;
+    }
+    HANDLE thd = CreateThread(NULL, 0, vn_wp_thread, job, 0, NULL);
+    if (thd) CloseHandle(thd); else HeapFree(GetProcessHeap(), 0, job);
 }

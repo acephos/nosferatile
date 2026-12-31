@@ -24,7 +24,6 @@ priv fn assert_calc_fail(expr: str, rad: bool, comma: bool) needs { std.Unsafe, 
 
 test "calculator evaluates exact 64-bit and 128-bit whole numbers without f64 precision loss" {
     provide { std.Unsafe, marrow.Win, CalcMath } {
-        // Exact > 2^53 integers and 64-bit boundaries
         assert_calc_str("2^53+1", false, false, "9007199254740993")
         assert_calc_str("9007199254740993/3", false, false, "3002399751580331")
         assert_calc_str("0xffffffffffffffff", false, false, "18446744073709551615")
@@ -39,7 +38,6 @@ test "calculator evaluates exact 64-bit and 128-bit whole numbers without f64 pr
         assert_calc_str("~0xffffffff", false, false, "-4294967296")
         assert_calc_str("~0xffffffffffffffff", false, false, "0")
         assert_calc_str("~0", false, false, "-1")
-        // Verify HEX/DEC/OCT/BIN live programmer base formatting for -1
         let e = marrow.Vein.open(32); e.write("-1")
         let n = Num.zero(); assert calc_eval(e, false, false, mut n); assert n.has_bits()
         let hx = marrow.Vein.open(64); write_u64_hex_raw(n.w.bits64(), mut hx); assert marrow.is(hx, "FFFFFFFFFFFFFFFF")
@@ -79,12 +77,10 @@ test "calculator handles precedence, scientific trig DEG/RAD, percent, mod, impl
         assert_calc_str("6 xor 3", false, false, "5")
         assert_calc_str("1.5E+10", false, false, "15000000000")
         assert_calc_str("1.5E-3", false, false, "0.0015")
-        // Radians mode
         assert_calc_str("sin(pi/2)", true, false, "1")
         assert_calc_str("cos(pi)", true, false, "-1")
         assert_calc_str("4*atan(1)-pi", true, false, "0")
         assert_calc_fail("tan(pi/2)", true, false)
-        // Rejection of invalid / out-of-range inputs
         assert_calc_fail("10 / 0", false, false)
         assert_calc_fail("tan(90)", false, false)
         assert_calc_fail("1<<64", false, false)
@@ -98,36 +94,22 @@ test "calculator handles precedence, scientific trig DEG/RAD, percent, mod, impl
 test "calculator supports all 12 unit converter categories with overflow and identity safety" {
     provide { std.Unsafe, marrow.Win, CalcMath } {
         let out = marrow.Vein.open(128)
-        // 0 Length: 1 km -> 1000 m
         calc_show_converted(0, true, Num.from_f64(1.0), 3, 2, mut out); assert marrow.is(out, "1000")
-        // 1 Mass: 1 kg -> 1000 g
         calc_show_converted(1, true, Num.from_f64(1.0), 1, 0, mut out); assert marrow.is(out, "1000")
-        // 2 Data: 1 KB -> 1024 B
         calc_show_converted(2, true, Num.from_f64(1.0), 2, 1, mut out); assert marrow.is(out, "1024")
-        // 3 Speed: 36 km/h -> 10 m/s
         calc_show_converted(3, true, Num.from_f64(36.0), 1, 0, mut out); assert marrow.is(out, "10")
-        // 4 Area: 1 ha -> 10000 m²
         calc_show_converted(4, true, Num.from_f64(1.0), 2, 1, mut out); assert marrow.is(out, "10000")
-        // 5 Temperature: 100 °C -> 212 °F, identity 0.1 °F -> 0.1 °F
         calc_show_converted(5, true, Num.from_f64(100.0), 0, 1, mut out); assert marrow.is(out, "212")
         calc_show_converted(5, true, Num.from_f64(0.1), 1, 1, mut out); assert marrow.is(out, "0.1")
-        // 6 Volume: 1 gal (US) -> 3.785411784 l, 2 cup (US) -> 16 fl oz (US)
         calc_show_converted(6, true, Num.from_f64(1.0), 7, 1, mut out); assert marrow.is(out, "3.785411784")
         calc_show_converted(6, true, Num.from_f64(2.0), 5, 4, mut out); assert marrow.is(out, "16")
-        // 7 Time: 1 wk -> 168 h
         calc_show_converted(7, true, Num.from_f64(1.0), 4, 2, mut out); assert marrow.is(out, "168")
-        // 8 Energy: 1 kWh -> 3600 kJ, 1 kcal -> 4184 J
         calc_show_converted(8, true, Num.from_f64(1.0), 5, 0, mut out); assert marrow.is(out, "3600")
         calc_show_converted(8, true, Num.from_f64(1.0), 1, 2, mut out); assert marrow.is(out, "4184")
-        // 9 Power: 100 kW -> 135.96216173039 PS
         calc_show_converted(9, true, Num.from_f64(100.0), 0, 1, mut out); assert marrow.is(out, "135.96216173039")
-        // 10 Pressure: 1 atm -> 1013.25 hPa
         calc_show_converted(10, true, Num.from_f64(1.0), 5, 2, mut out); assert marrow.is(out, "1013.25")
-        // 11 Angle: 200 gon -> 180 °
         calc_show_converted(11, true, Num.from_f64(200.0), 2, 0, mut out); assert marrow.is(out, "180")
-        // Overflow safety: 1e308 mi -> mm must produce empty string, not Inf/NaN
         calc_show_converted(0, true, Num.from_f64(1e308), 7, 0, mut out); assert out.len == 0
-        // Large intermediate avoidance: 1e308 km -> mi stays finite
         calc_show_converted(0, true, Num.from_f64(1e308), 3, 7, mut out); assert out.len > 0
         out.close()
     }
@@ -137,40 +119,355 @@ test "calculator sign toggle, hex auto-prefix, after-result replacement, memory 
     provide { std.Unsafe, marrow.Win, CalcMath, litany.Choir } {
         let s = marrow.Vein.open(128)
         let o = marrow.Vein.open(128)
-        // Sign toggle keeps brackets paired
         s.write("5"); calc_negated(s, mut o); assert marrow.is(o, "-(5)")
         s.len = 0; s.write("-(5)"); calc_negated(s, mut o); assert marrow.is(o, "5")
         s.len = 0; s.write("-(5)*(3+1)"); calc_negated(s, mut o); assert marrow.is(o, "-(-(5)*(3+1))")
-        // Hex digit auto-prefix
         s.len = 0; s.write("1"); calc_with_hex_digit(s, 102, mut o); assert marrow.is(o, "0x1f")
         s.len = 0; s.write("0xf+10"); calc_with_hex_digit(s, 102, mut o); assert marrow.is(o, "0xf+0x10f")
-        // After-result: digit starts new sum, operator continues
         let prev = marrow.Vein.open(64); prev.write("56")
         s.len = 0; s.write("567"); assert calc_after_result(prev, s, mut o); assert marrow.is(o, "7")
         s.len = 0; s.write("56+"); assert !calc_after_result(prev, s, mut o)
-        // Memory overflow keeps previous finite value
         let m0 = calc_memory_step(Num.zero(), Num.from_f64(1e308), true)
         let m1 = calc_memory_step(m0, Num.from_f64(1e308), true)
         assert m1.v == 1e308
-        // Full CalcState history + recall + memory
         let st = CalcState.new()
         st.sub_mode = CALC_MODE_STANDARD
         s.len = 0; s.write("6*7"); st.put_expr(s); st.equals()
         assert marrow.is(st.expr, "42")
         assert st.hist_disp.count == 1
         assert marrow.is(st.hist_disp.at(0), "6*7 = 42")
-        st.press_key(26) // M+ (42)
-        st.press_key(3)  // C
-        st.press_key(25) // MR
+        st.press_key(26); st.press_key(3); st.press_key(25)
         assert marrow.is(st.expr, "42")
-        // Typing '9' right after equals starts new sum "9"
         s.len = 0; s.write("3*5"); st.put_expr(s); st.equals()
         assert marrow.is(st.expr, "15")
-        st.type_char(55) // '7'
+        st.type_char(55)
         assert marrow.is(st.expr, "7")
         st.clear_history()
         assert st.hist_disp.count == 0
         s.close(); o.close(); prev.close()
+    }
+}
+
+test "notepad preserves UTF-8, UTF-8 BOM, UTF-16 LE, UTF-16 BE, ANSI encodings and CRLF/LF/CR line endings" {
+    provide { std.Unsafe, marrow.Win, NoteApi } {
+        let src = marrow.Vein.open(128)
+        src.write("alpha\r\nbeta\r\n"); src.ink(0x0431) // Cyrillic 'б'
+        let bytes = marrow.Vein.open(256)
+        let dec = marrow.Vein.open(256)
+        let enc: u32 = 0; let eol: u32 = 0
+
+        // Round-trip UTF-8, UTF-8 BOM, UTF-16 LE, UTF-16 BE with CRLF, LF, CR
+        for e in 0..4u32 {
+            for le in 0..3u32 {
+                assert note_encode(src, e, le, mut bytes)
+                assert note_decode(bytes, mut dec, mut enc, mut eol)
+                assert enc == e
+                assert eol == le
+                // Re-encode with preserved enc/eol must be byte-for-byte identical
+                let bytes2 = marrow.Vein.open(256)
+                assert note_encode(dec, enc, eol, mut bytes2)
+                assert bytes2.len == bytes.len
+                assert marrow.same(bytes2, bytes)
+                bytes2.close()
+            }
+        }
+        // ANSI ASCII round-trip
+        let ascii = marrow.Vein.open(64); ascii.write("hello\nworld\n")
+        assert note_encode(ascii, ENC_ANSI, EOL_LF, mut bytes)
+        assert bytes.len == 12
+        // Binary MZ\0\0 must be rejected
+        let bin = marrow.Vein.open(16); let p = bin.grow(4)
+        bin.put8(p, 0x4D); bin.put8(p + 1, 0x5A); bin.put8(p + 2, 0); bin.put8(p + 3, 0)
+        assert !note_decode(bin, mut dec, mut enc, mut eol)
+        src.close(); bytes.close(); dec.close(); ascii.close(); bin.close()
+    }
+}
+
+test "notepad find next/prev, match case, replace all with caret tracking, go-to-line, and font parsing" {
+    provide { std.Unsafe, marrow.Win } {
+        let doc = marrow.Vein.open(256); doc.write("One two\none two\nONE")
+        let needle = marrow.Vein.open(64); needle.write("one")
+        let repl = marrow.Vein.open(64); repl.write("three")
+        let hs: u64 = 0; let he: u64 = 0
+
+        // Case-insensitive forward + wrap
+        assert note_find(doc, needle, 0, false, false, mut hs, mut he) && hs == 0 && he == 3
+        assert note_find(doc, needle, 3, false, false, mut hs, mut he) && hs == 8 && he == 11
+        assert note_find(doc, needle, 19, false, false, mut hs, mut he) && hs == 0 && he == 3
+        // Case-sensitive finds only lowercase "one" at 8..11
+        assert note_find(doc, needle, 0, false, true, mut hs, mut he) && hs == 8 && he == 11
+        // Backward search from 8 wraps to 0
+        assert note_find(doc, needle, 8, true, false, mut hs, mut he) && hs == 0 && he == 3
+
+        // Replace All case-insensitive preserves caret position (caret at 9 -> 11)
+        let out = marrow.Vein.open(256)
+        let nc: u64 = 0
+        let cnt = note_replace_all(doc, needle, repl, false, 9, mut out, mut nc)
+        assert cnt == 3 && nc == 11
+        assert marrow.is(out, "three two\nthree two\nthree")
+        // Replace All case-sensitive replaces only 1
+        let cnt2 = note_replace_all(doc, needle, repl, true, 0, mut out, mut nc)
+        assert cnt2 == 1 && marrow.is(out, "One two\nthree two\nONE")
+
+        // Line/Col and Go to Line
+        let ln: u64 = 0; let cl: u64 = 0
+        note_line_col(doc, 0, mut ln, mut cl); assert ln == 1 && cl == 1
+        note_line_col(doc, 10, mut ln, mut cl); assert ln == 2 && cl == 3
+        assert note_line_offset(doc, 1) == 0
+        assert note_line_offset(doc, 2) == 8
+        assert note_line_offset(doc, 3) == 16
+
+        // Saved font line DPI scaling
+        let fl = marrow.Vein.open(128); litany.scrawl(mut fl, "-24\t96\t700\t1\t204\tCascadia Mono")
+        let fh: i32 = 0; let fw: i32 = 0; let fi: i32 = 0
+        let face = marrow.Vein.open(64)
+        assert note_parse_font_line(fl, 144, mut fh, mut fw, mut fi, mut face)
+        assert fh == -36 && fw == 700 && fi == 1 && marrow.is(face, "Cascadia Mono")
+        let bad = marrow.Vein.open(32); litany.scrawl(mut bad, "0\t96\t400\t0\t0\tArial")
+        assert !note_parse_font_line(bad, 96, mut fh, mut fw, mut fi, mut face)
+
+        doc.close(); needle.close(); repl.close(); out.close(); fl.close(); face.close(); bad.close()
+    }
+}
+
+test "notepad write-safety protects original file on partial write, crash mid-write, and locked file" {
+    provide { std.Unsafe, marrow.Win, NoteApi, litany.Choir } {
+        let dir = litany.whereabouts("TEMP")
+        dir.write("\\nosferatile-chir-writesafe")
+        let _ = marrow.Win.make_folder(dir.sealed(), .None)
+        let fpath = marrow.Vein.open(512); fpath.append(dir); fpath.write("\\safe.txt")
+        let orig = marrow.Vein.open(64); litany.scrawl(mut orig, "ORIGINAL IMPORTANT TEXT")
+        let repl = marrow.Vein.open(64); litany.scrawl(mut repl, "NEW OVERWRITE PAYLOAD 12345")
+
+        // 1. Initial atomic write succeeds
+        assert NoteApi.write_atomic(fpath.sealed(), marrow.addr(orig.base), orig.len.to_u32(), 0) != 0
+        assert note_check_disk_conflict(fpath, orig) == CONFLICT_NONE
+
+        // 2. Simulated partial write / full disk (fail_stage = 1): must fail and keep ORIGINAL intact
+        assert NoteApi.write_atomic(fpath.sealed(), marrow.addr(repl.base), repl.len.to_u32(), 1) == 0
+        let after1 = litany.read_whole(fpath)
+        assert after1.base != 0 && after1.len == orig.len && marrow.same(after1, orig)
+        litany.furl(after1)
+
+        // 3. Simulated crash mid-write after flush before ReplaceFileW (fail_stage = 2): must keep ORIGINAL intact
+        assert NoteApi.write_atomic(fpath.sealed(), marrow.addr(repl.base), repl.len.to_u32(), 2) == 0
+        let after2 = litany.read_whole(fpath)
+        assert after2.base != 0 && after2.len == orig.len && marrow.same(after2, orig)
+        litany.furl(after2)
+
+        // 4. Locked target file (exclusive lock): conflict check reports UNREADABLE and write fails safely
+        let lk = NoteApi.lock_file_excl(fpath.sealed())
+        assert lk != 0
+        assert note_check_disk_conflict(fpath, orig) == CONFLICT_UNREADABLE
+        assert NoteApi.write_atomic(fpath.sealed(), marrow.addr(repl.base), repl.len.to_u32(), 0) == 0
+        NoteApi.unlock_file(lk)
+        let after3 = litany.read_whole(fpath)
+        assert after3.base != 0 && after3.len == orig.len && marrow.same(after3, orig)
+        litany.furl(after3)
+
+        // 5. External modification detection: write external edit, then check conflict against old snapshot
+        assert NoteApi.write_atomic(fpath.sealed(), marrow.addr(repl.base), repl.len.to_u32(), 0) != 0
+        assert note_check_disk_conflict(fpath, orig) == CONFLICT_CHANGED
+        assert note_check_disk_conflict(fpath, repl) == CONFLICT_NONE
+
+        let _ = marrow.Win.remove_file(fpath.sealed())
+        dir.close(); fpath.close(); orig.close(); repl.close()
+    }
+}
+
+test "notepad session restore with unsaved text, closed tabs stack, and dark-mode printing work" {
+    provide { std.Unsafe, marrow.Win, NoteApi, litany.Choir } {
+        let dir = litany.whereabouts("TEMP")
+        dir.write("\\nosferatile-chir-sess")
+        let _ = marrow.Win.make_folder(dir.sealed(), .None)
+
+        // 1. Session round-trip with 2 tabs (tab 0 saved, tab 1 dirty untitled with unsaved text)
+        let paths = Lines.new(); let texts = Lines.new()
+        let encs = marrow.Vein.open(32); let eols = marrow.Vein.open(32); let dirties = marrow.Vein.open(32)
+        let p0 = marrow.Vein.open(128); p0.write("C:\\demo\\a.txt")
+        let t0 = marrow.Vein.open(128); t0.write("saved content")
+        let p1 = marrow.Vein.open(32)
+        let t1 = marrow.Vein.open(128); t1.write("unsaved draft line 1\nline 2")
+        paths.add(p0); texts.add(t0); let o0 = encs.grow(4); encs.put32(o0, ENC_UTF8_BOM); let l0 = eols.grow(4); eols.put32(l0, EOL_LF); let d0 = dirties.grow(4); dirties.put32(d0, 0)
+        paths.add(p1); texts.add(t1); let o1 = encs.grow(4); encs.put32(o1, ENC_UTF8); let l1 = eols.grow(4); eols.put32(l1, EOL_CRLF); let d1 = dirties.grow(4); dirties.put32(d1, 1)
+        assert note_session_save_in(dir, 1, 2, paths, texts, encs, eols, dirties)
+
+        let r_act: u64 = 0
+        let r_paths = Lines.new(); let r_texts = Lines.new()
+        let r_encs = marrow.Vein.open(32); let r_eols = marrow.Vein.open(32); let r_dirties = marrow.Vein.open(32)
+        let r_cnt = note_session_load_in(dir, mut r_act, mut r_paths, mut r_texts, mut r_encs, mut r_eols, mut r_dirties)
+        assert r_cnt == 2 && r_act == 1
+        assert marrow.is(r_paths.at(0), "C:\\demo\\a.txt") && r_encs.get32(0) == ENC_UTF8_BOM && r_eols.get32(0) == EOL_LF
+        assert r_paths.at(1).len == 0 && r_dirties.get32(4) == 1 && marrow.is(r_texts.at(1), "unsaved draft line 1\nline 2")
+
+        // 2. Closed tabs stack skips deleted files and reopens existing files LIFO
+        let real_f = marrow.Vein.open(512); real_f.append(dir); real_f.write("\\session.tsv")
+        let gone_f = marrow.Vein.open(512); gone_f.append(dir); gone_f.write("\\does-not-exist.txt")
+        let closed = ClosedTabs.new()
+        closed.push(real_f); closed.push(gone_f)
+        let popped = marrow.Vein.open(512)
+        assert closed.pop_existing(mut popped) && marrow.same(popped, real_f)
+        assert !closed.pop_existing(mut popped)
+
+        // 3. Dark-mode printing renders dark ink onto white paper DIB and restores screen color
+        assert NoteApi.re_print_test() > 0
+
+        let _ = marrow.Win.remove_file(real_f.sealed())
+        let t1f = marrow.Vein.open(512); t1f.append(dir); t1f.write("\\tab-1.txt")
+        let _ = marrow.Win.remove_file(t1f.sealed())
+        t1f.close(); real_f.close(); gone_f.close(); popped.close(); closed.paths.close()
+        p0.close(); t0.close(); p1.close(); t1.close()
+        paths.close(); texts.close(); encs.close(); eols.close(); dirties.close()
+        r_paths.close(); r_texts.close(); r_encs.close(); r_eols.close(); r_dirties.close(); dir.close()
+    }
+}
+
+test "wevtapi events, SetupDi devices + protected guard, and physical disk map work on real Windows" {
+    provide { std.Unsafe, marrow.Win, ExtApi } {
+        // 1. Real wevtapi publisher-message query on Application channel
+        let ch = marrow.Vein.open(64); ch.write("Application")
+        let buf = marrow.Vein.open(65_536); let _ = buf.grow(65_536)
+        let got = ExtApi.ev_query(ch.sealed(), 0, 20, marrow.addr(buf.base), 32_768)
+        assert got > 0
+        let rows = Lines.new()
+        split_wlines(buf, got.to_u64(), mut rows)
+        assert rows.count >= 1
+        // Every event row has 5 TSV columns (level, id, time, source, message)
+        assert tsv_col(rows.at(0), 2).len >= 10
+
+        // 2. SetupDi device enumeration with Driver details + 12-class protected device guard
+        let dgot = ExtApi.dev_enum(marrow.addr(buf.base), 32_768)
+        assert dgot > 0
+        split_wlines(buf, dgot.to_u64(), mut rows)
+        assert rows.count >= 5
+        let cls = marrow.Vein.open(64)
+        cls.write("DiskDrive"); assert dev_removal_guard(cls, false) == GUARD_REFUSE && dev_toggle_plan(cls, false) == 0 && dev_toggle_plan(cls, true) == 2
+        cls.len = 0; cls.write("Display"); assert dev_removal_guard(cls, false) == GUARD_WARN && dev_toggle_plan(cls, false) == 1
+        cls.len = 0; cls.write("AudioEndpoint"); assert dev_removal_guard(cls, false) == GUARD_FREE && dev_toggle_plan(cls, false) == 2
+        cls.len = 0; cls.write("USB"); assert dev_removal_guard(cls, true) == GUARD_FREE
+
+        // 3. Real physical disk & partition map probe + proportional width sharing
+        let kgot = ExtApi.disks_probe(marrow.addr(buf.base), 32_768)
+        assert kgot > 0
+        split_wlines(buf, kgot.to_u64(), mut rows)
+        assert rows.count >= 2
+        let sizes = marrow.Vein.open(32); let widths = marrow.Vein.open(32)
+        let p0 = sizes.grow(8); sizes.put64(p0, 100)
+        let p1 = sizes.grow(8); sizes.put64(p1, 930_000)
+        let p2 = sizes.grow(8); sizes.put64(p2, 16)
+        disk_map_widths(sizes, 3, 900, 84, mut widths)
+        let w0 = widths.get32(0).to_i32(); let w1 = widths.get32(4).to_i32(); let w2 = widths.get32(8).to_i32()
+        assert w0 >= 84 && w1 >= 84 && w2 >= 84 && (w0 + w1 + w2) == 900
+
+        sizes.close(); widths.close(); cls.close(); rows.close(); buf.close(); ch.close()
+    }
+}
+
+test "registry tests all 6 value types, DACL permissions, search, and mandatory .reg backup under isolated HKCU key" {
+    provide { std.Unsafe, marrow.Win, ExtApi, litany.Choir } {
+        // Strictly isolated test key under HKCU\Software\zz-nosferatile-chir-test (deleted at end of test!)
+        let sub = marrow.Vein.open(128); sub.write("Software\\zz-nosferatile-chir-test")
+        let vn = marrow.Vein.open(64)
+        let data = marrow.Vein.open(128)
+
+        // Write REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ, REG_DWORD, REG_QWORD, REG_BINARY
+        vn.write("s_val"); data.write("hello"); data.ink(0)
+        assert ExtApi.reg_set_val(0, sub.sealed(), vn.sealed(), 1, marrow.addr(data.base), data.len.to_u32()) != 0
+        vn.len = 0; vn.write("e_val"); data.len = 0; data.write("%TEMP%"); data.ink(0)
+        assert ExtApi.reg_set_val(0, sub.sealed(), vn.sealed(), 2, marrow.addr(data.base), data.len.to_u32()) != 0
+        vn.len = 0; vn.write("m_val"); data.len = 0; data.write("one"); data.ink(0); data.write("two"); data.ink(0); data.ink(0)
+        assert ExtApi.reg_set_val(0, sub.sealed(), vn.sealed(), 7, marrow.addr(data.base), data.len.to_u32()) != 0
+        vn.len = 0; vn.write("d_val"); data.len = 0; let pd = data.grow(4); data.put32(pd, 0x1234_5678)
+        assert ExtApi.reg_set_val(0, sub.sealed(), vn.sealed(), 4, marrow.addr(data.base), 4) != 0
+        vn.len = 0; vn.write("q_val"); data.len = 0; let pq = data.grow(8); data.put64(pq, 0x0102_0304_0506_0708)
+        assert ExtApi.reg_set_val(0, sub.sealed(), vn.sealed(), 11, marrow.addr(data.base), 8) != 0
+        vn.len = 0; vn.write("b_val"); data.len = 0; let pb = data.grow(3); data.put8(pb, 0xDE); data.put8(pb + 1, 0xAD); data.put8(pb + 2, 0xBE)
+        assert ExtApi.reg_set_val(0, sub.sealed(), vn.sealed(), 3, marrow.addr(data.base), 3) != 0
+
+        // Read back all 6 values + DACL permissions + search + address parser
+        let buf = marrow.Vein.open(32_768); let _ = buf.grow(32_768)
+        let lgot = ExtApi.reg_list(0, sub.sealed(), marrow.addr(buf.base), 16_384)
+        assert lgot > 0
+        let rows = Lines.new()
+        split_wlines(buf, lgot.to_u64(), mut rows)
+        assert rows.count == 6
+
+        let pgot = ExtApi.reg_perms(0, sub.sealed(), marrow.addr(buf.base), 16_384)
+        assert pgot > 0
+
+        let needle = marrow.Vein.open(32); needle.write("q_val")
+        let sgot = ExtApi.reg_search(0, sub.sealed(), needle.sealed(), marrow.addr(buf.base), 16_384)
+        assert sgot > 0
+
+        let addr = marrow.Vein.open(128); addr.write("HKLM\\Software\\Microsoft")
+        let hid: u32 = 99; let psub = marrow.Vein.open(128)
+        assert reg_parse_address(addr, mut hid, mut psub) && hid == 1 && marrow.is(psub, "Software\\Microsoft")
+
+        // Delete single value with mandatory .reg backup first, then delete whole test key with backup
+        let bpath = litany.whereabouts("TEMP")
+        bpath.write("\\nosferatile-reg-backup-test.reg")
+        vn.len = 0; vn.write("s_val")
+        assert ExtApi.reg_del_val_bak(0, sub.sealed(), vn.sealed(), bpath.sealed()) != 0
+        assert ExtApi.reg_del_key_backup(0, sub.sealed(), bpath.sealed()) != 0
+        let braw = litany.read_whole(bpath)
+        assert braw.base != 0 && braw.len > 40
+        litany.furl(braw)
+        let _ = marrow.Win.remove_file(bpath.sealed())
+        // Confirm test key is completely gone
+        assert ExtApi.reg_list(0, sub.sealed(), marrow.addr(buf.base), 16_384) < 0
+
+        sub.close(); vn.close(); data.close(); buf.close(); rows.close(); needle.close(); addr.close(); psub.close(); bpath.close()
+    }
+}
+
+test "player SRT subtitle parser matches cues by timestamp and handles multiline cues" {
+    provide { std.Unsafe, marrow.Win } {
+        let raw = marrow.Vein.open(512)
+        litany.scrawl(mut raw, "1\r\n00:00:01,500 --> 00:00:04,000\r\nHello\r\nWorld\r\n\r\n2\r\n00:01:02,250 --> 00:01:05,750\r\nSecond cue\r\n")
+        let cues = SrtCues.new()
+        srt_parse(raw, mut cues)
+        assert cues.count == 2
+        assert srt_cue_at(cues, 1000).len == 0
+        assert marrow.is(srt_cue_at(cues, 2000), "Hello World")
+        assert srt_cue_at(cues, 5000).len == 0
+        assert marrow.is(srt_cue_at(cues, 63_000), "Second cue")
+        raw.close()
+    }
+}
+
+test "player m3u parsing and notification history formatting and day grouping work" {
+    provide { std.Unsafe, marrow.Win, ExtApi } {
+        // 1. M3U playlist parsing
+        let m3u = marrow.Vein.open(256)
+        litany.scrawl(mut m3u, "#EXTM3U\n#EXTINF:123,Track 1\ntrack1.mp3\nC:\\Music\\track2.wav\n")
+        let bdir = marrow.Vein.open(64); bdir.write("D:\\Audio")
+        let pl = Lines.new()
+        player_parse_m3u(m3u, bdir, mut pl)
+        assert pl.count == 2
+        assert marrow.is(pl.at(0), "D:\\Audio\\track1.mp3")
+        assert marrow.is(pl.at(1), "C:\\Music\\track2.wav")
+        // Verify Media Foundation availability probe runs cleanly without crashing
+        let _ = ExtApi.mf_available()
+
+        // 2. Notification TSV single-line flattening + Today/Yesterday/DD.MM.YYYY date labels
+        let tm = marrow.Vein.open(64); tm.write("2026-12-31 20:00")
+        let ti = marrow.Vein.open(64); ti.write("Build\tDone")
+        let bd = marrow.Vein.open(64); bd.write("Line1\r\nLine2")
+        let op = marrow.Vein.open(64); op.write("C:\\test.txt")
+        let ln = marrow.Vein.open(256)
+        notify_format_line(tm, ti, bd, op, mut ln)
+        assert marrow.is(ln, "2026-12-31 20:00\tBuild Done\tLine1  Line2\tC:\\test.txt\n")
+
+        let td = marrow.Vein.open(32); td.write("2026-12-31")
+        let yd = marrow.Vein.open(32); yd.write("2026-12-30")
+        let od = marrow.Vein.open(32); od.write("2026-12-14")
+        let dl = marrow.Vein.open(32)
+        notify_date_label(td, td, yd, mut dl); assert marrow.is(dl, "Today")
+        notify_date_label(yd, td, yd, mut dl); assert marrow.is(dl, "Yesterday")
+        notify_date_label(od, td, yd, mut dl); assert marrow.is(dl, "14.12.2026")
+
+        m3u.close(); bdir.close(); pl.close(); tm.close(); ti.close(); bd.close(); op.close(); ln.close()
+        td.close(); yd.close(); od.close(); dl.close()
     }
 }
 

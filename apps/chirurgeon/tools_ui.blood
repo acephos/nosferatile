@@ -1,0 +1,969 @@
+/// Complete logic, tested safety guards/plans, and themed UI for `chirurgeon`:
+/// Events (wevtapi), Devices (SetupDi + driver details + guard), Registry (all types + search + perms + .reg backup),
+/// Player (Media Foundation + playlist + seek + volume + fullscreen), Notifications (toast + centre + --open),
+/// and Disks (visual partition map + read-only facts).
+namespace chirurgeon
+
+pub extern service ExtApi {
+    fn ev_query(path: Option<marrow.Addr>, is_file: i32, max_rows: i32, out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "chir_ev_query"
+    fn dev_enum(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "chir_dev_enum"
+    fn reg_list(hive_id: u32, sub: Option<marrow.Addr>, out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "chir_reg_list"
+    fn reg_perms(hive_id: u32, sub: Option<marrow.Addr>, out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "chir_reg_perms"
+    fn reg_backup(hive_id: u32, sub: Option<marrow.Addr>, bpath: Option<marrow.Addr>) -> i32 = "chir_reg_backup"
+    fn reg_set_val(hive_id: u32, sub: Option<marrow.Addr>, vname: Option<marrow.Addr>, ty: u32, data: Option<marrow.Addr>, dlen: u32) -> i32 = "chir_reg_set_val"
+    fn reg_del_key_backup(hive_id: u32, sub: Option<marrow.Addr>, bpath: Option<marrow.Addr>) -> i32 = "chir_reg_delete_key_with_backup"
+    fn reg_del_val_bak(hive_id: u32, sub: Option<marrow.Addr>, vname: Option<marrow.Addr>, bpath: Option<marrow.Addr>) -> i32 = "chir_reg_delete_val_with_backup"
+    fn reg_search(hive_id: u32, sub: Option<marrow.Addr>, needle: Option<marrow.Addr>, out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "chir_reg_search"
+    fn dev_set_state(inst_id: Option<marrow.Addr>, enable: i32) -> i32 = "chir_dev_set_state"
+    fn toggle_fullscreen(hwnd: u64, mut is_fs: i32) -> i32 = "chir_toggle_fullscreen"
+    fn mf_available() -> i32 = "chir_mf_available"
+    fn mf_open(vhwnd: u64, url: Option<marrow.Addr>, vol: f32, autoplay: i32) -> i32 = "chir_mf_open"
+    fn mf_close() = "chir_mf_close"
+    fn mf_cmd(op: i32) -> i32 = "chir_mf_cmd"
+    fn mf_set_volume(vol: f32, mute: i32) = "chir_mf_set_volume"
+    fn mf_get_time(mut pos_ms: i64, mut dur_ms: i64) -> i32 = "chir_mf_get_time"
+    fn mf_seek(pos_ms: i64) -> i32 = "chir_mf_seek"
+    fn disks_probe(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "chir_disks_probe"
+    fn notify_timestamps(now_out: Option<marrow.Addr>, yest_out: Option<marrow.Addr>) -> i32 = "chir_notify_timestamps"
+}
+
+pub const GUARD_FREE: u32 = 0
+pub const GUARD_WARN: u32 = 1
+pub const GUARD_REFUSE: u32 = 2
+
+/// Exact 12-class protected device guard matching `wintools/src/devices/guard.rs`.
+/// Disabling/removing protected classes is refused (display = warn; absent devices = free).
+@overflow(wrap)
+pub fn dev_removal_guard(cls_w: marrow.Vein, absent: bool) -> u32 needs { std.Unsafe } {
+    if absent { return GUARD_FREE }
+    if marrow.one_of(cls_w, "display") { return GUARD_WARN }
+    if marrow.one_of(cls_w, "usb") || marrow.one_of(cls_w, "system") || marrow.one_of(cls_w, "computer")
+        || marrow.one_of(cls_w, "diskdrive") || marrow.one_of(cls_w, "keyboard") || marrow.one_of(cls_w, "mouse")
+        || marrow.one_of(cls_w, "hidclass") || marrow.one_of(cls_w, "hdc") || marrow.one_of(cls_w, "scsiadapter")
+        || marrow.one_of(cls_w, "volume") || marrow.one_of(cls_w, "processor")
+    {
+        return GUARD_REFUSE
+    }
+    GUARD_FREE
+}
+
+/// Pure plan for enabling/disabling a device (PLAN.md section 2: tested without touching real devices).
+/// Returns 0 = refuse, 1 = warn+confirm, 2 = allowed.
+@overflow(wrap)
+pub fn dev_toggle_plan(cls_w: marrow.Vein, enable: bool) -> u32 needs { std.Unsafe } {
+    if enable { return 2 }
+    let g = dev_removal_guard(cls_w, false)
+    if g == GUARD_REFUSE { 0 } else if g == GUARD_WARN { 1 } else { 2 }
+}
+
+/// Formats one single-line TSV notification entry (`time\ttitle\ttext\topen\n`), flattening tabs and line breaks.
+@overflow(wrap)
+pub fn notify_format_line(time: marrow.Vein, title: marrow.Vein, text: marrow.Vein, open_t: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    append_clean_field(time, mut out); out.ink(9)
+    append_clean_field(title, mut out); out.ink(9)
+    append_clean_field(text, mut out); out.ink(9)
+    append_clean_field(open_t, mut out); out.ink(10)
+}
+
+@overflow(wrap)
+priv fn append_clean_field(src: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.get16(i)
+        if c == 9 || c == 10 || c == 13 { out.ink(32) } else { out.ink(c) }
+        i += 2
+    }
+}
+
+/// Formats `"YYYY-MM-DD"` date heading as `"Today"`, `"Yesterday"`, or `"DD.MM.YYYY"`.
+@overflow(wrap)
+pub fn notify_date_label(date: marrow.Vein, today: marrow.Vein, yesterday: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if marrow.same(date, today) { out.write("Today"); return }
+    if marrow.same(date, yesterday) { out.write("Yesterday"); return }
+    if date.len >= 20 && date.get16(8) == 45 && date.get16(14) == 45 {
+        out.append(date.window(16, 4)); out.ink(46)
+        out.append(date.window(10, 4)); out.ink(46)
+        out.append(date.window(0, 8))
+        return
+    }
+    out.append(date)
+}
+
+/// Appends a notification record to `%LOCALAPPDATA%\WinRust\notifications.tsv`.
+@overflow(wrap)
+pub fn notify_record(title: marrow.Vein, body: marrow.Vein, open_t: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, ExtApi } {
+    let dir = litany.whereabouts("LOCALAPPDATA")
+    if dir.len == 0 { dir.close(); return }
+    dir.write("\\WinRust")
+    let _ = marrow.Win.make_folder(dir.sealed(), .None)
+    let path = marrow.Vein.open(512); path.append(dir); path.write("\\notifications.tsv")
+    dir.close()
+
+    let now_w = marrow.Vein.open(64); let _ = now_w.grow(64)
+    let yest_w = marrow.Vein.open(64); let _ = yest_w.grow(64)
+    let _ = ExtApi.notify_timestamps(marrow.addr(now_w.base), marrow.addr(yest_w.base))
+    let nlen: u64 = 0
+    while nlen < 64 && now_w.get16(nlen) != 0 { nlen += 2 }
+    now_w.len = nlen
+
+    let line_w = marrow.Vein.open(1024)
+    notify_format_line(now_w, title, body, open_t, mut line_w)
+    let line8 = marrow.Vein.open(1024)
+    utf16_to_utf8(line_w, mut line8)
+
+    // Append to existing file safely
+    let existing = litany.read_whole(path)
+    let all = marrow.Vein.open(std.num.max((if existing.base != 0 { existing.len } else { 0 }) + line8.len + 16, 1024))
+    if existing.base != 0 {
+        if existing.len > 0 { litany.engrave(mut all, existing) }
+        litany.furl(existing)
+    }
+    if line8.len > 0 { litany.engrave(mut all, line8) }
+    let h = marrow.Win.create_file(path.sealed(), 0x4000_0000, 1, .None, 2, 0x80, 0)
+    if h != 0 && h != 0xFFFF_FFFF_FFFF_FFFF {
+        let nw: u32 = 0
+        let _ = marrow.Win.write_file(marrow.addr(h), marrow.addr(all.base), all.len.to_u32(), mut nw, .None)
+        let _ = marrow.Win.close(h)
+    }
+    all.close(); line8.close(); line_w.close(); now_w.close(); yest_w.close(); path.close()
+}
+
+/// Parses `.m3u`/`.m3u8` playlist text into non-comment lines (resolving relative paths against `base_dir`).
+@overflow(wrap)
+pub fn player_parse_m3u(raw_utf8: marrow.Vein, base_dir: marrow.Vein, mut out: Lines) needs { marrow.Win, std.Unsafe } {
+    out.clear()
+    let at: u64 = 0
+    let w = marrow.Vein.open(512)
+    let full = marrow.Vein.open(512)
+    while at < raw_utf8.len {
+        let ln = litany.trim(litany.piece(raw_utf8, mut at, 10, 13))
+        if ln.len == 0 || ln.get8(0) == 35 { continue } // skip empty and '#' comments
+        w.len = 0; litany.widen(ln, mut w)
+        let is_abs = (w.len >= 4 && w.get16(2) == 58) || (w.len >= 4 && w.get16(0) == 92 && w.get16(2) == 92)
+        if is_abs || base_dir.len == 0 {
+            out.add(w)
+        } else {
+            full.len = 0; full.append(base_dir)
+            if full.len >= 2 && full.get16(full.len - 2) != 92 { full.ink(92) }
+            full.append(w)
+            out.add(full)
+        }
+    }
+    w.close(); full.close()
+}
+
+/// Proportional bar width calculator for Disks visual partition map (`min_w` keeps small partitions readable).
+@overflow(wrap)
+pub fn disk_map_widths(sizes: marrow.Vein, count: u64, total_px: i32, min_px: i32, mut out_px: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out_px.len = 0
+    if count == 0 || total_px <= 0 { return }
+    let n = count.to_i32()
+    let mn = std.num.max(0, std.num.min(min_px, total_px / n))
+    let spare = std.num.max(0, total_px - n * mn).to_f64()
+    let sum: u64 = 0
+    for i in 0..count { sum += sizes.get64(i * 8) }
+    let sum_f = if sum > 0 { sum.to_f64() } else { 1.0 }
+    let done: u64 = 0
+    let left: i32 = 0
+    for i in 0..count {
+        done += sizes.get64(i * 8)
+        let right = (i.to_i32() + 1) * mn + (spare * (done.to_f64() / sum_f) + 0.5).to_i32()
+        let w = std.num.max(0, right - left)
+        let p = out_px.grow(4); out_px.put32(p, w.to_u32())
+        left = right
+    }
+}
+
+/// Splits UTF-16 TSV buffer (lines separated by `\n`) into a `Lines` list.
+@overflow(wrap)
+pub fn split_wlines(buf: marrow.Vein, wlen: u64, mut out: Lines) needs { marrow.Win, std.Unsafe } {
+    out.clear()
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < wlen * 2 {
+        if buf.get16(i) == 10 {
+            if i > start { out.add(buf.window(start, i - start)) }
+            start = i + 2
+        }
+        i += 2
+    }
+    if start < wlen * 2 { out.add(buf.window(start, wlen * 2 - start)) }
+}
+
+/// Extracts tab-separated field `col` (0-based) from UTF-16 `line`.
+@overflow(wrap)
+pub fn tsv_col(line: marrow.Vein, col: u32) -> marrow.Vein needs { std.Unsafe } {
+    let cur: u32 = 0
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < line.len {
+        if line.get16(i) == 9 {
+            if cur == col { return line.window(start, i - start) }
+            cur += 1
+            start = i + 2
+        }
+        i += 2
+    }
+    if cur == col { line.window(start, line.len - start) } else { line.window(0, 0) }
+}
+
+/// Parses registry address like `HKCU\Software\Foo` or `HKEY_LOCAL_MACHINE\SOFTWARE` into `(hive_id, sub)`.
+@overflow(wrap)
+pub fn reg_parse_address(addr: marrow.Vein, mut hive_id: u32, mut sub: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    sub.len = 0
+    if addr.len == 0 { return false }
+    let sep = addr.len
+    let i: u64 = 0
+    while i < addr.len {
+        if addr.get16(i) == 92 { sep = i; break }
+        i += 2
+    }
+    let root = addr.window(0, sep)
+    if marrow.one_of(root, "hkcu") || marrow.one_of(root, "hkey_current_user") { hive_id = 0 }
+    else if marrow.one_of(root, "hklm") || marrow.one_of(root, "hkey_local_machine") { hive_id = 1 }
+    else if marrow.one_of(root, "hkcr") || marrow.one_of(root, "hkey_classes_root") { hive_id = 2 }
+    else if marrow.one_of(root, "hku") || marrow.one_of(root, "hkey_users") { hive_id = 3 }
+    else { return false }
+    if sep + 2 < addr.len { sub.append(addr.window(sep + 2, addr.len - sep - 2)) }
+    true
+}
+
+/// Parsed `.srt` subtitle cue table: 24 bytes per cue (`start_ms: i64`, `end_ms: i64`, `off: u32`, `len: u32`) into UTF-16 `text`.
+@derive(Copy)
+pub struct SrtCues {
+    pub recs: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn SrtCues.new() -> SrtCues needs { marrow.Win } {
+    SrtCues { recs: marrow.Vein.open(16_384), text: marrow.Vein.open(131_072), count: 0 }
+}
+
+@overflow(wrap)
+pub fn SrtCues.clear(mut c: SrtCues) { let r = c.recs; r.len = 0; c.recs = r; let t = c.text; t.len = 0; c.text = t; c.count = 0 }
+
+@overflow(wrap)
+priv fn srt_digit(s: marrow.Vein, idx: u64) -> i64 needs { std.Unsafe } {
+    let c = s.get8(idx)
+    if c >= 48 && c <= 57 { (c - 48).to_i64() } else { -1 }
+}
+
+@overflow(wrap)
+priv fn parse_srt_ts(s: marrow.Vein) -> i64 needs { std.Unsafe } {
+    if s.len < 12 { return -1 }
+    let h1 = srt_digit(s, 0); let h2 = srt_digit(s, 1); let m1 = srt_digit(s, 3); let m2 = srt_digit(s, 4)
+    let s1 = srt_digit(s, 6); let s2 = srt_digit(s, 7); let ms1 = srt_digit(s, 9); let ms2 = srt_digit(s, 10); let ms3 = srt_digit(s, 11)
+    if h1 < 0 || h2 < 0 || m1 < 0 || m2 < 0 || s1 < 0 || s2 < 0 || ms1 < 0 || ms2 < 0 || ms3 < 0 { return -1 }
+    (((h1 * 10 + h2) * 3600 + (m1 * 10 + m2) * 60 + (s1 * 10 + s2)) * 1000) + (ms1 * 100 + ms2 * 10 + ms3)
+}
+
+/// Parses UTF-8 `.srt` subtitle file bytes into `out`.
+@overflow(wrap)
+pub fn srt_parse(raw: marrow.Vein, mut out: SrtCues) needs { marrow.Win, std.Unsafe } {
+    out.clear()
+    let at: u64 = 0
+    if raw.len >= 3 && raw.get8(0) == 0xEF && raw.get8(1) == 0xBB && raw.get8(2) == 0xBF { at = 3 }
+    let cur_w = marrow.Vein.open(2048)
+    let line_w = marrow.Vein.open(1024)
+    while at < raw.len {
+        let ln = litany.trim(litany.piece(raw, mut at, 10, 10))
+        let arrow = std.u64.MAX
+        if ln.len >= 27 {
+            for k in 10..ln.len - 14 {
+                if ln.get8(k) == 45 && ln.get8(k + 1) == 45 && ln.get8(k + 2) == 62 { arrow = k; break }
+            }
+        }
+        if arrow == std.u64.MAX { continue }
+        let s_ms = parse_srt_ts(litany.trim(ln.window(0, arrow)))
+        let e_ms = parse_srt_ts(litany.trim(ln.window(arrow + 3, ln.len - arrow - 3)))
+        if s_ms < 0 || e_ms <= s_ms { continue }
+        cur_w.len = 0
+        while at < raw.len {
+            let tl = litany.trim(litany.piece(raw, mut at, 10, 10))
+            if tl.len == 0 { break }
+            if cur_w.len > 0 { cur_w.ink(32) }
+            line_w.len = 0; litany.widen(tl, mut line_w)
+            cur_w.append(line_w)
+        }
+        if cur_w.len > 0 {
+            let tx = out.text; let off = tx.len; tx.append(cur_w); out.text = tx
+            let rc = out.recs; let p = rc.grow(24)
+            rc.put64(p, s_ms.to_u64()); rc.put64(p + 8, e_ms.to_u64())
+            rc.put32(p + 16, off.to_u32()); rc.put32(p + 20, cur_w.len.to_u32())
+            out.recs = rc; out.count += 1
+        }
+    }
+    cur_w.close(); line_w.close()
+}
+
+/// Returns active subtitle text at `pos_ms` (empty window when no cue matches).
+@overflow(wrap)
+pub fn srt_cue_at(c: SrtCues, pos_ms: i64) -> marrow.Vein needs { std.Unsafe } {
+    for i in 0..c.count {
+        let s = c.recs.get64(i * 24).to_i64()
+        let e = c.recs.get64(i * 24 + 8).to_i64()
+        if pos_ms >= s && pos_ms <= e {
+            return c.text.window(c.recs.get32(i * 24 + 16).to_u64(), c.recs.get32(i * 24 + 20).to_u64())
+        }
+    }
+    c.text.window(0, 0)
+}
+
+/// State for Events, Devices, Registry, Player, Notifications, and Disks tabs.
+@derive(Copy)
+pub struct ToolsState {
+    pub ev_lvl_filter: u32 // 0=All, 1=Err/Crit, 2=Warn, 3=Info
+    pub ev_sort_col: u32   // 0=Level, 1=Time, 2=Source, 3=ID
+    pub ev_sort_asc: bool
+    pub ev_sel: i32
+    pub ev_evtx: marrow.Vein
+    pub dev_sel: i32
+    pub reg_hive: u32      // 0=HKCU, 1=HKLM, 2=HKCR, 3=HKU
+    pub reg_show_perms: bool
+    pub reg_perms: Lines
+    pub reg_sel: i32
+    pub reg_sel_mask: u64
+    pub disk_rows: Lines
+    pub disk_sel: i32
+    pub pl_tracks: Lines
+    pub pl_cur: i32
+    pub pl_playing: bool
+    pub pl_vol: i32        // 0..100
+    pub pl_muted: bool
+    pub pl_pos_ms: i64
+    pub pl_dur_ms: i64
+    pub pl_fullscreen: bool
+    pub pl_subs: SrtCues
+    pub pl_status: marrow.Vein
+    pub not_rows: Lines
+    pub not_sel: i32
+    pub toast_open: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn ToolsState.new() -> ToolsState needs { marrow.Win } {
+    ToolsState {
+        ev_lvl_filter: 0,
+        ev_sort_col: 1,
+        ev_sort_asc: false,
+        ev_sel: 0,
+        ev_evtx: marrow.Vein.open(512),
+        dev_sel: 0,
+        reg_hive: 0,
+        reg_show_perms: false,
+        reg_perms: Lines.new(),
+        reg_sel: 0,
+        reg_sel_mask: 0,
+        disk_rows: Lines.new(),
+        disk_sel: 0,
+        pl_tracks: Lines.new(),
+        pl_cur: -1,
+        pl_playing: false,
+        pl_vol: 80,
+        pl_muted: false,
+        pl_pos_ms: 0,
+        pl_dur_ms: 0,
+        pl_fullscreen: false,
+        pl_subs: SrtCues.new(),
+        pl_status: marrow.Vein.open(256),
+        not_rows: Lines.new(),
+        not_sel: 0,
+        toast_open: marrow.Vein.open(512),
+    }
+}
+
+@overflow(wrap)
+pub fn App.load_events_wevt(mut a: App) needs { marrow.Win, std.Unsafe, ExtApi } {
+    let ch = marrow.Vein.open(512)
+    let is_file: i32 = 0
+    if a.tools.ev_evtx.len > 0 {
+        ch.append(a.tools.ev_evtx); is_file = 1
+    } else if a.ev_chan == 0 { ch.write("Application") }
+    else if a.ev_chan == 1 { ch.write("System") }
+    else { ch.write("Security") }
+
+    let cap: u64 = 65_536
+    let buf = marrow.Vein.open(cap * 2); let _ = buf.grow(cap * 2)
+    let got = ExtApi.ev_query(ch.sealed(), is_file, 100, marrow.addr(buf.base), cap.to_i32())
+    a.lines.clear()
+    if got > 0 {
+        let raw_lines = Lines.new()
+        split_wlines(buf, got.to_u64(), mut raw_lines)
+        for i in 0..raw_lines.count {
+            let ln = raw_lines.at(i)
+            let lv_s = tsv_col(ln, 0)
+            let lv: u32 = if lv_s.len >= 2 { (lv_s.get16(0) - 48).to_u32() } else { 4 }
+            let keep = a.tools.ev_lvl_filter == 0
+                || (a.tools.ev_lvl_filter == 1 && (lv == 1 || lv == 2))
+                || (a.tools.ev_lvl_filter == 2 && lv == 3)
+                || (a.tools.ev_lvl_filter == 3 && (lv == 4 || lv == 5))
+            if keep { a.lines.add_meta(ln, lv, 0) }
+        }
+        raw_lines.close()
+    } else {
+        let msg = marrow.Vein.open(256)
+        msg.write("4\t0\t-\t"); msg.append(ch); msg.write("\tAccess denied or empty channel (Security log needs administrator)")
+        a.lines.add_meta(msg, 4, 0)
+        msg.close()
+    }
+    a.tools.ev_sel = 0
+    buf.close(); ch.close()
+}
+
+@overflow(wrap)
+pub fn App.load_devices_full(mut a: App) needs { marrow.Win, std.Unsafe, ExtApi } {
+    let cap: u64 = 98_304
+    let buf = marrow.Vein.open(cap * 2); let _ = buf.grow(cap * 2)
+    let got = ExtApi.dev_enum(marrow.addr(buf.base), cap.to_i32())
+    a.lines.clear()
+    if got > 0 { split_wlines(buf, got.to_u64(), mut a.lines) }
+    a.tools.dev_sel = 0
+    buf.close()
+}
+
+@overflow(wrap)
+pub fn App.load_reg_full(mut a: App) needs { marrow.Win, std.Unsafe, ExtApi } {
+    let cap: u64 = 65_536
+    let buf = marrow.Vein.open(cap * 2); let _ = buf.grow(cap * 2)
+    let sub_opt: Option<marrow.Addr> = if a.reg_path.len == 0 { .None } else { a.reg_path.sealed() }
+    let got = ExtApi.reg_list(a.tools.reg_hive, sub_opt, marrow.addr(buf.base), cap.to_i32())
+    a.lines.clear()
+    if got > 0 {
+        let tmp = Lines.new()
+        split_wlines(buf, got.to_u64(), mut tmp)
+        for i in 0..tmp.count {
+            let ln = tmp.at(i)
+            let is_k: u32 = if ln.len >= 2 && ln.get16(0) == 75 { 1 } else { 0 }
+            a.lines.add_meta(ln, 0, is_k)
+        }
+        tmp.close()
+    }
+    a.tools.reg_perms.clear()
+    if a.tools.reg_show_perms {
+        let pgot = ExtApi.reg_perms(a.tools.reg_hive, sub_opt, marrow.addr(buf.base), cap.to_i32())
+        if pgot > 0 { split_wlines(buf, pgot.to_u64(), mut a.tools.reg_perms) }
+    }
+    a.tools.reg_sel = 0
+    buf.close()
+}
+
+@overflow(wrap)
+pub fn App.load_disks_full(mut a: App) needs { marrow.Win, std.Unsafe, ExtApi } {
+    let cap: u64 = 32_768
+    let buf = marrow.Vein.open(cap * 2); let _ = buf.grow(cap * 2)
+    let got = ExtApi.disks_probe(marrow.addr(buf.base), cap.to_i32())
+    a.tools.disk_rows.clear()
+    if got > 0 { split_wlines(buf, got.to_u64(), mut a.tools.disk_rows) }
+    a.tools.disk_sel = 0
+    buf.close()
+}
+
+@overflow(wrap)
+pub fn App.load_notifications(mut a: App) needs { marrow.Win, std.Unsafe, litany.Choir, ExtApi } {
+    a.tools.not_rows.clear()
+    let p = litany.whereabouts("LOCALAPPDATA")
+    if p.len == 0 { p.close(); return }
+    p.write("\\WinRust\\notifications.tsv")
+    let raw = litany.read_whole(p)
+    p.close()
+    if raw.base == 0 { return }
+
+    let now_w = marrow.Vein.open(64); let _ = now_w.grow(64)
+    let yest_w = marrow.Vein.open(64); let _ = yest_w.grow(64)
+    let _ = ExtApi.notify_timestamps(marrow.addr(now_w.base), marrow.addr(yest_w.base))
+    let today_w = now_w.window(0, 20)
+    let y_w = yest_w.window(0, 20)
+
+    // Parse all lines, then walk newest first grouping by day
+    let all = Lines.new()
+    let at: u64 = 0
+    let wline = marrow.Vein.open(512)
+    while at < raw.len {
+        let ln = litany.piece(raw, mut at, 10, 13)
+        if ln.len == 0 { continue }
+        wline.len = 0; litany.widen(ln, mut wline)
+        all.add(wline)
+    }
+    let last_day = marrow.Vein.open(32)
+    let hdr = marrow.Vein.open(64)
+    let i = all.count
+    while i > 0 && a.tools.not_rows.count < 300 {
+        i -= 1
+        let ln = all.at(i)
+        let tm = tsv_col(ln, 0)
+        if tm.len >= 20 {
+            let d = tm.window(0, 20)
+            if !marrow.same(d, last_day) {
+                last_day.len = 0; last_day.append(d)
+                notify_date_label(d, today_w, y_w, mut hdr)
+                a.tools.not_rows.add_meta(hdr, 1, 1) // tag=1 day heading
+            }
+        }
+        a.tools.not_rows.add_meta(ln, 0, 0)
+    }
+    last_day.close(); hdr.close(); wline.close(); all.close()
+    now_w.close(); yest_w.close(); litany.furl(raw)
+}
+
+@overflow(wrap)
+priv fn write_size_mb(mb: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if mb >= 1024 {
+        let gb10 = mb * 10 / 1024
+        out.write_u64(gb10 / 10); out.ink(46); out.write_u64(gb10 % 10); out.write(" GB")
+    } else {
+        out.write_u64(mb); out.write(" MB")
+    }
+}
+
+@overflow(wrap)
+priv fn parse_w_u64(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let acc: u64 = 0
+    let i: u64 = 0
+    while i < v.len {
+        let c = v.get16(i)
+        if c >= 48 && c <= 57 { acc = acc * 10 + (c - 48).to_u64() }
+        i += 2
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn App.paint_events(a: App, th: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let bd = th + a.px(36)
+    a.veil.block(0, th, a.w, bd, a.flesh.back)
+    a.veil.block(0, bd - 1, a.w, bd, a.flesh.line)
+    // Channels: Application, System, Security, Open .evtx
+    for ci in 0..4u32 {
+        let cx = a.px(10) + ci.to_i32() * a.px(96)
+        let act = (ci < 3 && a.tools.ev_evtx.len == 0 && a.ev_chan == ci) || (ci == 3 && a.tools.ev_evtx.len > 0)
+        a.veil.block(cx, th + a.px(4), cx + a.px(90), bd - a.px(4), if act { a.flesh.active } else { a.flesh.card() })
+        let tc = if act { a.flesh.accent } else { a.flesh.text }
+        if ci == 0 { a.text_s(2, tc, cx, th + a.px(4), cx + a.px(90), bd - a.px(4), DT_CENTER, "Application") }
+        else if ci == 1 { a.text_s(2, tc, cx, th + a.px(4), cx + a.px(90), bd - a.px(4), DT_CENTER, "System") }
+        else if ci == 2 { a.text_s(2, tc, cx, th + a.px(4), cx + a.px(90), bd - a.px(4), DT_CENTER, "Security") }
+        else { a.text_s(2, tc, cx, th + a.px(4), cx + a.px(90), bd - a.px(4), DT_CENTER, "Open .evtx") }
+    }
+    // Level filters + Copy button on right
+    let fx0 = a.px(406)
+    for fi in 0..4u32 {
+        let fx = fx0 + fi.to_i32() * a.px(64)
+        let act = a.tools.ev_lvl_filter == fi
+        a.veil.block(fx, th + a.px(4), fx + a.px(58), bd - a.px(4), if act { a.flesh.accent } else { a.flesh.card() })
+        let tc = if act { if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { a.flesh.text }
+        if fi == 0 { a.text_s(2, tc, fx, th + a.px(4), fx + a.px(58), bd - a.px(4), DT_CENTER, "All") }
+        else if fi == 1 { a.text_s(2, tc, fx, th + a.px(4), fx + a.px(58), bd - a.px(4), DT_CENTER, "Error") }
+        else if fi == 2 { a.text_s(2, tc, fx, th + a.px(4), fx + a.px(58), bd - a.px(4), DT_CENTER, "Warn") }
+        else { a.text_s(2, tc, fx, th + a.px(4), fx + a.px(58), bd - a.px(4), DT_CENTER, "Info") }
+    }
+    let cpx = a.w - a.px(74)
+    a.veil.block(cpx, th + a.px(4), a.w - a.px(10), bd - a.px(4), a.flesh.card())
+    a.text_s(2, a.flesh.accent, cpx, th + a.px(4), a.w - a.px(10), bd - a.px(4), DT_CENTER, "Copy")
+
+    // Column header row
+    let ch_y = bd
+    let ch_h = a.px(26)
+    a.veil.block(0, ch_y, a.w, ch_y + ch_h, a.flesh.card())
+    a.veil.block(0, ch_y + ch_h - 1, a.w, ch_y + ch_h, a.flesh.line)
+    a.text_s(3, a.flesh.quiet, a.px(12), ch_y, a.px(88), ch_y + ch_h, DT_LEFT, "Level")
+    a.text_s(3, a.flesh.quiet, a.px(92), ch_y, a.px(236), ch_y + ch_h, DT_LEFT, "Time")
+    a.text_s(3, a.flesh.quiet, a.px(240), ch_y, a.px(440), ch_y + ch_h, DT_LEFT, "Source")
+    a.text_s(3, a.flesh.quiet, a.px(444), ch_y, a.px(510), ch_y + ch_h, DT_LEFT, "ID")
+    a.text_s(3, a.flesh.quiet, a.px(514), ch_y, a.w - a.px(12), ch_y + ch_h, DT_LEFT, "Message")
+
+    let list_y = ch_y + ch_h
+    let det_h = a.px(110)
+    let list_d = std.num.max(a.h - det_h, list_y + a.px(60))
+    let rh = a.px(26)
+    let first = (a.scroll / rh).to_u64()
+    let vis = ((list_d - list_y) / rh + 2).to_u64()
+    let end = std.num.min(first + vis, a.lines.count)
+    for i in first..end {
+        let ry = list_y + i.to_i32() * rh - a.scroll
+        if ry + rh <= list_y || ry >= list_d { continue }
+        let sel = i.to_i32() == a.tools.ev_sel
+        if sel { a.veil.block(0, ry, a.w, ry + rh, a.flesh.active) }
+        else if (i & 1) == 1 { a.veil.block(0, ry, a.w, ry + rh, visage.mix(a.flesh.back, a.flesh.card(), 40)) }
+        let ln = a.lines.at(i)
+        let lv = a.lines.meta(i)
+        let lcol = if lv <= 2 { 0x0054_34E8 } else if lv == 3 { 0x0033_B5FF } else { a.flesh.accent }
+        let ltxt = if lv == 1 { "CRIT" } else if lv == 2 { "ERROR" } else if lv == 3 { "WARN" } else if lv == 5 { "VERB" } else { "INFO" }
+        a.text_s(2, lcol, a.px(12), ry, a.px(88), ry + rh, DT_LEFT, ltxt)
+        a.text_v(2, a.flesh.quiet, a.px(92), ry, a.px(236), ry + rh, DT_LEFT, tsv_col(ln, 2))
+        a.text_v(2, a.flesh.text, a.px(240), ry, a.px(440), ry + rh, DT_LEFT, tsv_col(ln, 3))
+        a.text_v(2, a.flesh.quiet, a.px(444), ry, a.px(510), ry + rh, DT_LEFT, tsv_col(ln, 1))
+        a.text_v(2, a.flesh.text, a.px(514), ry, a.w - a.px(12), ry + rh, DT_LEFT, tsv_col(ln, 4))
+    }
+
+    // Bottom detail pane with real publisher message
+    a.veil.block(0, list_d, a.w, a.h, a.flesh.card())
+    a.veil.block(0, list_d, a.w, list_d + 1, a.flesh.line)
+    if a.tools.ev_sel >= 0 && a.tools.ev_sel.to_u64() < a.lines.count {
+        let ln = a.lines.at(a.tools.ev_sel.to_u64())
+        let hdr = a.scratch; hdr.len = 0
+        hdr.append(tsv_col(ln, 3)); hdr.write("   |   Event ID "); hdr.append(tsv_col(ln, 1))
+        hdr.write("   |   "); hdr.append(tsv_col(ln, 2))
+        a.text_v(3, a.flesh.accent, a.px(14), list_d + a.px(8), a.w - a.px(14), list_d + a.px(32), DT_LEFT, hdr)
+        let msg = tsv_col(ln, 4)
+        a.text_v(0, a.flesh.text, a.px(14), list_d + a.px(34), a.w - a.px(14), a.h - a.px(8), 0x0010, msg) // DT_WORDBREAK
+    }
+}
+
+@overflow(wrap)
+pub fn App.paint_devices(a: App, th: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let ch_y = th
+    let ch_h = a.px(28)
+    a.veil.block(0, ch_y, a.w, ch_y + ch_h, a.flesh.card())
+    a.veil.block(0, ch_y + ch_h - 1, a.w, ch_y + ch_h, a.flesh.line)
+    a.text_s(3, a.flesh.quiet, a.px(12), ch_y, a.px(150), ch_y + ch_h, DT_LEFT, "Class")
+    a.text_s(3, a.flesh.quiet, a.px(154), ch_y, a.px(480), ch_y + ch_h, DT_LEFT, "Device")
+    a.text_s(3, a.flesh.quiet, a.px(484), ch_y, a.px(580), ch_y + ch_h, DT_LEFT, "Status")
+    a.text_s(3, a.flesh.quiet, a.px(584), ch_y, a.w - a.px(12), ch_y + ch_h, DT_LEFT, "Driver")
+
+    let list_y = ch_y + ch_h
+    let det_h = a.px(108)
+    let list_d = std.num.max(a.h - det_h, list_y + a.px(60))
+    let rh = a.px(26)
+    let first = (a.scroll / rh).to_u64()
+    let vis = ((list_d - list_y) / rh + 2).to_u64()
+    let end = std.num.min(first + vis, a.lines.count)
+    for i in first..end {
+        let ry = list_y + i.to_i32() * rh - a.scroll
+        if ry + rh <= list_y || ry >= list_d { continue }
+        let sel = i.to_i32() == a.tools.dev_sel
+        if sel { a.veil.block(0, ry, a.w, ry + rh, a.flesh.active) }
+        else if (i & 1) == 1 { a.veil.block(0, ry, a.w, ry + rh, visage.mix(a.flesh.back, a.flesh.card(), 40)) }
+        let ln = a.lines.at(i)
+        a.text_v(2, a.flesh.accent, a.px(12), ry, a.px(150), ry + rh, DT_LEFT, tsv_col(ln, 0))
+        a.text_v(2, a.flesh.text, a.px(154), ry, a.px(480), ry + rh, DT_LEFT, tsv_col(ln, 1))
+        a.text_v(2, a.flesh.quiet, a.px(484), ry, a.px(580), ry + rh, DT_LEFT, tsv_col(ln, 3))
+        a.text_v(2, a.flesh.quiet, a.px(584), ry, a.w - a.px(12), ry + rh, DT_LEFT, tsv_col(ln, 4))
+    }
+
+    // Properties & Driver details panel
+    a.veil.block(0, list_d, a.w, a.h, a.flesh.card())
+    a.veil.block(0, list_d, a.w, list_d + 1, a.flesh.line)
+    if a.tools.dev_sel >= 0 && a.tools.dev_sel.to_u64() < a.lines.count {
+        let ln = a.lines.at(a.tools.dev_sel.to_u64())
+        let cls = tsv_col(ln, 0)
+        let guard = dev_removal_guard(cls, false)
+        a.text_v(3, a.flesh.text, a.px(14), list_d + a.px(8), a.w - a.px(180), list_d + a.px(32), DT_LEFT, tsv_col(ln, 1))
+        let gtxt = if guard == GUARD_REFUSE { "Protected class (disable blocked)" } else if guard == GUARD_WARN { "Display class (confirm required)" } else { "Can be toggled safely" }
+        a.text_s(2, if guard == GUARD_REFUSE { 0x0054_34E8 } else { a.flesh.accent }, a.w - a.px(360), list_d + a.px(8), a.w - a.px(110), list_d + a.px(32), DT_RIGHT, gtxt)
+        draw_card_box(a, a.w - a.px(100), list_d + a.px(6), a.w - a.px(14), list_d + a.px(32), if guard == GUARD_FREE { a.flesh.accent } else { a.flesh.back }, a.flesh.line)
+        let btc = if guard == GUARD_FREE { if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { a.flesh.quiet }
+        a.text_s(2, btc, a.w - a.px(100), list_d + a.px(6), a.w - a.px(14), list_d + a.px(32), DT_CENTER, "Toggle")
+        let p1 = a.scratch; p1.len = 0
+        p1.write("Manufacturer: "); p1.append(tsv_col(ln, 2)); p1.write("   |   Driver: "); p1.append(tsv_col(ln, 4))
+        a.text_v(2, a.flesh.quiet, a.px(14), list_d + a.px(38), a.w - a.px(14), list_d + a.px(62), DT_LEFT, p1)
+        let p2 = a.scratch; p2.len = 0
+        p2.write("Instance ID: "); p2.append(tsv_col(ln, 5))
+        a.text_v(4, a.flesh.quiet, a.px(14), list_d + a.px(66), a.w - a.px(14), a.h - a.px(8), DT_LEFT, p2)
+    }
+}
+
+@overflow(wrap)
+pub fn App.paint_regedit(a: App, th: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let bd = th + a.px(36)
+    a.veil.block(0, th, a.w, bd, a.flesh.back)
+    a.veil.block(0, bd - 1, a.w, bd, a.flesh.line)
+    for hi in 0..7i32 {
+        let hx = a.px(10) + hi * a.px(66)
+        let act = (hi < 4 && a.tools.reg_hive == hi.to_u32()) || (hi == 5 && a.tools.reg_show_perms)
+        a.veil.block(hx, th + a.px(4), hx + a.px(60), bd - a.px(4), if act { a.flesh.active } else { a.flesh.card() })
+        let tc = if act || hi == 4 { a.flesh.accent } else if hi == 6 { 0x0054_34E8 } else { a.flesh.text }
+        if hi == 0 { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "HKCU") }
+        else if hi == 1 { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "HKLM") }
+        else if hi == 2 { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "HKCR") }
+        else if hi == 3 { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "HKU") }
+        else if hi == 4 { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "Up ..") }
+        else if hi == 5 { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "Perms") }
+        else { a.text_s(2, tc, hx, th + a.px(4), hx + a.px(60), bd - a.px(4), DT_CENTER, "Del") }
+    }
+    let full = a.scratch; full.len = 0
+    if a.tools.reg_hive == 0 { full.write("HKCU\\") } else if a.tools.reg_hive == 1 { full.write("HKLM\\") } else if a.tools.reg_hive == 2 { full.write("HKCR\\") } else { full.write("HKU\\") }
+    full.append(a.reg_path)
+    a.text_v(4, a.flesh.quiet, a.px(478), th + a.px(4), a.w - a.px(12), bd - a.px(4), DT_LEFT, full)
+
+    // Column header
+    let ch_y = bd
+    let ch_h = a.px(26)
+    a.veil.block(0, ch_y, a.w, ch_y + ch_h, a.flesh.card())
+    a.veil.block(0, ch_y + ch_h - 1, a.w, ch_y + ch_h, a.flesh.line)
+    a.text_s(3, a.flesh.quiet, a.px(14), ch_y, a.px(260), ch_y + ch_h, DT_LEFT, "Name")
+    a.text_s(3, a.flesh.quiet, a.px(264), ch_y, a.px(390), ch_y + ch_h, DT_LEFT, "Type")
+    a.text_s(3, a.flesh.quiet, a.px(394), ch_y, a.w - a.px(12), ch_y + ch_h, DT_LEFT, "Data")
+
+    let list_y = ch_y + ch_h
+    let perm_h = if a.tools.reg_show_perms { a.px(130) } else { 0 }
+    let list_d = std.num.max(a.h - perm_h, list_y + a.px(60))
+    let rh = a.px(26)
+    let first = (a.scroll / rh).to_u64()
+    let vis = ((list_d - list_y) / rh + 2).to_u64()
+    let end = std.num.min(first + vis, a.lines.count)
+    for i in first..end {
+        let ry = list_y + i.to_i32() * rh - a.scroll
+        if ry + rh <= list_y || ry >= list_d { continue }
+        let is_sel = i.to_i32() == a.tools.reg_sel || (i < 64 && ((a.tools.reg_sel_mask >> i) & 1) != 0)
+        if is_sel { a.veil.block(0, ry, a.w, ry + rh, a.flesh.active) }
+        else if (i & 1) == 1 { a.veil.block(0, ry, a.w, ry + rh, visage.mix(a.flesh.back, a.flesh.card(), 40)) }
+        let ln = a.lines.at(i)
+        let is_k = a.lines.tag(i) == 1
+        a.text_v(2, if is_k { a.flesh.accent } else { a.flesh.text }, a.px(14), ry, a.px(260), ry + rh, DT_LEFT, tsv_col(ln, 1))
+        a.text_v(2, a.flesh.quiet, a.px(264), ry, a.px(390), ry + rh, DT_LEFT, tsv_col(ln, 2))
+        a.text_v(4, a.flesh.text, a.px(394), ry, a.w - a.px(12), ry + rh, DT_LEFT, tsv_col(ln, 3))
+    }
+
+    if a.tools.reg_show_perms {
+        a.veil.block(0, list_d, a.w, a.h, a.flesh.card())
+        a.veil.block(0, list_d, a.w, list_d + 1, a.flesh.line)
+        a.text_s(3, a.flesh.accent, a.px(14), list_d + a.px(6), a.w - a.px(14), list_d + a.px(28), DT_LEFT, "Key Permissions (DACL)")
+        let shown = std.num.min(a.tools.reg_perms.count, 4)
+        for pi in 0..shown {
+            let py = list_d + a.px(30) + pi.to_i32() * a.px(22)
+            a.text_v(4, a.flesh.text, a.px(14), py, a.w - a.px(14), py + a.px(22), DT_LEFT, a.tools.reg_perms.at(pi))
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn App.paint_disks(a: App, th: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    // Top half: table of disks & partitions
+    let ch_y = th
+    let ch_h = a.px(26)
+    a.veil.block(0, ch_y, a.w, ch_y + ch_h, a.flesh.card())
+    a.veil.block(0, ch_y + ch_h - 1, a.w, ch_y + ch_h, a.flesh.line)
+    a.text_s(3, a.flesh.quiet, a.px(12), ch_y, a.px(240), ch_y + ch_h, DT_LEFT, "Disk / Partition")
+    a.text_s(3, a.flesh.quiet, a.px(244), ch_y, a.px(310), ch_y + ch_h, DT_LEFT, "Mount")
+    a.text_s(3, a.flesh.quiet, a.px(314), ch_y, a.px(440), ch_y + ch_h, DT_LEFT, "Label")
+    a.text_s(3, a.flesh.quiet, a.px(444), ch_y, a.px(520), ch_y + ch_h, DT_LEFT, "FS")
+    a.text_s(3, a.flesh.quiet, a.px(524), ch_y, a.px(630), ch_y + ch_h, DT_LEFT, "Size")
+    a.text_s(3, a.flesh.quiet, a.px(634), ch_y, a.w - a.px(12), ch_y + ch_h, DT_LEFT, "Free / Type")
+
+    let list_y = ch_y + ch_h
+    let split_y = list_y + (a.h - list_y) * 48 / 100
+    let rh = a.px(25)
+    for i in 0..a.tools.disk_rows.count {
+        let ry = list_y + i.to_i32() * rh - a.scroll
+        if ry + rh <= list_y || ry >= split_y { continue }
+        let sel = i.to_i32() == a.tools.disk_sel
+        if sel { a.veil.block(0, ry, a.w, ry + rh, a.flesh.active) }
+        else if (i & 1) == 1 { a.veil.block(0, ry, a.w, ry + rh, visage.mix(a.flesh.back, a.flesh.card(), 40)) }
+        let ln = a.tools.disk_rows.at(i)
+        if ln.len >= 2 && ln.get16(0) == 68 { // Disk row: D\tno\tmodel\tstyle\tsize_mb\tstate
+            let lbl = a.scratch; lbl.len = 0
+            lbl.write("Disk "); lbl.append(tsv_col(ln, 1)); lbl.write(": "); lbl.append(tsv_col(ln, 2))
+            a.text_v(3, a.flesh.accent, a.px(12), ry, a.px(310), ry + rh, DT_LEFT, lbl)
+            a.text_v(2, a.flesh.quiet, a.px(444), ry, a.px(520), ry + rh, DT_LEFT, tsv_col(ln, 3))
+            let sz = a.scratch; sz.len = 0; write_size_mb(parse_w_u64(tsv_col(ln, 4)), mut sz)
+            a.text_v(2, a.flesh.text, a.px(524), ry, a.px(630), ry + rh, DT_LEFT, sz)
+            a.text_v(2, a.flesh.quiet, a.px(634), ry, a.w - a.px(12), ry + rh, DT_LEFT, tsv_col(ln, 5))
+        } else { // Partition row: P\tdisk\tpno\tstart\tsize\tmount\tlabel\tfs\tfree\tkind
+            let lbl = a.scratch; lbl.len = 0; lbl.write("   Partition "); lbl.append(tsv_col(ln, 2))
+            a.text_v(2, a.flesh.text, a.px(12), ry, a.px(240), ry + rh, DT_LEFT, lbl)
+            a.text_v(2, a.flesh.accent, a.px(244), ry, a.px(310), ry + rh, DT_LEFT, tsv_col(ln, 5))
+            a.text_v(2, a.flesh.text, a.px(314), ry, a.px(440), ry + rh, DT_LEFT, tsv_col(ln, 6))
+            a.text_v(2, a.flesh.quiet, a.px(444), ry, a.px(520), ry + rh, DT_LEFT, tsv_col(ln, 7))
+            let sz = a.scratch; sz.len = 0; write_size_mb(parse_w_u64(tsv_col(ln, 4)), mut sz)
+            a.text_v(2, a.flesh.text, a.px(524), ry, a.px(630), ry + rh, DT_LEFT, sz)
+            let fr = a.scratch; fr.len = 0
+            let fmb = parse_w_u64(tsv_col(ln, 8))
+            if fmb > 0 { write_size_mb(fmb, mut fr); fr.write(" free | ") }
+            fr.append(tsv_col(ln, 9))
+            a.text_v(2, a.flesh.quiet, a.px(634), ry, a.w - a.px(12), ry + rh, DT_LEFT, fr)
+        }
+    }
+
+    // Bottom half: Visual Partition Map (read-only facts & map)
+    a.veil.block(0, split_y, a.w, a.h, a.flesh.back)
+    a.veil.block(0, split_y, a.w, split_y + 1, a.flesh.line)
+    a.text_s(3, a.flesh.quiet, a.px(12), split_y + a.px(4), a.w - a.px(12), split_y + a.px(24), DT_LEFT, "Partition Map (read-only)")
+
+    let map_y = split_y + a.px(28)
+    let bar_h = a.px(74)
+    let head_w = a.px(136)
+    let pad = a.px(10)
+    let disk_idx: i32 = 0
+    let sizes_v = marrow.Vein.open(256)
+    let widths_v = marrow.Vein.open(128)
+    let part_indices = marrow.Vein.open(128)
+
+    let i: u64 = 0
+    while i < a.tools.disk_rows.count {
+        let ln = a.tools.disk_rows.at(i)
+        if ln.len >= 2 && ln.get16(0) == 68 {
+            let by = map_y + disk_idx * (bar_h + a.px(8))
+            if by < a.h - a.px(10) {
+                let dno = parse_w_u64(tsv_col(ln, 1))
+                // Left disk header card
+                draw_card_box(a, pad, by, pad + head_w, by + bar_h, a.flesh.card(), a.flesh.line)
+                let h0 = a.scratch; h0.len = 0; h0.write("Disk "); h0.write_u64(dno); h0.write(" ("); h0.append(tsv_col(ln, 3)); h0.ink(41)
+                a.text_v(3, a.flesh.text, pad + a.px(8), by + a.px(6), pad + head_w - a.px(6), by + a.px(26), DT_LEFT, h0)
+                let h1 = a.scratch; h1.len = 0; write_size_mb(parse_w_u64(tsv_col(ln, 4)), mut h1)
+                a.text_v(2, a.flesh.quiet, pad + a.px(8), by + a.px(28), pad + head_w - a.px(6), by + a.px(48), DT_LEFT, h1)
+                a.text_v(2, a.flesh.accent, pad + a.px(8), by + a.px(48), pad + head_w - a.px(6), by + bar_h - a.px(4), DT_LEFT, tsv_col(ln, 5))
+
+                // Collect partitions belonging to this disk
+                sizes_v.len = 0; part_indices.len = 0
+                let j = i + 1
+                while j < a.tools.disk_rows.count {
+                    let pl = a.tools.disk_rows.at(j)
+                    if pl.len >= 2 && pl.get16(0) == 68 { break }
+                    let pmb = std.num.max(parse_w_u64(tsv_col(pl, 4)), 1)
+                    let ps = sizes_v.grow(8); sizes_v.put64(ps, pmb)
+                    let pi = part_indices.grow(4); part_indices.put32(pi, j.to_u32())
+                    j += 1
+                }
+                let pcnt = sizes_v.len / 8
+                let total_bar_w = std.num.max(a.w - pad * 2 - head_w - a.px(6), a.px(120))
+                disk_map_widths(sizes_v, pcnt, total_bar_w, a.px(88), mut widths_v)
+                let px0 = pad + head_w + a.px(6)
+                for k in 0..pcnt {
+                    let pw = widths_v.get32(k * 4).to_i32()
+                    let row_idx = part_indices.get32(k * 4).to_u64()
+                    let pl = a.tools.disk_rows.at(row_idx)
+                    let is_sel = row_idx.to_i32() == a.tools.disk_sel
+                    draw_card_box(a, px0, by, px0 + pw - a.px(3), by + bar_h, if is_sel { a.flesh.active } else { a.flesh.card() }, if is_sel { a.flesh.accent } else { a.flesh.line })
+                    a.veil.block(px0 + 1, by + 1, px0 + pw - a.px(4), by + a.px(7), a.flesh.accent)
+                    let t0 = a.scratch; t0.len = 0
+                    let mnt = tsv_col(pl, 5); let lbm = tsv_col(pl, 6)
+                    if lbm.len > 0 { t0.append(lbm); if mnt.len > 0 { t0.write(" ("); t0.append(mnt); t0.ink(41) } }
+                    else if mnt.len > 0 { t0.append(mnt) }
+                    else { t0.write("Part "); t0.append(tsv_col(pl, 2)) }
+                    a.text_v(3, a.flesh.text, px0 + a.px(6), by + a.px(10), px0 + pw - a.px(6), by + a.px(30), DT_LEFT, t0)
+                    let t1 = a.scratch; t1.len = 0; write_size_mb(parse_w_u64(tsv_col(pl, 4)), mut t1)
+                    let fss = tsv_col(pl, 7); if fss.len > 0 { t1.ink(32); t1.append(fss) }
+                    a.text_v(2, a.flesh.quiet, px0 + a.px(6), by + a.px(32), px0 + pw - a.px(6), by + a.px(50), DT_LEFT, t1)
+                    a.text_v(2, a.flesh.quiet, px0 + a.px(6), by + a.px(52), px0 + pw - a.px(6), by + bar_h - a.px(4), DT_LEFT, tsv_col(pl, 9))
+                    px0 += pw
+                }
+            }
+            disk_idx += 1
+        }
+        i += 1
+    }
+    sizes_v.close(); widths_v.close(); part_indices.close()
+}
+
+@overflow(wrap)
+priv fn write_clock_ms(ms: i64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let sec = if ms > 0 { (ms / 1000).to_u64() } else { 0 }
+    let m = sec / 60; let s = sec % 60
+    out.write_u64(m); out.ink(58)
+    if s < 10 { out.ink(48) }
+    out.write_u64(s)
+}
+
+@overflow(wrap)
+pub fn App.paint_player(a: App, th: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let pad = a.px(14)
+    let pl_w = a.px(230)
+    let ctrl_h = a.px(68)
+    let stage_r = a.w - pl_w - pad
+    let stage_d = a.h - ctrl_h - pad
+    // Stage card (video/audio info)
+    draw_card_box(a, pad, th + a.px(10), stage_r, stage_d, 0x000A_0A0C, a.flesh.line)
+    if a.tools.pl_cur >= 0 && a.tools.pl_cur.to_u64() < a.tools.pl_tracks.count {
+        let nm = a.scratch; nm.len = 0
+        write_tab_basename(a.tools.pl_tracks.at(a.tools.pl_cur.to_u64()), mut nm)
+        a.text_v(1, a.flesh.text, pad + a.px(20), th + a.px(60), stage_r - a.px(20), th + a.px(120), DT_CENTER, nm)
+        a.text_s(0, a.flesh.accent, pad + a.px(20), th + a.px(126), stage_r - a.px(20), th + a.px(160), DT_CENTER, if a.tools.pl_playing { "Playing (Media Foundation)" } else { "Paused" })
+        let sub = srt_cue_at(a.tools.pl_subs, a.tools.pl_pos_ms)
+        if sub.len > 0 {
+            let sy = stage_d - a.px(52)
+            draw_card_box(a, pad + a.px(24), sy, stage_r - a.px(24), stage_d - a.px(12), 0x0018_181C, a.flesh.line)
+            a.text_v(3, 0x00FF_FFFF, pad + a.px(32), sy, stage_r - a.px(32), stage_d - a.px(12), DT_CENTER, sub)
+        }
+    } else {
+        a.text_s(3, a.flesh.quiet, pad + a.px(20), th + a.px(90), stage_r - a.px(20), th + a.px(140), DT_CENTER, "Click Open to play audio/video or load .m3u playlist")
+    }
+
+    // Playlist sidebar
+    let pl_x = stage_r + a.px(10)
+    draw_card_box(a, pl_x, th + a.px(10), a.w - pad, stage_d, a.flesh.card(), a.flesh.line)
+    a.text_s(3, a.flesh.text, pl_x + a.px(10), th + a.px(16), a.w - pad - a.px(10), th + a.px(40), DT_LEFT, "Playlist")
+    let rh = a.px(26)
+    for i in 0..a.tools.pl_tracks.count {
+        let ry = th + a.px(44) + i.to_i32() * rh
+        if ry + rh > stage_d { break }
+        let act = i.to_i32() == a.tools.pl_cur
+        if act { a.veil.block(pl_x + a.px(4), ry, a.w - pad - a.px(4), ry + rh, a.flesh.active) }
+        let nm = a.scratch; nm.len = 0; write_tab_basename(a.tools.pl_tracks.at(i), mut nm)
+        a.text_v(2, if act { a.flesh.accent } else { a.flesh.text }, pl_x + a.px(10), ry, a.w - pad - a.px(10), ry + rh, DT_LEFT, nm)
+    }
+
+    // Bottom transport & seek bar
+    let cy = stage_d + a.px(8)
+    draw_card_box(a, pad, cy, a.w - pad, a.h - pad, a.flesh.card(), a.flesh.line)
+    // Seek bar track
+    let sx0 = pad + a.px(12); let sx1 = a.w - pad - a.px(12)
+    let sy0 = cy + a.px(10); let sy1 = sy0 + a.px(8)
+    a.veil.block(sx0, sy0, sx1, sy1, a.flesh.back)
+    if a.tools.pl_dur_ms > 0 {
+        let fw = ((sx1 - sx0).to_i64() * a.tools.pl_pos_ms / a.tools.pl_dur_ms).to_i32()
+        if fw > 0 { a.veil.block(sx0, sy0, sx0 + std.num.min(fw, sx1 - sx0), sy1, a.flesh.accent) }
+    }
+    // Buttons: Open, Prev, Play/Pause, Next, Vol-, Vol+, Mute, Full
+    let by = cy + a.px(24); let bh = a.px(28)
+    let bx = pad + a.px(12)
+    for bi in 0..8i32 {
+        let bw = if bi == 2 { a.px(74) } else { a.px(56) }
+        draw_card_box(a, bx, by, bx + bw, by + bh, if bi == 2 { a.flesh.accent } else { a.flesh.back }, a.flesh.line)
+        let tc = if bi == 2 { if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { a.flesh.text }
+        if bi == 0 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, "Open") }
+        else if bi == 1 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, "Prev") }
+        else if bi == 2 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, if a.tools.pl_playing { "Pause" } else { "Play" }) }
+        else if bi == 3 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, "Next") }
+        else if bi == 4 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, "Vol -") }
+        else if bi == 5 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, "Vol +") }
+        else if bi == 6 { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, if a.tools.pl_muted { "Unmute" } else { "Mute" }) }
+        else { a.text_s(2, tc, bx, by, bx + bw, by + bh, DT_CENTER, "Full") }
+        bx += bw + a.px(5)
+    }
+    let clk = a.scratch; clk.len = 0
+    write_clock_ms(a.tools.pl_pos_ms, mut clk); clk.write(" / "); write_clock_ms(a.tools.pl_dur_ms, mut clk)
+    clk.write("   Vol "); clk.write_u64(a.tools.pl_vol.to_u64()); clk.write("%")
+    a.text_v(2, a.flesh.quiet, bx + a.px(8), by, a.w - pad - a.px(12), by + bh, DT_RIGHT, clk)
+}
+
+@overflow(wrap)
+pub fn App.paint_notify_centre(a: App, th: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let bd = th + a.px(36)
+    a.veil.block(0, th, a.w, bd, a.flesh.back)
+    a.veil.block(0, bd - 1, a.w, bd, a.flesh.line)
+    a.text_s(3, a.flesh.text, a.px(14), th, a.px(260), bd, DT_LEFT, "Notification History")
+    let cx = a.w - a.px(176)
+    draw_card_box(a, cx, th + a.px(5), cx + a.px(78), bd - a.px(5), a.flesh.card(), a.flesh.line)
+    a.text_s(2, a.flesh.text, cx, th + a.px(5), cx + a.px(78), bd - a.px(5), DT_CENTER, "Refresh")
+    draw_card_box(a, cx + a.px(84), th + a.px(5), a.w - a.px(12), bd - a.px(5), a.flesh.card(), a.flesh.line)
+    a.text_s(2, a.flesh.accent, cx + a.px(84), th + a.px(5), a.w - a.px(12), bd - a.px(5), DT_CENTER, "Clear")
+
+    let y0 = bd + a.px(6)
+    if a.tools.not_rows.count == 0 {
+        a.text_s(0, a.flesh.quiet, a.px(20), y0 + a.px(20), a.w - a.px(20), y0 + a.px(50), DT_LEFT, "No notifications yet. Use: chirurgeon notify <title> <text> [--open <target>]")
+        return
+    }
+    let rh = a.px(44)
+    for i in 0..a.tools.not_rows.count {
+        let ry = y0 + i.to_i32() * rh - a.scroll
+        if ry + rh <= y0 || ry >= a.h { continue }
+        let ln = a.tools.not_rows.at(i)
+        if a.tools.not_rows.tag(i) == 1 {
+            a.text_v(3, a.flesh.accent, a.px(16), ry + a.px(10), a.w - a.px(16), ry + rh, DT_LEFT, ln)
+        } else {
+            draw_card_box(a, a.px(14), ry + a.px(2), a.w - a.px(14), ry + rh - a.px(4), a.flesh.card(), a.flesh.line)
+            let tm = tsv_col(ln, 0)
+            let hh = if tm.len >= 32 { tm.window(22, tm.len - 22) } else { tm }
+            a.text_v(3, a.flesh.text, a.px(24), ry + a.px(4), a.w - a.px(110), ry + a.px(22), DT_LEFT, tsv_col(ln, 1))
+            a.text_v(2, a.flesh.quiet, a.w - a.px(104), ry + a.px(4), a.w - a.px(24), ry + a.px(22), DT_RIGHT, hh)
+            a.text_v(2, a.flesh.quiet, a.px(24), ry + a.px(22), a.w - a.px(110), ry + rh - a.px(6), DT_LEFT, tsv_col(ln, 2))
+            let op = tsv_col(ln, 3)
+            if op.len > 0 {
+                a.text_s(2, a.flesh.accent, a.w - a.px(104), ry + a.px(22), a.w - a.px(24), ry + rh - a.px(6), DT_RIGHT, "Open")
+            }
+        }
+    }
+}

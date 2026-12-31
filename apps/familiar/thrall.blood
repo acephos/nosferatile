@@ -144,8 +144,9 @@ pub fn nf_errand(at: u64) -> u32 {
             sweep(p)
             return 0
         }
-        // Windows' objects for files want a thread of this kind.
-        if kind != MISS && kind != HUNT { let _ = visage.Gui.com(0, 2) }
+        // Windows' objects for files want a thread of this kind, only for errands that actually touch COM/Shell.
+        let need_com = kind != MISS && kind != HUNT && kind != SERVE && kind != VIGIL && kind != READ_MODS && kind != LIST_PROGRAMS && kind != READ_FOLDER && kind != PROWL && kind != STOCK_UP && kind != BRING && kind != CHART && kind != SETTLE
+        let com_ok = need_com && visage.Gui.com(0, 2) >= 0
         if kind == PERFORM {
             // The parcel goes back.
             perform(p, master)
@@ -195,6 +196,7 @@ pub fn nf_errand(at: u64) -> u32 {
             if how == 1 && (lacks >> (drive - 65).to_u64() & 1) != 0 { how = 2 }
             let _ = visage.Gui.post(window, LACKS, lacks, if drive != 0 { how | 4 } else { 0 })
         }
+        if com_ok { visage.Gui.com_leave() }
         p.close()
         0
     }

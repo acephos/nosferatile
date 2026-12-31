@@ -12,9 +12,19 @@ pub extern service HttpApi {
     fn read(req: u64, buf: Option<marrow.Addr>, len: u32, mut got: u32) -> i32 = "WinHttpReadData"
     fn close(h: u64) -> i32 = "WinHttpCloseHandle"
     fn move_ex(src: Option<marrow.Addr>, dst: Option<marrow.Addr>, flags: u32) -> i32 = "MoveFileExW"
+    fn del_file(path: Option<marrow.Addr>) -> i32 = "DeleteFileW"
     fn create_pipe(mut r: u64, mut w: u64, sec: Option<marrow.Addr>, sz: u32) -> i32 = "CreatePipe"
     fn set_hinfo(h: u64, mask: u32, flags: u32) -> i32 = "SetHandleInformation"
     fn read_file(h: u64, buf: Option<marrow.Addr>, len: u32, mut got: u32, ov: Option<marrow.Addr>) -> i32 = "ReadFile"
+}
+
+// Tells: say 0
+@overflow(wrap)
+priv fn say(words: litany.Litany, mut out: marrow.Vein, english: str) needs { marrow.Win, std.Unsafe } {
+    let tmp = marrow.Vein.open(512)
+    words.tell(mut tmp, english)
+    out.append(tmp)
+    tmp.close()
 }
 
 priv const BAD_HANDLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
@@ -276,12 +286,13 @@ pub fn main() -> u8 {
         let a1 = marrow.next_word(line, mut at)
         let a2 = marrow.next_word(line, mut at)
         let extra = marrow.next_word(line, mut at)
-        let out = marrow.Vein.open(4096)
+        let out = marrow.Vein.open(16_384)
+        let words = litany.Litany.open()
 
         if marrow.one_of(cmd, "--dev-download") {
             let run_id = parse_pos_u64(a1)
             let art_id = parse_pos_u64(a2)
-            if run_id == 0 || art_id == 0 || extra.len > 0 { return 2 }
+            if run_id == 0 || art_id == 0 || extra.len > 0 { words.close(); return 2 }
             let dir = litany.whereabouts("LOCALAPPDATA")
             dir.write("\\WinRust"); let _ = marrow.Win.make_folder(dir.sealed(), .None)
             dir.write("\\dev-downloads"); let _ = marrow.Win.make_folder(dir.sealed(), .None)
@@ -291,7 +302,7 @@ pub fn main() -> u8 {
             let tok = marrow.Vein.open(256)
             if !request_git_token(mut tok) {
                 write_dev_status(dir, true, false, run_id, art_id, empty, empty, "GitHub authentication required (sign in with Git Credential Manager)")
-                tok.close(); empty.close(); dir.close()
+                tok.close(); empty.close(); dir.close(); words.close()
                 return 1
             }
             let host = marrow.Vein.open(64); host.write("api.github.com")
@@ -301,7 +312,7 @@ pub fn main() -> u8 {
             let code = https_get_auth(host, apath, tok, mut zip_data)
             if code < 200 || code >= 300 || zip_data.len == 0 {
                 write_dev_status(dir, true, false, run_id, art_id, empty, empty, "Failed to download dev artifact over HTTPS")
-                zip_data.close(); host.close(); apath.close(); tok.close(); empty.close(); dir.close()
+                zip_data.close(); host.close(); apath.close(); tok.close(); empty.close(); dir.close(); words.close()
                 return 1
             }
             let zpath = marrow.Vein.open(1024); zpath.append(dir); zpath.write("\\dev-"); zpath.write_u64(run_id); zpath.write("-"); zpath.write_u64(art_id); zpath.write(".zip")
@@ -326,22 +337,22 @@ pub fn main() -> u8 {
                 write_dev_status(dir, true, false, run_id, art_id, empty, empty, "Failed to write downloaded archive")
             }
             zpath.close(); z_asc.close(); c_asc.close(); dig.close(); hex_w.close()
-            zip_data.close(); host.close(); apath.close(); tok.close(); empty.close(); dir.close()
+            zip_data.close(); host.close(); apath.close(); tok.close(); empty.close(); dir.close(); words.close()
             return if ok_w { 0 } else { 1 }
         }
 
         if marrow.one_of(cmd, "--sha256") && a1.len > 0 {
             let hex = marrow.Vein.open(256)
             if !sha256_file(a1, mut hex) {
-                out.write("error: cannot hash file\n"); out.spill(-12); hex.close(); return 1
+                say(words, mut out, "error: cannot hash file"); out.ink(10); out.spill(-12); hex.close(); words.close(); return 1
             }
             out.append(hex); out.write("  "); out.append(a1); out.ink(10)
-            out.spill(-11); hex.close(); return 0
+            out.spill(-11); hex.close(); words.close(); return 0
         }
         if marrow.one_of(cmd, "--verify") && a1.len > 0 && a2.len > 0 {
             let hex = marrow.Vein.open(256)
             if !sha256_file(a1, mut hex) {
-                out.write("error: cannot read file\n"); out.spill(-12); hex.close(); return 1
+                say(words, mut out, "error: cannot read file"); out.ink(10); out.spill(-12); hex.close(); words.close(); return 1
             }
             let eq = hex.len == a2.len
             if eq {
@@ -353,11 +364,30 @@ pub fn main() -> u8 {
                 }
             }
             hex.close()
-            if eq { out.write("ok: SHA-256 verified\n"); out.spill(-11); return 0 }
-            out.write("MISMATCH: SHA-256 verification failed\n"); out.spill(-12); return 1
+            if eq { say(words, mut out, "ok: SHA-256 verified"); out.ink(10); out.spill(-11); words.close(); return 0 }
+            say(words, mut out, "MISMATCH: SHA-256 verification failed"); out.ink(10); out.spill(-12); words.close(); return 1
         }
-        out.write("usage: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256>\n")
-        out.spill(-12)
+        if marrow.one_of(cmd, "--verify-manifest") && a1.len > 0 && a2.len > 0 {
+            let mp = marrow.Vein.open(1024); mp.append(a1)
+            let mdata = litany.read_whole(mp); mp.close()
+            if mdata.base == 0 {
+                say(words, mut out, "error: cannot read manifest"); out.ink(10); out.spill(-12); words.close(); return 1
+            }
+            let ok = verify_manifest_dir(mdata, a2, mut out)
+            litany.furl(mdata)
+            if ok { say(words, mut out, "ok: manifest verified"); out.ink(10); out.spill(-11); words.close(); return 0 }
+            say(words, mut out, "MISMATCH: manifest verification failed"); out.ink(10); out.spill(-12); words.close(); return 1
+        }
+        if marrow.one_of(cmd, "--swap") && a1.len > 0 && a2.len > 0 {
+            if swap_exe(a1, a2) { say(words, mut out, "ok: swapped atomically"); out.ink(10); out.spill(-11); words.close(); return 0 }
+            say(words, mut out, "error: atomic swap failed (original preserved)"); out.ink(10); out.spill(-12); words.close(); return 1
+        }
+        if marrow.one_of(cmd, "--recover") && a1.len > 0 {
+            if recover_exe(a1) { say(words, mut out, "ok: target recovered"); out.ink(10); out.spill(-11); words.close(); return 0 }
+            say(words, mut out, "error: recovery failed"); out.ink(10); out.spill(-12); words.close(); return 1
+        }
+        say(words, mut out, "usage: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>")
+        out.ink(10); out.spill(-12); words.close()
         2
     }
 }

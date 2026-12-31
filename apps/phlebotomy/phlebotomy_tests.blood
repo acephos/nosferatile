@@ -1,7 +1,7 @@
 namespace phlebotomy
 
 test "group parsing, journal validation, security allowlist, hosts round-trip, and live audit" {
-    provide { std.Unsafe, marrow.Win, TweakApi } {
+    provide { std.Unsafe, marrow.Win, litany.Choir, TweakApi } {
         let v = marrow.Vein.open(128)
         v.write("ntfs"); assert parse_group(v) == GRP_NTFS
         v.len = 0; v.write("updaters"); assert parse_group(v) == GRP_UPDATERS
@@ -43,15 +43,54 @@ test "group parsing, journal validation, security allowlist, hosts round-trip, a
         strip_hosts_block(hosts, mut stripped)
         assert stripped.get8(2) == 0xCF && stripped.get8(3) == 0xF0
 
-        // Live read-only SCM & registry plan across base + updaters + ntfs + background + vbs
+        // Live read-only SCM, registry, scheduled-task, and Defender plan across all 7 groups
         let out = marrow.Vein.open(65_536)
         plan_group(GRP_BASE, mut out)
         plan_group(GRP_UPDATERS, mut out)
+        plan_group(GRP_DEFENDER, mut out)
         plan_group(GRP_NTFS, mut out)
         plan_group(GRP_BACKGROUND, mut out)
         plan_group(GRP_VBS, mut out)
+        plan_group(GRP_DNS, mut out)
         assert out.len > 600
         v.close(); j.close(); e.close(); hosts.close(); stripped.close(); out.close()
+    }
+}
+
+test "scheduled task CSV/XML parsers, Steam VDF parser, and PowerShell single-quote escaping" {
+    provide { std.Unsafe, marrow.Win } {
+        let csv = marrow.Vein.open(1024)
+        litany.scrawl(mut csv, "\"\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser\",\"Ready\"\r\n\"\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser\",\"Ready\"\r\n\"\\Opera scheduled Autoupdate 123\",\"Disabled\"\r\n\"\\Custom\\KeepMe\",\"Ready\"\r\n")
+        let names = marrow.Vein.open(1024)
+        parse_task_names_csv(csv, mut names)
+        let at: u64 = 0
+        let t1 = litany.piece(names, mut at, 10, 10)
+        let t2 = litany.piece(names, mut at, 10, 10)
+        let t3 = litany.piece(names, mut at, 10, 10)
+        assert is_telemetry_task(t1) && !is_updater_task(t1)
+        assert is_updater_task(t2) && !is_telemetry_task(t2)
+        assert !is_telemetry_task(t3) && !is_updater_task(t3)
+
+        let xml_on = marrow.Vein.open(256); litany.scrawl(mut xml_on, "<Task><Settings><Enabled>true</Enabled></Settings></Task>")
+        let xml_off = marrow.Vein.open(256); litany.scrawl(mut xml_off, "<Task><Settings><Enabled>false</Enabled></Settings></Task>")
+        let xml_def = marrow.Vein.open(256); litany.scrawl(mut xml_def, "<Task><Settings><Hidden>false</Hidden></Settings></Task>")
+        assert task_enabled_from_xml(xml_on) == 1
+        assert task_enabled_from_xml(xml_off) == 0
+        assert task_enabled_from_xml(xml_def) == 1
+
+        let vdf = marrow.Vein.open(512)
+        litany.scrawl(mut vdf, "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}\n")
+        let libs = marrow.Vein.open(512)
+        parse_vdf_paths(vdf, mut libs)
+        let la: u64 = 0
+        assert litany.reads(litany.piece(libs, mut la, 10, 10), "C:\\Program Files (x86)\\Steam")
+        assert litany.reads(litany.piece(libs, mut la, 10, 10), "D:\\SteamLibrary")
+
+        let raw = marrow.Vein.open(64); litany.scrawl(mut raw, "C:\\Bob's Games")
+        let q = marrow.Vein.open(128); ps_quote_w(raw, mut q)
+        assert marrow.is(q, "'C:\\Bob''s Games'")
+
+        csv.close(); names.close(); xml_on.close(); xml_off.close(); xml_def.close(); vdf.close(); libs.close(); raw.close(); q.close()
     }
 }
 

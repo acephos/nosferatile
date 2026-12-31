@@ -1,4 +1,4 @@
-/// `chirurgeon`: full Windows accessories suite (calc, notepad, regedit, events, devices, disks, notify) in one binary.
+/// `chirurgeon`: full Windows accessories suite (calc, notepad, regedit, disks, devices, events, player, notify) in one binary.
 Package {
     name: "chirurgeon"
     version: "0.1.0"
@@ -38,9 +38,50 @@ Package {
         "chir_parse_f64",
         "chir_fmt_f64",
         "chir_copy_wtext",
+        "chir_load_richedit",
+        "chir_re_create",
+        "chir_re_theme",
+        "chir_set_ctrl_font",
+        "chir_ctl_edit_color",
+        "chir_re_wrap",
+        "chir_re_zoom",
+        "chir_re_get_sel",
+        "chir_re_set_sel",
+        "chir_re_cmd",
+        "chir_re_replace_sel",
+        "chir_re_print",
+        "chir_re_print_test",
+        "chir_choose_font",
+        "chir_ansi_to_utf16",
+        "chir_utf16_to_ansi",
+        "chir_write_atomic",
+        "chir_lock_file_excl",
+        "chir_unlock_file",
+        "chir_format_datetime",
+        "chir_get_focus",
+        "chir_ev_query",
+        "chir_dev_enum",
+        "chir_reg_list",
+        "chir_reg_perms",
+        "chir_reg_backup",
+        "chir_reg_set_val",
+        "chir_reg_delete_key_with_backup",
+        "chir_reg_delete_val_with_backup",
+        "chir_reg_search",
+        "chir_dev_set_state",
+        "chir_toggle_fullscreen",
+        "chir_mf_available",
+        "chir_mf_open",
+        "chir_mf_close",
+        "chir_mf_cmd",
+        "chir_mf_set_volume",
+        "chir_mf_get_time",
+        "chir_mf_seek",
+        "chir_disks_probe",
+        "chir_notify_timestamps",
         "nf_proc",
-    ], common: Link { c_sources: ["calc_math.c"] }, windows: Link {
-        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "setupapi", "comdlg32"],
+    ], common: Link { c_sources: ["calc_math.c", "note_win.c", "tools_win.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "setupapi", "comdlg32", "shell32"],
         ld_flags: [
             "-Wl,/SUBSYSTEM:WINDOWS",
             "-Wl,/DELAYLOAD:dwmapi.dll",
@@ -48,6 +89,7 @@ Package {
             "-Wl,/DELAYLOAD:advapi32.dll",
             "-Wl,/DELAYLOAD:setupapi.dll",
             "-Wl,/DELAYLOAD:comdlg32.dll",
+            "-Wl,/DELAYLOAD:shell32.dll",
         ],
     } }
 }

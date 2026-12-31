@@ -58,6 +58,8 @@ pub extern service Win {
     fn set_u64(file: u64, what: i32, mut from: u64, len: u32) -> i32 = "SetFileInformationByHandle"
     fn final_path(file: u64, into: Option<Addr>, units: u32, how: u32) -> u32 = "GetFinalPathNameByHandleW"
     fn compare(a: Option<Addr>, a_units: i32, b: Option<Addr>, b_units: i32, any_case: i32) -> i32 = "CompareStringOrdinal"
+    fn roam_mt(base: Option<Addr>, base_units: u32, sub_names: Option<Addr>, sub_off: Option<Addr>, sub_len: Option<Addr>, sub_slots: Option<Addr>, sub_count: u32, start_slot: u32, logical: i32, out_ptrs: Option<Addr>, out_lens: Option<Addr>) -> i32 = "marrow_roam_mt"
+    fn roam_free(ptr: u64) = "marrow_roam_free"
 }
 
 /// Growable zeroed memory that never moves. Address space for the most it may ever hold is set aside up
@@ -71,11 +73,12 @@ pub struct Vein {
     pub len: u64
 }
 
-priv const STEP: u64 = 16_384
+priv const RESERVE: u64 = 16_384
+priv const STEP: u64 = 4096
 
 @overflow(wrap)
 pub fn Vein.open(cap: u64) -> Vein needs { Win } {
-    let room = (cap + STEP) / STEP * STEP
+    let room = (cap + RESERVE) / RESERVE * RESERVE
     let base = match Win.alloc(.None, room, 0x2000, 1) { .Some(a) => a.raw, .None => 0 }
     assert base != 0
     Vein { base, cap: room, live: 0, len: 0 }
@@ -96,7 +99,8 @@ pub fn Vein.grow(mut v: Vein, n: u64) -> u64 needs { Win } {
     let end = at + n
     if end > v.live {
         assert end <= v.cap
-        let live = (end + STEP - 1) / STEP * STEP
+        let step: u64 = if v.live >= 65_536 { 65_536 } else { STEP }
+        let live = std.num.min((end + step - 1) / step * step, v.cap)
         assert Win.alloc(addr(v.base + v.live), live - v.live, 0x1000, 4) is .Some(_)
         v.live = live
     }

@@ -3,6 +3,7 @@ namespace heart
 
 pub extern service ShellApi {
     fn reg_open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_enum_key(key: u64, idx: u32, name: Option<marrow.Addr>, mut nlen: u32, res: u64, cls: u64, clen: u64, ft: u64) -> i32 = "RegEnumKeyExW"
     fn reg_enum_val(key: u64, idx: u32, name: Option<marrow.Addr>, mut nlen: u32, res: u64, mut kind: u32, data: Option<marrow.Addr>, mut dlen: u32) -> i32 = "RegEnumValueW"
     fn reg_set(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, kind: u32, data: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
     fn reg_del(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>) -> i32 = "RegDeleteKeyValueW"
@@ -14,6 +15,12 @@ pub extern service ShellApi {
     fn unreg_hotkey(hwnd: u64, id: i32) -> i32 = "UnregisterHotKey"
     fn get_msg(msg: Option<marrow.Addr>, hwnd: u64, lo: u32, hi: u32) -> i32 = "GetMessageW"
     fn tick64() -> u64 = "GetTickCount64"
+    fn attach_console() = "heart_attach_console"
+    fn hide_stubs() = "heart_hide_minimized_stubs"
+    fn park_minimized() = "heart_park_minimized"
+    fn launch_store(aumid: Option<marrow.Addr>) -> i32 = "heart_launch_store_app"
+    fn start_hotkeys(vena: Option<marrow.Addr>, has_v: i32, fam: Option<marrow.Addr>, has_f: i32) = "heart_start_hotkeys"
+    fn stop_hotkeys() = "heart_stop_hotkeys"
 }
 
 priv const HKCU: u64 = 0xFFFF_FFFF_8000_0001
@@ -130,23 +137,60 @@ pub fn parse_lnk_target(bytes: marrow.Vein, mut out: marrow.Vein) -> bool needs 
     out.len > 0
 }
 
+/// Nothing the system accepted for a hotkey slot yet.
+pub const NEVER_APPLIED: u32 = 0xFFFF_FFFF
+
+pub const HK_NONE: u32 = 0
+pub const HK_SHOW_DESKTOP: u32 = 1
+pub const HK_OPEN_FILES: u32 = 2
+pub const HK_OPEN_LAUNCHER: u32 = 3
+
+/// Whether a hotkey slot whose last accepted shortcut is `applied` must retry `want`.
+@overflow(wrap)
+pub fn wants_hotkey(applied: u32, want: u32) -> bool { applied != want }
+
+/// Updates accepted hotkey state after a registration attempt (keeps `applied` on failure so timer retries).
+@overflow(wrap)
+pub fn hotkey_applied(applied: u32, want: u32, ok: bool) -> u32 { if ok { want } else { applied } }
+
+/// Maps a registered WM_HOTKEY id to its shell action.
+@overflow(wrap)
+pub fn hotkey_action(id: u32) -> u32 {
+    if id == 1 { HK_SHOW_DESKTOP }
+    else if id == 2 { HK_OPEN_FILES }
+    else if id == 3 { HK_OPEN_LAUNCHER }
+    else { HK_NONE }
+}
+
+// Tells: say 0
+@overflow(wrap)
+priv fn say(words: litany.Litany, mut out: marrow.Vein, english: str) needs { marrow.Win, std.Unsafe } {
+    let tmp = marrow.Vein.open(512)
+    words.tell(mut tmp, english)
+    out.append(tmp)
+    tmp.close()
+}
+
 /// Computes `DesktopPolicy`: native_desktop overrides replace so explorer's desktop stays untouched.
 @overflow(wrap)
 pub fn desktop_policy_custom(replace_on: bool, native_desktop: bool) -> bool {
     if native_desktop { false } else { true }
 }
 
-/// Performs a read-only audit of desktop policy, wallpaper, StartupApproved-filtered Run/RunOnce keys, and sibling binaries.
+/// Performs a read-only audit of desktop policy, wallpaper, StartupApproved-filtered Run/RunOnce keys, Store apps, and sibling binaries.
 @overflow(wrap)
 pub fn dry_run(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
-    out.write("heart --dry-run (no changes made)\n")
+    let words = litany.Litany.open()
+    say(words, mut out, "heart --dry-run (no changes made)")
+    out.ink(10)
     // Desktop policy
     let dk = marrow.Vein.open(64); dk.write("Software\\rs-shell")
     let dv = marrow.Vein.open(64); dv.write("NativeDesktop")
     let db = marrow.Vein.open(16); let _ = db.grow(8); let dl: u32 = 4
     let native = marrow.Win.reg_text(HKCU, dk.sealed(), dv.sealed(), 0x10, .None, marrow.addr(db.base), mut dl) == 0 && db.get32(0) == 1
-    out.write("desktop policy: ")
-    if desktop_policy_custom(false, native) { out.write("custom-desktop\n") } else { out.write("native-desktop\n") }
+    say(words, mut out, "desktop policy: ")
+    if desktop_policy_custom(false, native) { say(words, mut out, "custom-desktop") } else { say(words, mut out, "native-desktop") }
+    out.ink(10)
     dk.close(); dv.close(); db.close()
 
     // Wallpaper
@@ -154,23 +198,27 @@ pub fn dry_run(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choi
     let wv = marrow.Vein.open(64); wv.write("WallPaper")
     let wbuf = marrow.Vein.open(1024); let _ = wbuf.grow(512)
     let wlen: u32 = 512
-    out.write("wallpaper: ")
+    say(words, mut out, "wallpaper: ")
     if marrow.Win.reg_text(HKCU, wk.sealed(), wv.sealed(), 2, .None, marrow.addr(wbuf.base), mut wlen) == 0 && wlen >= 2 {
         let bl = wlen.to_u64(); while bl >= 2 && wbuf.get16(bl - 2) == 0 { bl -= 2 }
         out.append(wbuf.window(0, bl))
-    } else { out.write("(none)") }
+    } else { say(words, mut out, "(none)") }
     out.ink(10)
     wk.close(); wv.close(); wbuf.close()
 
-    // Sibling bar & file manager
+    // Sibling bar, file manager, and launcher
     let sib = marrow.Vein.open(1024)
     let has_bar = find_sibling("diadem.exe", mut sib)
     if !has_bar { has_bar = find_sibling("topbar.exe", mut sib) }
-    out.write("bar: "); out.append(sib); if has_bar { out.write(" (found)\n") } else { out.write(" (missing)\n") }
+    say(words, mut out, "bar: "); out.append(sib); out.ink(32); if has_bar { say(words, mut out, "(found)") } else { say(words, mut out, "(missing)") }; out.ink(10)
     let has_fm = find_sibling("vena.exe", mut sib)
     if !has_fm { has_fm = find_sibling("rust-explorer.exe", mut sib) }
-    out.write("file manager: "); out.append(sib); if has_fm { out.write(" (found)\n") } else { out.write(" (missing)\n") }
+    say(words, mut out, "file manager: "); out.append(sib); out.ink(32); if has_fm { say(words, mut out, "(found)") } else { say(words, mut out, "(missing)") }; out.ink(10)
+    let has_fam = find_sibling("familiar.exe", mut sib)
+    say(words, mut out, "launcher: "); out.append(sib); out.ink(32); if has_fam { say(words, mut out, "(found)") } else { say(words, mut out, "(missing)") }; out.ink(10)
+    say(words, mut out, "hotkeys: Win+D (desktop), Win+E (files), Win+R (launcher)"); out.ink(10)
     sib.close()
+    words.close()
 
     foretell(Lair.home(), mut out)
 }
@@ -224,7 +272,38 @@ pub fn main() -> u8 {
         let arg = marrow.next_word(line, mut at)
         let out = marrow.Vein.open(4_194_304)
 
+        if marrow.one_of(arg, "--overlay") || arg.len == 0 {
+            let is_shell = arg.len == 0
+            let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileHeart")
+            let _ = ShellApi.mutex(0, 0, mn.sealed())
+            let exists = marrow.Win.last_error() == 183
+            mn.close()
+            if exists { return 0 }
+            if is_shell {
+                ShellApi.hide_stubs()
+                ShellApi.park_minimized()
+            }
+            if is_shell && !is_raised() { let _ = wake(Lair.home()) }
+            let fm = marrow.Vein.open(1024)
+            let has_fm = find_sibling("vena.exe", mut fm) || find_sibling("rust-explorer.exe", mut fm)
+            let fam = marrow.Vein.open(1024)
+            let has_fam = find_sibling("familiar.exe", mut fam)
+            ShellApi.start_hotkeys(fm.sealed(), if has_fm { 1 } else { 0 }, fam.sealed(), if has_fam { 1 } else { 0 })
+            let bar = marrow.Vein.open(1024)
+            if find_sibling("diadem.exe", mut bar) || find_sibling("topbar.exe", mut bar) {
+                supervise_bar(bar, is_shell)
+            } else if is_shell { call_explorer() }
+            ShellApi.stop_hotkeys()
+            bar.close(); fm.close(); fam.close()
+            return 0
+        }
+
+        // CLI subcommands attach to the parent console only when stdout is not redirected.
+        ShellApi.attach_console()
+        let words = litany.Litany.open()
+
         if marrow.one_of(arg, "--dry-run") {
+            words.close()
             dry_run(mut out)
             out.spill(-11)
             return 0
@@ -234,8 +313,8 @@ pub fn main() -> u8 {
             let ok = find_sibling("diadem.exe", mut bar) || find_sibling("topbar.exe", mut bar)
             bar.close()
             if !ok {
-                out.write("refusing --enable: neither diadem.exe nor topbar.exe found beside heart.exe\n")
-                out.spill(-12)
+                say(words, mut out, "refusing --enable: neither diadem.exe nor topbar.exe found beside heart.exe")
+                out.ink(10); out.spill(-12); words.close()
                 return 1
             }
             let me = marrow.Vein.open(1024); let _ = me.grow(1024)
@@ -244,9 +323,12 @@ pub fn main() -> u8 {
             let val = marrow.Vein.open(32); val.write("Shell")
             let rc = ShellApi.reg_set(HKCU, sub.sealed(), val.sealed(), 1, me.sealed(), (me.len + 2).to_u32())
             sub.close(); val.close(); me.close()
-            if rc != 0 { out.write("failed to write HKCU Winlogon\\Shell\n"); out.spill(-12); return 1 }
-            out.write("enabled heart as HKCU shell (undo with: heart --disable)\n")
-            out.spill(-11)
+            if rc != 0 {
+                say(words, mut out, "failed to write HKCU Shell")
+                out.ink(10); out.spill(-12); words.close(); return 1
+            }
+            say(words, mut out, "enabled heart as HKCU shell (undo with: heart --disable)")
+            out.ink(10); out.spill(-11); words.close()
             return 0
         }
         if marrow.one_of(arg, "--disable") {
@@ -254,27 +336,12 @@ pub fn main() -> u8 {
             let val = marrow.Vein.open(32); val.write("Shell")
             let _ = ShellApi.reg_del(HKCU, sub.sealed(), val.sealed())
             sub.close(); val.close()
-            out.write("restored default Windows shell for next sign-in\n")
-            out.spill(-11)
+            say(words, mut out, "restored default Windows shell for next sign-in")
+            out.ink(10); out.spill(-11); words.close()
             return 0
         }
-        if marrow.one_of(arg, "--overlay") || arg.len == 0 {
-            let is_shell = arg.len == 0
-            let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileHeart")
-            let _ = ShellApi.mutex(0, 0, mn.sealed())
-            let exists = marrow.Win.last_error() == 183
-            mn.close()
-            if exists { return 0 }
-            if is_shell && !is_raised() { let _ = wake(Lair.home()) }
-            let bar = marrow.Vein.open(1024)
-            if find_sibling("diadem.exe", mut bar) || find_sibling("topbar.exe", mut bar) {
-                supervise_bar(bar, is_shell)
-            } else if is_shell { call_explorer() }
-            bar.close()
-            return 0
-        }
-        out.write("usage: heart [--dry-run | --overlay | --enable | --disable]\n")
-        out.spill(-12)
+        say(words, mut out, "usage: heart [--dry-run | --overlay | --enable | --disable]")
+        out.ink(10); out.spill(-12); words.close()
         2
     }
 }

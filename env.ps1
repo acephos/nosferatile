@@ -15,7 +15,12 @@ $env:BLOOD_LLVM_BIN = "$tc\llvm\LLVM\bin"
 # it either, so each limit has a cache of its own. 0 is clang's own limit.
 function Set-Inlining([int]$Limit) {
     $file = "$PSScriptRoot\toolchain\llvm\LLVM\bin\clang.cfg"
-    if ($Limit) { [IO.File]::WriteAllText($file, "-mllvm`n-inline-threshold=$Limit`n`$-Wl,-mllvm:-inline-threshold=$Limit`n") } elseif (Test-Path $file) { Remove-Item $file }
+    $base = "-Wno-unused-command-line-argument`n-ffunction-sections`n-fdata-sections`n"
+    if ($Limit) {
+        [IO.File]::WriteAllText($file, $base + "-mllvm`n-inline-threshold=$Limit`n-Wl,-mllvm:-inline-threshold=$Limit`n")
+    } else {
+        [IO.File]::WriteAllText($file, $base)
+    }
     $env:BLOOD_CACHE_DIR = "$PSScriptRoot-cache" + $(if ($Limit) { "\inline-$Limit" })
 }
 Set-Inlining 0

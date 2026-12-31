@@ -1,0 +1,804 @@
+/// `vena --desktop`: multi-monitor native desktop powered by `lair.blood` (`Grid`, `Seats`, `settle_icons`),
+/// async WIC wallpaper + slideshow, draggable desktop icon groups/fences (`F_KEPT`), and context menu.
+namespace vena
+
+priv const MSG_WP_READY: u32 = 0x0432 // WM_USER + 50
+priv const TIMER_SLIDE: u64 = 2
+priv const MAX_GROUPS: u64 = 16
+priv const GRP_REC: u64 = 32 // x(4), y(4), w(4), h(4), title_off(4), title_len(4), mem_off(4), mem_len(4)
+
+/// Desktop icon group fences (`desktop-groups.txt`): each group has a screen rectangle, title, and `\n`-delimited member keys.
+@derive(Copy)
+pub struct DeskGroups {
+    pub recs: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn DeskGroups.new() -> DeskGroups needs { marrow.Win, std.Unsafe } {
+    DeskGroups { recs: marrow.Vein.open(1024), text: marrow.Vein.open(65_536), count: 0 }
+}
+
+@overflow(wrap)
+pub fn DeskGroups.close(g: DeskGroups) needs { marrow.Win, std.Unsafe } { g.recs.close(); g.text.close() }
+
+@overflow(wrap)
+pub fn DeskGroups.clear(mut g: DeskGroups) {
+    let r = g.recs; r.len = 0; g.recs = r
+    let t = g.text; t.len = 0; g.text = t
+    g.count = 0
+}
+
+@overflow(wrap)
+pub fn DeskGroups.title(g: DeskGroups, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let q = g.recs.window(i * GRP_REC, GRP_REC)
+    g.text.window(q.get32(16).to_u64(), q.get32(20).to_u64())
+}
+
+@overflow(wrap)
+pub fn DeskGroups.members(g: DeskGroups, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let q = g.recs.window(i * GRP_REC, GRP_REC)
+    g.text.window(q.get32(24).to_u64(), q.get32(28).to_u64())
+}
+
+/// Checks whether UTF-16 icon key `key` belongs to group `gi`.
+@overflow(wrap)
+pub fn DeskGroups.has_member(g: DeskGroups, gi: u64, key: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let m = g.members(gi)
+    let at: u64 = 0
+    while at < m.len {
+        let s = at
+        while at < m.len && m.get16(at) != 10 { at += 2 }
+        if at > s && marrow.same(m.window(s, at - s), key) { return true }
+        if at < m.len { at += 2 }
+    }
+    false
+}
+
+/// Finds which group owns `key`, or `NO` if it sits on the open desktop grid.
+@overflow(wrap)
+pub fn DeskGroups.owner_of(g: DeskGroups, key: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    for i in 0..g.count { if g.has_member(i, key) { return i } }
+    NO
+}
+
+/// Parses tab-separated desktop groups (`group\tx\ty\tw\th\ttitle\nmember\tkey\n...`).
+@overflow(wrap)
+pub fn DeskGroups.read(mut g: DeskGroups, raw: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    g.clear()
+    let at: u64 = 0
+    let wide = marrow.Vein.open(8192)
+    while at < raw.len {
+        let ln = litany.piece(raw, mut at, 10, 10)
+        if ln.len > 0 && ln.get8(ln.len - 1) == 13 { ln.len -= 1 }
+        if ln.len == 0 { continue }
+        let k: u64 = 0
+        let tag = litany.piece(ln, mut k, 9, 9)
+        if litany.reads(tag, "group") && g.count < MAX_GROUPS {
+            let ok = true
+            let x = whole_number(litany.piece(ln, mut k, 9, 9), mut ok)
+            let y = whole_number(litany.piece(ln, mut k, 9, 9), mut ok)
+            let w = whole_number(litany.piece(ln, mut k, 9, 9), mut ok)
+            let h = whole_number(litany.piece(ln, mut k, 9, 9), mut ok)
+            if !ok || w < 100 || h < 80 || k >= ln.len { continue }
+            wide.len = 0
+            litany.widen(ln.window(k, ln.len - k), mut wide)
+            let txt = g.text
+            let toff = txt.len
+            txt.append(wide)
+            let moff = txt.len
+            g.text = txt
+            let recs = g.recs
+            let p = recs.grow(GRP_REC)
+            recs.put32(p, x.to_u32()); recs.put32(p + 4, y.to_u32())
+            recs.put32(p + 8, w.to_u32()); recs.put32(p + 12, h.to_u32())
+            recs.put32(p + 16, toff.to_u32()); recs.put32(p + 20, wide.len.to_u32())
+            recs.put32(p + 24, moff.to_u32()); recs.put32(p + 28, 0)
+            g.recs = recs
+            g.count += 1
+        } else if litany.reads(tag, "member") && g.count > 0 && k < ln.len {
+            wide.len = 0
+            litany.widen(ln.window(k, ln.len - k), mut wide)
+            let idx = g.count - 1
+            let q = g.recs.window(idx * GRP_REC, GRP_REC)
+            let txt = g.text
+            let cur_len = q.get32(28).to_u64()
+            if cur_len > 0 { txt.ink(10) }
+            txt.append(wide)
+            g.text = txt
+            q.put32(28, (cur_len + (if cur_len > 0 { 2 } else { 0 }) + wide.len).to_u32())
+        }
+    }
+    wide.close()
+    g.count > 0
+}
+
+@overflow(wrap)
+priv fn write_i32_asc(mut out: marrow.Vein, n: i32) needs { marrow.Win, std.Unsafe } {
+    if n < 0 { litany.scrawl(mut out, "-"); write_bytes_u64(mut out, (0 - n).to_u64()) } else { write_bytes_u64(mut out, n.to_u64()) }
+}
+
+/// Serializes desktop groups back into `desktop-groups.txt` format.
+@overflow(wrap)
+pub fn DeskGroups.write(g: DeskGroups, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    for i in 0..g.count {
+        let q = g.recs.window(i * GRP_REC, GRP_REC)
+        litany.scrawl(mut out, "group\t")
+        write_i32_asc(mut out, q.get32(0).to_i32()); litany.scrawl(mut out, "\t")
+        write_i32_asc(mut out, q.get32(4).to_i32()); litany.scrawl(mut out, "\t")
+        write_i32_asc(mut out, q.get32(8).to_i32()); litany.scrawl(mut out, "\t")
+        write_i32_asc(mut out, q.get32(12).to_i32()); litany.scrawl(mut out, "\t")
+        narrow(g.title(i), mut out); litany.scrawl(mut out, "\n")
+        let m = g.members(i)
+        let at: u64 = 0
+        while at < m.len {
+            let s = at
+            while at < m.len && m.get16(at) != 10 { at += 2 }
+            if at > s {
+                litany.scrawl(mut out, "member\t")
+                narrow(m.window(s, at - s), mut out)
+                litany.scrawl(mut out, "\n")
+            }
+            if at < m.len { at += 2 }
+        }
+    }
+}
+
+/// Whether a filename ends with a supported wallpaper image extension.
+@overflow(wrap)
+pub fn is_wallpaper_ext(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    marrow.ends(name, ".jpg|.jpeg|.png|.bmp|.webp")
+}
+
+/// Parses `desktop-slideshow.txt` (`<folder>\n<interval_seconds>`). Returns interval in ms (0 if disabled/invalid).
+@overflow(wrap)
+pub fn parse_slideshow_cfg(raw: marrow.Vein, mut folder_out: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    folder_out.len = 0
+    if raw.len == 0 { return 0 }
+    let at: u64 = 0
+    let l1 = litany.trim(litany.piece(raw, mut at, 10, 10))
+    if l1.len == 0 { return 0 }
+    litany.widen(l1, mut folder_out)
+    let secs: u32 = 300
+    if at < raw.len {
+        let l2 = litany.trim(litany.piece(raw, mut at, 10, 10))
+        let ok = true
+        let parsed = whole_number(l2, mut ok)
+        if ok && parsed >= 5 && parsed <= 86_400 { secs = parsed.to_u32() }
+    }
+    secs * 1000
+}
+
+/// Pure plan for toggling Explorer shortcut overlay arrow (`HKLM\...\Shell Icons\29`).
+@overflow(wrap)
+pub fn shortcut_arrow_value(hide: bool) -> str {
+    if hide { "%windir%\\System32\\shell32.dll,-50" } else { "" }
+}
+
+@derive(Copy)
+priv struct LairDesk {
+    home: u64
+    window: u64
+    ox: i32
+    oy: i32
+    w: i32
+    h: i32
+    dpi: i32
+    cw: i32
+    ch: i32
+    flesh: visage.Flesh
+    words: litany.Litany
+    font: u64
+    bold_font: u64
+    wp_bmp: u64
+    veil: visage.Veil
+    grid: Grid
+    saved: Seats
+    groups: DeskGroups
+    r: Roster
+    seats: marrow.Vein
+    icons: marrow.Vein
+    user_desk: marrow.Vein
+    pub_desk: marrow.Vein
+    save_path: marrow.Vein
+    groups_path: marrow.Vein
+    slide_dir: marrow.Vein
+    slide_list: Roster
+    slide_idx: u64
+    slide_ms: u32
+    rect: marrow.Vein
+    sel: u64
+    hot: u64
+    dragging: bool
+    drag_idx: u64
+    drag_grp: u64
+    drag_x: i32
+    drag_y: i32
+    leaving: bool
+}
+
+@overflow(wrap)
+priv fn LairDesk.px(d: LairDesk, n: i32) -> i32 { (n * d.dpi + 48) / 96 }
+
+@overflow(wrap)
+priv fn LairDesk.save_seats(mut d: LairDesk) needs { marrow.Win, std.Unsafe } {
+    d.saved.clear()
+    d.saved.cw = d.cw
+    d.saved.ch = d.ch
+    let key = marrow.Vein.open(140_000)
+    for i in 0..d.r.shown_count() {
+        let n = d.r.at(i)
+        if n == NO || d.r.is(n, F_KEPT) { continue }
+        let x = d.seats.get32(n * 8).to_i32()
+        let y = d.seats.get32(n * 8 + 4).to_i32()
+        if x == NOWHERE { continue }
+        key.len = 0
+        icon_key(d.r, n, mut key)
+        d.saved.put(key, x, y)
+    }
+    key.close()
+    let text = marrow.Vein.open(262_144)
+    d.saved.write(mut text, true)
+    let _ = litany.inscribe(d.save_path, text)
+    text.close()
+}
+
+@overflow(wrap)
+priv fn LairDesk.save_groups(d: LairDesk) needs { marrow.Win, std.Unsafe } {
+    let text = marrow.Vein.open(65_536)
+    d.groups.write(mut text)
+    let _ = litany.inscribe(d.groups_path, text)
+    text.close()
+}
+
+@overflow(wrap)
+priv fn LairDesk.clear_icons(mut d: LairDesk) needs { std.Unsafe, Desk } {
+    let n = d.icons.len / 8
+    for i in 0..n {
+        let ic = d.icons.get64(i * 8)
+        if ic != 0 { let _ = Desk.drop_icon(ic) }
+    }
+    d.icons.len = 0
+}
+
+@overflow(wrap)
+priv fn LairDesk.reload(mut d: LairDesk) needs { marrow.Win, std.Unsafe, litany.Choir, Dirs, Desk, Shell } {
+    d.clear_icons()
+    d.r.close()
+    d.r = Roster.new()
+    if d.user_desk.len > 0 { d.r.read(d.user_desk) }
+    if d.pub_desk.len > 0 && !marrow.same(d.pub_desk, d.user_desk) {
+        let pr = Roster.new()
+        pr.read(d.pub_desk)
+        for i in 0..pr.count {
+            let nm = pr.name(i)
+            if marrow.one_of(nm, "desktop.ini") { continue }
+            let row = pr.row(i)
+            let idx = d.r.add(nm, row.get32(R_KIND), row.get64(R_SIZE), row.get64(R_TIME))
+            if idx != NO { d.r.lay(d.pub_desk) }
+        }
+        pr.close()
+    }
+    let rb_name = marrow.Vein.open(128)
+    d.words.tell(mut rb_name, "Recycle Bin")
+    let rb = d.r.add(rb_name, 0x10, 0, 0)
+    if rb != NO {
+        let row = d.r.row(rb)
+        row.put32(R_FLAGS, row.get32(R_FLAGS) | F_SYS)
+        let pl = marrow.Vein.open(64); pl.write(PLACE_BIN)
+        d.r.lay(pl)
+        pl.close()
+    }
+    rb_name.close()
+
+    // Mark desktop.ini hidden, and mark icons owned by a desktop group with F_KEPT
+    let key = marrow.Vein.open(140_000)
+    for i in 0..d.r.count {
+        let row = d.r.row(i)
+        if marrow.one_of(d.r.name(i), "desktop.ini") {
+            row.put32(R_FLAGS, row.get32(R_FLAGS) | F_HIDDEN)
+        } else if d.groups.count > 0 {
+            key.len = 0
+            icon_key(d.r, i, mut key)
+            if d.groups.owner_of(key) != NO {
+                row.put32(R_FLAGS, row.get32(R_FLAGS) | F_KEPT)
+            }
+        }
+    }
+    key.close()
+
+    let shut = marrow.Vein.open(8)
+    d.r.arrange(Order { col: 0, down: false, by: 0, mixed: false }, false, false, Days.at(2027, 1, 1, 0), shut)
+    shut.close()
+
+    let none = marrow.Vein.open(8)
+    let _ = settle_icons(mut d.grid, d.saved, d.r, mut d.seats, none, 0, 0)
+    none.close()
+
+    let isz = d.px(48)
+    let full = marrow.Vein.open(140_000)
+    for i in 0..d.r.count {
+        let p = d.icons.grow(8)
+        let ic: u64 = 0
+        if d.r.is(i, F_SYS) {
+            let dummy = marrow.Vein.open(32); dummy.write("x.bin")
+            ic = Shell.symbol(dummy.sealed(), 2, isz)
+            dummy.close()
+        } else {
+            full.len = 0
+            let lies = d.r.lies(i)
+            if lies.len > 0 { join(mut full, lies, d.r.name(i)) } else { join(mut full, d.user_desk, d.r.name(i)) }
+            let is_dir: u32 = if d.r.is(i, F_FOLDER) { 1 } else { 0 }
+            ic = Shell.symbol(full.sealed(), is_dir, isz)
+        }
+        d.icons.put64(p, ic)
+    }
+    full.close()
+}
+
+@overflow(wrap)
+priv fn LairDesk.advance_slideshow(mut d: LairDesk) needs { marrow.Win, std.Unsafe, Dirs, Shell } {
+    if d.slide_dir.len == 0 { return }
+    if d.slide_list.count == 0 {
+        d.slide_list.read(d.slide_dir)
+    }
+    let total = d.slide_list.count
+    if total == 0 { return }
+    for step in 0..total {
+        let idx = (d.slide_idx + step) % total
+        let nm = d.slide_list.name(idx)
+        if !d.slide_list.is(idx, F_FOLDER) && is_wallpaper_ext(nm) {
+            d.slide_idx = (idx + 1) % total
+            let full = marrow.Vein.open(140_000)
+            join(mut full, d.slide_dir, nm)
+            Shell.wallpaper_async(d.window, full.sealed(), d.w, d.h)
+            full.close()
+            return
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn LairDesk.hit_group_header(d: LairDesk, lx: i32, ly: i32) -> u64 needs { std.Unsafe } {
+    let sx = lx + d.ox; let sy = ly + d.oy
+    let hh = d.px(28)
+    for gi in 0..d.groups.count {
+        let q = d.groups.recs.window(gi * GRP_REC, GRP_REC)
+        let gx = q.get32(0).to_i32(); let gy = q.get32(4).to_i32(); let gw = q.get32(8).to_i32()
+        if sx >= gx && sx < gx + gw && sy >= gy && sy < gy + hh { return gi }
+    }
+    NO
+}
+
+@overflow(wrap)
+priv fn LairDesk.hit(d: LairDesk, lx: i32, ly: i32) -> u64 needs { marrow.Win, std.Unsafe } {
+    let sx = lx + d.ox; let sy = ly + d.oy
+    // Check icons inside group fences first
+    let key = marrow.Vein.open(140_000)
+    for gi in 0..d.groups.count {
+        let q = d.groups.recs.window(gi * GRP_REC, GRP_REC)
+        let gx = q.get32(0).to_i32(); let gy = q.get32(4).to_i32()
+        let gw = q.get32(8).to_i32(); let gh = q.get32(12).to_i32()
+        if sx < gx || sx >= gx + gw || sy < gy || sy >= gy + gh { continue }
+        let cols = std.num.max((gw - d.px(12)) / d.cw, 1)
+        let slot: i32 = 0
+        for i in 0..d.r.shown_count() {
+            let n = d.r.at(i)
+            if n == NO || !d.r.is(n, F_KEPT) { continue }
+            key.len = 0; icon_key(d.r, n, mut key)
+            if !d.groups.has_member(gi, key) { continue }
+            let ix = gx + d.px(6) + (slot % cols) * d.cw
+            let iy = gy + d.px(32) + (slot / cols) * d.ch
+            if sx >= ix && sx < ix + d.cw && sy >= iy && sy < iy + d.ch { key.close(); return n }
+            slot += 1
+        }
+    }
+    key.close()
+    // Open desktop icons
+    for i in 0..d.r.shown_count() {
+        let n = d.r.at(i)
+        if n == NO || d.r.is(n, F_KEPT) { continue }
+        let x = d.seats.get32(n * 8).to_i32()
+        let y = d.seats.get32(n * 8 + 4).to_i32()
+        if x == NOWHERE { continue }
+        if sx >= x && sx < x + d.cw && sy >= y && sy < y + d.ch { return n }
+    }
+    NO
+}
+
+@overflow(wrap)
+priv fn LairDesk.open_icon(d: LairDesk, idx: u64) needs { marrow.Win, std.Unsafe, Desk } {
+    if idx >= d.r.count { return }
+    let me = marrow.Vein.open(1024); let _ = me.grow(1024)
+    me.len = marrow.Win.program_path(0, marrow.addr(me.base), 512).to_u64() * 2
+    if d.r.is(idx, F_SYS) {
+        let cmd = marrow.Vein.open(2048); cmd.ink(34); cmd.append(me); cmd.write("\" --new-window --bin")
+        let _ = marrow.launch(cmd, 0, 0)
+        cmd.close(); me.close()
+        return
+    }
+    let full = marrow.Vein.open(140_000)
+    let lies = d.r.lies(idx)
+    if lies.len > 0 { join(mut full, lies, d.r.name(idx)) } else { join(mut full, d.user_desk, d.r.name(idx)) }
+    if d.r.is(idx, F_FOLDER) {
+        let cmd = marrow.Vein.open(142_000); cmd.ink(34); cmd.append(me); cmd.write("\" --new-window \""); cmd.append(full); cmd.ink(34)
+        let _ = marrow.launch(cmd, 0, 0)
+        cmd.close()
+    } else {
+        let sei = roomy(128)
+        sei.put32(0, 112)
+        let _ = full.sealed()
+        sei.put64(24, full.base)
+        sei.put32(48, 1)
+        let _ = Desk.execute(marrow.addr(sei.base))
+        sei.close()
+    }
+    full.close(); me.close()
+}
+
+@overflow(wrap)
+priv fn LairDesk.popup_menu(mut d: LairDesk, lx: i32, ly: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Dirs, Desk, Shell } {
+    let menu = visage.Gui.new_menu()
+    if menu == 0 { return }
+    let v = marrow.Vein.open(256)
+    v.len = 0; d.words.tell(mut v, "Refresh"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
+    v.len = 0; d.words.tell(mut v, "Open"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
+    v.len = 0; d.words.tell(mut v, "Sort by"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
+    v.len = 0; d.words.tell(mut v, "New folder"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
+    v.close()
+    d.rect.put32(0, lx.to_u32()); d.rect.put32(4, ly.to_u32())
+    let _ = Desk.to_screen(d.window, marrow.addr(d.rect.base))
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if d.flesh.light { 3 } else { 2 })
+    let _ = Desk.to_front(d.window)
+    let pick = visage.Gui.pop_up(menu, 0x102, d.rect.get32(0).to_i32(), d.rect.get32(4).to_i32(), 0, d.window, 0)
+    let _ = visage.Gui.drop_menu(menu)
+    if pick == 1 {
+        d.reload()
+        Shell.wallpaper_async(d.window, .None, d.w, d.h)
+        let _ = visage.Gui.spoil(d.window, .None, 0)
+    } else if pick == 2 {
+        let me = marrow.Vein.open(1024); let _ = me.grow(1024)
+        me.len = marrow.Win.program_path(0, marrow.addr(me.base), 512).to_u64() * 2
+        let cmd = marrow.Vein.open(4096); cmd.ink(34); cmd.append(me); cmd.write("\" --new-window \""); cmd.append(d.user_desk); cmd.ink(34)
+        let _ = marrow.launch(cmd, 0, 0)
+        cmd.close(); me.close()
+    } else if pick == 3 {
+        d.saved.clear()
+        let none = marrow.Vein.open(8)
+        let _ = settle_icons(mut d.grid, d.saved, d.r, mut d.seats, none, 0, 0)
+        none.close()
+        d.save_seats()
+        let _ = visage.Gui.spoil(d.window, .None, 0)
+    } else if pick == 4 && d.user_desk.len > 0 {
+        let nm = marrow.Vein.open(256); d.words.tell(mut nm, "New folder")
+        let dst = marrow.Vein.open(4096); write_free(mut dst, d.user_desk, nm, true)
+        let full = marrow.Vein.open(4096); join(mut full, d.user_desk, dst)
+        let _ = marrow.Win.make_folder(full.sealed(), .None)
+        nm.close(); dst.close(); full.close()
+        d.reload()
+        let _ = visage.Gui.spoil(d.window, .None, 0)
+    }
+}
+
+@overflow(wrap)
+priv fn LairDesk.draw_one_icon(d: LairDesk, mdc: u64, n: u64, x: i32, y: i32, isz: i32) needs { std.Unsafe, visage.Gui, visage.Brushes, Shell } {
+    let f = d.flesh
+    if n == d.sel {
+        d.veil.round((x + d.px(4)).to_f64(), (y + d.px(2)).to_f64(), (d.cw - d.px(8)).to_f64(), (d.ch - d.px(4)).to_f64(), d.px(6).to_f64(), f.accent)
+    } else if n == d.hot {
+        d.veil.round((x + d.px(4)).to_f64(), (y + d.px(2)).to_f64(), (d.cw - d.px(8)).to_f64(), (d.ch - d.px(4)).to_f64(), d.px(6).to_f64(), 0x002B_2B2B)
+    }
+    let _ = visage.Brushes.finish()
+    let ic = if n * 8 < d.icons.len { d.icons.get64(n * 8) } else { 0 }
+    let ix = x + (d.cw - isz) / 2
+    let iy = y + d.px(8)
+    if ic != 0 { Shell.draw_icon(mdc, ic, ix, iy, isz) }
+    else { d.veil.round((ix + d.px(4)).to_f64(), (iy + d.px(4)).to_f64(), (isz - d.px(8)).to_f64(), (isz - d.px(8)).to_f64(), d.px(6).to_f64(), f.accent) }
+    let nm = d.r.name(n)
+    let dlen = nm.len
+    if dlen > 8 && (marrow.ends(nm, ".lnk") || marrow.ends(nm, ".url")) { dlen -= 8 }
+    let ly = iy + isz + d.px(4)
+    let lh = d.ch - (ly - y) - d.px(2)
+    d.rect.put32(0, (x + d.px(5)).to_u32()); d.rect.put32(4, (ly + 1).to_u32())
+    d.rect.put32(8, (x + d.cw - d.px(3)).to_u32()); d.rect.put32(12, (ly + lh + 1).to_u32())
+    let _ = visage.Gui.text_colour(mdc, 0x0000_0000)
+    let _ = visage.Gui.draw_text(mdc, marrow.addr(nm.base), (dlen / 2).to_i32(), marrow.addr(d.rect.base), 0x8011)
+    d.rect.put32(0, (x + d.px(4)).to_u32()); d.rect.put32(4, ly.to_u32())
+    d.rect.put32(8, (x + d.cw - d.px(4)).to_u32()); d.rect.put32(12, (ly + lh).to_u32())
+    let _ = visage.Gui.text_colour(mdc, 0x00FF_FFFF)
+    let _ = visage.Gui.draw_text(mdc, marrow.addr(nm.base), (dlen / 2).to_i32(), marrow.addr(d.rect.base), 0x8011)
+}
+
+@overflow(wrap)
+priv fn LairDesk.paint(mut d: LairDesk) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, Desk, Shell } {
+    let ps = roomy(128)
+    let dc = visage.Gui.begin_paint(d.window, marrow.addr(ps.base))
+    if dc == 0 { ps.close(); return }
+    if !d.veil.fit(dc, d.w, d.h) { let _ = visage.Gui.end_paint(d.window, marrow.addr(ps.base)); ps.close(); return }
+    let mdc = d.veil.dc
+    let f = d.flesh
+
+    if d.wp_bmp != 0 {
+        let wdc = visage.Brushes.new_dc(mdc)
+        let old = visage.Gui.select(wdc, d.wp_bmp)
+        let _ = visage.Brushes.copy_over(mdc, 0, 0, d.w, d.h, wdc, 0, 0, 0x00CC_0020)
+        let _ = visage.Gui.select(wdc, old)
+        let _ = visage.Brushes.drop_dc(wdc)
+    } else {
+        d.veil.block(0, 0, d.w, d.h, f.back)
+    }
+
+    let isz = d.px(48)
+    let _ = visage.Gui.see_through(mdc, 1)
+
+    // 1. Desktop icon group fences (F_KEPT icons)
+    if d.groups.count > 0 {
+        let key = marrow.Vein.open(140_000)
+        for gi in 0..d.groups.count {
+            let q = d.groups.recs.window(gi * GRP_REC, GRP_REC)
+            let gx = q.get32(0).to_i32() - d.ox
+            let gy = q.get32(4).to_i32() - d.oy
+            let gw = q.get32(8).to_i32()
+            let gh = q.get32(12).to_i32()
+            d.veil.round(gx.to_f64(), gy.to_f64(), gw.to_f64(), gh.to_f64(), d.px(10).to_f64(), 0x0020_2024)
+            d.veil.block(gx + d.px(8), gy + d.px(28), gx + gw - d.px(8), gy + d.px(29), f.line)
+            let _ = visage.Gui.select(mdc, d.bold_font)
+            let _ = visage.Gui.text_colour(mdc, 0x00FF_FFFF)
+            let tit = d.groups.title(gi)
+            d.rect.put32(0, (gx + d.px(10)).to_u32()); d.rect.put32(4, (gy + d.px(4)).to_u32())
+            d.rect.put32(8, (gx + gw - d.px(10)).to_u32()); d.rect.put32(12, (gy + d.px(26)).to_u32())
+            let _ = visage.Gui.draw_text(mdc, marrow.addr(tit.base), (tit.len / 2).to_i32(), marrow.addr(d.rect.base), 0x8824)
+            let _ = visage.Gui.select(mdc, d.font)
+            let cols = std.num.max((gw - d.px(12)) / d.cw, 1)
+            let slot: i32 = 0
+            for i in 0..d.r.shown_count() {
+                let n = d.r.at(i)
+                if n == NO || !d.r.is(n, F_KEPT) { continue }
+                key.len = 0; icon_key(d.r, n, mut key)
+                if !d.groups.has_member(gi, key) { continue }
+                let ix = gx + d.px(6) + (slot % cols) * d.cw
+                let iy = gy + d.px(32) + (slot / cols) * d.ch
+                d.draw_one_icon(mdc, n, ix, iy, isz)
+                slot += 1
+            }
+        }
+        key.close()
+    }
+
+    // 2. Open desktop icons
+    let _ = visage.Gui.select(mdc, d.font)
+    for i in 0..d.r.shown_count() {
+        let n = d.r.at(i)
+        if n == NO || d.r.is(n, F_KEPT) { continue }
+        let gx = d.seats.get32(n * 8).to_i32()
+        let gy = d.seats.get32(n * 8 + 4).to_i32()
+        if gx == NOWHERE { continue }
+        let x = gx - d.ox
+        let y = gy - d.oy
+        if d.dragging && d.drag_grp == NO && n == d.drag_idx { x = d.drag_x - d.cw / 2; y = d.drag_y - d.ch / 2 }
+        d.draw_one_icon(mdc, n, x, y, isz)
+    }
+
+    let _ = visage.Brushes.copy_over(dc, 0, 0, d.w, d.h, mdc, 0, 0, 0x00CC_0020)
+    let _ = visage.Gui.end_paint(d.window, marrow.addr(ps.base))
+    ps.close()
+}
+
+@c_fn("vn_desk_proc")
+@overflow(wrap)
+pub fn vn_desk_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, Dirs, Desk, Shell } {
+        if m == 0x14 { return 1 }
+        let ptr = visage.Gui.get_long(h, -21)
+        if ptr == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<LairDesk>(ptr)
+        let d = home.read()
+        if m == MSG_WP_READY {
+            if d.wp_bmp != 0 { let _ = visage.Gui.drop_object(d.wp_bmp) }
+            d.wp_bmp = w
+            home.write(d)
+            let _ = visage.Gui.spoil(h, .None, 0)
+            return 0
+        }
+        if m == 0x113 && w == TIMER_SLIDE {
+            d.advance_slideshow()
+            home.write(d)
+            return 0
+        }
+        if m == 15 {
+            d.paint()
+            home.write(d)
+            return 0
+        }
+        if m == 0x200 {
+            let x = low16(l); let y = high16(l)
+            if d.dragging {
+                if d.drag_grp != NO {
+                    let q = d.groups.recs.window(d.drag_grp * GRP_REC, GRP_REC)
+                    q.put32(0, (q.get32(0).to_i32() + (x - d.drag_x)).to_u32())
+                    q.put32(4, (q.get32(4).to_i32() + (y - d.drag_y)).to_u32())
+                }
+                d.drag_x = x; d.drag_y = y
+                let _ = visage.Gui.spoil(h, .None, 0)
+            } else {
+                let nh = d.hit(x, y)
+                if nh != d.hot { d.hot = nh; let _ = visage.Gui.spoil(h, .None, 0) }
+            }
+            home.write(d); return 0
+        }
+        if m == 0x201 {
+            let x = low16(l); let y = high16(l)
+            let gh = d.hit_group_header(x, y)
+            if gh != NO {
+                d.dragging = true; d.drag_grp = gh; d.drag_idx = NO; d.drag_x = x; d.drag_y = y
+                let _ = visage.Gui.capture(h)
+            } else {
+                let hit = d.hit(x, y)
+                d.sel = hit
+                if hit != NO && !d.r.is(hit, F_KEPT) {
+                    d.dragging = true; d.drag_grp = NO; d.drag_idx = hit; d.drag_x = x; d.drag_y = y
+                    let _ = visage.Gui.capture(h)
+                }
+            }
+            let _ = visage.Gui.spoil(h, .None, 0)
+            home.write(d); return 0
+        }
+        if m == 0x202 {
+            if d.dragging {
+                d.dragging = false
+                let _ = visage.Gui.release()
+                if d.drag_grp != NO {
+                    d.save_groups()
+                    d.drag_grp = NO
+                } else {
+                    let tx = low16(l) + d.ox - d.cw / 2
+                    let ty = high16(l) + d.oy - d.ch / 2
+                    let cell = d.grid.cell(tx, ty)
+                    if cell == NO || !d.grid.free(cell) { cell = d.grid.near(tx, ty, true) }
+                    if cell != NO {
+                        let nx: i32 = 0; let ny: i32 = 0
+                        d.grid.corner(cell, mut nx, mut ny)
+                        d.seats.put32(d.drag_idx * 8, nx.to_u32())
+                        d.seats.put32(d.drag_idx * 8 + 4, ny.to_u32())
+                        d.save_seats()
+                    }
+                }
+                let _ = visage.Gui.spoil(h, .None, 0)
+            }
+            home.write(d); return 0
+        }
+        if m == 0x204 {
+            d.popup_menu(low16(l), high16(l))
+            home.write(d); return 0
+        }
+        if m == 0x203 {
+            let hit = d.hit(low16(l), high16(l))
+            if hit != NO { d.open_icon(hit) }
+            home.write(d); return 0
+        }
+        if m == 0x100 {
+            if w == 116 {
+                d.reload()
+                Shell.wallpaper_async(h, .None, d.w, d.h)
+                let _ = visage.Gui.spoil(h, .None, 0)
+                home.write(d); return 0
+            }
+            if w == 13 && d.sel != NO {
+                d.open_icon(d.sel)
+                home.write(d); return 0
+            }
+        }
+        if m == 16 || m == 2 {
+            d.leaving = true
+            home.write(d)
+            if m == 16 { let _ = visage.Gui.destroy(h) } else { visage.Gui.quit(0) }
+            return 0
+        }
+        visage.Gui.usual(h, m, w, l)
+    }
+}
+
+/// Runs `vena --desktop`: instant-boot multi-monitor desktop (`Progman` / `rs-desktop`) using `lair.blood`,
+/// async WIC wallpaper + slideshow, icon groups, and context menu.
+@overflow(wrap)
+pub fn run_desktop() -> u8 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, Dirs, Desk, Shell } {
+    let cls = marrow.Vein.open(32); cls.write("Progman")
+    let tit = marrow.Vein.open(32); tit.write("rs-desktop")
+    let existing = Desk.find_window(cls.sealed(), tit.sealed())
+    cls.close(); tit.close()
+    if existing != 0 { return 0 }
+
+    let _ = visage.Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
+    let mons = roomy(512)
+    let mcnt = Shell.monitors(marrow.addr(mons.base), 32)
+    let min_x: i32 = 0; let min_y: i32 = 0; let max_x: i32 = 1280; let max_y: i32 = 800
+    if mcnt > 0 {
+        min_x = mons.get32(0).to_i32(); min_y = mons.get32(4).to_i32()
+        max_x = mons.get32(8).to_i32(); max_y = mons.get32(12).to_i32()
+        for i in 1..mcnt {
+            let off = (i * 16).to_u64()
+            let l = mons.get32(off).to_i32(); let t = mons.get32(off + 4).to_i32()
+            let r = mons.get32(off + 8).to_i32(); let b = mons.get32(off + 12).to_i32()
+            if l < min_x { min_x = l }
+            if t < min_y { min_y = t }
+            if r > max_x { max_x = r }
+            if b > max_y { max_y = b }
+        }
+    }
+    let vw = std.num.max(max_x - min_x, 320)
+    let vh = std.num.max(max_y - min_y, 240)
+    let h = Shell.desk_window(min_x, min_y, vw, vh)
+    if h == 0 { mons.close(); return 1 }
+
+    let dpi = visage.Gui.dpi(h).to_i32()
+    let cw = (84 * dpi + 48) / 96
+    let ch = (96 * dpi + 48) / 96
+    let least = (78 * dpi + 48) / 96
+    let g = Grid.new()
+    if mcnt > 0 {
+        for i in 0..mcnt {
+            let off = (i * 16).to_u64()
+            let l = mons.get32(off).to_i32(); let t = mons.get32(off + 4).to_i32()
+            let r = mons.get32(off + 8).to_i32(); let b = mons.get32(off + 12).to_i32()
+            let acw = wide_cell(r - l, cw)
+            let ach = high_cell(b - t, ch, least)
+            g.add(Area.new(l, t, r, b, l, t, acw, ach))
+        }
+    } else {
+        g.add(Area.new(0, 0, vw, vh, 0, 0, cw, ch))
+    }
+    mons.close()
+
+    let ud = litany.whereabouts("USERPROFILE")
+    if ud.len > 0 { ud.write("\\Desktop") }
+    let pd = litany.whereabouts("PUBLIC")
+    if pd.len > 0 { pd.write("\\Desktop") }
+    let base_dir = litany.whereabouts("APPDATA")
+    base_dir.write("\\rust-explorer"); let _ = marrow.Win.make_folder(base_dir.sealed(), .None)
+    let sp = marrow.Vein.open(1024); sp.append(base_dir); sp.write("\\desktop-icons.txt")
+    let gp = marrow.Vein.open(1024); gp.append(base_dir); gp.write("\\desktop-groups.txt")
+    let slp = marrow.Vein.open(1024); slp.append(base_dir); slp.write("\\desktop-slideshow.txt")
+    base_dir.close()
+
+    let saved = Seats.new()
+    let sraw = litany.read_whole(sp)
+    if sraw.base != 0 { let _ = saved.read(sraw); litany.furl(sraw) }
+
+    let groups = DeskGroups.new()
+    let graw = litany.read_whole(gp)
+    if graw.base != 0 { let _ = groups.read(graw); litany.furl(graw) }
+
+    let slide_dir = marrow.Vein.open(1024)
+    let slide_ms: u32 = 0
+    let slraw = litany.read_whole(slp)
+    if slraw.base != 0 { slide_ms = parse_slideshow_cfg(slraw, mut slide_dir); litany.furl(slraw) }
+    slp.close()
+
+    let home_v = roomy(4096)
+    let f = visage.Flesh.wear()
+    let face = marrow.Vein.open(128); f.write_voice(mut face)
+    let font = visage.Gui.font(0 - (24 * dpi + 96) / 192, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed())
+    let bold_font = visage.Gui.font(0 - (24 * dpi + 96) / 192, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed())
+    face.close()
+
+    let d = LairDesk {
+        home: home_v.base, window: h, ox: min_x, oy: min_y, w: vw, h: vh, dpi, cw, ch,
+        flesh: f, words: litany.Litany.open(), font, bold_font, wp_bmp: 0, veil: visage.Veil.none(),
+        grid: g, saved, groups, r: Roster.new(), seats: marrow.Vein.open(65_536), icons: marrow.Vein.open(65_536),
+        user_desk: ud, pub_desk: pd, save_path: sp, groups_path: gp,
+        slide_dir, slide_list: Roster.new(), slide_idx: 0, slide_ms,
+        rect: roomy(64), sel: NO, hot: NO, dragging: false, drag_idx: NO, drag_grp: NO, drag_x: 0, drag_y: 0, leaving: false,
+    }
+    d.reload()
+    std.ffi.MutPtr.from_raw<LairDesk>(d.home).write(d)
+    let _ = visage.Gui.set_long(h, -21, d.home)
+    let _ = visage.Gui.show(h, 4)
+    let _ = visage.Gui.paint_now(h)
+    // Decode wallpaper asynchronously on a worker thread so first paint is instant (~20 ms)!
+    Shell.wallpaper_async(h, .None, vw, vh)
+    if slide_ms > 0 { let _ = visage.Gui.timer(h, TIMER_SLIDE, slide_ms, 0) }
+    visage.live()
+    0
+}

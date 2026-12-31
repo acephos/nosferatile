@@ -706,7 +706,7 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
 
 /// What the program was told: where to go, what to choose there, and whether it has to be a window of its own.
 @overflow(wrap)
-priv fn read_line(mut path: marrow.Vein, mut pick: marrow.Vein, mut own: bool, mut peek: bool) needs { marrow.Win, std.Unsafe, Desk } {
+priv fn read_line(mut path: marrow.Vein, mut pick: marrow.Vein, mut own: bool, mut peek: bool, mut desktop: bool) needs { marrow.Win, std.Unsafe, Desk } {
     let line = marrow.command_line()
     let at: u64 = 0
     let _ = marrow.next_word(line, mut at)
@@ -714,6 +714,7 @@ priv fn read_line(mut path: marrow.Vein, mut pick: marrow.Vein, mut own: bool, m
     loop {
         let w = marrow.next_word(line, mut at)
         if w.len == 0 { return }
+        if marrow.is(w, "--desktop") { desktop = true; continue }
         if marrow.is(w, "--new-window") { own = true; continue }
         if marrow.is(w, "--select") { choose = true; continue }
         if marrow.is(w, "--preview") { choose = true; peek = true; continue }
@@ -771,7 +772,12 @@ pub fn main() -> u8 {
         let pick = marrow.Vein.open(140_000)
         let own = false
         let peek = false
-        read_line(mut path, mut pick, mut own, mut peek)
+        let desktop = false
+        read_line(mut path, mut pick, mut own, mut peek, mut desktop)
+        if desktop {
+            path.close(); pick.close()
+            return run_desktop()
+        }
         let home = roomy(16_384)
         // The one that is there already must be asked before this one has a window as well.
         let k = Keep.load()

@@ -41,7 +41,7 @@ priv fn Pulse.write_host(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std
 
 /// Writes what is worth knowing right now, with an empty letter after each.
 @overflow(wrap)
-pub fn Pulse.write_insights(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+pub fn Pulse.write_insights(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ActApi } {
     let s = p.v.s
     let c = s.census
     let o = p.v.voice
@@ -143,11 +143,18 @@ pub fn Pulse.write_insights(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, 
         o.words.chant(mut out, "Drivers are fine: DPC {0}%, interrupts {1}% of CPU time.", a, b)
         end_one(mut out)
     }
+    let boot = ActApi.boot_ms()
+    if boot > 0 {
+        out.write("BIOS / POST: ")
+        o.tenths(mut out, ((boot + 50) / 100).to_u64())
+        out.write(" s")
+        end_one(mut out)
+    }
     a.close(); b.close(); gone.close()
 }
 
 @overflow(wrap)
-pub fn Pulse.draw_insights(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+pub fn Pulse.draw_insights(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
     let f = p.flesh
     let x = p.nav + p.px(16)
     let r = p.w - p.px(18)
@@ -172,7 +179,7 @@ pub fn Pulse.draw_insights(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visa
 
 /// A switch, on or off.
 @overflow(wrap)
-priv fn Pulse.switch(p: Pulse, r: i32, y: i32, on: bool) needs { std.Unsafe } {
+priv fn Pulse.switch(p: Pulse, r: i32, y: i32, on: bool) needs { std.Unsafe, visage.Gui } {
     let f = p.flesh
     let b = Rect { x: r - p.px(40), y: y - p.px(10), r, d: y + p.px(10) }
     p.framed(b, 20, if on { f.accent } else { f.quiet }, if on { f.accent } else { f.card() })
@@ -232,12 +239,26 @@ pub const CURES: str = "mem|Clear memory cache now|mem|Drops the standby list (c
 @overflow(wrap)
 pub fn Pulse.write_cure(p: Pulse, i: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { p.write_nth(CURES, i * 2, mut out) }
 
+/// Bitmask of Speed groups for one-click profiles: 0 = Gaming (defender + background + vbs), 1 = Work (updaters + ntfs + dns).
+@overflow(wrap)
+pub fn speed_profile_mask(profile: u32) -> u32 {
+    if profile == 0 { (1u32 << 1) | (1u32 << 4) | (1u32 << 5) } else { (1u32 << 0) | (1u32 << 2) | (1u32 << 3) }
+}
+
 @overflow(wrap)
 pub fn Pulse.draw_speed(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
     let f = p.flesh
     let x = p.nav + p.px(16)
     let r = p.w - p.px(18)
     let y = p.top_h() + p.px(4) - p.scroll
+    // Quick profile banner (Gaming / Work presets)
+    let ph = p.px(44)
+    p.framed(Rect { x, y, r, d: y + ph }, 8, f.line, f.card())
+    p.label(INK_BOLD, f.text, Rect { x: x + p.px(16), y, r: x + p.px(220), d: y + ph }, LEFT, "Profiles")
+    let px0 = x + p.px(140)
+    let px1 = p.button(px0, y + p.px(8), DO_CURE + 15, 0, "Gaming") + p.px(8)
+    let _ = p.button(px1, y + p.px(8), DO_CURE + 17, 0, "Work")
+    y += ph + p.px(8)
     let v = marrow.Vein.open(16_384)
     for i in 0..GROUPS + 1 {
         let end = r - p.px(170)

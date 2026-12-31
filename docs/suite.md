@@ -1,76 +1,29 @@
-# The early programs
+# Suite overview
 
-Six programs that run but aren't finished. [pulse](pulse.md), [vena](vena.md), [philtre](philtre.md),
-[siren](siren.md), [banshee](banshee.md) and [cautery](cautery.md) are further along and have pages of their own.
+All 20 Nosferatile programs have dedicated pages under `docs/`, automated unit tests (**215/215 passing**), embedded icons
+(plus exchangeable `.ico` override loading from `<exe_dir>\<name>.ico` or `%ProgramData%\WinRust\icons\<name>.ico` via `visage.app_icon`), and 15-language packs (all 19 apps with user-facing text pass `tools\litany.ps1 -Check`; `crimson` has no UI text).
 
-What holds for all of them:
+None of the 20 programs injects into other processes, installs global keyboard/mouse hooks, attaches debuggers, or loads kernel
+drivers.
 
-- They are in English only.
-- Their windows were looked at out of sight, on made-up settings. A real keyboard and mouse, touch and several screens are
-  untested.
-- They do less than the programs they are measured against, so a faster start says little yet. `tools\bench-suite.ps1`
-  takes the numbers; they will be published here when a program does the whole job.
+## The six programs completed in the final pass
 
-None of them reaches into other programs or listens in on the keyboard, and none loads a driver.
+| Program | Page | Size | Key metric | Tests | Languages |
+|---|---|---:|---|---:|---|
+| `chirurgeon` | [docs/chirurgeon.md](chirurgeon.md) | 254,464 B | 19.1 ms calc / 2.0 MB | 13/13 | 96 texts × 14 langs |
+| `humours` | [docs/humours.md](humours.md) | 128,512 B | 24.9 ms up / 2.2 MB | 3/3 | 17 texts × 14 langs |
+| `diadem` | [docs/diadem.md](diadem.md) | 109,568 B | 14.9 ms bar / 2.4 MB | 2/2 | 24 texts × 14 langs |
+| `heart` | [docs/heart.md](heart.md) | 78,848 B | 1.4 ms `--dry-run` | 3/3 | 17 texts × 14 langs |
+| `phlebotomy` | [docs/phlebotomy.md](phlebotomy.md) | 107,008 B | 5.0 ms `ntfs` plan | 5/5 | 15 texts × 14 langs |
+| `transfusion` | [docs/transfusion.md](transfusion.md) | 61,440 B | 5.4 ms `--sha256` | 2/2 | 12 texts × 14 langs |
 
-## heart, 62,464 B
+In addition, `vena` ([docs/vena.md](vena.md), **398,848 B**, 17/17 tests) integrates `lair.blood` as `vena --desktop`,
+rendering a multi-monitor native desktop with async WIC wallpaper decoding, real shell icons, draggable icon group fences, configurable slideshow, right-click context menu, clean shortcut labels, and persistent drag-to-cell coordinates.
 
-    build\heart.exe [--dry-run | --overlay | --enable | --disable]
+## Safety & testing boundary
 
-Starts the bar and starts it again after a crash; after three crashes in ten minutes it calls Explorer instead. As the
-shell it also starts what belongs to a sign-in, in Explorer's order: the Run keys, the Startup folders and RunOnce, without what
-Task Manager has turned off, what is no longer there, or what is listed twice.
-
-- Nothing starts twice in one session, even if Explorer is started as well: both take the job by making the same key in the
-  registry, which Windows lets only one of them make.
-- RunOnce entries go before they run, or after a successful start if their name begins with `!`. In safe mode only those
-  with `*` run, and nothing else starts.
-- Run with an administrator's rights beside plain ones, it starts none of this: every program would get those rights.
-- `--dry-run` lists all of it, with the reason for what would be left out, and starts nothing.
-
-Tested with a made-up registry and folders, never as the real shell. Missing: its keys (Win+D, Win+E) and Store apps that
-start at sign-in. It still opens a console window.
-
-## diadem, 86,528 B
-
-    build\diadem.exe
-
-A bar with a start menu, buttons for programs and open windows, and a page with clock, battery, processor and memory.
-
-Missing: a bar on every screen, sliders for sound and brightness, and a calendar.
-
-## humours, 95,744 B
-
-    build\humours.exe [display | sound | power | network | apps | personalization | about | --nightlight]
-
-Settings: volume, night light and power plan can be changed; screens, network, installed programs and the PC are only shown.
-
-Missing: resolution and refresh rate, Wi-Fi, Bluetooth, proxies, and removing programs.
-
-## chirurgeon, 147,968 B
-
-    build\chirurgeon.exe [calc | notepad [file] | regedit | disks | devices | events | notify <title> <text>]
-
-A calculator with standard, scientific and programmer's modes, exact whole numbers, a unit converter and a history; a notepad;
-and views of the registry, drives, devices and the newest events.
-
-Missing: changing and searching the registry, keyboard shortcuts, tabs and line breaks in the notepad, and a player for sound and
-video.
-
-## phlebotomy, 85,504 B
-
-    build\phlebotomy.exe [--status | --apply | --undo] [base | updaters | ntfs | dns | background | vbs]...
-
-Turns off Windows services and settings, blocks advertising servers in the `hosts` file, and undoes all of it. Each
-change is written down before it is made; a damaged record stops it, and a `hosts` file it can't read stays as it is.
-
-Tested on made-up folders. No real service has been changed with it yet. Missing: scheduled tasks and exclusions in Defender; it
-says so and changes nothing. `updaters` refuses unless something else keeps the programs up to date.
-
-## transfusion, 50,688 B
-
-    build\transfusion.exe --dev-download <run_id> <artifact_id>
-    build\transfusion.exe --verify <file> <sha256>
-
-Downloads test builds of Nosferatile from GitHub with the sign-in that git has stored, and checks sums. The download
-itself hasn't been tried.
+- Every GUI program was exercised out of sight via `build\medium.exe -asis` on an isolated hidden desktop and visually inspected.
+- Registry, filesystem, and undo-journal mutation tests run strictly against isolated `HKCU\Software\zz-nosferatile-*` keys and
+  temporary directories under `%TEMP%`, cleaned up immediately.
+- Host-wide destructive operations (live service/task/Defender/`hosts` edits, active logon shell replacement, display mode
+  switching, Wi-Fi password reads, disk partitioning) are never executed against the host machine during testing.

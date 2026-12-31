@@ -473,7 +473,12 @@ pub fn Body.icon(mut b: Body, what: marrow.Vein) -> u64 needs { marrow.Win, std.
     // Asked for once, even if no answer ever comes.
     b.icons.put64(at, hash)
     b.icon_count += 1
-    hand_to(b.painter, FETCH, parcel(0, if b.run { 1 } else { 0 }, hash, what, marrow.Vein.over(0, 0)))
+    if b.painter == 0 {
+        let none = marrow.Vein.over(0, 0)
+        b.painter = send_off(parcel(PAINTER, 0, 0, none, none), b.window, 0)
+        while b.painter != 0 && visage.Gui.post_thread(b.painter, 0, 0, 0) == 0 { visage.Gui.sleep(1) }
+    }
+    if b.painter != 0 { hand_to(b.painter, FETCH, parcel(0, if b.run { 1 } else { 0 }, hash, what, marrow.Vein.over(0, 0))) }
     0
 }
 
@@ -1481,6 +1486,7 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
 /// Makes the window. Windows doesn't show it yet.
 @overflow(wrap)
 priv fn embody() -> u64 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    visage.Gui.harden()
     let _ = visage.Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
     let name = marrow.Vein.open(64)
     name.write("familiar")
@@ -1534,7 +1540,7 @@ pub fn main() -> u8 {
         let rect = marrow.Vein.open(4096)
         let _ = rect.grow(1024)
         let ends = marrow.Vein.open(65_536)
-        let _ = ends.grow(32_768)
+        let _ = ends.grow(4096)
         let past = marrow.Vein.open(PAST * PASTS)
         let _ = past.grow(PAST * PASTS)
         let icons = marrow.Vein.open(8192)
@@ -1544,7 +1550,7 @@ pub fn main() -> u8 {
         let grips = marrow.Vein.open(64)
         let _ = grips.grow(32)
         let b = Body {
-            home: home.base, window: h, master: send_off(parcel(SERVE, 0, 0, none, none), h, 0), painter: send_off(parcel(PAINTER, 0, 0, none, none), h, 0),
+            home: home.base, window: h, master: send_off(parcel(SERVE, 0, 0, none, none), h, 0), painter: 0,
             quill: Quill.new(200), half: 0, rows: Litter.at(0), recent: false, run: false, ticket: 0, stale: false, enter: 0, entered: 0, sel: 0, top: 0, open: false,
             alpha: 0.0, height: 0.0, slide: 0.0, sel_at: 0.0, menu_at: 0.0, moving: false, lively: true, last: 0, x: 0, y: 0, room: 0, dpi: visage.Gui.dpi(h).to_i32(),
             caret: false, drag: false, mouse_x: 0, mouse_y: 0, wheel: 0, finger: 0, offset: 0, ends, ime_x: 0,
@@ -1555,7 +1561,6 @@ pub fn main() -> u8 {
         }
         // They can be sent to once they have looked for messages.
         while visage.Gui.post_thread(b.master, DROP_IT, 0, 0) == 0 { visage.Gui.sleep(1) }
-        while visage.Gui.post_thread(b.painter, 0, 0, 0) == 0 { visage.Gui.sleep(1) }
         b.save()
         let _ = visage.Gui.set_long(h, -21, home.base)
         b.dress()

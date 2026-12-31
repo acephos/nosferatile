@@ -78,14 +78,14 @@ pub fn Pulse.extent(p: Pulse, font: u64, v: marrow.Vein, w: i32, how: u32) -> Re
 }
 
 @overflow(wrap)
-pub fn Pulse.fill(p: Pulse, r: Rect, round: i32, colour: u32) needs { std.Unsafe } {
+pub fn Pulse.fill(p: Pulse, r: Rect, round: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
     if r.r <= r.x || r.d <= r.y { return }
     if p.flesh.square || round == 0 { p.veil.block(r.x, r.y, r.r, r.d, colour) }
     else { p.veil.round(r.x.to_f64(), r.y.to_f64(), (r.r - r.x).to_f64(), (r.d - r.y).to_f64(), p.px(round).to_f64() / 2.0, colour) }
 }
 
 @overflow(wrap)
-pub fn Pulse.framed(p: Pulse, r: Rect, round: i32, edge: u32, inside: u32) needs { std.Unsafe } {
+pub fn Pulse.framed(p: Pulse, r: Rect, round: i32, edge: u32, inside: u32) needs { std.Unsafe, visage.Gui } {
     p.fill(r, round, edge)
     p.fill(Rect { x: r.x + 1, y: r.y + 1, r: r.r - 1, d: r.d - 1 }, round, inside)
 }
@@ -429,7 +429,7 @@ priv fn Pulse.bar_place(p: Pulse) -> Rect {
 }
 
 @overflow(wrap)
-priv fn Pulse.draw_bar(p: Pulse) needs { std.Unsafe } {
+priv fn Pulse.draw_bar(p: Pulse) needs { std.Unsafe, visage.Gui } {
     let r = p.bar_place()
     if r.r == 0 { return }
     p.fill(r, 4, visage.mix(p.flesh.back, p.flesh.quiet, 60))
@@ -495,7 +495,7 @@ priv fn Pulse.draw_tip(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
 
 /// Draws everything there is.
 @overflow(wrap)
-pub fn Pulse.paint(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+pub fn Pulse.paint(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, ActApi } {
     let ps = marrow.addr(p.rect.base + 128)
     let dc = visage.Gui.begin_paint(p.window, ps)
     if p.w > 0 && p.h > 0 {

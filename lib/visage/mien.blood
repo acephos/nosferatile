@@ -33,6 +33,7 @@ pub extern service Gui {
     fn cursor(module: u64, id: u64) -> u64 = "LoadCursorW"
     fn use_cursor(c: u64) -> u64 = "SetCursor"
     fn icon(module: u64, id: u64) -> u64 = "LoadIconW"
+    fn load_image(module: u64, name: Option<marrow.Addr>, kind: u32, cx: i32, cy: i32, flags: u32) -> u64 = "LoadImageW"
     fn dpi(h: u64) -> u32 = "GetDpiForWindow"
     fn dpi_aware(how: u64) -> i32 = "SetProcessDpiAwarenessContext"
     fn set_pos(h: u64, after: u64, x: i32, y: i32, w: i32, h2: i32, how: u32) -> i32 = "SetWindowPos"
@@ -76,6 +77,7 @@ pub extern service Gui {
     fn parse(name: Option<marrow.Addr>, ctx: u64, mut item: u64, want: u32, got: Option<marrow.Addr>) -> i32 = "SHParseDisplayName"
     fn reveal(item: u64, n: u32, items: u64, how: u32) -> i32 = "SHOpenFolderAndSelectItems"
     fn com(zero: u64, how: u32) -> i32 = "CoInitializeEx"
+    fn com_leave() = "CoUninitialize"
     fn com_free(x: u64) = "CoTaskMemFree"
     fn module(name: Option<marrow.Addr>) -> u64 = "GetModuleHandleW"
     fn thread(sec: u64, stack: u64, start: u64, arg: u64, flags: u32, id: Option<marrow.Addr>) -> u64 = "CreateThread"
@@ -89,6 +91,10 @@ pub extern service Gui {
     fn gloom(how: u32) = "nf_gloom"
     fn proc_at() -> u64 = "nf_proc_at"
     fn errand_at() -> u64 = "nf_errand_at"
+    fn veil_block(dc: u64, vw: i32, vh: i32, x: i32, y: i32, r: i32, d: i32, colour: u32) = "nf_veil_block"
+    fn veil_round(dc: u64, vw: i32, vh: i32, x: f64, y: f64, w: f64, h: f64, radius: f64, colour: u32) = "nf_veil_round"
+    fn veil_free_scratch() = "nf_veil_free_scratch"
+    fn harden() = "nf_harden_process"
 }
 
 pub const WHITE: u32 = 0x00FF_FFFF
@@ -96,15 +102,46 @@ priv const USER_KEY: u64 = 0xFFFF_FFFF_8000_0001
 /// WINDOWPLACEMENT.
 priv const PLACE: u64 = 44
 
+/// Loads an exchangeable window icon from `<exe_dir>\<name>.ico` or `%ProgramData%\WinRust\icons\<name>.ico`,
+/// falling back to embedded resource `1`.
+@overflow(wrap)
+pub fn app_icon(name: str, module: u64) -> u64 needs { marrow.Win, std.Unsafe, Gui, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    let _ = p.grow(1024)
+    p.len = marrow.Win.program_path(0, marrow.addr(p.base), 512).to_u64() * 2
+    while p.len > 0 && p.get16(p.len - 2) != 92 { p.len -= 2 }
+    if p.len > 0 {
+        p.write(name)
+        p.write(".ico")
+        let h = Gui.load_image(0, p.sealed(), 1, 0, 0, 0x0050)
+        if h != 0 {
+            p.close()
+            return h
+        }
+    }
+    p.close()
+    let pd = litany.whereabouts("ProgramData")
+    if pd.len > 0 {
+        pd.write("\\WinRust\\icons\\")
+        pd.write(name)
+        pd.write(".ico")
+        let h = Gui.load_image(0, pd.sealed(), 1, 0, 0, 0x0050)
+        pd.close()
+        if h != 0 { return h }
+    } else { pd.close() }
+    Gui.icon(module, 1)
+}
+
 /// Registers the class and makes a window, not shown yet. 0 when it can't.
 @overflow(wrap)
-pub fn conjure(name: str, class_style: u32) -> u64 needs { marrow.Win, std.Unsafe, Gui } {
+pub fn conjure(name: str, class_style: u32) -> u64 needs { marrow.Win, std.Unsafe, Gui, litany.Choir } {
+    Gui.harden()
     let _ = Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
     let text = marrow.Vein.open(64)
     text.write(name)
     let _ = text.sealed()
     let module = Gui.module(.None)
-    let _ = Gui.register(Class { style: class_style, proc: Gui.proc_at(), extra: 0, window_extra: 0, module, icon: Gui.icon(module, 1), cursor: Gui.cursor(0, 32_512), brush: 0, menu: 0, name: text.base })
+    let _ = Gui.register(Class { style: class_style, proc: Gui.proc_at(), extra: 0, window_extra: 0, module, icon: app_icon(name, module), cursor: Gui.cursor(0, 32_512), brush: 0, menu: 0, name: text.base })
     let h = Gui.create(0, text.sealed(), text.sealed(), 0x00CF_0000, -2_147_483_648, 0, 1280, 800, 0, 0, module, 0)
     text.close()
     h

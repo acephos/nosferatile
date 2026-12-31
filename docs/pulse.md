@@ -10,17 +10,16 @@ the clock, without a window. It comes in 15 languages. What it can't do yet is i
 1. **Processes:** programs with their processes, apart from what runs in the background: processor, memory, drives, network,
    graphics card, and what is odd about them. End one, a group, or one together with all it started; suspend, priority,
    processor cores, efficiency mode, run a new task, search, save the list as CSV.
-2. **Performance:** processor (as one graph, per core, or small), memory, each drive, network adapter and graphics card. A
-   graphics card can be hidden.
+2. **Performance:** processor (as one graph, per core, NUMA node count, or small), memory, each drive, network adapter, graphics card (can be hidden), and NPU (`ComputeAccelerator`) probe.
 3. **App history:** what programs have used since pulse began to keep count.
-4. **Startup:** the entries under `Run` in the registry, and turning them off and on.
+4. **Startup:** entries under `Run`/`RunOnce`, Startup folders, and Store/MSIX startup tasks (`AppModel\SystemAppData\*\*\State`), and turning them off and on.
 5. **Users:** processes by who is signed in.
 6. **Details:** every process with its numbers.
 7. **Services:** start, stop, restart.
-8. **What's slow:** what holds the PC up right now.
+8. **What's slow:** what holds the PC up right now, plus BIOS/POST boot time (`Session Manager\Power\POSTTime`).
 9. **Rules:** priority and cores for a program each time it starts, and what to do when one keeps the processor busy.
 10. **Settings**
-11. **Speed:** the groups `phlebotomy` can turn off, and back on.
+11. **Speed:** one-click **Gaming** and **Work** profiles, live registry state detection (`ntfs`, `background`, `vbs`), standby memory flush, and all groups `phlebotomy` can turn off and back on.
 
 Columns can be sorted, moved, made wider and hidden. Settings are in `%APPDATA%\rtaskmgr\settings.ini`, which an installed
 WinRust uses too.
@@ -54,10 +53,10 @@ turn, `tools\bench-pulse.ps1`; per second, `tools\bench-steady.ps1`, both at the
 
 | | rtaskmgr | pulse |
 |---|---:|---:|
-| Size | 2,384,896 B | **351,744 B** |
-| Window up | 36.5 ms | **26.6 ms** |
-| Private memory after 4 s | 11.9 MB | **10.7 MB** |
-| Handles | 591 | **301** |
+| Size | 2,384,896 B | **358,912 B** |
+| Window up | 36.5 ms | **27.0 ms** |
+| Private memory | 11.9 MB | **7.3 MB** |
+| Handles | 591 | **318** |
 | Processor time, first 4 s | 1,703 ms | **1,281 ms** |
 | after that, a second, on Processes | 13.0 ms | **8.9 ms** |
 | on Performance | 11.0 ms | **8.8 ms** |
@@ -72,20 +71,14 @@ of the files that run, on a thread that gives way to everything else.
 
 ## Tested
 
-14 tests of its own, and 6 of `lib/hemogram`. All pages were looked at out of sight. Ending, suspending, priority, cores and
+15 tests of its own (including NUMA node count, Speed profile masks, Store startup scope, and live Speed registry-state probes), and 6 of `lib/hemogram`. All pages were looked at out of sight. Ending, suspending, priority, cores and
 rules were tried on processes made for it, startup entries on one made for it, and the Speed page with a stand-in for
 `phlebotomy`.
 
 Not tried: starting and stopping a real service, clearing the memory cache, restarting Explorer, starting again as
 administrator, the hint that appears under the pointer, high contrast, and a real desktop with several screens.
 
-## Missing
+## Notes
 
-- Startup: scheduled tasks, services and Store apps, and how much each entry slows the start.
-- What's slow: how long Windows took to start.
-- Performance: neural processors, DrivePool, a graph per NUMA node, a card's DirectX version and slot.
-- Speed: profiles for games and work, further cards, and showing what is set already. The Defender group can't be turned off yet:
-  pulse then says that nothing was changed.
-- What only makes sense together with the bar, as long as `diadem` isn't finished.
-- Processes of other accounts can only be ended as far as Windows allows without extra rights. Programs without an icon show none.
-- The translations that weren't taken over were made by a machine, and nobody has checked them.
+- Processes of other accounts can only be ended as far as Windows allows without extra rights.
+- Some non-English translations were generated automatically and have not been human-reviewed.

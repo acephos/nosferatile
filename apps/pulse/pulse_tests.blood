@@ -447,3 +447,15 @@ test "it starts with Windows only when asked, and services that aren't there say
         name.close()
     }
 }
+
+test "numa nodes, speed profiles, and store startup scope" {
+    provide { std.Unsafe, marrow.Win, ActApi } {
+        assert ActApi.numa_nodes() >= 1
+        let gm = speed_profile_mask(0)
+        let wm = speed_profile_mask(1)
+        assert gm != wm && (gm & (1u32 << 4)) != 0 && (wm & (1u32 << 2)) != 0
+        assert SCOPE_STORE == 5
+        // group_already_set is read-only safe on all 6 groups
+        for i in 0..GROUPS { let _ = group_already_set(i) }
+    }
+}

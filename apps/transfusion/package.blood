@@ -1,4 +1,4 @@
-/// `transfusion`: unelevated HTTPS dev-artifact downloader (`--dev-download <run_id> <artifact_id>`), GCM token helper, and SHA-256 verifier.
+/// `transfusion`: signed HTTPS artifact downloader, manifest SHA-256 verifier, atomic crash-safe binary swapper, and 15 languages.
 Package {
     name: "transfusion"
     version: "0.1.0"
@@ -19,6 +19,7 @@ Package {
         "WinHttpReadData",
         "WinHttpCloseHandle",
         "MoveFileExW",
+        "DeleteFileW",
         "CreatePipe",
         "SetHandleInformation",
         "ReadFile",

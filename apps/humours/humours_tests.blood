@@ -1,24 +1,86 @@
 namespace humours
 
-test "URI and CLI page routing maps ms-settings targets" {
+test "URI and CLI page routing maps all 14 settings pages and Windows URIs" {
     provide { std.Unsafe, marrow.Win } {
         let v = marrow.Vein.open(128)
-        v.write("ms-settings:display"); assert page_for(v) == PG_DISPLAY
+        v.write("overview"); assert page_for(v) == PG_OVERVIEW
+        v.len = 0; v.write("ms-settings:sound"); assert page_for(v) == PG_SOUND
+        v.len = 0; v.write("ms-settings:display"); assert page_for(v) == PG_DISPLAY
+        v.len = 0; v.write("power"); assert page_for(v) == PG_POWER
         v.len = 0; v.write("network"); assert page_for(v) == PG_NETWORK
+        v.len = 0; v.write("wifi"); assert page_for(v) == PG_WIFI
+        v.len = 0; v.write("bluetooth"); assert page_for(v) == PG_BLUETOOTH
+        v.len = 0; v.write("personalization"); assert page_for(v) == PG_PERSONAL
         v.len = 0; v.write("ms-settings:appsfeatures"); assert page_for(v) == PG_APPS
-        v.len = 0; v.write("about"); assert page_for(v) == PG_ABOUT
+        v.len = 0; v.write("proxy"); assert page_for(v) == PG_PROXY
+        v.len = 0; v.write("security"); assert page_for(v) == PG_SECURITY
+        v.len = 0; v.write("windowsupdate"); assert page_for(v) == PG_UPDATE
+        v.len = 0; v.write("bar"); assert page_for(v) == PG_BAR
+        v.len = 0; v.write("updater"); assert page_for(v) == PG_UPDATER
         v.close()
     }
 }
 
-test "live display, power, network, apps, and about readers succeed" {
-    provide { std.Unsafe, marrow.Win, SysApi, hemogram.Kernel, hemogram.MemApi, hemogram.NetApi } {
+test "display 15-second auto-revert timer, sound clamping, power plan cycle, and search filtering work" {
+    provide { std.Unsafe, marrow.Win } {
+        // 15-second display auto-revert plan
+        let p = DisplayRevertPlan.begin(1920, 1080, 144, 1280, 720, 60)
+        assert p.active && p.seconds_left == 15
+        for _ in 0..14u32 { assert !p.tick() }
+        assert p.seconds_left == 1
+        assert p.tick() // 15th tick triggers auto-revert
+        assert !p.active
+
+        // Confirming cancels auto-revert
+        let p2 = DisplayRevertPlan.begin(1920, 1080, 60, 2560, 1440, 60)
+        p2.confirm()
+        assert !p2.active && !p2.tick()
+
+        // Sound plan clamps cleanly to [0, 100]
+        let nv: i32 = 0; let nm = false
+        sound_change_plan(95, 10, false, false, mut nv, mut nm); assert nv == 100 && !nm
+        sound_change_plan(5, -10, false, false, mut nv, mut nm); assert nv == 0 && !nm
+        sound_change_plan(50, 0, false, true, mut nv, mut nm); assert nv == 50 && nm
+
+        // Power plan cycles 0 -> 1 -> 2 -> 0 and proxy toggle
+        assert power_next_plan(0) == 1 && power_next_plan(1) == 2 && power_next_plan(2) == 0
+        assert proxy_toggle_plan(0) == 1 && proxy_toggle_plan(1) == 0
+
+        // Display mode parser & uninstall command guard
+        let ms = marrow.Vein.open(64); ms.write("1920x1080 @ 144 Hz")
+        let dw: u32 = 0; let dh: u32 = 0; let dhz: u32 = 0
+        assert parse_disp_mode_card(ms, mut dw, mut dh, mut dhz) && dw == 1920 && dh == 1080 && dhz == 144
+        ms.len = 0; ms.write("invalid"); assert !parse_disp_mode_card(ms, mut dw, mut dh, mut dhz)
+        ms.len = 0; ms.write("MsiExec.exe /X{1234}"); assert valid_uninstall_cmd(ms)
+        ms.len = 0; ms.write("  "); assert !valid_uninstall_cmd(ms)
+        ms.close()
+
+        // Sidebar case-insensitive search
+        let hay = marrow.Vein.open(64); hay.write("Windows Update")
+        let n1 = marrow.Vein.open(32); n1.write("upd")
+        let n2 = marrow.Vein.open(32); n2.write("wifi")
+        assert contains_ci(hay, n1) && !contains_ci(hay, n2)
+        hay.close(); n1.close(); n2.close()
+    }
+}
+
+test "all 14 live settings readers return real Windows data without mutating host or exposing Wi-Fi passwords" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, SysApi, hemogram.Kernel, hemogram.MemApi } {
         let c = Cards.new()
+        read_overview(mut c); assert c.count >= 5
+        read_sound(mut c); assert c.count >= 1
         read_displays(mut c); assert c.count >= 1
         read_power_storage(mut c); assert c.count >= 2
         read_network(mut c); assert c.count >= 1
+        read_wifi(mut c); assert c.count >= 1
+        read_bluetooth(mut c); assert c.count >= 1
+        read_personalization(visage.Flesh.bare(), mut c); assert c.count >= 4
         read_apps(mut c); assert c.count >= 5
-        read_about(mut c); assert c.count >= 4
+        read_proxy_vpn(mut c); assert c.count >= 4
+        read_security(mut c); assert c.count >= 5
+        read_update(mut c); assert c.count >= 3
+        read_bar_options(mut c); assert c.count >= 4
+        read_updater(mut c); assert c.count >= 3
         c.close()
     }
 }

@@ -37,7 +37,7 @@ Times run until the picture's own pixels are in the window. `tools\bench-moon.ps
 
 | | photoview | bloodmoon |
 |---|---:|---:|
-| Program size | 1,093,632 B | 110,592 B |
+| Program size | 1,093,632 B | **111,104 B** |
 | Window up | 20 ms | 16 ms |
 | First photo seen | 123 ms | 97 ms |
 | Next photo, after a pause | 24 ms | 12 ms |

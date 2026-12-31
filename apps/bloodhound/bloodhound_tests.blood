@@ -147,3 +147,28 @@ test "a drive's task" {
         assert !is_sid(sid)
     }
 }
+
+test "track_walk indexes non-NTFS / ReFS directory tree" {
+    provide { std.Unsafe, marrow.Win, Text } {
+        let root = marrow.Vein.open(512)
+        root.write("C:\\Windows\\Temp\\zz-nosferatile-refs-walk")
+        let sub = marrow.Vein.open(512); sub.append(root); sub.write("\\sub")
+        let f1 = marrow.Vein.open(512); f1.append(sub); f1.write("\\alpha_refs.txt")
+        let _ = marrow.Win.make_folder(root.sealed(), .None)
+        let _ = marrow.Win.make_folder(sub.sealed(), .None)
+        let h = marrow.Win.create_file(f1.sealed(), 0x4000_0000, 7, .None, 2, 0x80, 0)
+        if h != std.u64.MAX { let _ = marrow.Win.close(h) }
+        let res = try track_walk(67, root)
+        match res {
+            .Ok(s) => {
+                assert found(s, "alpha_refs.txt", "C:\\sub\\alpha_refs.txt")
+                s.close()
+            }
+            .Err(_) => { assert false }
+        }
+        let _ = marrow.Win.remove_file(f1.sealed())
+        let _ = marrow.Win.remove_folder(sub.sealed())
+        let _ = marrow.Win.remove_folder(root.sealed())
+        root.close(); sub.close(); f1.close()
+    }
+}

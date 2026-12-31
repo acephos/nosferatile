@@ -257,8 +257,9 @@ pub fn Pulse.write_hint(p: Pulse, x: marrow.Vein, c: u32, mut out: marrow.Vein) 
         else if scope == SCOPE_ALL { o.tell(mut from, "Registry, all users") }
         else if scope == SCOPE_ALL32 { o.tell(mut from, "Registry, all users (32-bit)") }
         else if scope == SCOPE_FOLDER { o.tell(mut from, "Startup folder (user)") }
+        else if scope == SCOPE_STORE { from.write("Microsoft Store (MSIX)") }
         else { o.tell(mut from, "Startup folder (all users)") }
-        if !p.admin && scope != SCOPE_USER && scope != SCOPE_FOLDER { more.ink(32); o.tell(mut more, "Administrator rights are needed to change it.") }
+        if !p.admin && scope != SCOPE_USER && scope != SCOPE_FOLDER && scope != SCOPE_STORE { more.ink(32); o.tell(mut more, "Administrator rights are needed to change it.") }
         o.words.chant(mut out, "Source: {0}.{1}", from, more)
         from.close(); more.close()
         return

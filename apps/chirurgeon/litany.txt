@@ -1,0 +1,1539 @@
+# Translations for chirurgeon (15 languages: English + 14 translated).
+# Translations for Calculator, Notepad, Events, Devices, Regedit, Disks, Player, and Notify are drawn
+# from WinRust's wintools where present; newly added labels were translated automatically and have not been human-reviewed.
+
+Chirurgeon
+  ru Хирург
+  ja チルルゴン
+  pt Chirurgeon
+  zh 工具箱
+  cs Chirurgeon
+  es Chirurgeon
+  de Chirurgeon
+  fr Chirurgeon
+  tr Chirurgeon
+  tw 工具箱
+  ko 도구 모음
+  uk Хірург
+  ar الأدوات
+  pl Chirurgeon
+
+Standard
+  ru Обычный
+  ja 標準
+  pt Padrão
+  zh 标准
+  cs Standardní
+  es Estándar
+  de Standard
+  fr Standard
+  tr Standart
+  tw 標準
+  ko 표준
+  uk Звичайний
+  ar القياسي
+  pl Standardowy
+
+Scientific
+  ru Инженерный
+  ja 関数電卓
+  pt Científica
+  zh 科学
+  cs Vědecká
+  es Científica
+  de Wissenschaftlich
+  fr Scientifique
+  tr Bilimsel
+  tw 工程
+  ko 공학용
+  uk Інженерний
+  ar العلمي
+  pl Naukowy
+
+Programmer
+  ru Программист
+  ja プログラマー
+  pt Programador
+  zh 程序员
+  cs Programátorská
+  es Programador
+  de Programmierer
+  fr Programmeur
+  tr Programcı
+  tw 程式設計師
+  ko 프로그래머
+  uk Програміст
+  ar المبرمج
+  pl Programisty
+
+Converter
+  ru Конвертер
+  ja 単位変換
+  pt Conversor
+  zh 单位换算
+  cs Převodník
+  es Conversor
+  de Umrechner
+  fr Convertisseur
+  tr Dönüştürücü
+  tw 單位轉換器
+  ko 변환기
+  uk Конвертер
+  ar المحوّل
+  pl Konwerter
+
+Type or click: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  ru Введите выражение: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  ja 入力またはクリック: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  pt Digite ou clique: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  zh 输入或点击：(7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  cs Napište nebo klikněte: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  es Escriba o haga clic: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  de Eingeben oder klicken: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  fr Saisir ou cliquer : (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  tr Yazın veya tıklayın: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  tw 輸入或點擊：(7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  ko 입력 또는 클릭: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  uk Введіть або натисніть: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  ar اكتب أو انقر: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+  pl Wpisz lub kliknij: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f
+
+Cannot calculate that
+  ru Не получается посчитать
+  ja 計算できません
+  pt Não é possível calcular isso
+  zh 无法计算
+  cs Nelze vypočítat
+  es No se puede calcular eso
+  de Das lässt sich nicht berechnen
+  fr Calcul impossible
+  tr Bu hesaplanamıyor
+  tw 無法計算此算式
+  ko 계산할 수 없습니다
+  uk Не вдається обчислити
+  ar تعذّر حساب ذلك
+  pl Nie można tego obliczyć
+
+0
+  ru 0
+  ja 0
+  pt 0
+  zh 0
+  cs 0
+  es 0
+  de 0
+  fr 0
+  tr 0
+  tw 0
+  ko 0
+  uk 0
+  ar 0
+  pl 0
+
+MC
+  ru MC
+  ja MC
+  pt MC
+  zh MC
+  cs MC
+  es MC
+  de MC
+  fr MC
+  tr MC
+  tw MC
+  ko MC
+  uk MC
+  ar MC
+  pl MC
+
+MR
+  ru MR
+  ja MR
+  pt MR
+  zh MR
+  cs MR
+  es MR
+  de MR
+  fr MR
+  tr MR
+  tw MR
+  ko MR
+  uk MR
+  ar MR
+  pl MR
+
+M+
+  ru M+
+  ja M+
+  pt M+
+  zh M+
+  cs M+
+  es M+
+  de M+
+  fr M+
+  tr M+
+  tw M+
+  ko M+
+  uk M+
+  ar M+
+  pl M+
+
+M-
+  ru M-
+  ja M-
+  pt M-
+  zh M-
+  cs M-
+  es M-
+  de M-
+  fr M-
+  tr M-
+  tw M-
+  ko M-
+  uk M-
+  ar M-
+  pl M-
+
+RAD
+  ru RAD
+  ja RAD
+  pt RAD
+  zh RAD
+  cs RAD
+  es RAD
+  de RAD
+  fr RAD
+  tr RAD
+  tw RAD
+  ko RAD
+  uk RAD
+  ar RAD
+  pl RAD
+
+History
+  ru Журнал
+  ja 履歴
+  pt Histórico
+  zh 历史记录
+  cs Historie
+  es Historial
+  de Verlauf
+  fr Historique
+  tr Geçmiş
+  tw 歷程記錄
+  ko 기록
+  uk Журнал
+  ar السجل
+  pl Historia
+
+Copy
+  ru Копировать
+  ja コピー
+  pt Copiar
+  zh 复制
+  cs Kopírovat
+  es Copiar
+  de Kopieren
+  fr Copier
+  tr Kopyala
+  tw 複製
+  ko 복사
+  uk Копіювати
+  ar نسخ
+  pl Kopiuj
+
+Clear
+  ru Очистить
+  ja 消去
+  pt Limpar
+  zh 清除
+  cs Vymazat
+  es Borrar
+  de Löschen
+  fr Effacer
+  tr Temizle
+  tw 清除
+  ko 지우기
+  uk Очистити
+  ar مسح
+  pl Wyczyść
+
+Press = to save history
+  ru Нажмите = для сохранения в журнал
+  ja = を押して履歴に保存
+  pt Pressione = para salvar no histórico
+  zh 按 = 保存到历史记录
+  cs Stiskněte = pro uložení historie
+  es Pulse = para guardar historial
+  de = drücken für Verlauf
+  fr Appuyez sur = pour l’historique
+  tr Geçmiş için = tuşuna basın
+  tw 按 = 儲存至歷程記錄
+  ko = 를 눌러 기록 저장
+  uk Натисніть = для збереження журналу
+  ar اضغط = لحفظ السجل
+  pl Naciśnij =, aby zapisać historię
+
+From (click unit to cycle)
+  ru Из (нажмите для смены)
+  ja 変換元 (クリックで切替)
+  pt De (clique para alternar)
+  zh 从（点击切换单位）
+  cs Z (klikněte pro změnu)
+  es De (clic para cambiar)
+  de Von (Klick zum Wechseln)
+  fr De (cliquer pour changer)
+  tr Kaynak (değiştirmek için tıkla)
+  tw 從（點擊切換單位）
+  ko 원본 (클릭하여 전환)
+  uk З (натисніть для зміни)
+  ar من (انقر للتبديل)
+  pl Z (kliknij, aby zmienić)
+
+<->
+  ru <->
+  ja <->
+  pt <->
+  zh <->
+  cs <->
+  es <->
+  de <->
+  fr <->
+  tr <->
+  tw <->
+  ko <->
+  uk <->
+  ar <->
+  pl <->
+
+To (click unit to cycle)
+  ru В (нажмите для смены)
+  ja 変換先 (クリックで切替)
+  pt Para (clique para alternar)
+  zh 到（点击切换单位）
+  cs Do (klikněte pro změnu)
+  es A (clic para cambiar)
+  de Nach (Klick zum Wechseln)
+  fr Vers (cliquer pour changer)
+  tr Hedef (değiştirmek için tıkla)
+  tw 到（點擊切換單位）
+  ko 대상 (클릭하여 전환)
+  uk У (натисніть для зміни)
+  ar إلى (انقر للتبديل)
+  pl Do (kliknij, aby zmienić)
+
+From:
+  ru Из:
+  ja 変換元:
+  pt De:
+  zh 从：
+  cs Z:
+  es De:
+  de Von:
+  fr De :
+  tr Kaynak:
+  tw 從：
+  ko 원본:
+  uk З:
+  ar من:
+  pl Z:
+
+To:
+  ru В:
+  ja 変換先:
+  pt Para:
+  zh 到：
+  cs Do:
+  es A:
+  de Nach:
+  fr Vers :
+  tr Hedef:
+  tw 到：
+  ko 대상:
+  uk У:
+  ar إلى:
+  pl Do:
+
+Open
+  ru Открыть
+  ja 開く
+  pt Abrir
+  zh 打开
+  cs Otevřít
+  es Abrir
+  de Öffnen
+  fr Ouvrir
+  tr Aç
+  tw 開啟
+  ko 열기
+  uk Відкрити
+  ar فتح
+  pl Otwórz
+
+Calc
+  ru Калькулятор
+  ja 電卓
+  pt Calc
+  zh 计算器
+  cs Kalkulačka
+  es Calc
+  de Rechner
+  fr Calc
+  tr Hesap
+  tw 小算盤
+  ko 계산기
+  uk Кальк.
+  ar الحاسبة
+  pl Kalkulator
+
+Notepad
+  ru Блокнот
+  ja メモ帳
+  pt Notas
+  zh 记事本
+  cs Poznámky
+  es Notas
+  de Editor
+  fr Notes
+  tr Notlar
+  tw 記事本
+  ko 메모장
+  uk Блокнот
+  ar المفكرة
+  pl Notatnik
+
+Regedit
+  ru Реестр
+  ja レジストリ
+  pt Registro
+  zh 注册表
+  cs Registr
+  es Registro
+  de Registry
+  fr Registre
+  tr Kayıt
+  tw 登錄檔
+  ko 레지스트리
+  uk Реєстр
+  ar السجل
+  pl Rejestr
+
+Disks
+  ru Диски
+  ja ディスク
+  pt Discos
+  zh 磁盘
+  cs Disky
+  es Discos
+  de Datenträger
+  fr Disques
+  tr Diskler
+  tw 磁碟
+  ko 디스크
+  uk Диски
+  ar الأقراص
+  pl Dyski
+
+Devices
+  ru Устройства
+  ja デバイス
+  pt Dispositivos
+  zh 设备
+  cs Zařízení
+  es Dispositivos
+  de Geräte
+  fr Périphériques
+  tr Aygıtlar
+  tw 裝置
+  ko 장치
+  uk Пристрої
+  ar الأجهزة
+  pl Urządzenia
+
+Events
+  ru События
+  ja イベント
+  pt Eventos
+  zh 事件
+  cs Události
+  es Eventos
+  de Ereignisse
+  fr Événements
+  tr Olaylar
+  tw 事件
+  ko 이벤트
+  uk Події
+  ar الأحداث
+  pl Zdarzenia
+
+Player
+  ru Плеер
+  ja プレーヤー
+  pt Player
+  zh 播放器
+  cs Přehrávač
+  es Reproductor
+  de Player
+  fr Lecteur
+  tr Oynatıcı
+  tw 播放器
+  ko 플레이어
+  uk Плеєр
+  ar المشغّل
+  pl Odtwarzacz
+
+Notify
+  ru Уведомления
+  ja 通知
+  pt Avisos
+  zh 通知
+  cs Oznámení
+  es Avisos
+  de Meldungen
+  fr Notifs
+  tr Bildirim
+  tw 通知
+  ko 알림
+  uk Сповіщ.
+  ar إشعارات
+  pl Powiad.
+
+x
+  ru x
+  ja x
+  pt x
+  zh x
+  cs x
+  es x
+  de x
+  fr x
+  tr x
+  tw x
+  ko x
+  uk x
+  ar x
+  pl x
+
++
+  ru +
+  ja +
+  pt +
+  zh +
+  cs +
+  es +
+  de +
+  fr +
+  tr +
+  tw +
+  ko +
+  uk +
+  ar +
+  pl +
+
+New
+  ru Новый
+  ja 新規
+  pt Novo
+  zh 新建
+  cs Nový
+  es Nuevo
+  de Neu
+  fr Nouveau
+  tr Yeni
+  tw 新增
+  ko 새로 만들기
+  uk Новий
+  ar جديد
+  pl Nowy
+
+Save
+  ru Сохранить
+  ja 保存
+  pt Salvar
+  zh 保存
+  cs Uložit
+  es Guardar
+  de Speichern
+  fr Enregistrer
+  tr Kaydet
+  tw 儲存
+  ko 저장
+  uk Зберегти
+  ar حفظ
+  pl Zapisz
+
+Save As
+  ru Сохранить как
+  ja 名前を付けて保存
+  pt Salvar como
+  zh 另存为
+  cs Uložit jako
+  es Guardar como
+  de Speichern unter
+  fr Enregistrer sous
+  tr Farklı kaydet
+  tw 另存新檔
+  ko 다른 이름으로 저장
+  uk Зберегти як
+  ar حفظ باسم
+  pl Zapisz jako
+
+Find
+  ru Найти
+  ja 検索
+  pt Localizar
+  zh 查找
+  cs Najít
+  es Buscar
+  de Suchen
+  fr Rechercher
+  tr Bul
+  tw 尋找
+  ko 찾기
+  uk Знайти
+  ar بحث
+  pl Znajdź
+
+Replace
+  ru Заменить
+  ja 置換
+  pt Substituir
+  zh 替换
+  cs Nahradit
+  es Reemplazar
+  de Ersetzen
+  fr Remplacer
+  tr Değiştir
+  tw 取代
+  ko 바꾸기
+  uk Замінити
+  ar استبدال
+  pl Zamień
+
+Go To
+  ru Перейти
+  ja 移動
+  pt Ir para
+  zh 转到
+  cs Přejít
+  es Ir a
+  de Gehe zu
+  fr Aller à
+  tr Git
+  tw 移至
+  ko 이동
+  uk Перейти
+  ar انتقال
+  pl Przejdź
+
+Wrap: On
+  ru Перенос: вкл
+  ja 折返し: オン
+  pt Quebra: Sim
+  zh 换行：开
+  cs Zalomit: Zap
+  es Ajuste: Sí
+  de Umbruch: An
+  fr Retour: Oui
+  tr Kaydır: Açık
+  tw 換行：開
+  ko 줄바꿈: 켬
+  uk Перенос: увімк
+  ar التفاف: مفعل
+  pl Zawijaj: Wł
+
+Font
+  ru Шрифт
+  ja フォント
+  pt Fonte
+  zh 字体
+  cs Písmo
+  es Fuente
+  de Schrift
+  fr Police
+  tr Yazı tipi
+  tw 字型
+  ko 글꼴
+  uk Шрифт
+  ar الخط
+  pl Czcionka
+
+Find:
+  ru Найти:
+  ja 検索:
+  pt Localizar:
+  zh 查找：
+  cs Najít:
+  es Buscar:
+  de Suchen:
+  fr Rechercher :
+  tr Bul:
+  tw 尋找：
+  ko 찾기:
+  uk Знайти:
+  ar بحث:
+  pl Znajdź:
+
+Prev
+  ru Ранее
+  ja 前へ
+  pt Ant.
+  zh 上一个
+  cs Předch.
+  es Ant.
+  de Zurück
+  fr Préc.
+  tr Önceki
+  tw 上一個
+  ko 이전
+  uk Назад
+  ar السابق
+  pl Poprz.
+
+Next
+  ru Далее
+  ja 次へ
+  pt Próx.
+  zh 下一个
+  cs Další
+  es Sig.
+  de Weiter
+  fr Suiv.
+  tr Sonraki
+  tw 下一個
+  ko 다음
+  uk Далі
+  ar التالي
+  pl Nast.
+
+Aa Case
+  ru Регистр
+  ja 大小区別
+  pt Maiúsc.
+  zh 区分大小写
+  cs Velikost
+  es Mayúsc.
+  de Groß/Klein
+  fr Casse
+  tr Büyük/Küçük
+  tw 區分大小寫
+  ko 대소문자
+  uk Регістр
+  ar حالة الأحرف
+  pl Wielkość
+
+Replace:
+  ru Замена:
+  ja 置換:
+  pt Trocar:
+  zh 替换：
+  cs Nahradit:
+  es Reempl.:
+  de Ersetzen:
+  fr Rempl. :
+  tr Yeni:
+  tw 取代：
+  ko 바꾸기:
+  uk Заміна:
+  ar استبدال:
+  pl Zamień:
+
+All
+  ru Все
+  ja すべて
+  pt Todos
+  zh 全部
+  cs Vše
+  es Todo
+  de Alle
+  fr Tout
+  tr Tümü
+  tw 全部
+  ko 모두
+  uk Усі
+  ar الكل
+  pl Wszystkie
+
+Aa
+  ru Aa
+  ja Aa
+  pt Aa
+  zh Aa
+  cs Aa
+  es Aa
+  de Aa
+  fr Aa
+  tr Aa
+  tw Aa
+  ko Aa
+  uk Aa
+  ar Aa
+  pl Aa
+
+Go to line:
+  ru К строке:
+  ja 行番号:
+  pt Linha:
+  zh 转到行：
+  cs Řádek:
+  es Línea:
+  de Zeile:
+  fr Ligne :
+  tr Satır:
+  tw 移至行：
+  ko 줄 번호:
+  uk До рядка:
+  ar سطر:
+  pl Wiersz:
+
+Go
+  ru Перейти
+  ja 移動
+  pt Ir
+  zh 转到
+  cs Přejít
+  es Ir
+  de Los
+  fr Aller
+  tr Git
+  tw 移至
+  ko 이동
+  uk Перейти
+  ar اذهب
+  pl Idź
+
+Application
+  ru Приложение
+  ja アプリケーション
+  pt Aplicativo
+  zh 应用程序
+  cs Aplikace
+  es Aplicación
+  de Anwendung
+  fr Application
+  tr Uygulama
+  tw 應用程式
+  ko 응용 프로그램
+  uk Програма
+  ar التطبيق
+  pl Aplikacja
+
+System
+  ru Система
+  ja システム
+  pt Sistema
+  zh 系统
+  cs Systém
+  es Sistema
+  de System
+  fr Système
+  tr Sistem
+  tw 系統
+  ko 시스템
+  uk Система
+  ar النظام
+  pl System
+
+Security
+  ru Безопасность
+  ja セキュリティ
+  pt Segurança
+  zh 安全
+  cs Zabezpečení
+  es Seguridad
+  de Sicherheit
+  fr Sécurité
+  tr Güvenlik
+  tw 安全性
+  ko 보안
+  uk Безпека
+  ar الأمان
+  pl Zabezpieczenia
+
+Open .evtx
+  ru Открыть .evtx
+  ja .evtxを開く
+  pt Abrir .evtx
+  zh 打开 .evtx
+  cs Otevřít .evtx
+  es Abrir .evtx
+  de .evtx öffnen
+  fr Ouvrir .evtx
+  tr .evtx aç
+  tw 開啟 .evtx
+  ko .evtx 열기
+  uk Відкрити .evtx
+  ar فتح .evtx
+  pl Otwórz .evtx
+
+Error
+  ru Ошибка
+  ja エラー
+  pt Erro
+  zh 错误
+  cs Chyba
+  es Error
+  de Fehler
+  fr Erreur
+  tr Hata
+  tw 錯誤
+  ko 오류
+  uk Помилка
+  ar خطأ
+  pl Błąd
+
+Warn
+  ru Предупр.
+  ja 警告
+  pt Aviso
+  zh 警告
+  cs Varov.
+  es Aviso
+  de Warnung
+  fr Avert.
+  tr Uyarı
+  tw 警告
+  ko 경고
+  uk Попер.
+  ar تحذير
+  pl Ostrz.
+
+Info
+  ru Сведения
+  ja 情報
+  pt Info
+  zh 信息
+  cs Info
+  es Info
+  de Info
+  fr Infos
+  tr Bilgi
+  tw 資訊
+  ko 정보
+  uk Відом.
+  ar معلومات
+  pl Info
+
+Level
+  ru Уровень
+  ja レベル
+  pt Nível
+  zh 级别
+  cs Úroveň
+  es Nivel
+  de Ebene
+  fr Niveau
+  tr Düzey
+  tw 層級
+  ko 수준
+  uk Рівень
+  ar المستوى
+  pl Poziom
+
+Time
+  ru Время
+  ja 時刻
+  pt Hora
+  zh 时间
+  cs Čas
+  es Hora
+  de Zeit
+  fr Heure
+  tr Saat
+  tw 時間
+  ko 시간
+  uk Час
+  ar الوقت
+  pl Czas
+
+Source
+  ru Источник
+  ja ソース
+  pt Origem
+  zh 来源
+  cs Zdroj
+  es Origen
+  de Quelle
+  fr Source
+  tr Kaynak
+  tw 來源
+  ko 원본
+  uk Джерело
+  ar المصدر
+  pl Źródło
+
+ID
+  ru ID
+  ja ID
+  pt ID
+  zh ID
+  cs ID
+  es ID
+  de ID
+  fr ID
+  tr ID
+  tw ID
+  ko ID
+  uk ID
+  ar ID
+  pl ID
+
+Message
+  ru Сообщение
+  ja メッセージ
+  pt Mensagem
+  zh 消息
+  cs Zpráva
+  es Mensaje
+  de Meldung
+  fr Message
+  tr İleti
+  tw 訊息
+  ko 메시지
+  uk Повідомлення
+  ar الرسالة
+  pl Wiadomość
+
+Class
+  ru Класс
+  ja クラス
+  pt Classe
+  zh 类别
+  cs Třída
+  es Clase
+  de Klasse
+  fr Classe
+  tr Sınıf
+  tw 類別
+  ko 클래스
+  uk Клас
+  ar الفئة
+  pl Klasa
+
+Device
+  ru Устройство
+  ja デバイス
+  pt Dispositivo
+  zh 设备
+  cs Zařízení
+  es Dispositivo
+  de Gerät
+  fr Périphérique
+  tr Aygıt
+  tw 裝置
+  ko 장치
+  uk Пристрій
+  ar الجهاز
+  pl Urządzenie
+
+Status
+  ru Состояние
+  ja 状態
+  pt Estado
+  zh 状态
+  cs Stav
+  es Estado
+  de Status
+  fr État
+  tr Durum
+  tw 狀態
+  ko 상태
+  uk Стан
+  ar الحالة
+  pl Stan
+
+Driver
+  ru Драйвер
+  ja ドライバー
+  pt Driver
+  zh 驱动程序
+  cs Ovladač
+  es Controlador
+  de Treiber
+  fr Pilote
+  tr Sürücü
+  tw 驅動程式
+  ko 드라이버
+  uk Драйвер
+  ar برنامج التشغيل
+  pl Sterownik
+
+HKCU
+  ru HKCU
+  ja HKCU
+  pt HKCU
+  zh HKCU
+  cs HKCU
+  es HKCU
+  de HKCU
+  fr HKCU
+  tr HKCU
+  tw HKCU
+  ko HKCU
+  uk HKCU
+  ar HKCU
+  pl HKCU
+
+HKLM
+  ru HKLM
+  ja HKLM
+  pt HKLM
+  zh HKLM
+  cs HKLM
+  es HKLM
+  de HKLM
+  fr HKLM
+  tr HKLM
+  tw HKLM
+  ko HKLM
+  uk HKLM
+  ar HKLM
+  pl HKLM
+
+HKCR
+  ru HKCR
+  ja HKCR
+  pt HKCR
+  zh HKCR
+  cs HKCR
+  es HKCR
+  de HKCR
+  fr HKCR
+  tr HKCR
+  tw HKCR
+  ko HKCR
+  uk HKCR
+  ar HKCR
+  pl HKCR
+
+HKU
+  ru HKU
+  ja HKU
+  pt HKU
+  zh HKU
+  cs HKU
+  es HKU
+  de HKU
+  fr HKU
+  tr HKU
+  tw HKU
+  ko HKU
+  uk HKU
+  ar HKU
+  pl HKU
+
+Up ..
+  ru Вверх ..
+  ja 上へ ..
+  pt Subir ..
+  zh 上级 ..
+  cs Nahoru ..
+  es Subir ..
+  de Hoch ..
+  fr Haut ..
+  tr Yukarı ..
+  tw 上一層 ..
+  ko 위로 ..
+  uk Вгору ..
+  ar للأعلى ..
+  pl W górę ..
+
+Perms
+  ru Права
+  ja 権限
+  pt Permissões
+  zh 权限
+  cs Práva
+  es Permisos
+  de Rechte
+  fr Droits
+  tr İzinler
+  tw 權限
+  ko 권한
+  uk Права
+  ar الأذونات
+  pl Uprawnienia
+
+Name
+  ru Имя
+  ja 名前
+  pt Nome
+  zh 名称
+  cs Název
+  es Nombre
+  de Name
+  fr Nom
+  tr Ad
+  tw 名稱
+  ko 이름
+  uk Ім'я
+  ar الاسم
+  pl Nazwa
+
+Type
+  ru Тип
+  ja 種類
+  pt Tipo
+  zh 类型
+  cs Typ
+  es Tipo
+  de Typ
+  fr Type
+  tr Tür
+  tw 類型
+  ko 유형
+  uk Тип
+  ar النوع
+  pl Typ
+
+Data
+  ru Значение
+  ja データ
+  pt Dados
+  zh 数据
+  cs Data
+  es Datos
+  de Wert
+  fr Données
+  tr Veri
+  tw 資料
+  ko 데이터
+  uk Значення
+  ar البيانات
+  pl Dane
+
+Key Permissions (DACL)
+  ru Разрешения раздела (DACL)
+  ja キーのアクセス許可 (DACL)
+  pt Permissões da chave (DACL)
+  zh 项权限 (DACL)
+  cs Oprávnění klíče (DACL)
+  es Permisos de clave (DACL)
+  de Schlüsselberechtigungen (DACL)
+  fr Autorisations de clé (DACL)
+  tr Anahtar İzinleri (DACL)
+  tw 機碼權限 (DACL)
+  ko 키 권한 (DACL)
+  uk Дозволи розділу (DACL)
+  ar أذونات المفتاح (DACL)
+  pl Uprawnienia klucza (DACL)
+
+Disk / Partition
+  ru Диск / раздел
+  ja ディスク / パーティション
+  pt Disco / partição
+  zh 磁盘 / 分区
+  cs Disk / oddíl
+  es Disco / partición
+  de Datenträger / Partition
+  fr Disque / partition
+  tr Disk / bölüm
+  tw 磁碟 / 磁碟分割
+  ko 디스크 / 파티션
+  uk Диск / розділ
+  ar القرص / القسم
+  pl Dysk / partycja
+
+Mount
+  ru Буква
+  ja マウント
+  pt Ponto
+  zh 挂载
+  cs Písmeno
+  es Montaje
+  de Pfad
+  fr Montage
+  tr Bağlama
+  tw 掛載
+  ko 탑재
+  uk Літера
+  ar التوصيل
+  pl Litera
+
+Label
+  ru Метка
+  ja ラベル
+  pt Rótulo
+  zh 卷标
+  cs Popisek
+  es Etiqueta
+  de Bezeichnung
+  fr Nom
+  tr Etiket
+  tw 標籤
+  ko 레이블
+  uk Мітка
+  ar التسمية
+  pl Etykieta
+
+FS
+  ru ФС
+  ja FS
+  pt FS
+  zh 文件系统
+  cs FS
+  es FS
+  de FS
+  fr FS
+  tr DS
+  tw 檔案系統
+  ko FS
+  uk ФС
+  ar النظام
+  pl FS
+
+Size
+  ru Размер
+  ja サイズ
+  pt Tamanho
+  zh 大小
+  cs Velikost
+  es Tamaño
+  de Größe
+  fr Taille
+  tr Boyut
+  tw 大小
+  ko 크기
+  uk Розмір
+  ar الحجم
+  pl Rozmiar
+
+Free / Type
+  ru Свободно / тип
+  ja 空き / 種類
+  pt Livre / tipo
+  zh 可用 / 类型
+  cs Volné / typ
+  es Libre / tipo
+  de Frei / Typ
+  fr Libre / type
+  tr Boş / tür
+  tw 可用 / 類型
+  ko 여유 / 유형
+  uk Вільно / тип
+  ar الحر / النوع
+  pl Wolne / typ
+
+Partition Map (read-only)
+  ru Карта разделов (только чтение)
+  ja パーティションマップ (読み取り専用)
+  pt Mapa de partições (somente leitura)
+  zh 分区图（只读）
+  cs Mapa oddílů (jen pro čtení)
+  es Mapa de particiones (solo lectura)
+  de Partitionskarte (schreibgeschützt)
+  fr Carte des partitions (lecture seule)
+  tr Bölüm Haritası (salt okunur)
+  tw 磁碟分割圖（唯讀）
+  ko 파티션 맵 (읽기 전용)
+  uk Карта розділів (лише читання)
+  ar خريطة الأقسام (للقراءة فقط)
+  pl Mapa partycji (tylko do odczytu)
+
+Playing (Media Foundation)
+  ru Воспроизведение (Media Foundation)
+  ja 再生中 (Media Foundation)
+  pt Reproduzindo (Media Foundation)
+  zh 正在播放 (Media Foundation)
+  cs Přehrávání (Media Foundation)
+  es Reproduciendo (Media Foundation)
+  de Wiedergabe (Media Foundation)
+  fr Lecture (Media Foundation)
+  tr Oynatılıyor (Media Foundation)
+  tw 播放中 (Media Foundation)
+  ko 재생 중 (Media Foundation)
+  uk Відтворення (Media Foundation)
+  ar قيد التشغيل (Media Foundation)
+  pl Odtwarzanie (Media Foundation)
+
+Click Open to play audio/video or load .m3u playlist
+  ru Нажмите «Открыть» для воспроизведения медиа или плейлиста .m3u
+  ja 「開く」をクリックしてメディアまたは .m3u を再生
+  pt Clique em Abrir para reproduzir mídia ou lista .m3u
+  zh 点击“打开”播放音视频或加载 .m3u 播放列表
+  cs Kliknutím na Otevřít přehrajete média nebo .m3u
+  es Haga clic en Abrir para reproducir medios o lista .m3u
+  de Klicken Sie auf Öffnen für Medien oder .m3u-Playlist
+  fr Cliquez sur Ouvrir pour lire un média ou une liste .m3u
+  tr Medya veya .m3u listesi için Aç’a tıklayın
+  tw 點擊「開啟」播放影音或載入 .m3u 播放清單
+  ko 열기를 클릭하여 미디어 또는 .m3u 재생 목록 열기
+  uk Натисніть «Відкрити» для відтворення медіа або .m3u
+  ar انقر على فتح لتشغيل وسائط أو قائمة .m3u
+  pl Kliknij Otwórz, aby odtworzyć media lub listę .m3u
+
+Playlist
+  ru Плейлист
+  ja プレイリスト
+  pt Lista
+  zh 播放列表
+  cs Seznam
+  es Lista
+  de Playlist
+  fr Liste
+  tr Liste
+  tw 播放清單
+  ko 재생 목록
+  uk Плейлист
+  ar القائمة
+  pl Lista
+
+Pause
+  ru Пауза
+  ja 一時停止
+  pt Pausar
+  zh 暂停
+  cs Pozastavit
+  es Pausa
+  de Pause
+  fr Pause
+  tr Duraklat
+  tw 暫停
+  ko 일시정지
+  uk Пауза
+  ar إيقاف مؤقت
+  pl Pauza
+
+Vol -
+  ru Громк. -
+  ja 音量 -
+  pt Vol -
+  zh 音量 -
+  cs Hlas -
+  es Vol -
+  de Laut -
+  fr Vol -
+  tr Ses -
+  tw 音量 -
+  ko 음량 -
+  uk Гучн. -
+  ar صوت -
+  pl Głośn. -
+
+Vol +
+  ru Громк. +
+  ja 音量 +
+  pt Vol +
+  zh 音量 +
+  cs Hlas +
+  es Vol +
+  de Laut +
+  fr Vol +
+  tr Ses +
+  tw 音量 +
+  ko 음량 +
+  uk Гучн. +
+  ar صوت +
+  pl Głośn. +
+
+Unmute
+  ru Вкл. звук
+  ja 解除
+  pt Som
+  zh 取消静音
+  cs Zvuk
+  es Sonido
+  de Ton an
+  fr Son
+  tr Sesi aç
+  tw 取消靜音
+  ko 음소거 해제
+  uk Увімк. звук
+  ar إلغاء الكتم
+  pl Włącz dźwięk
+
+Notification History
+  ru История уведомлений
+  ja 通知履歴
+  pt Histórico de notificações
+  zh 通知历史
+  cs Historie oznámení
+  es Historial de notificaciones
+  de Benachrichtigungsverlauf
+  fr Historique des notifications
+  tr Bildirim Geçmişi
+  tw 通知歷程記錄
+  ko 알림 기록
+  uk Історія сповіщень
+  ar سجل الإشعارات
+  pl Historia powiadomień
+
+Refresh
+  ru Обновить
+  ja 更新
+  pt Atualizar
+  zh 刷新
+  cs Obnovit
+  es Actualizar
+  de Aktualisieren
+  fr Actualiser
+  tr Yenile
+  tw 重新整理
+  ko 새로 고침
+  uk Оновити
+  ar تحديث
+  pl Odśwież
+
+No notifications yet. Use: chirurgeon notify <title> <text> [--open <target>]
+  ru Уведомлений пока нет. Использование: chirurgeon notify <title> <text> [--open <target>]
+  ja 通知はまだありません。使用法: chirurgeon notify <title> <text> [--open <target>]
+  pt Sem notificações ainda. Use: chirurgeon notify <title> <text> [--open <target>]
+  zh 暂无通知。用法：chirurgeon notify <title> <text> [--open <target>]
+  cs Zatím žádná oznámení. Použití: chirurgeon notify <title> <text> [--open <target>]
+  es Sin notificaciones aún. Uso: chirurgeon notify <title> <text> [--open <target>]
+  de Noch keine Meldungen. Aufruf: chirurgeon notify <title> <text> [--open <target>]
+  fr Aucune notification. Utilisation : chirurgeon notify <title> <text> [--open <target>]
+  tr Henüz bildirim yok. Kullanım: chirurgeon notify <title> <text> [--open <target>]
+  tw 尚無通知。用法：chirurgeon notify <title> <text> [--open <target>]
+  ko 아직 알림이 없습니다. 사용법: chirurgeon notify <title> <text> [--open <target>]
+  uk Сповіщень ще немає. Використання: chirurgeon notify <title> <text> [--open <target>]
+  ar لا توجد إشعارات بعد. الاستخدام: chirurgeon notify <title> <text> [--open <target>]
+  pl Brak powiadomień. Użycie: chirurgeon notify <title> <text> [--open <target>]
+
+Full
+  ru Полный
+  ja 全画面
+  pt Tela cheia
+  zh 全屏
+  cs Celá obr.
+  es Pantalla
+  de Vollbild
+  fr Plein écran
+  tr Tam ekran
+  tw 全螢幕
+  ko 전체 화면
+  uk Повний
+  ar ملء الشاشة
+  pl Pełny
+
+Toggle
+  ru Переключить
+  ja 切替
+  pt Alternar
+  zh 切换
+  cs Přepnout
+  es Alternar
+  de Umschalten
+  fr Basculer
+  tr Değiştir
+  tw 切換
+  ko 전환
+  uk Перемкнути
+  ar تبديل
+  pl Przełącz
+
+Del
+  ru Удал.
+  ja 削除
+  pt Excl.
+  zh 删除
+  cs Smazat
+  es Elim.
+  de Entf
+  fr Suppr
+  tr Sil
+  tw 刪除
+  ko 삭제
+  uk Вид.
+  ar حذف
+  pl Usuń

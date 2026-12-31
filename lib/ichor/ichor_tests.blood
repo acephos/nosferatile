@@ -111,3 +111,31 @@ test "unpacks, and refuses what is broken" {
         assert !inflate(hex("4B848100"), t, 100, mut out)
     }
 }
+
+test "PDF extra stream filters and encrypted PDF skip" {
+    provide { std.Unsafe, marrow.Win, Depths } {
+        let out = marrow.Vein.open(4096)
+        // ASCIIHexDecode: "Hello" = 48 65 6C 6C 6F >
+        assert decode_ascii_hex(bytes("48 65 6C 6C 6F>"), 1024, mut out)
+        assert out.len == 5 && out.get8(0) == 72 && out.get8(4) == 111
+        // ASCII85Decode: "Man " -> "9jqo^"
+        out.len = 0
+        assert decode_ascii85(bytes("9jqo^~>"), 1024, mut out)
+        assert out.len == 4 && out.get8(0) == 77 && out.get8(1) == 97 && out.get8(2) == 110 && out.get8(3) == 32
+        // RunLengthDecode: literal 2 bytes "AB" (01 41 42), repeat 'C' 4 times (FD 43), EOD (80)
+        out.len = 0
+        assert decode_rle(hex("014142FD4380"), 1024, mut out)
+        assert out.len == 6 && out.get8(0) == 65 && out.get8(1) == 66 && out.get8(2) == 67 && out.get8(5) == 67
+        // Encrypted PDF produces zero output cleanly without garbled bytes
+        let room = marrow.Vein.open(BENCH + 4096); let _ = room.grow(BENCH + 4096)
+        let pdf_enc = bytes("%PDF-1.5\n1 0 obj << /Type /Page /Contents 2 0 R >> endobj\n2 0 obj << /Length 12 >> stream\n(Secret) Tj\nendstream endobj\n3 0 obj << /Filter /Standard /V 2 /R 3 >> endobj\ntrailer << /Encrypt 3 0 R >>\n%%EOF")
+        let extracted = marrow.Vein.open(4096)
+        unroll(pdf_enc, room, mut extracted)
+        assert extracted.len == 0
+        // Plain PDF with ASCIIHexDecode content stream extracts text cleanly
+        let pdf_hex = bytes("%PDF-1.4\n1 0 obj << /Type /Page /Resources << /Font << /F1 3 0 R >> >> /Contents 2 0 R >> endobj\n3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n2 0 obj << /Filter /ASCIIHexDecode /Length 44 >> stream\n4254202F4631203132205466202848656C6C6F2920546A2045543E\nendstream endobj\n%%EOF")
+        unroll(pdf_hex, room, mut extracted)
+        assert marrow.holds(extracted, "hello")
+        out.close(); room.close(); extracted.close()
+    }
+}

@@ -154,14 +154,47 @@ pub fn write_group(i: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe 
     if i == 0 { out.write("updaters") } else if i == 1 { out.write("defender") } else if i == 2 { out.write("ntfs") } else if i == 3 { out.write("dns") } else if i == 4 { out.write("background") } else { out.write("vbs") }
 }
 
-/// Whether a group is on: then there is a file that knows how to undo it.
+@overflow(wrap)
+priv fn reg_dw_eq(root: u64, sub: str, name: str, want: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let s = marrow.Vein.open(256); s.write(sub)
+    let n = marrow.Vein.open(128); n.write(name)
+    let b = marrow.Vein.open(16); let _ = b.grow(8)
+    let len: u32 = 4
+    let ok = marrow.Win.reg_text(root, s.sealed(), n.sealed(), 0x10, .None, marrow.addr(b.base), mut len) == 0 && b.get32(0) == want
+    s.close(); n.close(); b.close()
+    ok
+}
+
+/// Whether a group's target registry values are already set on this Windows (even if configured outside Nosferatile).
+@overflow(wrap)
+pub fn group_already_set(i: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let lm: u64 = 0xFFFF_FFFF_8000_0002
+    let cu: u64 = 0xFFFF_FFFF_8000_0001
+    if i == 2 { // ntfs
+        return reg_dw_eq(lm, "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "NtfsDisableLastAccessUpdate", 0x8000_0001)
+            && reg_dw_eq(lm, "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "NtfsDisable8dot3NameCreation", 1)
+    }
+    if i == 4 { // background
+        return reg_dw_eq(lm, "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "LetAppsRunInBackground", 2)
+            && reg_dw_eq(lm, "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", 0)
+            && reg_dw_eq(cu, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", "StartupDelayInMSec", 0)
+            && reg_dw_eq(lm, "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan", "LowCpuPriority", 1)
+    }
+    if i == 5 { // vbs
+        return reg_dw_eq(lm, "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard", "EnableVirtualizationBasedSecurity", 0)
+            && reg_dw_eq(lm, "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "Enabled", 0)
+    }
+    false
+}
+
+/// Whether a group is on: either there is an undo file from `phlebotomy`, or its registry values are already set.
 @overflow(wrap)
 pub fn group_on(i: u32) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
     let p = litany.whereabouts("ProgramData")
     p.write("\\winrust-debloat\\undo-")
     write_group(i, mut p)
     p.write(".txt")
-    let on = marrow.Win.attributes(p.sealed()) != 0xFFFF_FFFF
+    let on = marrow.Win.attributes(p.sealed()) != 0xFFFF_FFFF || group_already_set(i)
     p.close()
     on
 }

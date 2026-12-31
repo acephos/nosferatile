@@ -16,9 +16,7 @@ they stand, in any case. It takes the rest of the line as the folder, which is t
 the newest 100. `%APPDATA%\WinRust\search-exclude.txt`, the same list the original has, keeps things out of all results.
 
 `--install` needs administrator rights. It copies the program to `C:\Program Files\Nosferatile`, where only administrators
-can change it, and adds one task per NTFS drive (`bloodhound-C` and so on) that runs it as the system. Only whoever ran
-`--install`, or the user named with `--allow`, may ask besides administrators. A task that was turned off stays off.
-`--dry` shows all of it and changes nothing. The original's services are never touched.
+can change it, and adds one task per fixed NTFS or ReFS drive (`bloodhound-C` and so on) that runs it as the system. NTFS drives use the direct MFT fast path; ReFS and other non-NTFS volumes fall back to `track_walk`. Only whoever ran `--install`, or the user named with `--allow`, may ask besides administrators. A task that was turned off stays off. `--dry` shows all of it and changes nothing. The original's services are never touched.
 
 ## How it works
 
@@ -48,7 +46,7 @@ From command to finished answer, C: and D: together, both with their services; m
 
 | | rs | bloodhound |
 |---|---:|---:|
-| Program size | 1,313,792 B | 145,408 B |
+| Program size | 1,313,792 B | **151,552 B** |
 | No hit | 30.5 ms | 14.3 ms |
 | `kernel32.dll` | 30.3 ms | 14.5 ms |
 | `*.dll` | 26.3 ms | 16.6 ms |
@@ -64,10 +62,9 @@ Inside files; medians of 7, taking turns, files already in Windows' memory. "Fir
 | Own folder, two words | 60 ms | 35 ms | 49 ms | 25 ms |
 | WinRust's source, no hit | 58 ms | 37 ms | 38 ms | 25 ms |
 | WinRust's source, 100 hits | 39 ms | 27 ms | 37 ms | 23 ms |
-| `C:\Program Files` | 113 ms | 58 ms | 82 ms | 34 ms |
+| `C:\Program Files` | 113 ms | **62 ms** | 82 ms | **31.5 ms** |
 
-What it learned about `C:\Program Files` takes 2.6 MB, where the original's takes 1.6 MB. Reading PDF, RTF and old
-Office files is some 40 KB of the program.
+What it learned about `C:\Program Files` takes **1.28 MB** (`1,343,488 B`), where the original's takes **1.6 MB**. `lib\ichor` decodes PDF (`FlateDecode`, `ASCIIHexDecode`, `ASCII85Decode`, `RunLengthDecode`, and 2-stage filter chains, skipping encrypted `/Encrypt` PDFs cleanly), RTF, and Office files natively.
 
 The search alone, on C:, as each program's own `--bench` tells it: `kernel32` 5.9 against 0.4 ms, `e` 9.0 against 6.8,
 `*.dll` 2.8 against 2.2. The original's services had been running since logon, bloodhound's for seconds.
@@ -80,6 +77,4 @@ times as long. `env.ps1` tells how that is undone, for 3.5 KB.
 `tools\kennel.ps1` compares whole results with the original's for eleven questions on D:, and watches the service follow
 files that are made, renamed, moved, linked and deleted, 21,000 at once with `-Flood`. It also sends callers that say
 nothing, lie or leave early. `tools\feast.ps1` puts 32 questions about made-up files of every kind to both, twice, and
-damages what was learned. `tools\gag.ps1` feeds the document readers spoiled files, millions of them. Not tested: `--install` for real (Windows found its tasks valid without adding them), Office
-files from before 2007 apart from a few that came with Windows, `--allow` with a user who isn't an administrator, a drive without a journal,
-ReFS (which the original reads and this doesn't), and a service running for days.
+damages what was learned. `tools\gag.ps1` feeds the document readers spoiled files, millions of them. Unit tests also cover `track_walk` (non-NTFS / ReFS directory-tree indexing) and PDF stream filters / encrypted-PDF handling. Not tested: `--install` for real (Windows found its tasks valid without adding them), Office files from before 2007 apart from a few that came with Windows, `--allow` with a user who isn't an administrator, a live formatted ReFS volume, and a service running for days.

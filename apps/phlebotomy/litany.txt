@@ -1,0 +1,242 @@
+# Translations for phlebotomy (15 languages: English + 14 translated).
+# Translations were generated automatically and have not been human-reviewed.
+
+the undo file is damaged, nothing was changed
+  ru файл отката повреждён, ничего не изменено
+  ja 復元ファイルが破損しているため、何も変更されていません
+  pt o arquivo de desfazer está corrompido, nada foi alterado
+  zh 撤销文件已损坏，未做任何更改
+  cs soubor pro vrácení změn je poškozen, nic nebylo změněno
+  es el archivo para deshacer está dañado, no se cambió nada
+  de die Rückgängig-Datei ist beschädigt, nichts wurde geändert
+  fr le fichier d'annulation est endommagé, rien n'a été modifié
+  tr geri alma dosyası bozuk, hiçbir şey değiştirilmedi
+  tw 還原檔案已損毀，未變更任何項目
+  ko 실행 취소 파일이 손상되어 변경된 사항이 없습니다
+  uk файл відкату пошкоджено, нічого не змінено
+  ar ملف التراجع تالف، لم يتغير شيء
+  pl plik cofania jest uszkodzony, nic nie zmieniono
+
+cannot open undo journal (run as administrator)
+  ru не удалось открыть журнал отката (запустите от администратора)
+  ja 復元ジャーナルを開けません (管理者として実行してください)
+  pt não foi possível abrir o registro de desfazer (execute como administrador)
+  zh 无法打开撤销日志（请以管理员身份运行）
+  cs nelze otevřít deník vrácení změn (spusťte jako správce)
+  es no se puede abrir el diario de deshacer (ejecuta como administrador)
+  de Rückgängig-Journal kann nicht geöffnet werden (als Administrator ausführen)
+  fr impossible d'ouvrir le journal d'annulation (exécutez en tant qu'administrateur)
+  tr geri alma günlüğü açılamıyor (yönetici olarak çalıştırın)
+  tw 無法開啟還原日誌（請以系統管理員身分執行）
+  ko 실행 취소 저널을 열 수 없습니다 (관리자 권한으로 실행)
+  uk не вдалося відкрити журнал відкату (запустіть від адміністратора)
+  ar تعذر فتح سجل التراجع (شغّل كمسؤول)
+  pl nie można otworzyć dziennika cofania (uruchom jako administrator)
+
+[base] 12 telemetry services, 23 policies, and telemetry scheduled tasks:
+  ru [base] 12 служб телеметрии, 23 политики и планируемые задачи телеметрии:
+  ja [base] 12 テレメトリサービス、23 ポリシー、テレメトリ定期タスク:
+  pt [base] 12 serviços de telemetria, 23 políticas e tarefas agendadas de telemetria:
+  zh [base] 12 项遥测服务、23 项策略与遥测计划任务：
+  cs [base] 12 služeb telemetrie, 23 zásad a naplánovaných úloh telemetrie:
+  es [base] 12 servicios de telemetría, 23 directivas y tareas programadas de telemetría:
+  de [base] 12 Telemetriedienste, 23 Richtlinien und Telemetrie-Aufgaben:
+  fr [base] 12 services de télémétrie, 23 stratégies et tâches planifiées de télémétrie :
+  tr [base] 12 telemetri hizmeti, 23 ilke ve telemetri zamanlanmış görevleri:
+  tw [base] 12 項遙測服務、23 項原則與遙測排程工作：
+  ko [base] 원격 분석 서비스 12개, 정책 23개 및 예약된 작업:
+  uk [base] 12 служб телеметрії, 23 політики та заплановані завдання телеметрії:
+  ar [base] 12 خدمة تتبع، 23 سياسة ومهام مجدولة للتتبع:
+  pl [base] 12 usług telemetrii, 23 zasady i zaplanowane zadania telemetrii:
+
+[updaters] 9 third-party updater services, updater tasks, and weekly winget task:
+  ru [updaters] 9 сторонних служб обновления, задачи и еженедельная задача winget:
+  ja [updaters] 9 個の更新サービス、更新タスク、毎週の winget タスク:
+  pt [updaters] 9 serviços de atualização, tarefas e tarefa semanal do winget:
+  zh [updaters] 9 项第三方更新服务、更新任务及每周 winget 任务：
+  cs [updaters] 9 aktualizačních služeb, úloh a týdenní úloha winget:
+  es [updaters] 9 servicios de actualización, tareas y tarea semanal de winget:
+  de [updaters] 9 Updater-Dienste, Aufgaben und wöchentliche winget-Aufgabe:
+  fr [updaters] 9 services de mise à jour, tâches et tâche hebdomadaire winget :
+  tr [updaters] 9 güncelleyici hizmeti, görevler ve haftalık winget görevi:
+  tw [updaters] 9 項第三方更新服務、更新工作與每週 winget 工作：
+  ko [updaters] 타사 업데이터 서비스 9개, 작업 및 주간 winget 작업:
+  uk [updaters] 9 сторонніх служб оновлення, завдання та щотижневе завдання winget:
+  ar [updaters] 9 خدمات تحديث، مهام تحديث ومهمة winget الأسبوعية:
+  pl [updaters] 9 usług aktualizacji, zadania i cotygodniowe zadanie winget:
+
+weekly winget upgrade --all
+  ru еженедельно winget upgrade --all
+  ja 毎週 winget upgrade --all
+  pt semanalmente winget upgrade --all
+  zh 每周 winget upgrade --all
+  cs týdně winget upgrade --all
+  es winget upgrade --all semanal
+  de wöchentlich winget upgrade --all
+  fr hebdomadaire winget upgrade --all
+  tr haftalık winget upgrade --all
+  tw 每週執行 winget upgrade --all
+  ko 매주 winget upgrade --all
+  uk щотижнево winget upgrade --all
+  ar winget upgrade --all أسبوعيًا
+  pl cotygodniowe winget upgrade --all
+
+skipped: winget is not installed
+  ru пропущено: winget не установлен
+  ja スキップ: winget がインストールされていません
+  pt ignorado: winget não está instalado
+  zh 跳过：未安装 winget
+  cs přeskočeno: winget není nainstalován
+  es omitido: winget no está instalado
+  de übersprungen: winget ist nicht installiert
+  fr ignoré : winget n'est pas installé
+  tr atlandı: winget yüklü değil
+  tw 已略過：未安裝 winget
+  ko 건너뜀: winget이 설치되어 있지 않음
+  uk пропущено: winget не встановлено
+  ar تم التخطي: winget غير مثبت
+  pl pominięto: winget nie jest zainstalowany
+
+[ntfs] filesystem performance tweaks (reboot required):
+  ru [ntfs] ускорение файловой системы (нужна перезагрузка):
+  ja [ntfs] ファイルシステムの最適化 (再起動が必要):
+  pt [ntfs] otimizações do sistema de arquivos (requer reinicialização):
+  zh [ntfs] 文件系统性能优化（需要重启）：
+  cs [ntfs] optimalizace souborového systému (vyžaduje restart):
+  es [ntfs] ajustes de rendimiento del sistema de archivos (requiere reinicio):
+  de [ntfs] Dateisystem-Optimierungen (Neustart erforderlich):
+  fr [ntfs] optimisations du système de fichiers (redémarrage requis) :
+  tr [ntfs] dosya sistemi performans ayarları (yeniden başlatma gerekir):
+  tw [ntfs] 檔案系統效能調整（需要重新啟動）：
+  ko [ntfs] 파일 시스템 성능 최적화 (재부팅 필요):
+  uk [ntfs] оптимізація файлової системи (потрібне перезавантаження):
+  ar [ntfs] تحسينات أداء نظام الملفات (يتطلب إعادة التشغيل):
+  pl [ntfs] optymalizacje systemu plików (wymagany restart):
+
+[background] Store apps, Delivery Optimization, Startup delay, Defender scan priority:
+  ru [background] приложения Store, Оптимизация доставки, задержка автозапуска, приоритет Defender:
+  ja [background] ストアアプリ、配信の最適化、起動遅延、Defender スキャン優先度:
+  pt [background] apps da Store, Otimização de Entrega, atraso na inicialização, prioridade do Defender:
+  zh [background] 商店应用、传递优化、启动延迟、Defender 扫描优先级：
+  cs [background] aplikace ze Storu, Optimalizace doručení, prodleva spouštění, priorita Defenderu:
+  es [background] apps de la Store, Optimización de distribución, retardo de inicio, prioridad de Defender:
+  de [background] Store-Apps, Übermittlungsoptimierung, Startverzögerung, Defender-Priorität:
+  fr [background] applications du Store, Optimisation de distribution, délai de démarrage, priorité Defender :
+  tr [background] Store uygulamaları, Teslim İyileştirme, başlangıç gecikmesi, Defender önceliği:
+  tw [background] Store 應用程式、傳遞最佳化、啟動延遲、Defender 掃描優先順序：
+  ko [background] 스토어 앱, 배달 최적화, 시작 지연, Defender 검사 우선순위:
+  uk [background] програми Store, Оптимізація доставки, затримка автозапуску, пріоритет Defender:
+  ar [background] تطبيقات المتجر، تحسين التسليم، تأخير البدء، أولوية فحص Defender:
+  pl [background] aplikacje ze Sklepu, Optymalizacja dostarczania, opóźnienie startu, priorytet Defendera:
+
+[vbs] virtualization-based security & HVCI (opt-in, weakens protection):
+  ru [vbs] безопасность на основе виртуализации и HVCI (по выбору, снижает защиту):
+  ja [vbs] 仮想化ベースのセキュリティと HVCI (任意、保護が低下します):
+  pt [vbs] segurança baseada em virtualização e HVCI (opcional, reduz a proteção):
+  zh [vbs] 基于虚拟化的安全性与 HVCI（可选，会降低防护）：
+  cs [vbs] zabezpečení založené na virtualizaci a HVCI (volitelné, snižuje ochranu):
+  es [vbs] seguridad basada en virtualización y HVCI (opcional, debilita la protección):
+  de [vbs] Virtualisierungsbasierte Sicherheit & HVCI (optional, verringert Schutz):
+  fr [vbs] sécurité basée sur la virtualisation et HVCI (optionnel, affaiblit la protection) :
+  tr [vbs] sanallaştırma tabanlı güvenlik ve HVCI (isteğe bağlı, korumayı azaltır):
+  tw [vbs] 虛擬化型安全性與 HVCI（選用，會降低防護）：
+  ko [vbs] 가상화 기반 보안 및 HVCI (선택 사항, 보안 약화):
+  uk [vbs] безпека на основі віртуалізації та HVCI (за вибором, послаблює захист):
+  ar [vbs] الأمان المستند إلى المحاكاة الافتراضية وHVCI (اختياري، يضعف الحماية):
+  pl [vbs] zabezpieczenia oparte na wirtualizacji i HVCI (opcjonalne, obniża ochronę):
+
+[defender] build cache & game library exclusions (opt-in):
+  ru [defender] исключения кэшей сборки и библиотек игр (по выбору):
+  ja [defender] ビルドキャッシュとゲームライブラリの除外 (任意):
+  pt [defender] exclusões de cache de compilação e bibliotecas de jogos (opcional):
+  zh [defender] 编译缓存与游戏库排除项（可选）：
+  cs [defender] výjimky pro mezipaměti sestavení a herní knihovny (volitelné):
+  es [defender] exclusiones de cachés de compilación y bibliotecas de juegos (opcional):
+  de [defender] Ausschlüsse für Build-Caches & Spielebibliotheken (optional):
+  fr [defender] exclusions des caches de compilation et bibliothèques de jeux (optionnel) :
+  tr [defender] derleme önbelleği ve oyun kütüphanesi istisnaları (isteğe bağlı):
+  tw [defender] 建置快取與遊戲庫排除項目（選用）：
+  ko [defender] 빌드 캐시 및 게임 라이브러리 제외 (선택 사항):
+  uk [defender] винятки кешів збірки та бібліотек ігор (за вибором):
+  ar [defender] استثناءات ذاكرة البناء ومكتبات الألعاب (اختياري):
+  pl [defender] wykluczenia pamięci podręcznych kompilacji i bibliotek gier (opcjonalne):
+
+[dns] hosts-file ad/tracker blocklist -> 0.0.0.0 (Microsoft domains excluded)
+  ru [dns] блокировка рекламы и трекеров в hosts -> 0.0.0.0 (домены Microsoft не трогаются)
+  ja [dns] hosts 広告・トラッカーブロック -> 0.0.0.0 (Microsoft ドメインは除外)
+  pt [dns] lista de bloqueio de anúncios/rastreadores no hosts -> 0.0.0.0 (sem domínios Microsoft)
+  zh [dns] hosts 广告与跟踪域名拦截 -> 0.0.0.0（不含 Microsoft 域名）
+  cs [dns] blokování reklam a trackerů v hosts -> 0.0.0.0 (bez domén Microsoft)
+  es [dns] lista de bloqueo de anuncios/rastreadores en hosts -> 0.0.0.0 (sin dominios de Microsoft)
+  de [dns] hosts-Werbe-/Tracker-Sperrliste -> 0.0.0.0 (ohne Microsoft-Domains)
+  fr [dns] liste de blocage publicitaire/suivi dans hosts -> 0.0.0.0 (hors domaines Microsoft)
+  tr [dns] hosts reklam/izleyici engelleme listesi -> 0.0.0.0 (Microsoft alan adları hariç)
+  tw [dns] hosts 廣告與追蹤網域封鎖清單 -> 0.0.0.0（不含 Microsoft 網域）
+  ko [dns] hosts 광고/추적기 차단 목록 -> 0.0.0.0 (Microsoft 도메인 제외)
+  uk [dns] блокування реклами та трекерів у hosts -> 0.0.0.0 (домени Microsoft виключено)
+  ar [dns] قائمة حظر الإعلانات والمتتبعات في hosts -> 0.0.0.0 (استثناء نطاقات Microsoft)
+  pl [dns] blokada reklam i trackerów w hosts -> 0.0.0.0 (z wyłączeniem domen Microsoft)
+
+usage: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  ru использование: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  ja 使い方: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  pt uso: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  zh 用法：phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  cs použití: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  es uso: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  de Verwendung: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  fr utilisation : phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  tr kullanım: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  tw 用法：phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  ko 사용법: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  uk використання: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  ar الاستخدام: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+  pl użycie: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...
+
+unknown group (valid: base, updaters, defender, ntfs, dns, background, vbs)
+  ru неизвестная группа (допустимы: base, updaters, defender, ntfs, dns, background, vbs)
+  ja 不明なグループ (有効: base, updaters, defender, ntfs, dns, background, vbs)
+  pt grupo desconhecido (válidos: base, updaters, defender, ntfs, dns, background, vbs)
+  zh 未知分组（有效值：base, updaters, defender, ntfs, dns, background, vbs）
+  cs neznámá skupina (platné: base, updaters, defender, ntfs, dns, background, vbs)
+  es grupo desconocido (válidos: base, updaters, defender, ntfs, dns, background, vbs)
+  de unbekannte Gruppe (gültig: base, updaters, defender, ntfs, dns, background, vbs)
+  fr groupe inconnu (valides : base, updaters, defender, ntfs, dns, background, vbs)
+  tr bilinmeyen grup (geçerli: base, updaters, defender, ntfs, dns, background, vbs)
+  tw 未知群組（有效值：base, updaters, defender, ntfs, dns, background, vbs）
+  ko 알 수 없는 그룹 (유효: base, updaters, defender, ntfs, dns, background, vbs)
+  uk невідома група (допустимі: base, updaters, defender, ntfs, dns, background, vbs)
+  ar مجموعة غير معروفة (الصالح: base, updaters, defender, ntfs, dns, background, vbs)
+  pl nieznana grupa (prawidłowe: base, updaters, defender, ntfs, dns, background, vbs)
+
+on
+  ru вкл
+  ja オン
+  pt ativado
+  zh 开启
+  cs zap
+  es activado
+  de ein
+  fr activé
+  tr açık
+  tw 開啟
+  ko 켜짐
+  uk увімк
+  ar يعمل
+  pl wł
+
+off
+  ru выкл
+  ja オフ
+  pt desativado
+  zh 关闭
+  cs vyp
+  es desactivado
+  de aus
+  fr désactivé
+  tr kapalı
+  tw 關閉
+  ko 꺼짐
+  uk вимк
+  ar متوقف
+  pl wył

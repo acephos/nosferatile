@@ -1,0 +1,208 @@
+/// Notepad Piece 3: session persistence/restore with unsaved text, closed-tab stack (`Ctrl+Shift+T`),
+/// external file-change conflict detection, and atomic write-safety helpers.
+namespace chirurgeon
+
+pub const CONFLICT_NONE: u32 = 0
+pub const CONFLICT_CHANGED: u32 = 1
+pub const CONFLICT_UNREADABLE: u32 = 2
+
+/// LIFO stack of closed file paths (up to 32) for `Ctrl+Shift+T` Reopen Closed Tab.
+@derive(Copy)
+pub struct ClosedTabs {
+    pub paths: Lines
+}
+
+@overflow(wrap)
+pub fn ClosedTabs.new() -> ClosedTabs needs { marrow.Win } {
+    ClosedTabs { paths: Lines.new() }
+}
+
+@overflow(wrap)
+pub fn ClosedTabs.push(mut c: ClosedTabs, path: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 { return }
+    c.paths.add(path)
+}
+
+/// Pops the most recently closed path that still exists on disk (skips deleted files).
+@overflow(wrap)
+pub fn ClosedTabs.pop_existing(mut c: ClosedTabs, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    while c.paths.count > 0 {
+        c.paths.count -= 1
+        c.paths.idx.len = c.paths.count * 16
+        let p = c.paths.at(c.paths.count)
+        let probe = marrow.Vein.open(1024); probe.append(p)
+        let attr = marrow.Win.attributes(probe.sealed())
+        probe.close()
+        if attr != std.u32.MAX && (attr & 16) == 0 {
+            out.append(p)
+            return true
+        }
+    }
+    false
+}
+
+/// Checks if `path` on disk differs from our last-known `disk_bytes` snapshot.
+/// Returns `CONFLICT_NONE` if unchanged or missing, `CONFLICT_CHANGED` if modified externally,
+/// or `CONFLICT_UNREADABLE` if the file exists but cannot be opened (e.g., locked exclusively).
+@overflow(wrap)
+pub fn note_check_disk_conflict(path: marrow.Vein, disk_bytes: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 { return CONFLICT_NONE }
+    let probe = marrow.Vein.open(1024); probe.append(path)
+    let attr = marrow.Win.attributes(probe.sealed())
+    if attr == std.u32.MAX { probe.close(); return CONFLICT_NONE }
+    let cur = litany.read_whole(probe)
+    probe.close()
+    if cur.base == 0 { return CONFLICT_UNREADABLE }
+    let same = cur.len == disk_bytes.len && marrow.same(cur, disk_bytes)
+    litany.furl(cur)
+    if same { CONFLICT_NONE } else { CONFLICT_CHANGED }
+}
+
+@overflow(wrap)
+priv fn utf16_to_utf8(src: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let i: u64 = 0
+    while i < src.len {
+        let cu = src.get16(i).to_u32()
+        if cu >= 0xD800 && cu <= 0xDBFF && i + 2 < src.len {
+            let lo = src.get16(i + 2).to_u32()
+            if lo >= 0xDC00 && lo <= 0xDFFF {
+                let cp = 0x10000 + ((cu - 0xD800) << 10) + (lo - 0xDC00)
+                let p = out.grow(4)
+                out.put8(p, (0xF0 | (cp >> 18)).to_u8())
+                out.put8(p + 1, (0x80 | ((cp >> 12) & 0x3F)).to_u8())
+                out.put8(p + 2, (0x80 | ((cp >> 6) & 0x3F)).to_u8())
+                out.put8(p + 3, (0x80 | (cp & 0x3F)).to_u8())
+                i += 4
+                continue
+            }
+        }
+        if cu < 0x80 { let p = out.grow(1); out.put8(p, cu.to_u8()) }
+        else if cu < 0x800 {
+            let p = out.grow(2)
+            out.put8(p, (0xC0 | (cu >> 6)).to_u8())
+            out.put8(p + 1, (0x80 | (cu & 0x3F)).to_u8())
+        } else {
+            let p = out.grow(3)
+            out.put8(p, (0xE0 | (cu >> 12)).to_u8())
+            out.put8(p + 1, (0x80 | ((cu >> 6) & 0x3F)).to_u8())
+            out.put8(p + 2, (0x80 | (cu & 0x3F)).to_u8())
+        }
+        i += 2
+    }
+}
+
+/// Persists all open tabs (including unsaved/dirty text) atomically into `dir\session.tsv` and `dir\tab-<i>.txt`.
+@overflow(wrap)
+pub fn note_session_save_in(dir: marrow.Vein, active: u64, count: u64, paths: Lines, texts: Lines, encs: marrow.Vein, eols: marrow.Vein, dirties: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, NoteApi } {
+    if dir.len == 0 || count == 0 { return false }
+    let d_mk = marrow.Vein.open(512); d_mk.append(dir)
+    let _ = marrow.Win.make_folder(d_mk.sealed(), .None)
+    d_mk.close()
+
+    let tsv = marrow.Vein.open(4096)
+    litany.scrawl(mut tsv, "active\t"); scrawl_u64(mut tsv, active); litany.scrawl(mut tsv, "\n")
+
+    let utf8 = marrow.Vein.open(4096)
+    let pbuf = marrow.Vein.open(512)
+    let p8 = marrow.Vein.open(512)
+
+    for i in 0..count {
+        let enc = encs.get32(i * 4)
+        let eol = eols.get32(i * 4)
+        let dirty = dirties.get32(i * 4)
+        let path = paths.at(i)
+        let txt = texts.at(i)
+        let has_payload = dirty != 0 || path.len == 0
+        if has_payload {
+            pbuf.len = 0; pbuf.append(dir); pbuf.write("\\tab-"); pbuf.write_u64(i); pbuf.write(".txt")
+            utf16_to_utf8(txt, mut utf8)
+            if NoteApi.write_atomic(pbuf.sealed(), marrow.addr(utf8.base), utf8.len.to_u32(), 0) == 0 {
+                tsv.close(); utf8.close(); pbuf.close(); p8.close()
+                return false
+            }
+        }
+        litany.scrawl(mut tsv, "tab\t")
+        scrawl_u64(mut tsv, enc.to_u64()); litany.scrawl(mut tsv, "\t")
+        scrawl_u64(mut tsv, eol.to_u64()); litany.scrawl(mut tsv, "\t")
+        scrawl_u64(mut tsv, dirty.to_u64()); litany.scrawl(mut tsv, "\t")
+        if has_payload { litany.scrawl(mut tsv, "tab-"); scrawl_u64(mut tsv, i); litany.scrawl(mut tsv, ".txt") }
+        litany.scrawl(mut tsv, "\t")
+        utf16_to_utf8(path, mut p8)
+        if p8.len > 0 { litany.engrave(mut tsv, p8) }
+        litany.scrawl(mut tsv, "\n")
+    }
+
+    pbuf.len = 0; pbuf.append(dir); pbuf.write("\\session.tsv")
+    let ok = NoteApi.write_atomic(pbuf.sealed(), marrow.addr(tsv.base), tsv.len.to_u32(), 0) != 0
+    tsv.close(); utf8.close(); pbuf.close(); p8.close()
+    ok
+}
+
+/// Restores tabs saved by `note_session_save_in` from `dir`. Returns number of restored tabs (0 if none).
+@overflow(wrap)
+pub fn note_session_load_in(dir: marrow.Vein, mut active: u64, mut paths: Lines, mut texts: Lines, mut encs: marrow.Vein, mut eols: marrow.Vein, mut dirties: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    paths.clear(); texts.clear(); encs.len = 0; eols.len = 0; dirties.len = 0
+    active = 0
+    let sp = marrow.Vein.open(512); sp.append(dir); sp.write("\\session.tsv")
+    let raw = litany.read_whole(sp)
+    sp.close()
+    if raw.base == 0 { return 0 }
+
+    let at: u64 = 0
+    let wpath = marrow.Vein.open(512)
+    let wtxt = marrow.Vein.open(4096)
+    let pf = marrow.Vein.open(512)
+    let cnt: u64 = 0
+
+    while at < raw.len {
+        let line = litany.piece(raw, mut at, 10, 13)
+        if line.len == 0 { continue }
+        let k: u64 = 0
+        let kind = litany.piece(line, mut k, 9, 9)
+        if litany.reads(kind, "active") {
+            let v = litany.piece(line, mut k, 9, 9)
+            active = litany.number(v, 0).to_u64()
+        } else if litany.reads(kind, "tab") && cnt < NOTE_MAX_TABS {
+            let enc = litany.number(litany.piece(line, mut k, 9, 9), 0)
+            let eol = litany.number(litany.piece(line, mut k, 9, 9), 0)
+            let dirty = litany.number(litany.piece(line, mut k, 9, 9), 0)
+            let tfile = litany.piece(line, mut k, 9, 9)
+            let p_utf8 = if k <= line.len { line.window(k, line.len - k) } else { line.window(0, 0) }
+            wpath.len = 0; if p_utf8.len > 0 { litany.widen(p_utf8, mut wpath) }
+            wtxt.len = 0
+            if tfile.len > 0 {
+                pf.len = 0; pf.append(dir); pf.ink(92); litany.widen(tfile, mut pf)
+                let traw = litany.read_whole(pf)
+                if traw.base != 0 {
+                    litany.widen(traw, mut wtxt)
+                    litany.furl(traw)
+                }
+            }
+            paths.add(wpath)
+            texts.add(wtxt)
+            let p1 = encs.grow(4); encs.put32(p1, enc)
+            let p2 = eols.grow(4); eols.put32(p2, eol)
+            let p3 = dirties.grow(4); dirties.put32(p3, dirty)
+            cnt += 1
+        }
+    }
+    wpath.close(); wtxt.close(); pf.close()
+    litany.furl(raw)
+    if active >= cnt && cnt > 0 { active = cnt - 1 }
+    cnt
+}
+
+@overflow(wrap)
+pub fn note_default_session_dir(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let base = litany.whereabouts("LOCALAPPDATA")
+    if base.len > 0 {
+        out.append(base)
+        out.write("\\WinRust")
+        let _ = marrow.Win.make_folder(out.sealed(), .None)
+        out.write("\\chirurgeon-session")
+    }
+    base.close()
+}

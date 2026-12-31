@@ -10,6 +10,7 @@ pub extern service SvcApi {
     fn query_svc(svc: u64, status: Option<marrow.Addr>) -> i32 = "QueryServiceStatus"
     fn close_svc(h: u64) -> i32 = "CloseServiceHandle"
     fn reg_open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_enum_key(key: u64, idx: u32, name: Option<marrow.Addr>, mut nlen: u32, res: u64, cls: u64, clen: u64, ft: u64) -> i32 = "RegEnumKeyExW"
     fn reg_enum_val(key: u64, idx: u32, name: Option<marrow.Addr>, mut name_len: u32, zero: u64, mut kind: u32, data: Option<marrow.Addr>, mut data_len: u32) -> i32 = "RegEnumValueW"
     fn reg_set(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, kind: u32, data: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
     fn reg_close(key: u64) -> i32 = "RegCloseKey"
@@ -37,6 +38,7 @@ pub const SCOPE_ALL: u32 = 1
 pub const SCOPE_ALL32: u32 = 2
 pub const SCOPE_FOLDER: u32 = 3
 pub const SCOPE_FOLDER_ALL: u32 = 4
+pub const SCOPE_STORE: u32 = 5
 /// The number of its file in the roll.
 pub const START_FILE: u64 = 24
 /// 1 = Enabled, 0 = Disabled (via StartupApproved\Run)
@@ -191,7 +193,7 @@ pub fn StartupList.cmd(st: StartupList, i: u64) -> marrow.Vein needs { std.Unsaf
 }
 
 @overflow(wrap)
-priv fn root_of(scope: u32) -> u64 { if scope == SCOPE_USER || scope == SCOPE_FOLDER { 0xFFFF_FFFF_8000_0001 } else { 0xFFFF_FFFF_8000_0002 } }
+priv fn root_of(scope: u32) -> u64 { if scope == SCOPE_USER || scope == SCOPE_FOLDER || scope == SCOPE_STORE { 0xFFFF_FFFF_8000_0001 } else { 0xFFFF_FFFF_8000_0002 } }
 
 /// Where Windows keeps which of them are switched off.
 @overflow(wrap)
@@ -219,6 +221,16 @@ pub fn approved(scope: u32, name_w: marrow.Vein) -> bool needs { marrow.Win, std
 /// Switches one on or off, the way Windows' own Task Manager does. Returns 0, or what Windows said against it.
 @overflow(wrap)
 pub fn toggle_startup_item(scope: u32, name_w: marrow.Vein, enable: bool) -> u32 needs { marrow.Win, std.Unsafe, SvcApi } {
+    if scope == SCOPE_STORE {
+        let sub = marrow.Vein.open(1024)
+        sub.write("Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\")
+        sub.append(name_w)
+        let vn = marrow.Vein.open(32); vn.write("State")
+        let dw = marrow.Vein.open(16); let _ = dw.grow(4); dw.put32(0, if enable { 2 } else { 1 })
+        let code = SvcApi.reg_set(0xFFFF_FFFF_8000_0001, sub.sealed(), vn.sealed(), 4, marrow.addr(dw.base), 4).to_u32()
+        sub.close(); vn.close(); dw.close()
+        return code
+    }
     let sub = approval_key(scope)
     let nm = marrow.Vein.open(70_000); nm.append(name_w)
     let bin = marrow.Vein.open(32); let _ = bin.grow(16)
@@ -333,6 +345,52 @@ priv fn StartupList.scan_run_key(mut st: StartupList, scope: u32) needs { marrow
     let _ = SvcApi.reg_close(key)
 }
 
+/// Packaged Store/MSIX startup tasks under `AppModel\SystemAppData\<PackageFamily>\<TaskId>\State`.
+@overflow(wrap)
+priv fn StartupList.scan_store(mut st: StartupList) needs { marrow.Win, std.Unsafe, SvcApi } {
+    let base = marrow.Vein.open(256)
+    base.write("Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData")
+    let rk: u64 = 0
+    if SvcApi.reg_open(0xFFFF_FFFF_8000_0001, base.sealed(), 0, 0x20019, mut rk) == 0 && rk != 0 {
+        let pkg = marrow.Vein.open(1024); let task = marrow.Vein.open(1024)
+        let sn = marrow.Vein.open(32); sn.write("State")
+        let buf = marrow.Vein.open(16); let _ = buf.grow(8)
+        let full = marrow.Vein.open(2048); let cmd = marrow.Vein.open(2048)
+        let pi: u32 = 0
+        loop {
+            pkg.len = 0; let _ = pkg.grow(512); let plen: u32 = 256
+            if SvcApi.reg_enum_key(rk, pi, marrow.addr(pkg.base), mut plen, 0, 0, 0, 0) != 0 { break }
+            pi += 1; pkg.len = plen.to_u64() * 2
+            let pk: u64 = 0
+            if SvcApi.reg_open(rk, pkg.sealed(), 0, 0x20019, mut pk) != 0 || pk == 0 { continue }
+            let ti: u32 = 0
+            loop {
+                task.len = 0; let _ = task.grow(512); let tlen: u32 = 256
+                if SvcApi.reg_enum_key(pk, ti, marrow.addr(task.base), mut tlen, 0, 0, 0, 0) != 0 { break }
+                ti += 1; task.len = tlen.to_u64() * 2
+                let dlen: u32 = 4
+                if marrow.Win.reg_text(pk, task.sealed(), sn.sealed(), 0x10, .None, marrow.addr(buf.base), mut dlen) == 0 {
+                    let s = buf.get32(0)
+                    full.len = 0; full.append(pkg); full.ink(92); full.append(task)
+                    cmd.len = 0; cmd.write("shell:AppsFolder\\"); cmd.append(pkg); cmd.ink(33); cmd.append(task)
+                    let at = st.rows.grow(START_ROW)
+                    let r = st.rows.window(at, START_ROW)
+                    r.put32(START_NAME, st.text.len.to_u32()); r.put32(START_NAME_LEN, full.len.to_u32()); st.text.append(full)
+                    r.put32(START_CMD, st.text.len.to_u32()); r.put32(START_CMD_LEN, cmd.len.to_u32()); st.text.append(cmd)
+                    r.put32(START_SCOPE, SCOPE_STORE)
+                    r.put32(START_ENABLED, if s == 2 || s == 4 { 1 } else { 0 })
+                    r.put32(START_FILE, 0)
+                    st.count += 1
+                }
+            }
+            let _ = SvcApi.reg_close(pk)
+        }
+        let _ = SvcApi.reg_close(rk)
+        pkg.close(); task.close(); sn.close(); buf.close(); full.close(); cmd.close()
+    }
+    base.close()
+}
+
 /// Reads what starts with Windows, and enters the files into the roll.
 @overflow(wrap)
 pub fn StartupList.take(mut st: StartupList, mut roll: Roll) needs { marrow.Win, std.Unsafe, litany.Choir, SvcApi, ActApi } {
@@ -342,6 +400,7 @@ pub fn StartupList.take(mut st: StartupList, mut roll: Roll) needs { marrow.Win,
     for scope in [SCOPE_USER, SCOPE_ALL, SCOPE_ALL32] { st.scan_run_key(scope) }
     st.scan_folder("APPDATA", SCOPE_FOLDER)
     st.scan_folder("ProgramData", SCOPE_FOLDER_ALL)
+    st.scan_store()
     let v = marrow.Vein.open(140_000)
     for i in 0..st.count {
         v.len = 0

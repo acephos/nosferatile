@@ -19,7 +19,7 @@ Medians, taking turns, after one warm-up: 5 rounds on C:, 3 on D: (those from be
 
 | | wiztree | arteria |
 |---|---:|---:|
-| Program size | 1,059,840 B | 102,912 B |
+| Program size | 1,059,840 B | **110,080 B** |
 | Window up | 29 ms | 18 ms |
 | Map drawn, C: | 1,036 ms | 190 ms |
 | Map drawn, D: | 2,823 ms (1,026 to 3,113) | 955 ms (944 to 1,191) |

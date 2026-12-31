@@ -1,0 +1,996 @@
+/// Multi-tab Notepad UI for `chirurgeon`: RichEdit tabs, preserved encodings/EOLs,
+/// inline Find/Replace/Go To bar, Word Wrap, Font picker, Zoom, and interactive status bar.
+namespace chirurgeon
+
+pub const NOTE_MAX_TABS: u64 = 16
+priv const NOTE_DOC_STRIDE: u64 = 128
+
+pub const NOTE_PANEL_NONE: u32 = 0
+pub const NOTE_PANEL_FIND: u32 = 1
+pub const NOTE_PANEL_REPLACE: u32 = 2
+pub const NOTE_PANEL_GOTO: u32 = 3
+
+@derive(Copy)
+@repr(C)
+pub struct NoteDoc {
+    pub edit_hwnd: u64
+    pub path: marrow.Vein
+    pub disk: marrow.Vein
+    pub enc: u32
+    pub eol: u32
+    pub dirty: u32
+    pub _pad: u32
+}
+
+@derive(Copy)
+pub struct NoteState {
+    pub docs_slab: marrow.Vein
+    pub count: u64
+    pub cur: u64
+    pub wrap: bool
+    pub zoom: u32
+    pub match_case: bool
+    pub panel: u32
+    pub find_hwnd: u64
+    pub repl_hwnd: u64
+    pub goto_hwnd: u64
+    pub ed_font: u64
+    pub font_face: marrow.Vein
+    pub font_height: i32
+    pub font_weight: i32
+    pub font_italic: i32
+    pub status_msg: marrow.Vein
+    pub cached_line: u64
+    pub cached_col: u64
+    pub cached_chars: u64
+    pub closed: ClosedTabs
+}
+
+@overflow(wrap)
+pub fn NoteState.doc_ptr(n: NoteState, idx: u64) -> std.ffi.MutPtr<NoteDoc> needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<NoteDoc>(n.docs_slab.base + idx * NOTE_DOC_STRIDE)
+}
+
+@overflow(wrap)
+pub fn NoteState.get_doc(n: NoteState, idx: u64) -> NoteDoc needs { std.Unsafe } {
+    n.doc_ptr(idx).read()
+}
+
+@overflow(wrap)
+pub fn NoteState.set_doc(n: NoteState, idx: u64, d: NoteDoc) needs { std.Unsafe } {
+    n.doc_ptr(idx).write(d)
+}
+
+@overflow(wrap)
+pub fn NoteState.new(parent: u64, dpi: i32) -> NoteState needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, NoteApi } {
+    let _ = NoteApi.load_richedit()
+    let slab = marrow.Vein.open(NOTE_MAX_TABS * NOTE_DOC_STRIDE)
+    let _ = slab.grow(NOTE_MAX_TABS * NOTE_DOC_STRIDE)
+    let face = marrow.Vein.open(128)
+    face.write("Consolas")
+    let f_h: i32 = 0 - (15 * dpi + 48) / 96
+    let f_w: i32 = 400
+    let f_i: i32 = 0
+    // Load saved font if present
+    let fp = litany.whereabouts("LOCALAPPDATA")
+    if fp.len > 0 {
+        fp.write("\\WinRust\\notepad-font.txt")
+        let raw = litany.read_whole(fp)
+        if raw.base != 0 {
+            let pf = marrow.Vein.open(128)
+            let ph: i32 = f_h; let pw: i32 = f_w; let pi: i32 = f_i
+            if note_parse_font_line(raw, dpi, mut ph, mut pw, mut pi, mut pf) {
+                face.len = 0; face.append(pf)
+                f_h = ph; f_w = pw; f_i = pi
+            }
+            pf.close()
+            litany.furl(raw)
+        }
+    }
+    fp.close()
+
+    let ed_font = visage.Gui.font(f_h, 0, 0, 0, f_w, f_i.to_u32(), 0, 0, 1, 0, 0, 5, 0, face.sealed())
+    // Create hidden inline input boxes for Find / Replace / Go To
+    let edit_cls = marrow.Vein.open(32); edit_cls.write("EDIT")
+    let empty = marrow.Vein.open(16); empty.ink(0)
+    let mod_h = visage.Gui.module(.None)
+    let style: u32 = 0x4081_0080 // WS_CHILD | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL
+    let fh = visage.Gui.create(0, edit_cls.sealed(), marrow.addr(empty.base), style, 0, 0, 180, 24, parent, 2001, mod_h, 0)
+    let rh = visage.Gui.create(0, edit_cls.sealed(), marrow.addr(empty.base), style, 0, 0, 180, 24, parent, 2002, mod_h, 0)
+    let gh = visage.Gui.create(0, edit_cls.sealed(), marrow.addr(empty.base), style | 0x2000, 0, 0, 90, 24, parent, 2003, mod_h, 0)
+    edit_cls.close(); empty.close()
+
+    NoteState {
+        docs_slab: slab,
+        count: 0,
+        cur: 0,
+        wrap: note_load_wrap(),
+        zoom: 100,
+        match_case: false,
+        panel: NOTE_PANEL_NONE,
+        find_hwnd: fh,
+        repl_hwnd: rh,
+        goto_hwnd: gh,
+        ed_font,
+        font_face: face,
+        font_height: f_h,
+        font_weight: f_w,
+        font_italic: f_i,
+        status_msg: marrow.Vein.open(256),
+        cached_line: 1,
+        cached_col: 1,
+        cached_chars: 0,
+        closed: ClosedTabs.new(),
+    }
+}
+
+@overflow(wrap)
+priv fn scrawl_u64(mut out: marrow.Vein, v: u64) needs { marrow.Win, std.Unsafe } {
+    if v == 0 { let p = out.grow(1); out.put8(p, 48); return }
+    let tmp = marrow.Vein.open(32)
+    let x = v
+    while x > 0 { let p = tmp.grow(1); tmp.put8(p, (48 + x % 10).to_u8()); x = x / 10 }
+    let i = tmp.len
+    while i > 0 { i -= 1; let p = out.grow(1); out.put8(p, tmp.get8(i)) }
+    tmp.close()
+}
+
+@overflow(wrap)
+priv fn read_ctrl_wtext(hwnd: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ToolApi } {
+    out.len = 0
+    if hwnd == 0 { return }
+    let n = ToolApi.text_len(hwnd)
+    if n <= 0 { return }
+    let _ = out.grow((n + 2).to_u64() * 2)
+    let got = ToolApi.get_text(hwnd, marrow.addr(out.base), n + 1)
+    if got > 0 { out.len = got.to_u64() * 2 } else { out.len = 0 }
+}
+
+@overflow(wrap)
+pub fn App.note_cur_hwnd(a: App) -> u64 needs { std.Unsafe } {
+    if a.note.count == 0 { return 0 }
+    a.note.get_doc(a.note.cur).edit_hwnd
+}
+
+@overflow(wrap)
+pub fn App.note_refresh_metrics(mut a: App) needs { marrow.Win, std.Unsafe, ToolApi, NoteApi } {
+    if a.note.count == 0 { a.note.cached_line = 1; a.note.cached_col = 1; a.note.cached_chars = 0; return }
+    let d = a.note.get_doc(a.note.cur)
+    d.dirty = if NoteApi.re_cmd(d.edit_hwnd, 0, 0) != 0 { 1 } else { 0 }
+    a.note.set_doc(a.note.cur, d)
+    let txt = marrow.Vein.open(4096)
+    read_ctrl_wtext(d.edit_hwnd, mut txt)
+    let lo: i32 = 0; let hi: i32 = 0
+    NoteApi.re_get_sel(d.edit_hwnd, mut lo, mut hi)
+    let ln: u64 = 1; let cl: u64 = 1
+    note_line_col(txt, if hi > 0 { hi.to_u64() } else { 0 }, mut ln, mut cl)
+    a.note.cached_line = ln
+    a.note.cached_col = cl
+    a.note.cached_chars = txt.len / 2
+    txt.close()
+}
+
+@overflow(wrap)
+pub fn App.note_theme_all(a: App) needs { std.Unsafe, NoteApi } {
+    for i in 0..a.note.count {
+        let d = a.note.get_doc(i)
+        NoteApi.re_theme(d.edit_hwnd, a.flesh.back, a.flesh.text, a.note.ed_font, a.note.zoom)
+    }
+    let ui_f = a.fonts.get64(16)
+    if ui_f != 0 {
+        NoteApi.set_ctrl_font(a.note.find_hwnd, ui_f)
+        NoteApi.set_ctrl_font(a.note.repl_hwnd, ui_f)
+        NoteApi.set_ctrl_font(a.note.goto_hwnd, ui_f)
+    }
+}
+
+@overflow(wrap)
+pub fn App.note_layout(a: App) needs { std.Unsafe, visage.Gui, ToolApi } {
+    let show = a.mode == MODE_NOTEPAD
+    let th = a.px(44)
+    let tab_h = a.px(34)
+    let bar_h = a.px(34)
+    let pan_h = if a.note.panel != NOTE_PANEL_NONE { a.px(36) } else { 0 }
+    let top = th + tab_h + bar_h + pan_h
+    let bot = a.px(28)
+
+    for i in 0..a.note.count {
+        let d = a.note.get_doc(i)
+        let vis = show && i == a.note.cur
+        let _ = visage.Gui.show(d.edit_hwnd, if vis { 5 } else { 0 })
+        if vis {
+            let _ = ToolApi.move_win(d.edit_hwnd, 0, top, a.w, std.num.max(a.h - top - bot, 20), 1)
+        }
+    }
+
+    // Inline Find / Replace / Go To boxes
+    let py = th + tab_h + bar_h + a.px(5)
+    let ph = a.px(26)
+    let show_f = show && (a.note.panel == NOTE_PANEL_FIND || a.note.panel == NOTE_PANEL_REPLACE)
+    let show_r = show && a.note.panel == NOTE_PANEL_REPLACE
+    let show_g = show && a.note.panel == NOTE_PANEL_GOTO
+    let _ = visage.Gui.show(a.note.find_hwnd, if show_f { 5 } else { 0 })
+    let _ = visage.Gui.show(a.note.repl_hwnd, if show_r { 5 } else { 0 })
+    let _ = visage.Gui.show(a.note.goto_hwnd, if show_g { 5 } else { 0 })
+    if show_f {
+        let _ = ToolApi.move_win(a.note.find_hwnd, a.px(54), py, a.px(180), ph, 1)
+    }
+    if show_r {
+        let _ = ToolApi.move_win(a.note.repl_hwnd, a.px(306), py, a.px(160), ph, 1)
+    }
+    if show_g {
+        let _ = ToolApi.move_win(a.note.goto_hwnd, a.px(74), py, a.px(100), ph, 1)
+    }
+}
+
+@overflow(wrap)
+pub fn App.note_new_tab(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if a.note.count >= NOTE_MAX_TABS { return }
+    let eh = NoteApi.re_create(a.window, if a.note.wrap { 1 } else { 0 })
+    if eh == 0 { return }
+    NoteApi.re_theme(eh, a.flesh.back, a.flesh.text, a.note.ed_font, a.note.zoom)
+    let d = NoteDoc {
+        edit_hwnd: eh,
+        path: marrow.Vein.open(512),
+        disk: marrow.Vein.open(64),
+        enc: ENC_UTF8,
+        eol: EOL_CRLF,
+        dirty: 0,
+        _pad: 0,
+    }
+    let idx = a.note.count
+    a.note.set_doc(idx, d)
+    a.note.count += 1
+    a.note.cur = idx
+    a.note.status_msg.len = 0
+    a.note_layout()
+    a.note_refresh_metrics()
+    if a.mode == MODE_NOTEPAD { let _ = ToolApi.focus(eh) }
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_switch_tab(mut a: App, idx: u64) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if idx >= a.note.count { return }
+    a.note.cur = idx
+    a.note.status_msg.len = 0
+    a.note_layout()
+    a.note_refresh_metrics()
+    if a.mode == MODE_NOTEPAD { let _ = ToolApi.focus(a.note.get_doc(idx).edit_hwnd) }
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_close_tab(mut a: App, idx: u64) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if idx >= a.note.count { return }
+    let d = a.note.get_doc(idx)
+    if d.path.len > 0 { a.note.closed.push(d.path) }
+    let _ = visage.Gui.destroy(d.edit_hwnd)
+    d.path.close()
+    d.disk.close()
+    let i = idx
+    while i + 1 < a.note.count {
+        a.note.set_doc(i, a.note.get_doc(i + 1))
+        i += 1
+    }
+    a.note.count -= 1
+    if a.note.count == 0 {
+        a.note_new_tab()
+        return
+    }
+    if a.note.cur >= a.note.count { a.note.cur = a.note.count - 1 }
+    a.note_layout()
+    a.note_refresh_metrics()
+    if a.mode == MODE_NOTEPAD { let _ = ToolApi.focus(a.note.get_doc(a.note.cur).edit_hwnd) }
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_open_path(mut a: App, path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if path.len == 0 { return }
+    // If already open in a tab, switch to it
+    for i in 0..a.note.count {
+        let d = a.note.get_doc(i)
+        if d.path.len > 0 && marrow.same(d.path, path) {
+            a.note_switch_tab(i)
+            return
+        }
+    }
+    let pcopy = marrow.Vein.open(1024); pcopy.append(path)
+    let raw = litany.read_whole(pcopy)
+    pcopy.close()
+    if raw.base == 0 {
+        a.note.status_msg.len = 0; a.note.status_msg.write("Could not open file")
+        a.spoil()
+        return
+    }
+    let w = marrow.Vein.open(std.num.max(raw.len * 2 + 16, 4096))
+    let enc: u32 = ENC_UTF8
+    let eol: u32 = EOL_CRLF
+    let ok = note_decode(raw, mut w, mut enc, mut eol)
+    if !ok {
+        w.close(); litany.furl(raw)
+        a.note.status_msg.len = 0; a.note.status_msg.write("Not a text file")
+        a.spoil()
+        return
+    }
+    // Reuse current tab only if untitled and empty
+    if a.note.count == 0 {
+        a.note_new_tab()
+    } else {
+        let cur = a.note.get_doc(a.note.cur)
+        if cur.path.len > 0 || cur.dirty != 0 || ToolApi.text_len(cur.edit_hwnd) > 0 {
+            a.note_new_tab()
+        }
+    }
+    let d = a.note.get_doc(a.note.cur)
+    let _ = ToolApi.set_text(d.edit_hwnd, w.sealed())
+    let _ = NoteApi.re_cmd(d.edit_hwnd, 2, 0) // empty undo buffer
+    let _ = NoteApi.re_cmd(d.edit_hwnd, 1, 0) // clear modify flag
+    d.path.len = 0; d.path.append(path)
+    d.disk.len = 0; if raw.len > 0 { litany.engrave(mut d.disk, raw) }
+    d.enc = enc
+    d.eol = eol
+    d.dirty = 0
+    a.note.set_doc(a.note.cur, d)
+    w.close(); litany.furl(raw)
+    a.note.status_msg.len = 0; a.note.status_msg.write("Opened")
+    a.note_refresh_metrics()
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_reopen_closed(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    let p = marrow.Vein.open(1024)
+    if a.note.closed.pop_existing(mut p) {
+        a.note_open_path(p)
+    }
+    p.close()
+}
+
+@overflow(wrap)
+pub fn App.note_print(a: App) needs { marrow.Win, std.Unsafe, NoteApi } {
+    if a.note.count == 0 { return }
+    let d = a.note.get_doc(a.note.cur)
+    let title = marrow.Vein.open(256)
+    write_tab_basename(d.path, mut title)
+    let _ = NoteApi.re_print(a.window, d.edit_hwnd, title.sealed(), a.flesh.text)
+    title.close()
+}
+
+@overflow(wrap)
+pub fn App.note_persist_session(a: App) needs { marrow.Win, std.Unsafe, litany.Choir, ToolApi, NoteApi } {
+    if a.note.count == 0 { return }
+    let dir = marrow.Vein.open(512)
+    note_default_session_dir(mut dir)
+    if dir.len == 0 { dir.close(); return }
+    let paths = Lines.new()
+    let texts = Lines.new()
+    let encs = marrow.Vein.open(128)
+    let eols = marrow.Vein.open(128)
+    let dirties = marrow.Vein.open(128)
+    let tbuf = marrow.Vein.open(4096)
+    for i in 0..a.note.count {
+        let d = a.note.get_doc(i)
+        let dirty: u32 = if NoteApi.re_cmd(d.edit_hwnd, 0, 0) != 0 { 1 } else { d.dirty }
+        paths.add(d.path)
+        read_ctrl_wtext(d.edit_hwnd, mut tbuf)
+        texts.add(tbuf)
+        let p1 = encs.grow(4); encs.put32(p1, d.enc)
+        let p2 = eols.grow(4); eols.put32(p2, d.eol)
+        let p3 = dirties.grow(4); dirties.put32(p3, dirty)
+    }
+    let _ = note_session_save_in(dir, a.note.cur, a.note.count, paths, texts, encs, eols, dirties)
+    tbuf.close(); encs.close(); eols.close(); dirties.close(); paths.close(); texts.close(); dir.close()
+}
+
+@overflow(wrap)
+pub fn App.note_restore_session(mut a: App) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ToolApi, NoteApi } {
+    let dir = marrow.Vein.open(512)
+    note_default_session_dir(mut dir)
+    if dir.len == 0 { dir.close(); return false }
+    let active: u64 = 0
+    let paths = Lines.new()
+    let texts = Lines.new()
+    let encs = marrow.Vein.open(128)
+    let eols = marrow.Vein.open(128)
+    let dirties = marrow.Vein.open(128)
+    let cnt = note_session_load_in(dir, mut active, mut paths, mut texts, mut encs, mut eols, mut dirties)
+    dir.close()
+    if cnt == 0 {
+        paths.close(); texts.close(); encs.close(); eols.close(); dirties.close()
+        return false
+    }
+    for i in 0..cnt {
+        let p = paths.at(i)
+        let t = texts.at(i)
+        let enc = encs.get32(i * 4)
+        let eol = eols.get32(i * 4)
+        let dirty = dirties.get32(i * 4)
+        if dirty == 0 && p.len > 0 {
+            a.note_open_path(p)
+        } else {
+            a.note_new_tab()
+            let d = a.note.get_doc(a.note.cur)
+            d.path.len = 0; if p.len > 0 { d.path.append(p) }
+            d.enc = enc; d.eol = eol; d.dirty = dirty
+            a.note.set_doc(a.note.cur, d)
+            let tmp = marrow.Vein.open(std.num.max(t.len + 16, 64)); tmp.append(t)
+            let _ = ToolApi.set_text(d.edit_hwnd, tmp.sealed())
+            tmp.close()
+            let _ = NoteApi.re_cmd(d.edit_hwnd, 1, dirty.to_i32())
+        }
+    }
+    paths.close(); texts.close(); encs.close(); eols.close(); dirties.close()
+    if a.note.count > 0 { a.note_switch_tab(std.num.min(active, a.note.count - 1)); return true }
+    false
+}
+
+@overflow(wrap)
+pub fn App.note_save_current(mut a: App, save_as: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if a.note.count == 0 { return false }
+    let d = a.note.get_doc(a.note.cur)
+    let target = marrow.Vein.open(1024)
+    if save_as || d.path.len == 0 {
+        if !a.pick_file(true, mut target) { target.close(); return false }
+    } else {
+        target.append(d.path)
+        // External file-change check before overwriting
+        let conflict = note_check_disk_conflict(target, d.disk)
+        if conflict == CONFLICT_UNREADABLE {
+            a.note.status_msg.len = 0; a.note.status_msg.write("File locked on disk; use Save As")
+            target.close(); a.spoil()
+            return false
+        }
+        if conflict == CONFLICT_CHANGED {
+            let msg = marrow.Vein.open(256); msg.write("This file changed on disk outside Chirurgeon.\nYes = Reload from disk, No = Save As, Cancel = Abort")
+            let ttl = marrow.Vein.open(64); ttl.write("External Change Detected")
+            let ans = visage.Gui.box_up(a.window, msg.sealed(), ttl.sealed(), 0x23) // MB_YESNOCANCEL | MB_ICONQUESTION
+            msg.close(); ttl.close()
+            if ans == 6 { // IDYES: Reload
+                let raw = litany.read_whole(target)
+                if raw.base != 0 {
+                    let w = marrow.Vein.open(std.num.max(raw.len * 2 + 16, 4096))
+                    let enc: u32 = ENC_UTF8; let eol: u32 = EOL_CRLF
+                    if note_decode(raw, mut w, mut enc, mut eol) {
+                        let _ = ToolApi.set_text(d.edit_hwnd, w.sealed())
+                        let _ = NoteApi.re_cmd(d.edit_hwnd, 1, 0)
+                        d.enc = enc; d.eol = eol; d.dirty = 0
+                        d.disk.len = 0; litany.engrave(mut d.disk, raw)
+                        a.note.set_doc(a.note.cur, d)
+                        a.note.status_msg.len = 0; a.note.status_msg.write("Reloaded from disk")
+                    }
+                    w.close(); litany.furl(raw)
+                }
+                target.close(); a.note_refresh_metrics(); a.spoil()
+                return false
+            }
+            if ans == 7 { // IDNO: Save As
+                target.len = 0
+                if !a.pick_file(true, mut target) { target.close(); return false }
+            } else {
+                target.close()
+                return false
+            }
+        }
+    }
+    let txt = marrow.Vein.open(4096)
+    read_ctrl_wtext(d.edit_hwnd, mut txt)
+    let bytes = marrow.Vein.open(std.num.max(txt.len * 2 + 16, 1024))
+    let enc = d.enc
+    if !note_encode(txt, enc, d.eol, mut bytes) {
+        // Fallback to UTF-8 if ANSI cannot represent characters
+        enc = ENC_UTF8
+        let _ = note_encode(txt, enc, d.eol, mut bytes)
+    }
+    txt.close()
+    let ok = NoteApi.write_atomic(target.sealed(), marrow.addr(bytes.base), bytes.len.to_u32(), 0) != 0
+    if ok {
+        d.path.len = 0; d.path.append(target)
+        d.disk.len = 0; if bytes.len > 0 { litany.engrave(mut d.disk, bytes) }
+        d.enc = enc
+        d.dirty = 0
+        a.note.set_doc(a.note.cur, d)
+        let _ = NoteApi.re_cmd(d.edit_hwnd, 1, 0)
+        a.note.status_msg.len = 0; a.note.status_msg.write("Saved")
+    } else {
+        a.note.status_msg.len = 0; a.note.status_msg.write("Save failed")
+    }
+    bytes.close(); target.close()
+    a.spoil()
+    ok
+}
+
+@overflow(wrap)
+pub fn App.note_open_panel(mut a: App, pan: u32) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi } {
+    a.note.panel = pan
+    a.note.status_msg.len = 0
+    a.note_layout()
+    if pan == NOTE_PANEL_FIND || pan == NOTE_PANEL_REPLACE { let _ = ToolApi.focus(a.note.find_hwnd) }
+    else if pan == NOTE_PANEL_GOTO { let _ = ToolApi.focus(a.note.goto_hwnd) }
+    else if a.note.count > 0 { let _ = ToolApi.focus(a.note.get_doc(a.note.cur).edit_hwnd) }
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_do_find(mut a: App, backward: bool) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if a.note.count == 0 { return }
+    let needle = marrow.Vein.open(512)
+    read_ctrl_wtext(a.note.find_hwnd, mut needle)
+    if needle.len == 0 { needle.close(); return }
+    let eh = a.note.get_doc(a.note.cur).edit_hwnd
+    let txt = marrow.Vein.open(4096)
+    read_ctrl_wtext(eh, mut txt)
+    let lo: i32 = 0; let hi: i32 = 0
+    NoteApi.re_get_sel(eh, mut lo, mut hi)
+    let from_cp: u64 = if backward { if lo > 0 { lo.to_u64() } else { 0 } } else { if hi > 0 { hi.to_u64() } else { 0 } }
+    let hs: u64 = 0; let he: u64 = 0
+    if note_find(txt, needle, from_cp, backward, a.note.match_case, mut hs, mut he) {
+        NoteApi.re_set_sel(eh, hs.to_i32(), he.to_i32())
+        let _ = ToolApi.focus(eh)
+        a.note.status_msg.len = 0
+    } else {
+        a.note.status_msg.len = 0; a.note.status_msg.write("Not found")
+    }
+    txt.close(); needle.close()
+    a.note_refresh_metrics()
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_do_replace_one(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if a.note.count == 0 { return }
+    let needle = marrow.Vein.open(512); read_ctrl_wtext(a.note.find_hwnd, mut needle)
+    if needle.len == 0 { needle.close(); return }
+    let repl = marrow.Vein.open(512); read_ctrl_wtext(a.note.repl_hwnd, mut repl)
+    let eh = a.note.get_doc(a.note.cur).edit_hwnd
+    let txt = marrow.Vein.open(4096); read_ctrl_wtext(eh, mut txt)
+    let lo: i32 = 0; let hi: i32 = 0
+    NoteApi.re_get_sel(eh, mut lo, mut hi)
+    // If current selection already matches needle, replace it and move to next; else find next
+    let sel_len = if hi > lo { (hi - lo).to_u64() } else { 0 }
+    if sel_len == needle.len / 2 && lo >= 0 {
+        let hs: u64 = 0; let he: u64 = 0
+        if note_find(txt, needle, lo.to_u64(), false, a.note.match_case, mut hs, mut he) && hs == lo.to_u64() && he == hi.to_u64() {
+            NoteApi.re_replace_sel(eh, repl.sealed())
+            txt.close(); needle.close(); repl.close()
+            a.note_do_find(false)
+            return
+        }
+    }
+    txt.close(); needle.close(); repl.close()
+    a.note_do_find(false)
+}
+
+@overflow(wrap)
+pub fn App.note_do_replace_all(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if a.note.count == 0 { return }
+    let needle = marrow.Vein.open(512); read_ctrl_wtext(a.note.find_hwnd, mut needle)
+    if needle.len == 0 { needle.close(); return }
+    let repl = marrow.Vein.open(512); read_ctrl_wtext(a.note.repl_hwnd, mut repl)
+    let eh = a.note.get_doc(a.note.cur).edit_hwnd
+    let txt = marrow.Vein.open(4096); read_ctrl_wtext(eh, mut txt)
+    let lo: i32 = 0; let hi: i32 = 0
+    NoteApi.re_get_sel(eh, mut lo, mut hi)
+    let out = marrow.Vein.open(std.num.max(txt.len + 256, 4096))
+    let new_caret: u64 = 0
+    let n = note_replace_all(txt, needle, repl, a.note.match_case, if lo > 0 { lo.to_u64() } else { 0 }, mut out, mut new_caret)
+    if n > 0 {
+        let _ = NoteApi.re_cmd(eh, 5, 0) // select all so single Ctrl+Z undoes Replace All
+        NoteApi.re_replace_sel(eh, out.sealed())
+        NoteApi.re_set_sel(eh, new_caret.to_i32(), new_caret.to_i32())
+        a.note.status_msg.len = 0; a.note.status_msg.write("Replaced "); a.note.status_msg.write_u64(n)
+    } else {
+        a.note.status_msg.len = 0; a.note.status_msg.write("Not found")
+    }
+    out.close(); txt.close(); needle.close(); repl.close()
+    a.note_refresh_metrics()
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_do_goto(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi, NoteApi } {
+    if a.note.count == 0 { return }
+    let gs = marrow.Vein.open(64); read_ctrl_wtext(a.note.goto_hwnd, mut gs)
+    let line_num: u64 = 0
+    let i: u64 = 0
+    while i < gs.len {
+        let c = gs.get16(i)
+        if c >= 48 && c <= 57 { line_num = line_num * 10 + (c - 48).to_u64() }
+        i += 2
+    }
+    gs.close()
+    if line_num == 0 { return }
+    let eh = a.note.get_doc(a.note.cur).edit_hwnd
+    let txt = marrow.Vein.open(4096); read_ctrl_wtext(eh, mut txt)
+    let off = note_line_offset(txt, line_num)
+    txt.close()
+    NoteApi.re_set_sel(eh, off.to_i32(), off.to_i32())
+    a.note.panel = NOTE_PANEL_NONE
+    a.note_layout()
+    let _ = ToolApi.focus(eh)
+    a.note_refresh_metrics()
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_toggle_wrap(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, NoteApi } {
+    a.note.wrap = !a.note.wrap
+    for i in 0..a.note.count {
+        NoteApi.re_wrap(a.note.get_doc(i).edit_hwnd, if a.note.wrap { 1 } else { 0 })
+    }
+    note_save_wrap(a.note.wrap)
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_zoom(mut a: App, step: i32) needs { std.Unsafe, visage.Gui, NoteApi } {
+    if step == 0 { a.note.zoom = 100 }
+    else {
+        let nz = a.note.zoom.to_i32() + step
+        a.note.zoom = std.num.max(20, std.num.min(500, nz)).to_u32()
+    }
+    for i in 0..a.note.count {
+        NoteApi.re_zoom(a.note.get_doc(i).edit_hwnd, a.note.zoom)
+    }
+    a.spoil()
+}
+
+@overflow(wrap)
+pub fn App.note_pick_font(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, NoteApi } {
+    let fbuf = marrow.Vein.open(128); let _ = fbuf.grow(64)
+    for k in 0..32u64 { fbuf.put16(k * 2, 0) }
+    let copy_len = std.num.min(a.note.font_face.len, 62)
+    let i: u64 = 0
+    while i < copy_len { fbuf.put16(i, a.note.font_face.get16(i)); i += 2 }
+    let fh = a.note.font_height
+    let fw = a.note.font_weight
+    let fi = a.note.font_italic
+    if NoteApi.choose_font(a.window, marrow.addr(fbuf.base), mut fh, mut fw, mut fi) != 0 {
+        let new_face = marrow.Vein.open(128)
+        let j: u64 = 0
+        while j < 64 && fbuf.get16(j) != 0 { new_face.ink(fbuf.get16(j)); j += 2 }
+        if new_face.len > 0 {
+            let nf = visage.Gui.font(fh, 0, 0, 0, fw, fi.to_u32(), 0, 0, 1, 0, 0, 5, 0, new_face.sealed())
+            if nf != 0 {
+                let old = a.note.ed_font
+                a.note.ed_font = nf
+                a.note.font_face.len = 0; a.note.font_face.append(new_face)
+                a.note.font_height = fh; a.note.font_weight = fw; a.note.font_italic = fi
+                a.note_theme_all()
+                if old != 0 { let _ = visage.Gui.drop_object(old) }
+                // Persist to %LOCALAPPDATA%\WinRust\notepad-font.txt
+                let dir = litany.whereabouts("LOCALAPPDATA")
+                if dir.len > 0 {
+                    dir.write("\\WinRust")
+                    let _ = marrow.Win.make_folder(dir.sealed(), .None)
+                    let fp = marrow.Vein.open(512); fp.append(dir); fp.write("\\notepad-font.txt")
+                    let line = marrow.Vein.open(256)
+                    if fh < 0 { litany.scrawl(mut line, "-"); scrawl_u64(mut line, (0 - fh).to_u64()) }
+                    else { scrawl_u64(mut line, fh.to_u64()) }
+                    litany.scrawl(mut line, "\t"); scrawl_u64(mut line, a.dpi.to_u64())
+                    litany.scrawl(mut line, "\t"); scrawl_u64(mut line, fw.to_u64())
+                    litany.scrawl(mut line, "\t"); scrawl_u64(mut line, fi.to_u64())
+                    litany.scrawl(mut line, "\t1\t")
+                    let k: u64 = 0
+                    while k < new_face.len { let p = line.grow(1); line.put8(p, new_face.get16(k).to_u8()); k += 2 }
+                    let _ = NoteApi.write_atomic(fp.sealed(), marrow.addr(line.base), line.len.to_u32(), 0)
+                    line.close(); fp.close()
+                }
+                dir.close()
+            }
+        }
+        new_face.close()
+    }
+    fbuf.close()
+}
+
+@overflow(wrap)
+pub fn App.note_insert_datetime(mut a: App) needs { marrow.Win, std.Unsafe, ToolApi, NoteApi } {
+    if a.note.count == 0 { return }
+    let buf = marrow.Vein.open(128); let _ = buf.grow(96)
+    let n = NoteApi.format_datetime(marrow.addr(buf.base), 48)
+    if n > 0 {
+        buf.len = n.to_u64() * 2
+        NoteApi.re_replace_sel(a.note.get_doc(a.note.cur).edit_hwnd, buf.sealed())
+    }
+    buf.close()
+    a.note_refresh_metrics()
+}
+
+@overflow(wrap)
+priv fn write_tab_basename(path: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 { out.write("Untitled"); return }
+    let slash: u64 = 0
+    let i: u64 = 0
+    while i < path.len {
+        let c = path.get16(i)
+        if c == 92 || c == 47 { slash = i + 2 }
+        i += 2
+    }
+    if slash < path.len { out.append(path.window(slash, path.len - slash)) } else { out.append(path) }
+}
+
+@overflow(wrap)
+pub fn App.paint_notepad(a: App) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let th = a.px(44)
+    let tab_h = a.px(34)
+    let bar_h = a.px(34)
+
+    // 1. Document tab strip
+    a.veil.block(0, th, a.w, th + tab_h, a.flesh.back)
+    a.veil.block(0, th + tab_h - 1, a.w, th + tab_h, a.flesh.line)
+    let plus_w = a.px(34)
+    let avail = std.num.max(a.w - a.px(16) - plus_w, a.px(100))
+    let cnt = std.num.max(a.note.count.to_i32(), 1)
+    let tw = std.num.min(avail / cnt, a.px(190))
+    for i in 0..a.note.count {
+        let d = a.note.get_doc(i)
+        let tx = a.px(8) + i.to_i32() * tw
+        let act = i == a.note.cur
+        a.veil.block(tx, th + a.px(4), tx + tw - a.px(3), th + tab_h - 1, if act { a.flesh.card() } else { a.flesh.back })
+        if act { a.veil.block(tx, th + tab_h - a.px(3), tx + tw - a.px(3), th + tab_h - 1, a.flesh.accent) }
+        let lbl = a.scratch; lbl.len = 0
+        if d.dirty != 0 { lbl.ink(0x25CF); lbl.ink(32) }
+        write_tab_basename(d.path, mut lbl)
+        a.text_v(if act { 3 } else { 2 }, if act { a.flesh.text } else { a.flesh.quiet }, tx + a.px(8), th + a.px(4), tx + tw - a.px(26), th + tab_h - 1, DT_LEFT, lbl)
+        // Close 'x' on each tab
+        a.text_s(2, a.flesh.quiet, tx + tw - a.px(24), th + a.px(4), tx + tw - a.px(4), th + tab_h - 1, DT_CENTER, "x")
+    }
+    // '+' new tab button
+    let px0 = a.px(10) + a.note.count.to_i32() * tw
+    a.veil.block(px0, th + a.px(6), px0 + a.px(28), th + tab_h - a.px(5), a.flesh.card())
+    a.text_s(3, a.flesh.accent, px0, th + a.px(6), px0 + a.px(28), th + tab_h - a.px(5), DT_CENTER, "+")
+
+    // 2. Action toolbar
+    let by0 = th + tab_h
+    a.veil.block(0, by0, a.w, by0 + bar_h, a.flesh.card())
+    a.veil.block(0, by0 + bar_h - 1, a.w, by0 + bar_h, a.flesh.line)
+    let bx = a.px(8)
+    let bw = a.px(62)
+    let bgap = a.px(4)
+    for bi in 0..10i32 {
+        let w_here = if bi == 3 { a.px(68) } else if bi == 7 { a.px(76) } else if bi == 9 { a.px(84) } else { bw }
+        let on = (bi == 4 && a.note.panel == NOTE_PANEL_FIND) || (bi == 5 && a.note.panel == NOTE_PANEL_REPLACE)
+            || (bi == 6 && a.note.panel == NOTE_PANEL_GOTO) || (bi == 7 && a.note.wrap)
+        a.veil.block(bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), if on { a.flesh.active } else { a.flesh.back })
+        let tc = if bi == 2 || on { a.flesh.accent } else { a.flesh.text }
+        if bi == 0 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "New") }
+        else if bi == 1 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Open") }
+        else if bi == 2 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Save") }
+        else if bi == 3 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Save As") }
+        else if bi == 4 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Find") }
+        else if bi == 5 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Replace") }
+        else if bi == 6 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Go To") }
+        else if bi == 7 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, if a.note.wrap { "Wrap: On" } else { "Wrap: Off" }) }
+        else if bi == 8 { a.text_s(2, tc, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, "Font") }
+        else {
+            let z = a.scratch; z.len = 0; z.write("- "); z.write_u64(a.note.zoom.to_u64()); z.write("% +")
+            a.text_v(2, a.flesh.text, bx, by0 + a.px(5), bx + w_here, by0 + bar_h - a.px(5), DT_CENTER, z)
+        }
+        bx += w_here + bgap
+    }
+
+    // 3. Optional Find / Replace / Go To inline bar
+    if a.note.panel != NOTE_PANEL_NONE {
+        let py0 = by0 + bar_h
+        let pan_h = a.px(36)
+        a.veil.block(0, py0, a.w, py0 + pan_h, a.flesh.back)
+        a.veil.block(0, py0 + pan_h - 1, a.w, py0 + pan_h, a.flesh.line)
+        if a.note.panel == NOTE_PANEL_FIND {
+            a.text_s(2, a.flesh.quiet, a.px(10), py0, a.px(52), py0 + pan_h, DT_LEFT, "Find:")
+            a.veil.block(a.px(242), py0 + a.px(5), a.px(292), py0 + pan_h - a.px(5), a.flesh.card())
+            a.text_s(2, a.flesh.text, a.px(242), py0 + a.px(5), a.px(292), py0 + pan_h - a.px(5), DT_CENTER, "Prev")
+            a.veil.block(a.px(296), py0 + a.px(5), a.px(346), py0 + pan_h - a.px(5), a.flesh.accent)
+            a.text_s(2, if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF }, a.px(296), py0 + a.px(5), a.px(346), py0 + pan_h - a.px(5), DT_CENTER, "Next")
+            a.veil.block(a.px(352), py0 + a.px(5), a.px(424), py0 + pan_h - a.px(5), if a.note.match_case { a.flesh.active } else { a.flesh.card() })
+            a.text_s(2, if a.note.match_case { a.flesh.accent } else { a.flesh.text }, a.px(352), py0 + a.px(5), a.px(424), py0 + pan_h - a.px(5), DT_CENTER, "Aa Case")
+            a.veil.block(a.px(430), py0 + a.px(5), a.px(456), py0 + pan_h - a.px(5), a.flesh.card())
+            a.text_s(2, a.flesh.quiet, a.px(430), py0 + a.px(5), a.px(456), py0 + pan_h - a.px(5), DT_CENTER, "x")
+        } else if a.note.panel == NOTE_PANEL_REPLACE {
+            a.text_s(2, a.flesh.quiet, a.px(10), py0, a.px(52), py0 + pan_h, DT_LEFT, "Find:")
+            a.text_s(2, a.flesh.quiet, a.px(240), py0, a.px(304), py0 + pan_h, DT_LEFT, "Replace:")
+            a.veil.block(a.px(474), py0 + a.px(5), a.px(524), py0 + pan_h - a.px(5), a.flesh.card())
+            a.text_s(2, a.flesh.text, a.px(474), py0 + a.px(5), a.px(524), py0 + pan_h - a.px(5), DT_CENTER, "Next")
+            a.veil.block(a.px(528), py0 + a.px(5), a.px(594), py0 + pan_h - a.px(5), a.flesh.card())
+            a.text_s(2, a.flesh.text, a.px(528), py0 + a.px(5), a.px(594), py0 + pan_h - a.px(5), DT_CENTER, "Replace")
+            a.veil.block(a.px(598), py0 + a.px(5), a.px(652), py0 + pan_h - a.px(5), a.flesh.accent)
+            a.text_s(2, if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF }, a.px(598), py0 + a.px(5), a.px(652), py0 + pan_h - a.px(5), DT_CENTER, "All")
+            a.veil.block(a.px(658), py0 + a.px(5), a.px(694), py0 + pan_h - a.px(5), if a.note.match_case { a.flesh.active } else { a.flesh.card() })
+            a.text_s(2, if a.note.match_case { a.flesh.accent } else { a.flesh.text }, a.px(658), py0 + a.px(5), a.px(694), py0 + pan_h - a.px(5), DT_CENTER, "Aa")
+            a.veil.block(a.px(698), py0 + a.px(5), a.px(724), py0 + pan_h - a.px(5), a.flesh.card())
+            a.text_s(2, a.flesh.quiet, a.px(698), py0 + a.px(5), a.px(724), py0 + pan_h - a.px(5), DT_CENTER, "x")
+        } else {
+            a.text_s(2, a.flesh.quiet, a.px(10), py0, a.px(70), py0 + pan_h, DT_LEFT, "Go to line:")
+            a.veil.block(a.px(182), py0 + a.px(5), a.px(232), py0 + pan_h - a.px(5), a.flesh.accent)
+            a.text_s(2, if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF }, a.px(182), py0 + a.px(5), a.px(232), py0 + pan_h - a.px(5), DT_CENTER, "Go")
+            a.veil.block(a.px(238), py0 + a.px(5), a.px(264), py0 + pan_h - a.px(5), a.flesh.card())
+            a.text_s(2, a.flesh.quiet, a.px(238), py0 + a.px(5), a.px(264), py0 + pan_h - a.px(5), DT_CENTER, "x")
+        }
+    }
+
+    // 4. Bottom status bar
+    let sy = a.h - a.px(28)
+    a.veil.block(0, sy, a.w, a.h, a.flesh.card())
+    a.veil.block(0, sy, a.w, sy + 1, a.flesh.line)
+    let left = a.scratch; left.len = 0
+    left.write("Ln "); left.write_u64(a.note.cached_line)
+    left.write(", Col "); left.write_u64(a.note.cached_col)
+    left.write("   |   "); left.write_u64(a.note.cached_chars); left.write(" chars")
+    if a.note.status_msg.len > 0 { left.write("   |   "); left.append(a.note.status_msg) }
+    a.text_v(2, a.flesh.quiet, a.px(12), sy, a.w - a.px(290), a.h, DT_LEFT, left)
+
+    if a.note.count > 0 {
+        let d = a.note.get_doc(a.note.cur)
+        // Right side: [Zoom %] | [EOL] | [Encoding]
+        let enc_x = a.w - a.px(96)
+        let eol_x = enc_x - a.px(124)
+        let zm_x = eol_x - a.px(56)
+        let zs = a.scratch; zs.len = 0; zs.write_u64(a.note.zoom.to_u64()); zs.write("%")
+        a.text_v(2, a.flesh.quiet, zm_x, sy, eol_x - a.px(4), a.h, DT_CENTER, zs)
+        a.veil.block(eol_x - 1, sy + a.px(6), eol_x, a.h - a.px(6), a.flesh.line)
+        a.text_s(2, a.flesh.text, eol_x, sy, enc_x - a.px(4), a.h, DT_CENTER, eol_name(d.eol))
+        a.veil.block(enc_x - 1, sy + a.px(6), enc_x, a.h - a.px(6), a.flesh.line)
+        a.text_s(2, a.flesh.accent, enc_x, sy, a.w - a.px(8), a.h, DT_CENTER, enc_name(d.enc))
+    }
+}
+
+@overflow(wrap)
+pub fn App.click_notepad(mut a: App, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ToolApi, NoteApi } {
+    let th = a.px(44)
+    let tab_h = a.px(34)
+    let bar_h = a.px(34)
+
+    // 1. Document tab strip clicks
+    if y >= th && y < th + tab_h {
+        let plus_w = a.px(34)
+        let avail = std.num.max(a.w - a.px(16) - plus_w, a.px(100))
+        let cnt = std.num.max(a.note.count.to_i32(), 1)
+        let tw = std.num.min(avail / cnt, a.px(190))
+        let px0 = a.px(10) + a.note.count.to_i32() * tw
+        if x >= px0 && x < px0 + a.px(30) {
+            a.note_new_tab()
+            return
+        }
+        let idx = (x - a.px(8)) / tw
+        if idx >= 0 && idx.to_u64() < a.note.count {
+            let tx = a.px(8) + idx * tw
+            if x >= tx + tw - a.px(26) { a.note_close_tab(idx.to_u64()) }
+            else { a.note_switch_tab(idx.to_u64()) }
+        }
+        return
+    }
+
+    // 2. Action toolbar clicks
+    let by0 = th + tab_h
+    if y >= by0 && y < by0 + bar_h {
+        let bx = a.px(8)
+        let bw = a.px(62)
+        let bgap = a.px(4)
+        for bi in 0..10i32 {
+            let w_here = if bi == 3 { a.px(68) } else if bi == 7 { a.px(76) } else if bi == 9 { a.px(84) } else { bw }
+            if x >= bx && x < bx + w_here {
+                if bi == 0 { a.note_new_tab() }
+                else if bi == 1 {
+                    let np = marrow.Vein.open(1024)
+                    if a.pick_file(false, mut np) { a.note_open_path(np) }
+                    np.close()
+                }
+                else if bi == 2 { let _ = a.note_save_current(false) }
+                else if bi == 3 { let _ = a.note_save_current(true) }
+                else if bi == 4 { a.note_open_panel(if a.note.panel == NOTE_PANEL_FIND { NOTE_PANEL_NONE } else { NOTE_PANEL_FIND }) }
+                else if bi == 5 { a.note_open_panel(if a.note.panel == NOTE_PANEL_REPLACE { NOTE_PANEL_NONE } else { NOTE_PANEL_REPLACE }) }
+                else if bi == 6 { a.note_open_panel(if a.note.panel == NOTE_PANEL_GOTO { NOTE_PANEL_NONE } else { NOTE_PANEL_GOTO }) }
+                else if bi == 7 { a.note_toggle_wrap() }
+                else if bi == 8 { a.note_pick_font() }
+                else {
+                    let rel = x - bx
+                    if rel < w_here / 3 { a.note_zoom(-10) }
+                    else if rel > w_here * 2 / 3 { a.note_zoom(10) }
+                    else { a.note_zoom(0) }
+                }
+                return
+            }
+            bx += w_here + bgap
+        }
+        return
+    }
+
+    // 3. Inline Find / Replace / Go To bar clicks
+    let py0 = by0 + bar_h
+    if a.note.panel != NOTE_PANEL_NONE && y >= py0 && y < py0 + a.px(36) {
+        if a.note.panel == NOTE_PANEL_FIND {
+            if x >= a.px(242) && x < a.px(292) { a.note_do_find(true) }
+            else if x >= a.px(296) && x < a.px(346) { a.note_do_find(false) }
+            else if x >= a.px(352) && x < a.px(424) { a.note.match_case = !a.note.match_case; a.spoil() }
+            else if x >= a.px(430) && x < a.px(456) { a.note_open_panel(NOTE_PANEL_NONE) }
+        } else if a.note.panel == NOTE_PANEL_REPLACE {
+            if x >= a.px(474) && x < a.px(524) { a.note_do_find(false) }
+            else if x >= a.px(528) && x < a.px(594) { a.note_do_replace_one() }
+            else if x >= a.px(598) && x < a.px(652) { a.note_do_replace_all() }
+            else if x >= a.px(658) && x < a.px(694) { a.note.match_case = !a.note.match_case; a.spoil() }
+            else if x >= a.px(698) && x < a.px(724) { a.note_open_panel(NOTE_PANEL_NONE) }
+        } else {
+            if x >= a.px(182) && x < a.px(232) { a.note_do_goto() }
+            else if x >= a.px(238) && x < a.px(264) { a.note_open_panel(NOTE_PANEL_NONE) }
+        }
+        return
+    }
+
+    // 4. Status bar clicks: zoom reset, EOL cycle, Encoding cycle
+    let sy = a.h - a.px(28)
+    if y >= sy && a.note.count > 0 {
+        let enc_x = a.w - a.px(96)
+        let eol_x = enc_x - a.px(124)
+        let zm_x = eol_x - a.px(56)
+        let d = a.note.get_doc(a.note.cur)
+        if x >= enc_x {
+            d.enc = (d.enc + 1) % 5
+            d.dirty = 1
+            let _ = NoteApi.re_cmd(d.edit_hwnd, 1, 1)
+            a.note.set_doc(a.note.cur, d)
+            a.spoil()
+        } else if x >= eol_x {
+            d.eol = (d.eol + 1) % 3
+            d.dirty = 1
+            let _ = NoteApi.re_cmd(d.edit_hwnd, 1, 1)
+            a.note.set_doc(a.note.cur, d)
+            a.spoil()
+        } else if x >= zm_x {
+            a.note_zoom(0)
+        }
+    }
+}
+
+/// Handles Notepad keyboard accelerators before message dispatch (returns true if consumed).
+@overflow(wrap)
+pub fn App.note_accel(mut a: App, vk: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ToolApi, NoteApi } {
+    if a.mode != MODE_NOTEPAD { return false }
+    let ctrl = (visage.Gui.key(0x11) & -32768) != 0
+    let shift = (visage.Gui.key(0x10) & -32768) != 0
+    let foc = NoteApi.get_focus()
+
+    // Enter / Escape inside inline Find / Replace / Go To boxes
+    if vk == 27 && a.note.panel != NOTE_PANEL_NONE {
+        a.note_open_panel(NOTE_PANEL_NONE)
+        return true
+    }
+    if vk == 13 {
+        if foc == a.note.find_hwnd { a.note_do_find(shift); return true }
+        if foc == a.note.repl_hwnd { a.note_do_replace_one(); return true }
+        if foc == a.note.goto_hwnd { a.note_do_goto(); return true }
+    }
+    if vk == 0x72 { // F3 / Shift+F3
+        a.note_do_find(shift)
+        return true
+    }
+    if vk == 0x74 { // F5: insert time & date
+        a.note_insert_datetime()
+        a.spoil()
+        return true
+    }
+    if !ctrl { return false }
+    if vk == 78 { a.note_new_tab(); return true } // Ctrl+N
+    if vk == 79 { // Ctrl+O
+        let np = marrow.Vein.open(1024)
+        if a.pick_file(false, mut np) { a.note_open_path(np) }
+        np.close()
+        return true
+    }
+    if vk == 83 { let _ = a.note_save_current(shift); return true } // Ctrl+S / Ctrl+Shift+S
+    if vk == 87 { a.note_close_tab(a.note.cur); return true } // Ctrl+W
+    if vk == 84 && shift { a.note_reopen_closed(); return true } // Ctrl+Shift+T
+    if vk == 80 { a.note_print(); return true } // Ctrl+P
+    if vk == 70 { a.note_open_panel(NOTE_PANEL_FIND); return true } // Ctrl+F
+    if vk == 72 { a.note_open_panel(NOTE_PANEL_REPLACE); return true } // Ctrl+H
+    if vk == 71 { a.note_open_panel(NOTE_PANEL_GOTO); return true } // Ctrl+G
+    if vk == 9 && a.note.count > 1 { // Ctrl+Tab / Ctrl+Shift+Tab
+        let nxt = if shift { (a.note.cur + a.note.count - 1) % a.note.count } else { (a.note.cur + 1) % a.note.count }
+        a.note_switch_tab(nxt)
+        return true
+    }
+    if vk == 0xBB || vk == 0x6B { a.note_zoom(10); return true } // Ctrl++
+    if vk == 0xBD || vk == 0x6D { a.note_zoom(-10); return true } // Ctrl+-
+    if vk == 48 || vk == 0x60 { a.note_zoom(0); return true } // Ctrl+0
+    false
+}

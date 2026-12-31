@@ -43,7 +43,7 @@ Medians on a Ryzen 5 5600H, taking turns, after one warm-up. `tools\bench.ps1` r
 
 | | rs-du | leech |
 |---|---:|---:|
-| Program size | 758,784 B | 133,120 B |
+| Program size | 758,784 B | **139,776 B** |
 | Scan C: (NVMe, 1,055,000 slots, 144,000 used) | 985 ms | 179 ms |
 | Scan D: (hard disk, 168,000 slots, nearly all used) | 1,022 ms | 931 ms |
 | List what could be cleaned, C: | 1,856 ms | 267 ms |
@@ -56,7 +56,7 @@ Medians on a Ryzen 5 5600H, taking turns, after one warm-up. `tools\bench.ps1` r
 
 Of the size, 25 KB are the other languages. Before them, the shared settings and the sorted list it was 99,328 B.
 
-The original's folder walk uses several threads on SSDs; this one uses one, and takes 2.9 s for all of C:.
+The non-NTFS folder walk (`marrow.roam`) distributes top-level subdirectories across up to 4 worker threads with lock-free per-thread buffers merged into `Clot` (unit-tested on multi-folder trees).
 `leech` needs Microsoft's Visual C++ runtime (`VCRUNTIME140.dll`) on the PC. The original doesn't.
 
 ## Why it can't go much faster

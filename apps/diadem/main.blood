@@ -1,4 +1,5 @@
-/// `diadem`: native desktop topbar/taskbar with Start menu, window context menus, Quick Settings/Calendar popup, and live telemetry (100% Vanguard-safe).
+/// `diadem`: multi-monitor native desktop topbar with Start menu, window context menus,
+/// Quick Settings (sound & brightness sliders) + live Calendar flyout, telemetry, and 15 languages.
 namespace diadem
 
 priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
@@ -7,6 +8,10 @@ priv const DT_CENTER: u32 = 0x0825
 priv const DT_RIGHT: u32 = 0x0826
 priv const TIMER_BAR: u64 = 1
 priv const MAX_WINS: u64 = 24
+priv const MAX_MONS: i32 = 4
+
+priv const KIND_BAR: u64 = 1
+priv const KIND_FLYOUT: u64 = 2
 
 pub extern service BarApi {
     fn mutex(sec: u64, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
@@ -19,22 +24,78 @@ pub extern service BarApi {
     fn metrics(idx: i32) -> i32 = "GetSystemMetrics"
     fn to_screen(h: u64, pt: Option<marrow.Addr>) -> i32 = "ClientToScreen"
     fn lock_pc() -> i32 = "LockWorkStation"
-    fn enum_wins(self_h: u64, hwnds: Option<marrow.Addr>, titles: Option<marrow.Addr>, lens: Option<marrow.Addr>, cap: u32) -> u32 = "diadem_enum_windows"
+    fn enum_wins(self_h: u64, hwnds: Option<marrow.Addr>, mons: Option<marrow.Addr>, titles: Option<marrow.Addr>, lens: Option<marrow.Addr>, cap: u32) -> u32 = "diadem_enum_windows"
+    fn win_mon(hwnd: u64) -> u64 = "diadem_win_monitor"
+    fn appbar_set(hwnd: u64, x: i32, y: i32, w: i32, h: i32) -> i32 = "diadem_appbar_set"
+    fn appbar_remove(hwnd: u64) = "diadem_appbar_remove"
+    fn enum_mons(rects: Option<marrow.Addr>, cap: i32) -> i32 = "diadem_enum_monitors"
+    fn get_vol(mut muted: i32) -> i32 = "diadem_get_vol"
+    fn set_vol(pct: i32, muted: i32) -> i32 = "diadem_set_vol"
+    fn get_bright() -> i32 = "diadem_get_bright"
+    fn set_bright(pct: i32) -> i32 = "diadem_set_bright"
 }
+
+/// Pure calendar math: days in month (1..12) handling Gregorian leap years.
+@overflow(wrap)
+pub fn days_in_month(y: u32, m: u32) -> u32 {
+    if m == 2 {
+        let leap = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)
+        return if leap { 29 } else { 28 }
+    }
+    if m == 4 || m == 6 || m == 9 || m == 11 { 30 } else { 31 }
+}
+
+/// Pure calendar math: Monday=0 .. Sunday=6 for Gregorian `(y, m, d)` (Sakamoto's algorithm).
+@overflow(wrap)
+pub fn weekday_mon0(y: u32, m: u32, d: u32) -> u32 {
+    let yy = if m < 3 { y - 1 } else { y }
+    let t: u32 = if m == 1 { 0 } else if m == 2 { 3 } else if m == 3 { 2 } else if m == 4 { 5 }
+        else if m == 5 { 0 } else if m == 6 { 3 } else if m == 7 { 5 } else if m == 8 { 1 }
+        else if m == 9 { 4 } else if m == 10 { 6 } else if m == 11 { 2 } else { 4 }
+    let sun0 = (yy + yy / 4 - yy / 100 + yy / 400 + t + d) % 7
+    (sun0 + 6) % 7
+}
+
+/// Pure slider hit-test converting click `x` in `[x0..x1]` to `[min_v..100]`.
+@overflow(wrap)
+pub fn slider_pct(x: i32, x0: i32, x1: i32, min_v: i32) -> i32 {
+    if x1 <= x0 { return min_v }
+    let raw = (x - x0) * 100 / (x1 - x0)
+    std.num.max(min_v, std.num.min(100, raw))
+}
+
+/// Per-monitor window filter: on multi-monitor setups each bar lists windows on its own monitor.
+@overflow(wrap)
+pub fn window_on_bar(win_mon: u64, bar_mon: u64, multi_mon: bool) -> bool {
+    if !multi_mon || bar_mon == 0 || win_mon == 0 { return true }
+    win_mon == bar_mon
+}
+
+/// Pure AppBar top-edge reservation calculation: returns the new work-area top coordinate.
+@overflow(wrap)
+pub fn appbar_work_top(mon_top: i32, bar_h: i32) -> i32 { mon_top + std.num.max(bar_h, 0) }
 
 @derive(Copy)
 pub struct Bar {
     pub home: u64
     pub window: u64
+    pub extra_wins: marrow.Vein // up to 3 additional secondary-monitor bar HWNDs
+    pub extra_cnt: u32
+    pub appbar_active: bool
+    pub flyout: u64
+    pub flyout_open: bool
     pub dpi: i32
     pub w: i32
     pub h: i32
     pub flesh: visage.Flesh
+    pub words: litany.Litany
     pub fonts: marrow.Vein
     pub veil: visage.Veil
+    pub fly_veil: visage.Veil
     pub rect: marrow.Vein
     pub scratch: marrow.Vein
     pub hwnds: marrow.Vein
+    pub win_mons: marrow.Vein
     pub titles: marrow.Vein
     pub lens: marrow.Vein
     pub win_count: u32
@@ -43,9 +104,14 @@ pub struct Bar {
     pub mem: hemogram.Memory
     pub bat_pct: u32
     pub bat_ac: bool
+    pub vol_pct: i32
+    pub vol_muted: bool
+    pub bright_pct: i32
     pub year: u32
     pub mon: u32
     pub day: u32
+    pub cal_year: u32
+    pub cal_mon: u32
     pub hh: u32
     pub mm: u32
     pub looks_msg: u32
@@ -58,7 +124,14 @@ priv fn hi16(x: u64) -> i32 { ((x >> 16) & 0xFFFF).to_u16().to_i16().to_i32() }
 @overflow(wrap)
 priv fn Bar.px(b: Bar, v: i32) -> i32 { (v * b.dpi + 48) / 96 }
 @overflow(wrap)
-priv fn Bar.spoil(b: Bar) needs { visage.Gui } { let _ = visage.Gui.spoil(b.window, .None, 0) }
+priv fn Bar.spoil_all(b: Bar) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.spoil(b.window, .None, 0)
+    for i in 0..b.extra_cnt.to_u64() {
+        let eh = b.extra_wins.get64(i * 8)
+        if eh != 0 { let _ = visage.Gui.spoil(eh, .None, 0) }
+    }
+    if b.flyout_open && b.flyout != 0 { let _ = visage.Gui.spoil(b.flyout, .None, 0) }
+}
 
 @overflow(wrap)
 priv fn Bar.make_fonts(b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
@@ -66,43 +139,48 @@ priv fn Bar.make_fonts(b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, litan
         if b.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(b.fonts.get64(i * 8)) }
         let face = b.scratch; face.len = 0
         b.flesh.write_voice(mut face)
-        let sz: i32 = if i == 0 { 24 } else if i == 1 { 24 } else { 22 }
+        let sz: i32 = if i == 0 { 24 } else if i == 1 { 24 } else { 21 }
         let wt: i32 = if i == 1 { 600 } else { 400 }
         b.fonts.put64(i * 8, visage.Gui.font(0 - (sz * b.dpi + 96) / 192, 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
     }
 }
 
 @overflow(wrap)
-priv fn Bar.text_v(b: Bar, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, v: marrow.Vein) needs { std.Unsafe, visage.Gui } {
-    let _ = visage.Gui.select(b.veil.dc, b.fonts.get64(f * 8))
-    let _ = visage.Gui.text_colour(b.veil.dc, col)
+priv fn draw_v(dc: u64, b: Bar, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, v: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.select(dc, b.fonts.get64(f * 8))
+    let _ = visage.Gui.text_colour(dc, col)
     b.rect.put32(0, x.to_u32()); b.rect.put32(4, y.to_u32()); b.rect.put32(8, r.to_u32()); b.rect.put32(12, d.to_u32())
-    let _ = visage.Gui.draw_text(b.veil.dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(b.rect.base), how)
+    let _ = visage.Gui.draw_text(dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(b.rect.base), how)
 }
 
+// Tells: draw_s 0
 @overflow(wrap)
-priv fn Bar.text_s(b: Bar, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
-    let v = b.scratch; v.len = 0; v.write(s)
-    b.text_v(f, col, x, y, r, d, how, v)
+priv fn draw_s(dc: u64, b: Bar, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = b.scratch; v.len = 0; b.words.tell(mut v, s)
+    draw_v(dc, b, f, col, x, y, r, d, how, v)
 }
 
 @overflow(wrap)
 pub fn Bar.refresh(mut b: Bar) needs { marrow.Win, std.Unsafe, hemogram.Kernel, hemogram.MemApi, BarApi } {
-    b.win_count = BarApi.enum_wins(b.window, marrow.addr(b.hwnds.base), marrow.addr(b.titles.base), marrow.addr(b.lens.base), MAX_WINS.to_u32())
+    b.win_count = BarApi.enum_wins(b.window, marrow.addr(b.hwnds.base), marrow.addr(b.win_mons.base), marrow.addr(b.titles.base), marrow.addr(b.lens.base), MAX_WINS.to_u32())
     b.fg = BarApi.foreground()
     let _ = b.census.take(1000)
     let _ = b.mem.take()
-    // SYSTEMTIME (16 bytes): wYear @0, wMonth @2, wDay @6, wHour @8, wMinute @10
     BarApi.local_time(marrow.addr(b.rect.base + 64))
     b.year = b.rect.get16(64).to_u32()
     b.mon = b.rect.get16(66).to_u32()
     b.day = b.rect.get16(70).to_u32()
     b.hh = b.rect.get16(72).to_u32()
     b.mm = b.rect.get16(74).to_u32()
+    if b.cal_year == 0 { b.cal_year = b.year; b.cal_mon = b.mon }
     if BarApi.power_status(marrow.addr(b.rect.base + 96)) != 0 {
         b.bat_ac = b.rect.get8(96) == 1
         b.bat_pct = b.rect.get8(98).to_u32()
     }
+    let m: i32 = 0
+    let vol = BarApi.get_vol(mut m)
+    if vol >= 0 { b.vol_pct = vol; b.vol_muted = m != 0 }
+    b.bright_pct = BarApi.get_bright()
 }
 
 @overflow(wrap)
@@ -118,25 +196,45 @@ priv fn launch_sibling(name: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
 }
 
 @overflow(wrap)
-priv fn Bar.popup_start(b: Bar, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+priv fn Bar.toggle_flyout(mut b: Bar, anchor_h: u64, ax: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, BarApi } {
+    if b.flyout == 0 { return }
+    if b.flyout_open {
+        b.flyout_open = false
+        let _ = visage.Gui.show(b.flyout, 0)
+        b.fly_veil.thin()
+        return
+    }
+    b.cal_year = b.year; b.cal_mon = b.mon
+    let fw = b.px(320); let fh = b.px(354)
+    b.rect.put32(0, ax.to_u32()); b.rect.put32(4, b.h.to_u32())
+    let _ = BarApi.to_screen(anchor_h, marrow.addr(b.rect.base))
+    let sx = std.num.max(0, b.rect.get32(0).to_i32() - fw + b.px(40))
+    let sy = b.rect.get32(4).to_i32() + b.px(4)
+    let _ = visage.Gui.set_pos(b.flyout, 0xFFFF_FFFF_FFFF_FFFF, sx, sy, fw, fh, 0x40)
+    b.flyout_open = true
+    let _ = visage.Gui.spoil(b.flyout, .None, 0)
+}
+
+@overflow(wrap)
+priv fn Bar.popup_start(b: Bar, target_h: u64, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
     let menu = visage.Gui.new_menu()
     if menu == 0 { return }
     let v = b.scratch
-    v.len = 0; v.write("App Launcher (Familiar)"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
-    v.len = 0; v.write("File Manager (Vena)"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
-    v.len = 0; v.write("Task Manager (Pulse)"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
-    v.len = 0; v.write("Settings (Humours)"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
-    v.len = 0; v.write("Glass & Theme (Philtre)"); let _ = visage.Gui.add_item(menu, 0, 5, v.sealed())
-    v.len = 0; v.write("Accessories (Chirurgeon)"); let _ = visage.Gui.add_item(menu, 0, 6, v.sealed())
-    v.len = 0; v.write("Disk Map (Arteria)"); let _ = visage.Gui.add_item(menu, 0, 7, v.sealed())
-    v.len = 0; v.write("Media Bar (Banshee)"); let _ = visage.Gui.add_item(menu, 0, 8, v.sealed())
-    v.len = 0; v.write("Lyrics Overlay (Siren)"); let _ = visage.Gui.add_item(menu, 0, 9, v.sealed())
-    v.len = 0; v.write("Lock PC"); let _ = visage.Gui.add_item(menu, 0, 10, v.sealed())
+    v.len = 0; b.words.tell(mut v, "App Launcher (Familiar)"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
+    v.len = 0; b.words.tell(mut v, "File Manager (Vena)"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Task Manager (Pulse)"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Settings (Humours)"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Glass & Theme (Philtre)"); let _ = visage.Gui.add_item(menu, 0, 5, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Accessories (Chirurgeon)"); let _ = visage.Gui.add_item(menu, 0, 6, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Disk Map (Arteria)"); let _ = visage.Gui.add_item(menu, 0, 7, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Media Bar (Banshee)"); let _ = visage.Gui.add_item(menu, 0, 8, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Lyrics Overlay (Siren)"); let _ = visage.Gui.add_item(menu, 0, 9, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Lock PC"); let _ = visage.Gui.add_item(menu, 0, 10, v.sealed())
     b.rect.put32(0, x.to_u32()); b.rect.put32(4, b.h.to_u32())
-    let _ = BarApi.to_screen(b.window, marrow.addr(b.rect.base))
+    let _ = BarApi.to_screen(target_h, marrow.addr(b.rect.base))
     visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
-    let _ = BarApi.to_front(b.window)
-    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0)
+    let _ = BarApi.to_front(target_h)
+    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, target_h, 0)
     let _ = visage.Gui.drop_menu(menu)
     if pick == 1 { launch_sibling("familiar.exe") }
     else if pick == 2 { launch_sibling("vena.exe") }
@@ -151,44 +249,19 @@ priv fn Bar.popup_start(b: Bar, x: i32) needs { marrow.Win, std.Unsafe, visage.G
 }
 
 @overflow(wrap)
-priv fn Bar.popup_quick(b: Bar, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+priv fn Bar.popup_window(b: Bar, target_h: u64, wh: u64, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
     let menu = visage.Gui.new_menu()
     if menu == 0 { return }
     let v = b.scratch
-    v.len = 0; v.write("Date: "); v.write_u64(b.year.to_u64()); v.ink(45)
-    if b.mon < 10 { v.ink(48) }; v.write_u64(b.mon.to_u64()); v.ink(45)
-    if b.day < 10 { v.ink(48) }; v.write_u64(b.day.to_u64())
-    let _ = visage.Gui.add_item(menu, 1, 1, v.sealed()) // MF_GRAYED info header
-    v.len = 0; v.write("Open Task Manager (Pulse)"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
-    v.len = 0; v.write("Sound & Display Settings"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
-    v.len = 0; v.write("Glass & Theme Settings"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
-    v.len = 0; v.write("Lock Workstation"); let _ = visage.Gui.add_item(menu, 0, 5, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Switch to"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Minimize"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Maximize"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
+    v.len = 0; b.words.tell(mut v, "Close window"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
     b.rect.put32(0, x.to_u32()); b.rect.put32(4, b.h.to_u32())
-    let _ = BarApi.to_screen(b.window, marrow.addr(b.rect.base))
+    let _ = BarApi.to_screen(target_h, marrow.addr(b.rect.base))
     visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
-    let _ = BarApi.to_front(b.window)
-    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0)
-    let _ = visage.Gui.drop_menu(menu)
-    if pick == 2 { launch_sibling("pulse.exe") }
-    else if pick == 3 { launch_sibling("humours.exe") }
-    else if pick == 4 { launch_sibling("philtre.exe") }
-    else if pick == 5 { let _ = BarApi.lock_pc() }
-}
-
-@overflow(wrap)
-priv fn Bar.popup_window(b: Bar, wh: u64, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
-    let menu = visage.Gui.new_menu()
-    if menu == 0 { return }
-    let v = b.scratch
-    v.len = 0; v.write("Switch to"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
-    v.len = 0; v.write("Minimize"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
-    v.len = 0; v.write("Maximize"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
-    v.len = 0; v.write("Close window"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
-    b.rect.put32(0, x.to_u32()); b.rect.put32(4, b.h.to_u32())
-    let _ = BarApi.to_screen(b.window, marrow.addr(b.rect.base))
-    visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
-    let _ = BarApi.to_front(b.window)
-    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0)
+    let _ = BarApi.to_front(target_h)
+    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, target_h, 0)
     let _ = visage.Gui.drop_menu(menu)
     if pick == 1 { if BarApi.is_small(wh) != 0 { let _ = visage.Gui.show(wh, 9) }; let _ = BarApi.to_front(wh) }
     else if pick == 2 { let _ = visage.Gui.show(wh, 6) }
@@ -197,56 +270,150 @@ priv fn Bar.popup_window(b: Bar, wh: u64, x: i32) needs { marrow.Win, std.Unsafe
 }
 
 @overflow(wrap)
-priv fn Bar.paint(mut b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
-    let dc = visage.Gui.begin_paint(b.window, marrow.addr(b.rect.base + 128))
-    if b.w > 0 && b.h > 0 && b.veil.fit(dc, b.w, b.h) {
-        b.veil.block(0, 0, b.w, b.h, b.flesh.back)
-        b.veil.block(0, b.h - 1, b.w, b.h, b.flesh.line)
+priv fn Bar.paint_bar(mut b: Bar, target_h: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, BarApi } {
+    let dc = visage.Gui.begin_paint(target_h, marrow.addr(b.rect.base + 128))
+    let _ = visage.Gui.client(target_h, marrow.addr(b.rect.base + 32))
+    let bw_tot = b.rect.get32(40).to_i32()
+    let bh_tot = b.rect.get32(44).to_i32()
+    if bw_tot > 0 && bh_tot > 0 && b.veil.fit(dc, bw_tot, bh_tot) {
+        b.veil.block(0, 0, bw_tot, bh_tot, b.flesh.back)
+        b.veil.block(0, bh_tot - 1, bw_tot, bh_tot, b.flesh.line)
         let _ = visage.Gui.see_through(b.veil.dc, 1)
 
-        // Left: Start + quick-launch buttons
         let pad = b.px(6)
         let bw = b.px(64)
-        let bh = b.h - pad * 2
+        let bh = bh_tot - pad * 2
         for k in 0..4i32 {
             let x = pad + k * (bw + b.px(4))
             b.veil.round(x.to_f64(), pad.to_f64(), bw.to_f64(), bh.to_f64(), b.px(6).to_f64(), if k == 0 { b.flesh.accent } else { b.flesh.card() })
             let fg = if k == 0 { if visage.pale(b.flesh.accent) { 0x0011_1111 } else { 0x00FF_FFFF } } else { b.flesh.text }
-            if k == 0 { b.text_s(1, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Start") }
-            else if k == 1 { b.text_s(0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Files") }
-            else if k == 2 { b.text_s(0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Pulse") }
-            else { b.text_s(0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Prefs") }
+            if k == 0 { draw_s(b.veil.dc, b, 1, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Start") }
+            else if k == 1 { draw_s(b.veil.dc, b, 0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Files") }
+            else if k == 2 { draw_s(b.veil.dc, b, 0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Pulse") }
+            else { draw_s(b.veil.dc, b, 0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Prefs") }
         }
 
-        // Right: live telemetry + battery + clock (click for Quick Settings & Calendar)
-        let right_w = b.px(260)
-        let rx = b.w - right_w - pad
+        // Right: live telemetry + sound + battery + clock (click to open Quick Settings & Calendar flyout)
+        let right_w = b.px(320)
+        let rx = bw_tot - right_w - pad
         let s = b.scratch; s.len = 0
-        s.write("CPU "); s.write_u64((b.census.load / 1000).to_u64()); s.write("%  RAM "); s.write_u64((b.mem.used_pct / 1000).to_u64()); s.write("%")
+        s.write("CPU "); s.write_u64((b.census.load / 1000).to_u64()); s.write("%  RAM "); s.write_u64((b.mem.used_pct / 1000).to_u64()); s.write("%  Vol ")
+        if b.vol_muted { s.write("M") } else { s.write_u64(b.vol_pct.to_u64()); s.write("%") }
         if b.bat_pct <= 100 { s.write("  "); s.write_u64(b.bat_pct.to_u64()); s.write("%") }
         s.write("   ")
         if b.hh < 10 { s.ink(48) }; s.write_u64(b.hh.to_u64()); s.ink(58)
         if b.mm < 10 { s.ink(48) }; s.write_u64(b.mm.to_u64())
-        b.text_v(1, b.flesh.text, rx, 0, b.w - pad, b.h, DT_RIGHT, s)
+        draw_v(b.veil.dc, b, 1, b.flesh.text, rx, 0, bw_tot - pad, bh_tot, DT_RIGHT, s)
 
-        // Center: open window pills
         let cx = pad + 4 * (bw + b.px(4)) + b.px(8)
         let avail = std.num.max(rx - cx - b.px(8), 0)
         let pw = b.px(140)
-        let max_show = std.num.min(b.win_count.to_i32(), avail / (pw + b.px(4)))
-        for i in 0..max_show {
-            let x = cx + i * (pw + b.px(4))
+        let max_slots = avail / (pw + b.px(4))
+        let multi = b.extra_cnt > 0
+        let bar_mon = if multi { BarApi.win_mon(target_h) } else { 0 }
+        let slot: i32 = 0
+        for i in 0..b.win_count.to_i32() {
+            if slot >= max_slots { break }
+            let wm = b.win_mons.get64(i.to_u64() * 8)
+            if !window_on_bar(wm, bar_mon, multi) { continue }
+            let x = cx + slot * (pw + b.px(4))
             let wh = b.hwnds.get64(i.to_u64() * 8)
             let act = wh == b.fg
             b.veil.round(x.to_f64(), pad.to_f64(), pw.to_f64(), bh.to_f64(), b.px(6).to_f64(), if act { b.flesh.active } else { b.flesh.card() })
-            if act { b.veil.block(x + b.px(12), b.h - b.px(4), x + pw - b.px(12), b.h - b.px(2), b.flesh.accent) }
+            if act { b.veil.block(x + b.px(12), bh_tot - b.px(4), x + pw - b.px(12), bh_tot - b.px(2), b.flesh.accent) }
             let title = b.titles.window(i.to_u64() * 128, b.lens.get32(i.to_u64() * 4).to_u64())
-            b.text_v(if act { 1 } else { 0 }, if act { b.flesh.text } else { b.flesh.quiet }, x + b.px(8), pad, x + pw - b.px(8), pad + bh, DT_LEFT, title)
+            draw_v(b.veil.dc, b, if act { 1 } else { 0 }, if act { b.flesh.text } else { b.flesh.quiet }, x + b.px(8), pad, x + pw - b.px(8), pad + bh, DT_LEFT, title)
+            slot += 1
+        }
+        let _ = visage.Brushes.copy_over(dc, 0, 0, bw_tot, bh_tot, b.veil.dc, 0, 0, 0x00CC_0020)
+    }
+    let _ = visage.Gui.end_paint(target_h, marrow.addr(b.rect.base + 128))
+}
+
+@overflow(wrap)
+priv fn Bar.paint_flyout(mut b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let dc = visage.Gui.begin_paint(b.flyout, marrow.addr(b.rect.base + 128))
+    let _ = visage.Gui.client(b.flyout, marrow.addr(b.rect.base + 32))
+    let fw = b.rect.get32(40).to_i32()
+    let fh = b.rect.get32(44).to_i32()
+    if fw > 0 && fh > 0 && b.fly_veil.fit(dc, fw, fh) {
+        b.fly_veil.block(0, 0, fw, fh, b.flesh.back)
+        // Outer border
+        b.fly_veil.block(0, 0, fw, 1, b.flesh.line); b.fly_veil.block(0, fh - 1, fw, fh, b.flesh.line)
+        b.fly_veil.block(0, 0, 1, fh, b.flesh.line); b.fly_veil.block(fw - 1, 0, fw, fh, b.flesh.line)
+        let _ = visage.Gui.see_through(b.fly_veil.dc, 1)
+
+        let pad = b.px(14)
+        // 1. Volume slider
+        draw_s(b.fly_veil.dc, b, 1, b.flesh.text, pad, b.px(10), fw - b.px(80), b.px(32), DT_LEFT, "Volume")
+        let vs = b.scratch; vs.len = 0
+        if b.vol_muted { b.words.tell(mut vs, "Muted") } else { vs.write_u64(b.vol_pct.to_u64()); vs.ink(37) }
+        draw_v(b.fly_veil.dc, b, 2, b.flesh.accent, fw - b.px(80), b.px(10), fw - pad, b.px(32), DT_RIGHT, vs)
+        let sx0 = pad; let sx1 = fw - pad
+        let vy = b.px(36); let sh = b.px(10)
+        b.fly_veil.round(sx0.to_f64(), vy.to_f64(), (sx1 - sx0).to_f64(), sh.to_f64(), b.px(5).to_f64(), b.flesh.card())
+        let vfill = (sx1 - sx0) * (if b.vol_muted { 0 } else { b.vol_pct }) / 100
+        if vfill > 0 { b.fly_veil.round(sx0.to_f64(), vy.to_f64(), vfill.to_f64(), sh.to_f64(), b.px(5).to_f64(), b.flesh.accent) }
+
+        // 2. Brightness slider
+        draw_s(b.fly_veil.dc, b, 1, b.flesh.text, pad, b.px(56), fw - b.px(80), b.px(78), DT_LEFT, "Brightness")
+        let bs = b.scratch; bs.len = 0; bs.write_u64(b.bright_pct.to_u64()); bs.ink(37)
+        draw_v(b.fly_veil.dc, b, 2, b.flesh.accent, fw - b.px(80), b.px(56), fw - pad, b.px(78), DT_RIGHT, bs)
+        let by = b.px(82)
+        b.fly_veil.round(sx0.to_f64(), by.to_f64(), (sx1 - sx0).to_f64(), sh.to_f64(), b.px(5).to_f64(), b.flesh.card())
+        let bfill = (sx1 - sx0) * b.bright_pct / 100
+        if bfill > 0 { b.fly_veil.round(sx0.to_f64(), by.to_f64(), bfill.to_f64(), sh.to_f64(), b.px(5).to_f64(), b.flesh.accent) }
+
+        // 3. Calendar header + month nav (< YYYY-MM >)
+        let cy0 = b.px(108)
+        b.fly_veil.block(pad, cy0 - b.px(6), fw - pad, cy0 - b.px(5), b.flesh.line)
+        let hdr = b.scratch; hdr.len = 0; hdr.write_u64(b.cal_year.to_u64()); hdr.ink(45)
+        if b.cal_mon < 10 { hdr.ink(48) }; hdr.write_u64(b.cal_mon.to_u64())
+        draw_v(b.fly_veil.dc, b, 1, b.flesh.text, pad + b.px(32), cy0, fw - pad - b.px(32), cy0 + b.px(26), DT_CENTER, hdr)
+        b.fly_veil.round(pad.to_f64(), cy0.to_f64(), b.px(26).to_f64(), b.px(24).to_f64(), b.px(4).to_f64(), b.flesh.card())
+        draw_s(b.fly_veil.dc, b, 1, b.flesh.text, pad, cy0, pad + b.px(26), cy0 + b.px(24), DT_CENTER, "<")
+        b.fly_veil.round((fw - pad - b.px(26)).to_f64(), cy0.to_f64(), b.px(26).to_f64(), b.px(24).to_f64(), b.px(4).to_f64(), b.flesh.card())
+        draw_s(b.fly_veil.dc, b, 1, b.flesh.text, fw - pad - b.px(26), cy0, fw - pad, cy0 + b.px(24), DT_CENTER, ">")
+
+        // Weekday strip + 6x7 day grid
+        let cw = (fw - pad * 2) / 7
+        let wy = cy0 + b.px(30)
+        let dnames: str = "MoTuWeThFrSaSu"
+        for wd in 0..7i32 {
+            let ds = b.scratch; ds.len = 0
+            ds.ink(dnames.byte((wd * 2).to_u64()).to_u16()); ds.ink(dnames.byte((wd * 2 + 1).to_u64()).to_u16())
+            draw_v(b.fly_veil.dc, b, 2, b.flesh.quiet, pad + wd * cw, wy, pad + (wd + 1) * cw, wy + b.px(22), DT_CENTER, ds)
+        }
+        let first_wd = weekday_mon0(b.cal_year, b.cal_mon, 1).to_i32()
+        let dim = days_in_month(b.cal_year, b.cal_mon).to_i32()
+        let gy = wy + b.px(24)
+        let gh = b.px(24)
+        for day in 1..=dim {
+            let slot = first_wd + day - 1
+            let row = slot / 7; let col = slot % 7
+            let dx = pad + col * cw; let dy = gy + row * gh
+            let is_today = b.cal_year == b.year && b.cal_mon == b.mon && day.to_u32() == b.day
+            if is_today {
+                b.fly_veil.round((dx + b.px(2)).to_f64(), (dy + 1).to_f64(), (cw - b.px(4)).to_f64(), (gh - 2).to_f64(), b.px(5).to_f64(), b.flesh.accent)
+            }
+            let ds = b.scratch; ds.len = 0; ds.write_u64(day.to_u64())
+            let col_t = if is_today { if visage.pale(b.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { b.flesh.text }
+            draw_v(b.fly_veil.dc, b, if is_today { 1 } else { 2 }, col_t, dx, dy, dx + cw, dy + gh, DT_CENTER, ds)
         }
 
-        let _ = visage.Brushes.copy_over(dc, 0, 0, b.w, b.h, b.veil.dc, 0, 0, 0x00CC_0020)
+        // Bottom quick buttons: Pulse | Settings | Lock
+        let qy = fh - b.px(38); let qh = b.px(28)
+        let qw = (fw - pad * 2 - b.px(12)) / 3
+        for qi in 0..3i32 {
+            let qx = pad + qi * (qw + b.px(6))
+            b.fly_veil.round(qx.to_f64(), qy.to_f64(), qw.to_f64(), qh.to_f64(), b.px(5).to_f64(), b.flesh.card())
+            if qi == 0 { draw_s(b.fly_veil.dc, b, 2, b.flesh.text, qx, qy, qx + qw, qy + qh, DT_CENTER, "Pulse") }
+            else if qi == 1 { draw_s(b.fly_veil.dc, b, 2, b.flesh.text, qx, qy, qx + qw, qy + qh, DT_CENTER, "Settings") }
+            else { draw_s(b.fly_veil.dc, b, 2, b.flesh.accent, qx, qy, qx + qw, qy + qh, DT_CENTER, "Lock PC") }
+        }
+        let _ = visage.Brushes.copy_over(dc, 0, 0, fw, fh, b.fly_veil.dc, 0, 0, 0x00CC_0020)
     }
-    let _ = visage.Gui.end_paint(b.window, marrow.addr(b.rect.base + 128))
+    let _ = visage.Gui.end_paint(b.flyout, marrow.addr(b.rect.base + 128))
 }
 
 @c_fn("nf_proc")
@@ -254,46 +421,100 @@ priv fn Bar.paint(mut b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, visage
 pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
     provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, litany.Choir, hemogram.Kernel, hemogram.MemApi, BarApi } {
         if m == 0x14 { return 1 }
-        if m == 2 { visage.Gui.quit(0); return 0 }
         let at = visage.Gui.get_long(h, -21)
         if at == 0 { return visage.Gui.usual(h, m, w, l) }
-        let home = std.ffi.MutPtr.from_raw<Bar>(at)
-        let b = home.read()
+        let kind = std.ffi.MutPtr.from_raw<u64>(at).read()
+        let bar_ptr = std.ffi.MutPtr.from_raw<Bar>(std.ffi.MutPtr.from_raw<u64>(at + 8).read())
+        let b = bar_ptr.read()
+        if m == 2 && kind == KIND_BAR && h == b.window {
+            if b.appbar_active {
+                BarApi.appbar_remove(b.window)
+                for i in 0..b.extra_cnt.to_u64() { BarApi.appbar_remove(b.extra_wins.get64(i * 8)) }
+            }
+            visage.Gui.quit(0); return 0
+        }
+
         let out: u64 = USUALLY
-        if m == 5 { b.w = low16(l); b.h = hi16(l); b.spoil(); out = 0 }
-        else if m == 15 { b.paint(); out = 0 }
-        else if m == 0x113 && w == TIMER_BAR { b.refresh(); b.spoil(); out = 0 }
-        else if m == 0x201 || m == 0x204 {
-            let x = low16(l)
-            let right = m == 0x204
-            let pad = b.px(6); let bw = b.px(64)
-            let right_w = b.px(260); let rx = b.w - right_w - pad
-            if x >= rx {
-                b.popup_quick(x)
-            } else if x < pad + 4 * (bw + b.px(4)) {
-                let k = (x - pad) / (bw + b.px(4))
-                if k == 0 { b.popup_start(pad) }
-                else if k == 1 { launch_sibling("vena.exe") }
-                else if k == 2 { launch_sibling("pulse.exe") }
-                else if k == 3 { launch_sibling("humours.exe") }
-            } else {
-                let cx = pad + 4 * (bw + b.px(4)) + b.px(8)
-                let pw = b.px(140)
-                let idx = (x - cx) / (pw + b.px(4))
-                if idx >= 0 && idx.to_u32() < b.win_count {
-                    let wh = b.hwnds.get64(idx.to_u64() * 8)
-                    if right {
-                        b.popup_window(wh, x)
+        if kind == KIND_FLYOUT {
+            if m == 15 { b.paint_flyout(); out = 0 }
+            else if m == 0x201 {
+                let x = low16(l); let y = hi16(l)
+                let _ = visage.Gui.client(h, marrow.addr(b.rect.base + 32))
+                let fw = b.rect.get32(40).to_i32(); let fh = b.rect.get32(44).to_i32()
+                let pad = b.px(14)
+                if y >= b.px(8) && y < b.px(52) {
+                    if y < b.px(32) && x >= fw - b.px(80) {
+                        b.vol_muted = !b.vol_muted
+                        let _ = BarApi.set_vol(-1, if b.vol_muted { 1 } else { 0 })
                     } else {
-                        if BarApi.is_small(wh) != 0 { let _ = visage.Gui.show(wh, 9) }
-                        let _ = BarApi.to_front(wh)
+                        b.vol_pct = slider_pct(x, pad, fw - pad, 0)
+                        b.vol_muted = false
+                        let _ = BarApi.set_vol(b.vol_pct, 0)
+                    }
+                    b.spoil_all()
+                } else if y >= b.px(54) && y < b.px(98) {
+                    b.bright_pct = slider_pct(x, pad, fw - pad, 20)
+                    let _ = BarApi.set_bright(b.bright_pct)
+                    b.spoil_all()
+                } else if y >= b.px(104) && y < b.px(136) {
+                    if x < pad + b.px(34) {
+                        if b.cal_mon == 1 { b.cal_mon = 12; b.cal_year -= 1 } else { b.cal_mon -= 1 }
+                        b.spoil_all()
+                    } else if x >= fw - pad - b.px(34) {
+                        if b.cal_mon == 12 { b.cal_mon = 1; b.cal_year += 1 } else { b.cal_mon += 1 }
+                        b.spoil_all()
+                    }
+                } else if y >= fh - b.px(40) {
+                    let qw = (fw - pad * 2 - b.px(12)) / 3
+                    let qi = (x - pad) / std.num.max(qw + b.px(6), 1)
+                    if qi == 0 { launch_sibling("pulse.exe") }
+                    else if qi == 1 { launch_sibling("humours.exe") }
+                    else if qi == 2 { let _ = BarApi.lock_pc() }
+                    b.toggle_flyout(b.window, 0)
+                }
+                out = 0
+            } else if m == 0x100 && w == 27 { b.toggle_flyout(b.window, 0); out = 0 }
+        } else {
+            if m == 5 { if h == b.window { b.w = low16(l); b.h = hi16(l) }; let _ = visage.Gui.spoil(h, .None, 0); out = 0 }
+            else if m == 15 { b.paint_bar(h); out = 0 }
+            else if m == 0x113 && w == TIMER_BAR { b.refresh(); b.spoil_all(); out = 0 }
+            else if m == 0x201 || m == 0x204 {
+                let x = low16(l); let right = m == 0x204
+                let _ = visage.Gui.client(h, marrow.addr(b.rect.base + 32))
+                let bw_tot = b.rect.get32(40).to_i32()
+                let pad = b.px(6); let bw = b.px(64)
+                let right_w = b.px(320); let rx = bw_tot - right_w - pad
+                if x >= rx {
+                    b.toggle_flyout(h, x)
+                } else if x < pad + 4 * (bw + b.px(4)) {
+                    let k = (x - pad) / (bw + b.px(4))
+                    if k == 0 { b.popup_start(h, pad) }
+                    else if k == 1 { launch_sibling("vena.exe") }
+                    else if k == 2 { launch_sibling("pulse.exe") }
+                    else if k == 3 { launch_sibling("humours.exe") }
+                } else {
+                    let cx = pad + 4 * (bw + b.px(4)) + b.px(8)
+                    let pw = b.px(140)
+                    let target_slot = (x - cx) / (pw + b.px(4))
+                    let multi = b.extra_cnt > 0
+                    let bar_mon = if multi { BarApi.win_mon(h) } else { 0 }
+                    let cur_slot: i32 = 0
+                    for i in 0..b.win_count.to_i32() {
+                        if !window_on_bar(b.win_mons.get64(i.to_u64() * 8), bar_mon, multi) { continue }
+                        if cur_slot == target_slot {
+                            let wh = b.hwnds.get64(i.to_u64() * 8)
+                            if right { b.popup_window(h, wh, x) }
+                            else { if BarApi.is_small(wh) != 0 { let _ = visage.Gui.show(wh, 9) }; let _ = BarApi.to_front(wh) }
+                            break
+                        }
+                        cur_slot += 1
                     }
                 }
-            }
-            out = 0
-        } else if m == 0x100 && w == 27 { let _ = visage.Gui.destroy(h); out = 0 }
-        else if m == b.looks_msg && b.looks_msg != 0 { b.flesh = visage.Flesh.wear(); b.make_fonts(); b.spoil(); out = 0 }
-        home.write(b)
+                out = 0
+            } else if m == 0x100 && w == 27 { let _ = visage.Gui.destroy(b.window); out = 0 }
+            else if m == b.looks_msg && b.looks_msg != 0 { b.flesh = visage.Flesh.wear(); b.make_fonts(); b.spoil_all(); out = 0 }
+        }
+        bar_ptr.write(b)
         if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
     }
 }
@@ -301,49 +522,111 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
 @overflow(wrap)
 pub fn main() -> u8 {
     provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, hemogram.Kernel, hemogram.MemApi, BarApi } {
-        let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileDiadem")
-        let _ = BarApi.mutex(0, 0, mn.sealed())
-        let exists = marrow.Win.last_error() == 183
-        mn.close()
-        if exists { return 0 }
+        let line = marrow.command_line()
+        let at: u64 = 0; let _ = marrow.next_word(line, mut at)
+        let arg = marrow.next_word(line, mut at)
+        let demo_flyout = marrow.one_of(arg, "--demo-flyout")
+        let no_appbar = demo_flyout || marrow.one_of(arg, "--no-appbar")
+
+        if !demo_flyout {
+            let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileDiadem")
+            let _ = BarApi.mutex(0, 0, mn.sealed())
+            let exists = marrow.Win.last_error() == 183
+            mn.close()
+            if exists { return 0 }
+        }
 
         let _ = visage.Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
         let cls = marrow.Vein.open(64); cls.write("Diadem")
         let module = visage.Gui.module(.None)
         let _ = visage.Gui.register(visage.Class { style: 0, proc: visage.Gui.proc_at(), extra: 0, window_extra: 0, module, icon: visage.Gui.icon(module, 1), cursor: visage.Gui.cursor(0, 32_512), brush: 0, menu: 0, name: cls.base })
-        let sw = BarApi.metrics(0)
-        let h = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, 0, 0, sw, 40, 0, 0, module, 0)
-        cls.close()
-        if h == 0 { return 1 }
 
+        // Enumerate up to 4 monitors
+        let mons = marrow.Vein.open(128); let _ = mons.grow(64)
+        let mcnt = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)
+        let x0 = if mcnt > 0 { mons.get32(0).to_i32() } else { 0 }
+        let y0 = if mcnt > 0 { mons.get32(4).to_i32() } else { 0 }
+        let sw = if mcnt > 0 { mons.get32(8).to_i32() - x0 } else { BarApi.metrics(0) }
+
+        let h = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, x0, y0, sw, 40, 0, 0, module, 0)
+        if h == 0 { cls.close(); return 1 }
         let dpi = visage.Gui.dpi(h).to_i32()
         let bar_h = (40 * dpi + 48) / 96
-        let _ = visage.Gui.set_pos(h, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, sw, bar_h, 0x40)
+        let _ = visage.Gui.set_pos(h, 0xFFFF_FFFF_FFFF_FFFF, x0, y0, sw, bar_h, if demo_flyout { 0 } else { 0x40 })
 
         let home_v = marrow.Vein.open(4096); let _ = home_v.grow(4096)
+        let tag_bar = marrow.Vein.open(32); let _ = tag_bar.grow(16)
+        tag_bar.put64(0, KIND_BAR); tag_bar.put64(8, home_v.base)
+        let tag_fly = marrow.Vein.open(32); let _ = tag_fly.grow(16)
+        tag_fly.put64(0, KIND_FLYOUT); tag_fly.put64(8, home_v.base)
+
+        // Create secondary monitor bars (monitors 1..mcnt-1)
+        let extra = marrow.Vein.open(64); let _ = extra.grow(32)
+        let ecnt: u32 = 0
+        if !demo_flyout && mcnt > 1 {
+            for mi in 1..mcnt {
+                let mx = mons.get32((mi * 16).to_u64()).to_i32()
+                let my = mons.get32((mi * 16 + 4).to_u64()).to_i32()
+                let mw = mons.get32((mi * 16 + 8).to_u64()).to_i32() - mx
+                let eh = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, mx, my, mw, bar_h, 0, 0, module, 0)
+                if eh != 0 {
+                    let _ = visage.Gui.set_long(eh, -21, tag_bar.base)
+                    if !no_appbar { let _ = BarApi.appbar_set(eh, mx, my, mw, bar_h) }
+                    extra.put64(ecnt.to_u64() * 8, eh)
+                    ecnt += 1
+                }
+            }
+        }
+        mons.close()
+
+        // Create Quick Settings + Calendar flyout window
+        let fly_h = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, 40, 48, 320, 354, 0, 0, module, 0)
+        let _ = visage.Gui.set_long(fly_h, -21, tag_fly.base)
+        cls.close()
+
         let rect_v = marrow.Vein.open(4096); let _ = rect_v.grow(256)
         let fonts_v = marrow.Vein.open(64); let _ = fonts_v.grow(64)
         let hwnds = marrow.Vein.open(512); let _ = hwnds.grow(MAX_WINS * 8)
+        let win_mons = marrow.Vein.open(512); let _ = win_mons.grow(MAX_WINS * 8)
         let titles = marrow.Vein.open(4096); let _ = titles.grow(MAX_WINS * 128)
         let lens = marrow.Vein.open(256); let _ = lens.grow(MAX_WINS * 4)
 
         let b = Bar {
-            home: home_v.base, window: h, dpi, w: sw, h: bar_h,
-            flesh: visage.Flesh.wear(), fonts: fonts_v, veil: visage.Veil.none(),
+            home: home_v.base, window: h, extra_wins: extra, extra_cnt: ecnt, appbar_active: !no_appbar,
+            flyout: fly_h, flyout_open: demo_flyout,
+            dpi, w: sw, h: bar_h,
+            flesh: visage.Flesh.wear(), words: litany.Litany.open(),
+            fonts: fonts_v, veil: visage.Veil.none(), fly_veil: visage.Veil.none(),
             rect: rect_v, scratch: marrow.Vein.open(16_384),
-            hwnds, titles, lens, win_count: 0, fg: 0,
+            hwnds, win_mons, titles, lens, win_count: 0, fg: 0,
             census: hemogram.Census.new(), mem: hemogram.Memory.new(),
-            bat_pct: 255, bat_ac: true, year: 2026, mon: 1, day: 1, hh: 0, mm: 0,
+            bat_pct: 255, bat_ac: true, vol_pct: 80, vol_muted: false, bright_pct: 100,
+            year: 2026, mon: 12, day: 31, cal_year: 0, cal_mon: 0, hh: 0, mm: 0,
             looks_msg: visage.omen(h, "WinRustStyleChanged"),
         }
         visage.inherit()
         b.make_fonts()
         b.refresh()
         std.ffi.MutPtr.from_raw<Bar>(b.home).write(b)
-        let _ = visage.Gui.set_long(h, -21, b.home)
+        let _ = visage.Gui.set_long(h, -21, tag_bar.base)
         let _ = visage.Gui.timer(h, TIMER_BAR, 1000, 0)
-        let _ = visage.Gui.show(h, 4)
-        let _ = visage.Gui.paint_now(h)
+        if demo_flyout {
+            let fw = b.px(320); let fh = b.px(354)
+            let _ = visage.Gui.set_pos(fly_h, 0xFFFF_FFFF_FFFF_FFFF, 40, 48, fw, fh, 0x40)
+            let _ = visage.Gui.show(fly_h, 4)
+            let _ = visage.Gui.paint_now(fly_h)
+        } else {
+            if !no_appbar {
+                let _ = BarApi.appbar_set(h, x0, y0, sw, bar_h)
+            }
+            let _ = visage.Gui.show(h, 4)
+            let _ = visage.Gui.paint_now(h)
+            for i in 0..ecnt.to_u64() {
+                let eh = extra.get64(i * 8)
+                let _ = visage.Gui.show(eh, 4)
+                let _ = visage.Gui.paint_now(eh)
+            }
+        }
         visage.live()
         0
     }

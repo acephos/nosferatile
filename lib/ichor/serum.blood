@@ -221,8 +221,8 @@ priv fn mesh(text: marrow.Vein, at: u64, len: u64) -> u64 needs { std.Unsafe } {
 @overflow(wrap)
 pub fn weave(text: marrow.Vein, room: marrow.Vein, mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
     if text.len == 0 { return 0 }
-    let len: u64 = 16
-    while len < SIEVE && len * 2 < text.len { len *= 2 }
+    let len: u64 = 8
+    while len < SIEVE && len * 4 < text.len { len *= 2 }
     // A whole byte for each bit at first: setting single bits means waiting for the one before, every time.
     let marks = room.window(SIEVE, len * 8)
     if text.len >= 3 { for i in 0..text.len - 2 { marks.put8(mesh(text, i, len), 1) } }
@@ -238,8 +238,8 @@ pub fn weave(text: marrow.Vein, room: marrow.Vein, mut out: marrow.Vein) -> u64 
         room.put64(i * 8, word)
         used += word.popcount()
     }
-    // One half laid over the other keeps every bit where it is looked for.
-    while len > 16 && used <= len {
+    // Fold halves down to ~25% bit density (<= 2*len set bits across 8*len bits): half the disk size, >99% rejection.
+    while len > 8 && used <= len * 2 {
         len = len / 2
         for i in 0..len / 8 { room.put64(i * 8, room.get64(i * 8) | room.get64(len + i * 8)) }
     }

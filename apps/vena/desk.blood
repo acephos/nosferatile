@@ -78,6 +78,11 @@ pub extern service Shell {
     fn changed(folder: Option<marrow.Addr>) = "vn_changed"
     fn empty_bin(h: u64) -> i32 = "vn_empty_bin"
     fn pick(h: u64, files: u32, out: Option<marrow.Addr>, most: u32) -> u32 = "vn_pick"
+    fn monitors(out: Option<marrow.Addr>, max_n: i32) -> i32 = "vn_monitors"
+    fn desk_window(x: i32, y: i32, w: i32, h: i32) -> u64 = "vn_desk_window"
+    fn draw_icon(dc: u64, icon: u64, x: i32, y: i32, sz: i32) = "vn_draw_icon"
+    fn wallpaper(w: i32, h: i32) -> u64 = "vn_wallpaper"
+    fn wallpaper_async(hwnd: u64, path: Option<marrow.Addr>, w: i32, h: i32) = "vn_wallpaper_async"
 }
 
 /// A path that Windows knows by a number, see `vn_known`; empty when there is none.

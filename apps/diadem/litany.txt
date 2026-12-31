@@ -1,0 +1,386 @@
+# Translations for diadem (15 languages: English + 14 translated).
+# Translations were generated automatically and have not been human-reviewed.
+
+App Launcher (Familiar)
+  ru Запуск программ (Familiar)
+  ja アプリランチャー (Familiar)
+  pt Lançador (Familiar)
+  zh 应用启动器 (Familiar)
+  cs Spouštěč (Familiar)
+  es Lanzador (Familiar)
+  de App-Starter (Familiar)
+  fr Lanceur (Familiar)
+  tr Başlatıcı (Familiar)
+  tw 應用程式啟動器 (Familiar)
+  ko 앱 런처 (Familiar)
+  uk Запуск програм (Familiar)
+  ar مشغّل التطبيقات (Familiar)
+  pl Uruchamiacz (Familiar)
+
+File Manager (Vena)
+  ru Файловый менеджер (Vena)
+  ja ファイルマネージャー (Vena)
+  pt Gerenciador de arquivos (Vena)
+  zh 文件管理器 (Vena)
+  cs Správce souborů (Vena)
+  es Gestor de archivos (Vena)
+  de Dateimanager (Vena)
+  fr Gestionnaire de fichiers (Vena)
+  tr Dosya Yöneticisi (Vena)
+  tw 檔案管理員 (Vena)
+  ko 파일 관리자 (Vena)
+  uk Файловий менеджер (Vena)
+  ar مدير الملفات (Vena)
+  pl Menedżer plików (Vena)
+
+Task Manager (Pulse)
+  ru Диспетчер задач (Pulse)
+  ja タスクマネージャー (Pulse)
+  pt Gerenciador de tarefas (Pulse)
+  zh 任务管理器 (Pulse)
+  cs Správce úloh (Pulse)
+  es Administrador de tareas (Pulse)
+  de Task-Manager (Pulse)
+  fr Gestionnaire des tâches (Pulse)
+  tr Görev Yöneticisi (Pulse)
+  tw 工作管理員 (Pulse)
+  ko 작업 관리자 (Pulse)
+  uk Диспетчер завдань (Pulse)
+  ar مدير المهام (Pulse)
+  pl Menedżer zadań (Pulse)
+
+Settings (Humours)
+  ru Настройки (Humours)
+  ja 設定 (Humours)
+  pt Configurações (Humours)
+  zh 设置 (Humours)
+  cs Nastavení (Humours)
+  es Configuración (Humours)
+  de Einstellungen (Humours)
+  fr Paramètres (Humours)
+  tr Ayarlar (Humours)
+  tw 設定 (Humours)
+  ko 설정 (Humours)
+  uk Налаштування (Humours)
+  ar الإعدادات (Humours)
+  pl Ustawienia (Humours)
+
+Glass & Theme (Philtre)
+  ru Стекло и тема (Philtre)
+  ja ガラスとテーマ (Philtre)
+  pt Vidro e tema (Philtre)
+  zh 玻璃与主题 (Philtre)
+  cs Sklo a motiv (Philtre)
+  es Cristal y tema (Philtre)
+  de Glas & Design (Philtre)
+  fr Verre et thème (Philtre)
+  tr Cam ve tema (Philtre)
+  tw 玻璃與主題 (Philtre)
+  ko 유리 및 테마 (Philtre)
+  uk Скло та тема (Philtre)
+  ar الزجاج والسمة (Philtre)
+  pl Szkło i motyw (Philtre)
+
+Accessories (Chirurgeon)
+  ru Инструменты (Chirurgeon)
+  ja アクセサリ (Chirurgeon)
+  pt Acessórios (Chirurgeon)
+  zh 附件工具 (Chirurgeon)
+  cs Příslušenství (Chirurgeon)
+  es Accesorios (Chirurgeon)
+  de Zubehör (Chirurgeon)
+  fr Accessoires (Chirurgeon)
+  tr Araçlar (Chirurgeon)
+  tw 附屬工具 (Chirurgeon)
+  ko 보조 도구 (Chirurgeon)
+  uk Інструменти (Chirurgeon)
+  ar الأدوات (Chirurgeon)
+  pl Akcesoria (Chirurgeon)
+
+Disk Map (Arteria)
+  ru Карта диска (Arteria)
+  ja ディスクマップ (Arteria)
+  pt Mapa de disco (Arteria)
+  zh 磁盘空间图 (Arteria)
+  cs Mapa disku (Arteria)
+  es Mapa de disco (Arteria)
+  de Datenträgerkarte (Arteria)
+  fr Carte du disque (Arteria)
+  tr Disk haritası (Arteria)
+  tw 磁碟空間圖 (Arteria)
+  ko 디스크 맵 (Arteria)
+  uk Карта диска (Arteria)
+  ar خريطة القرص (Arteria)
+  pl Mapa dysku (Arteria)
+
+Media Bar (Banshee)
+  ru Медиапанель (Banshee)
+  ja メディアバー (Banshee)
+  pt Barra de mídia (Banshee)
+  zh 媒体栏 (Banshee)
+  cs Panel médií (Banshee)
+  es Barra multimedia (Banshee)
+  de Medienleiste (Banshee)
+  fr Barre média (Banshee)
+  tr Medya çubuğu (Banshee)
+  tw 媒體列 (Banshee)
+  ko 미디어 바 (Banshee)
+  uk Медіапанель (Banshee)
+  ar شريط الوسائط (Banshee)
+  pl Pasek mediów (Banshee)
+
+Lyrics Overlay (Siren)
+  ru Текст песни (Siren)
+  ja 歌詞オーバーレイ (Siren)
+  pt Letras (Siren)
+  zh 歌词悬浮 (Siren)
+  cs Texty písní (Siren)
+  es Letras (Siren)
+  de Liedtexte (Siren)
+  fr Paroles (Siren)
+  tr Şarkı sözleri (Siren)
+  tw 歌詞覆蓋 (Siren)
+  ko 가사 오버레이 (Siren)
+  uk Текст пісні (Siren)
+  ar كلمات الأغاني (Siren)
+  pl Teksty piosenek (Siren)
+
+Lock PC
+  ru Блокировка
+  ja ロック
+  pt Bloquear
+  zh 锁定电脑
+  cs Zamknout
+  es Bloquear
+  de Sperren
+  fr Verrouiller
+  tr Kilitle
+  tw 鎖定電腦
+  ko 잠금
+  uk Заблокувати
+  ar قفل الجهاز
+  pl Zablokuj
+
+Switch to
+  ru Перейти
+  ja 切り替え
+  pt Alternar
+  zh 切换到
+  cs Přepnout na
+  es Cambiar a
+  de Wechseln zu
+  fr Basculer vers
+  tr Geçiş yap
+  tw 切換至
+  ko 전환
+  uk Перейти
+  ar التبديل إلى
+  pl Przełącz na
+
+Minimize
+  ru Свернуть
+  ja 最小化
+  pt Minimizar
+  zh 最小化
+  cs Minimalizovat
+  es Minimizar
+  de Minimieren
+  fr Réduire
+  tr Küçült
+  tw 最小化
+  ko 최소화
+  uk Згорнути
+  ar تصغير
+  pl Minimalizuj
+
+Maximize
+  ru Развернуть
+  ja 最大化
+  pt Maximizar
+  zh 最大化
+  cs Maximalizovat
+  es Maximizar
+  de Maximieren
+  fr Agrandir
+  tr Büyüt
+  tw 最大化
+  ko 최대화
+  uk Розгорнути
+  ar تكبير
+  pl Maksymalizuj
+
+Close window
+  ru Закрыть окно
+  ja ウィンドウを閉じる
+  pt Fechar janela
+  zh 关闭窗口
+  cs Zavřít okno
+  es Cerrar ventana
+  de Fenster schließen
+  fr Fermer la fenêtre
+  tr Pencereyi kapat
+  tw 關閉視窗
+  ko 창 닫기
+  uk Закрити вікно
+  ar إغلاق النافذة
+  pl Zamknij okno
+
+Start
+  ru Пуск
+  ja スタート
+  pt Iniciar
+  zh 开始
+  cs Start
+  es Inicio
+  de Start
+  fr Démarrer
+  tr Başlat
+  tw 開始
+  ko 시작
+  uk Пуск
+  ar ابدأ
+  pl Start
+
+Files
+  ru Файлы
+  ja ファイル
+  pt Arquivos
+  zh 文件
+  cs Soubory
+  es Archivos
+  de Dateien
+  fr Fichiers
+  tr Dosyalar
+  tw 檔案
+  ko 파일
+  uk Файли
+  ar الملفات
+  pl Pliki
+
+Pulse
+  ru Pulse
+  ja Pulse
+  pt Pulse
+  zh Pulse
+  cs Pulse
+  es Pulse
+  de Pulse
+  fr Pulse
+  tr Pulse
+  tw Pulse
+  ko Pulse
+  uk Pulse
+  ar Pulse
+  pl Pulse
+
+Prefs
+  ru Настр.
+  ja 設定
+  pt Prefs
+  zh 设置
+  cs Nastav.
+  es Prefs
+  de Einst.
+  fr Préfs
+  tr Ayar
+  tw 設定
+  ko 설정
+  uk Налашт.
+  ar إعدادات
+  pl Ustaw.
+
+Volume
+  ru Громкость
+  ja 音量
+  pt Volume
+  zh 音量
+  cs Hlasitost
+  es Volumen
+  de Lautstärke
+  fr Volume
+  tr Ses
+  tw 音量
+  ko 음량
+  uk Гучність
+  ar الصوت
+  pl Głośność
+
+Muted
+  ru Без звука
+  ja ミュート
+  pt Mudo
+  zh 已静音
+  cs Ztlumeno
+  es Silenciado
+  de Stumm
+  fr Muet
+  tr Sessiz
+  tw 已靜音
+  ko 음소거
+  uk Без звуку
+  ar مكتوم
+  pl Wyciszono
+
+Brightness
+  ru Яркость
+  ja 明るさ
+  pt Brilho
+  zh 亮度
+  cs Jas
+  es Brillo
+  de Helligkeit
+  fr Luminosité
+  tr Parlaklık
+  tw 亮度
+  ko 밝기
+  uk Яскравість
+  ar السطوع
+  pl Jasność
+
+<
+  ru <
+  ja <
+  pt <
+  zh <
+  cs <
+  es <
+  de <
+  fr <
+  tr <
+  tw <
+  ko <
+  uk <
+  ar <
+  pl <
+
+>
+  ru >
+  ja >
+  pt >
+  zh >
+  cs >
+  es >
+  de >
+  fr >
+  tr >
+  tw >
+  ko >
+  uk >
+  ar >
+  pl >
+
+Settings
+  ru Настройки
+  ja 設定
+  pt Config.
+  zh 设置
+  cs Nastavení
+  es Ajustes
+  de Einstell.
+  fr Paramètres
+  tr Ayarlar
+  tw 設定
+  ko 설정
+  uk Налашт.
+  ar الإعدادات
+  pl Ustawienia

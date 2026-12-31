@@ -105,7 +105,7 @@ priv fn letter(d: u8) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
     v
 }
 
-/// Whether a service can keep an index of this drive.
+/// Whether a service can keep an index of this drive (NTFS or ReFS).
 @overflow(wrap)
 priv fn fit(drive: u8) -> bool needs { marrow.Win, std.Unsafe, Pipe } {
     if !fixed(drive) { return false }
@@ -113,7 +113,7 @@ priv fn fit(drive: u8) -> bool needs { marrow.Win, std.Unsafe, Pipe } {
     root.write(":\\")
     let kind = marrow.Vein.open(256)
     let _ = kind.grow(64)
-    let ok = marrow.Win.volume(root.sealed(), .None, 0, .None, .None, .None, marrow.addr(kind.base), 16) != 0 && kind.get16(0) == 78 && kind.get16(2) == 84 && kind.get16(4) == 70 && kind.get16(6) == 83
+    let ok = marrow.Win.volume(root.sealed(), .None, 0, .None, .None, .None, marrow.addr(kind.base), 16) != 0 && ((kind.get16(0) == 78 && kind.get16(2) == 84 && kind.get16(4) == 70 && kind.get16(6) == 83) || (kind.get16(0) == 82 && kind.get16(2) == 101 && kind.get16(4) == 70 && kind.get16(6) == 83))
     root.close()
     kind.close()
     ok

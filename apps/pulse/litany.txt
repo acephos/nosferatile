@@ -5088,3 +5088,51 @@ Yes
   uk так
   ar نعم
   pl tak
+
+Profiles
+  ru Профили
+  ja プロファイル
+  pt Perfis
+  zh 配置文件
+  cs Profily
+  es Perfiles
+  de Profile
+  fr Profils
+  tr Profiller
+  tw 設定檔
+  ko 프로필
+  uk Профілі
+  ar الأوضاع
+  pl Profile
+
+Gaming
+  ru Игры
+  ja ゲーム
+  pt Jogos
+  zh 游戏
+  cs Hry
+  es Juegos
+  de Gaming
+  fr Jeu
+  tr Oyun
+  tw 遊戲
+  ko 게임
+  uk Ігри
+  ar ألعاب
+  pl Gry
+
+Work
+  ru Работа
+  ja 仕事
+  pt Trabalho
+  zh 工作
+  cs Práce
+  es Trabajo
+  de Arbeit
+  fr Travail
+  tr İş
+  tw 工作
+  ko 업무
+  uk Робота
+  ar عمل
+  pl Praca

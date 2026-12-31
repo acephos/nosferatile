@@ -43,5 +43,7 @@ Package {
         "SetFileInformationByHandle",
         "GetFinalPathNameByHandleW",
         "CompareStringOrdinal",
-    ], windows: Link { libs: ["advapi32"], ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll"] } }
+        "marrow_roam_mt",
+        "marrow_roam_free",
+    ], common: Link { c_sources: ["roam_mt.c"] }, windows: Link { libs: ["advapi32"], ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll"] } }
 }

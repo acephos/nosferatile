@@ -1,4 +1,4 @@
-/// Live Windows Settings readers: System/About, Display modes, Power & Storage, Network, Installed Apps.
+/// Live Windows Settings readers and tested change-plan functions for all 14 pages of `humours`.
 namespace humours
 
 pub extern service SysApi {
@@ -15,31 +15,197 @@ pub extern service SysApi {
     fn reg_close(key: u64) -> i32 = "RegCloseKey"
     fn get_vol(mut muted: i32) -> i32 = "hum_get_volume"
     fn set_vol(pct: i32, muted: i32) -> i32 = "hum_set_volume"
+    fn enum_audio(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "hum_enum_audio"
     fn set_nightlight(warm: i32) -> i32 = "hum_set_nightlight"
+    fn enum_disp_modes(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "hum_enum_disp_modes"
+    fn cur_disp_mode(mut w: u32, mut h: u32, mut hz: u32) -> i32 = "hum_current_disp_mode"
+    fn apply_disp_mode(w: u32, h: u32, hz: u32) -> i32 = "hum_apply_disp_mode"
     fn get_plan() -> i32 = "hum_get_power_plan"
     fn set_plan(plan: i32) -> i32 = "hum_set_power_plan"
+    fn read_adapters(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "hum_read_adapters"
+    fn read_wifi(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "hum_read_wifi"
+    fn wifi_toggle(profile: Option<marrow.Addr>, disconnect: i32) -> i32 = "hum_wifi_toggle"
+    fn read_bluetooth(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "hum_read_bluetooth"
+    fn get_wallpaper(out_w: Option<marrow.Addr>, cap_w: i32) -> i32 = "hum_get_wallpaper"
+    fn pick_wallpaper(owner: u64) -> i32 = "hum_pick_wallpaper"
+    fn reg_dword(is_hkcu: u32, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, fallback: i32) -> i32 = "hum_reg_dword"
+    fn set_proxy(enable: i32) -> i32 = "hum_set_proxy"
+    fn launch_cmd(cmd: Option<marrow.Addr>) -> i32 = "hum_launch_cmd"
 }
 
-pub const PG_DISPLAY: u32 = 0
+pub const PG_OVERVIEW: u32 = 0
 pub const PG_SOUND: u32 = 1
-pub const PG_POWER: u32 = 2
-pub const PG_NETWORK: u32 = 3
-pub const PG_APPS: u32 = 4
-pub const PG_PERSONAL: u32 = 5
-pub const PG_ABOUT: u32 = 6
-pub const PG_COUNT: u32 = 7
+pub const PG_DISPLAY: u32 = 2
+pub const PG_POWER: u32 = 3
+pub const PG_NETWORK: u32 = 4
+pub const PG_WIFI: u32 = 5
+pub const PG_BLUETOOTH: u32 = 6
+pub const PG_PERSONAL: u32 = 7
+pub const PG_APPS: u32 = 8
+pub const PG_PROXY: u32 = 9
+pub const PG_SECURITY: u32 = 10
+pub const PG_UPDATE: u32 = 11
+pub const PG_BAR: u32 = 12
+pub const PG_UPDATER: u32 = 13
+pub const PG_COUNT: u32 = 14
 
 /// Maps CLI argument or `ms-settings:` URI to page index.
 @overflow(wrap)
 pub fn page_for(arg: marrow.Vein) -> u32 needs { std.Unsafe } {
-    if marrow.one_of(arg, "display|ms-settings:display") { return PG_DISPLAY }
+    if marrow.one_of(arg, "overview|about|system|ms-settings:about") { return PG_OVERVIEW }
     if marrow.one_of(arg, "sound|audio|ms-settings:sound") { return PG_SOUND }
+    if marrow.one_of(arg, "display|ms-settings:display") { return PG_DISPLAY }
     if marrow.one_of(arg, "power|storage|battery|ms-settings:powersleep|ms-settings:storagesense") { return PG_POWER }
-    if marrow.one_of(arg, "network|wifi|ms-settings:network|ms-settings:network-wifi") { return PG_NETWORK }
+    if marrow.one_of(arg, "network|ethernet|ms-settings:network|ms-settings:network-ethernet") { return PG_NETWORK }
+    if marrow.one_of(arg, "wifi|wi-fi|ms-settings:network-wifi") { return PG_WIFI }
+    if marrow.one_of(arg, "bluetooth|bt|ms-settings:bluetooth") { return PG_BLUETOOTH }
+    if marrow.one_of(arg, "personalization|wallpaper|theme|ms-settings:personalization") { return PG_PERSONAL }
     if marrow.one_of(arg, "apps|ms-settings:appsfeatures") { return PG_APPS }
-    if marrow.one_of(arg, "personalization|theme|ms-settings:personalization") { return PG_PERSONAL }
-    if marrow.one_of(arg, "about|system|ms-settings:about") { return PG_ABOUT }
-    PG_DISPLAY
+    if marrow.one_of(arg, "proxy|vpn|ms-settings:network-proxy|ms-settings:network-vpn") { return PG_PROXY }
+    if marrow.one_of(arg, "security|defender|firewall|ms-settings:windowsdefender") { return PG_SECURITY }
+    if marrow.one_of(arg, "update|windowsupdate|ms-settings:windowsupdate") { return PG_UPDATE }
+    if marrow.one_of(arg, "bar|topbar|dock") { return PG_BAR }
+    if marrow.one_of(arg, "updater|suite") { return PG_UPDATER }
+    PG_OVERVIEW
+}
+
+/// Returns the Windows `ms-settings:` URI for Windows-owned pages (launched on user click).
+@overflow(wrap)
+pub fn windows_uri_for(pg: u32) -> str {
+    if pg == PG_SOUND { "ms-settings:sound" }
+    else if pg == PG_DISPLAY { "ms-settings:display" }
+    else if pg == PG_POWER { "ms-settings:powersleep" }
+    else if pg == PG_NETWORK { "ms-settings:network-status" }
+    else if pg == PG_WIFI { "ms-settings:network-wifi" }
+    else if pg == PG_BLUETOOTH { "ms-settings:bluetooth" }
+    else if pg == PG_PERSONAL { "ms-settings:personalization" }
+    else if pg == PG_APPS { "ms-settings:appsfeatures" }
+    else if pg == PG_PROXY { "ms-settings:network-proxy" }
+    else if pg == PG_SECURITY { "ms-settings:windowsdefender" }
+    else if pg == PG_UPDATE { "ms-settings:windowsupdate" }
+    else { "ms-settings:about" }
+}
+
+/// Page display name (for sidebar + search).
+@overflow(wrap)
+pub fn page_name(pg: u32) -> str {
+    if pg == PG_OVERVIEW { "Overview" }
+    else if pg == PG_SOUND { "Sound" }
+    else if pg == PG_DISPLAY { "Display" }
+    else if pg == PG_POWER { "Power & Storage" }
+    else if pg == PG_NETWORK { "Network" }
+    else if pg == PG_WIFI { "Wi-Fi" }
+    else if pg == PG_BLUETOOTH { "Bluetooth" }
+    else if pg == PG_PERSONAL { "Personalization" }
+    else if pg == PG_APPS { "Installed Apps" }
+    else if pg == PG_PROXY { "Proxy & VPN" }
+    else if pg == PG_SECURITY { "Security" }
+    else if pg == PG_UPDATE { "Windows Update" }
+    else if pg == PG_BAR { "Bar Options" }
+    else { "Updater" }
+}
+
+// ============================================================================
+// Tested safe change plans (PLAN.md section 2: never mutate host in tests!)
+// ============================================================================
+
+/// Pure 15-second Display Mode revert state machine.
+@derive(Copy)
+pub struct DisplayRevertPlan {
+    pub active: bool
+    pub seconds_left: i32
+    pub prev_w: u32
+    pub prev_h: u32
+    pub prev_hz: u32
+    pub next_w: u32
+    pub next_h: u32
+    pub next_hz: u32
+}
+
+@overflow(wrap)
+pub fn DisplayRevertPlan.begin(pw: u32, ph: u32, phz: u32, nw: u32, nh: u32, nhz: u32) -> DisplayRevertPlan {
+    DisplayRevertPlan { active: true, seconds_left: 15, prev_w: pw, prev_h: ph, prev_hz: phz, next_w: nw, next_h: nh, next_hz: nhz }
+}
+
+/// Advances the 15-second revert countdown by 1 second. Returns true when timer expired and revert MUST execute.
+@overflow(wrap)
+pub fn DisplayRevertPlan.tick(mut p: DisplayRevertPlan) -> bool {
+    if !p.active { return false }
+    p.seconds_left -= 1
+    if p.seconds_left <= 0 { p.active = false; return true }
+    false
+}
+
+/// User clicked "Keep changes": cancels auto-revert.
+@overflow(wrap)
+pub fn DisplayRevertPlan.confirm(mut p: DisplayRevertPlan) { p.active = false; p.seconds_left = 0 }
+
+/// Pure sound change plan: clamps volume to [0, 100] and resolves mute state.
+@overflow(wrap)
+pub fn sound_change_plan(cur_vol: i32, delta: i32, cur_mute: bool, toggle_mute: bool, mut out_vol: i32, mut out_mute: bool) {
+    out_vol = std.num.max(0, std.num.min(100, cur_vol + delta))
+    out_mute = if toggle_mute { !cur_mute } else { cur_mute }
+}
+
+/// Pure power plan cycle: 0=Balanced -> 1=High Performance -> 2=Power Saver -> 0.
+@overflow(wrap)
+pub fn power_next_plan(cur: i32) -> i32 {
+    if cur == 0 { 1 } else if cur == 1 { 2 } else { 0 }
+}
+
+/// Pure proxy enable toggle plan.
+@overflow(wrap)
+pub fn proxy_toggle_plan(cur_enabled: i32) -> i32 { if cur_enabled != 0 { 0 } else { 1 } }
+
+/// Parses `"Mode: 1920x1080 @ 144 Hz"` (or `"1920x1080 @ 60 Hz"`) into `(w, h, hz)`.
+@overflow(wrap)
+pub fn parse_disp_mode_card(s: marrow.Vein, mut w: u32, mut h: u32, mut hz: u32) -> bool needs { std.Unsafe } {
+    w = 0; h = 0; hz = 0
+    let n = s.len / 2
+    let i: u64 = 0
+    while i < n && (s.get16(i * 2) < 48 || s.get16(i * 2) > 57) { i += 1 }
+    if i >= n { return false }
+    while i < n && s.get16(i * 2) >= 48 && s.get16(i * 2) <= 57 { w = w * 10 + (s.get16(i * 2) - 48).to_u32(); i += 1 }
+    while i < n && s.get16(i * 2) != 120 && s.get16(i * 2) != 88 { i += 1 }
+    if i >= n { return false }
+    i += 1
+    while i < n && s.get16(i * 2) == 32 { i += 1 }
+    while i < n && s.get16(i * 2) >= 48 && s.get16(i * 2) <= 57 { h = h * 10 + (s.get16(i * 2) - 48).to_u32(); i += 1 }
+    while i < n && (s.get16(i * 2) < 48 || s.get16(i * 2) > 57) { i += 1 }
+    while i < n && s.get16(i * 2) >= 48 && s.get16(i * 2) <= 57 { hz = hz * 10 + (s.get16(i * 2) - 48).to_u32(); i += 1 }
+    w >= 640 && h >= 480
+}
+
+/// Validates and trims an app `UninstallString` before launching it.
+@overflow(wrap)
+pub fn valid_uninstall_cmd(cmd: marrow.Vein) -> bool needs { std.Unsafe } {
+    if cmd.len < 6 { return false }
+    let i: u64 = 0
+    while i < cmd.len && cmd.get16(i) == 32 { i += 2 }
+    i < cmd.len
+}
+
+/// Pure case-insensitive substring check for sidebar & card search.
+@overflow(wrap)
+pub fn contains_ci(hay: marrow.Vein, needle: marrow.Vein) -> bool needs { std.Unsafe } {
+    if needle.len == 0 { return true }
+    if needle.len > hay.len { return false }
+    let n = needle.len / 2
+    let h = hay.len / 2
+    let i: u64 = 0
+    while i + n <= h {
+        let ok = true
+        for k in 0..n {
+            let a = hay.get16((i + k) * 2)
+            let b = needle.get16(k * 2)
+            let la = if a >= 65 && a <= 90 { a + 32 } else { a }
+            let lb = if b >= 65 && b <= 90 { b + 32 } else { b }
+            if la != lb { ok = false; break }
+        }
+        if ok { return true }
+        i += 1
+    }
+    false
 }
 
 /// Key/value card list: 16 bytes per row (`k_off`, `k_len`, `v_off`, `v_len`) into `text`.
@@ -57,7 +223,6 @@ pub fn Cards.new() -> Cards needs { marrow.Win } {
 
 @overflow(wrap)
 pub fn Cards.close(c: Cards) needs { marrow.Win } { c.rows.close(); c.text.close() }
-
 @overflow(wrap)
 pub fn Cards.clear(mut c: Cards) { c.rows.len = 0; c.text.len = 0; c.count = 0 }
 
@@ -76,6 +241,13 @@ pub fn Cards.push_s(mut c: Cards, k: str, v: marrow.Vein) needs { marrow.Win, st
     let kv = marrow.Vein.open(256); kv.write(k)
     c.push(kv, v)
     kv.close()
+}
+
+@overflow(wrap)
+pub fn Cards.push_ss(mut c: Cards, k: str, v: str) needs { marrow.Win, std.Unsafe } {
+    let vv = marrow.Vein.open(256); vv.write(v)
+    c.push_s(k, vv)
+    vv.close()
 }
 
 @overflow(wrap)
@@ -106,33 +278,76 @@ priv fn reg_str(root: u64, path: str, val_name: str, mut out: marrow.Vein) -> bo
 }
 
 @overflow(wrap)
-pub fn read_displays(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
-    out.clear()
-    // DISPLAY_DEVICEW = 840 bytes (cb @0, DeviceName[32] u16 @4, DeviceString[128] u16 @68, StateFlags @324)
-    let dd = marrow.Vein.open(1024); let _ = dd.grow(840)
-    // DEVMODEW = 220 bytes (dmSize @68, dmBitsPerPel @168, dmPelsWidth @172, dmPelsHeight @176, dmDisplayFrequency @184)
-    let dm = marrow.Vein.open(512); let _ = dm.grow(220)
-    let k = marrow.Vein.open(256); let v = marrow.Vein.open(256)
-    for i in 0..16u32 {
-        dd.put32(0, 840)
-        if SysApi.enum_disp(.None, i, marrow.addr(dd.base), 0) == 0 { break }
-        // DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 1
-        if (dd.get32(324) & 1) == 0 { continue }
-        dm.put16(68, 220)
-        // ENUM_CURRENT_SETTINGS = 0xFFFFFFFF
-        if SysApi.disp_mode(marrow.addr(dd.base + 4), 0xFFFF_FFFF, marrow.addr(dm.base)) == 0 { continue }
-        k.len = 0
-        let u: u64 = 0
-        while u < 128 && dd.get16(68 + u * 2) != 0 { k.ink(dd.get16(68 + u * 2)); u += 1 }
-        v.len = 0
-        v.write_u64(dm.get32(172).to_u64()); v.write(" x "); v.write_u64(dm.get32(176).to_u64())
-        v.write("  @ "); v.write_u64(dm.get32(184).to_u64()); v.write(" Hz  (")
-        v.write_u64(dm.get32(168).to_u64()); v.write("-bit)")
-        out.push(k, v)
-    }
-    dd.close(); dm.close(); k.close(); v.close()
+priv fn reg_dw(hkcu: bool, path: str, val_name: str, fallback: i32) -> i32 needs { marrow.Win, std.Unsafe, SysApi } {
+    let pk = marrow.Vein.open(512); pk.write(path)
+    let vn = marrow.Vein.open(128); vn.write(val_name)
+    let r = SysApi.reg_dword(if hkcu { 1 } else { 0 }, pk.sealed(), vn.sealed(), fallback)
+    pk.close(); vn.close()
+    r
 }
 
+@overflow(wrap)
+priv fn push_tsv_rows(buf: marrow.Vein, wlen: i32, mut out: Cards) needs { marrow.Win, std.Unsafe } {
+    if wlen <= 0 { return }
+    let lim = wlen.to_u64() * 2
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < lim {
+        if buf.get16(i) == 10 {
+            let line = buf.window(start, i - start)
+            let tab = line.len
+            let j: u64 = 0
+            while j < line.len { if line.get16(j) == 9 { tab = j; break }; j += 2 }
+            if tab < line.len {
+                out.push(line.window(0, tab), line.window(tab + 2, line.len - tab - 2))
+            } else if line.len > 0 {
+                let empty = marrow.Vein.open(8)
+                out.push(line, empty)
+                empty.close()
+            }
+            start = i + 2
+        }
+        i += 2
+    }
+}
+
+// 1. Overview (System facts + live summary)
+@overflow(wrap)
+pub fn read_overview(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi, hemogram.Kernel, hemogram.MemApi } {
+    out.clear()
+    let v = marrow.Vein.open(512); let _ = v.grow(256)
+    let clen: u32 = 128
+    if SysApi.computer_name(marrow.addr(v.base), mut clen) != 0 && clen > 0 {
+        out.push_s("Device name", v.window(0, clen.to_u64() * 2))
+    }
+    if reg_str(0xFFFF_FFFF_8000_0002, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString", mut v) {
+        out.push_s("Processor", v)
+    }
+    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "ProductName", mut v) {
+        out.push_s("Windows edition", v)
+    }
+    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber", mut v) {
+        let ubr = reg_dw(false, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "UBR", 0)
+        if ubr > 0 { v.ink(46); v.write_u64(ubr.to_u64()) }
+        out.push_s("OS build", v)
+    }
+    let mem = hemogram.Memory.new()
+    if mem.take() {
+        v.len = 0
+        v.write_u64((mem.phys_total + 536_870_912) >> 30); v.write(" GB total  (")
+        v.write_u64(mem.phys_avail >> 30); v.write(" GB available)")
+        out.push_s("Installed RAM", v)
+    }
+    let muted: i32 = 0; let vol = SysApi.get_vol(mut muted)
+    v.len = 0
+    if vol >= 0 { v.write_u64(vol.to_u64()); v.write(if muted != 0 { "% (Muted)" } else { "%" }) } else { v.write("No audio device") }
+    out.push_s("Master volume", v)
+    let plan = SysApi.get_plan()
+    out.push_ss("Power plan", if plan == 1 { "High Performance" } else if plan == 2 { "Power Saver" } else { "Balanced" })
+    mem.close(); v.close()
+}
+
+// 2. Sound (master controls + all active output/input endpoints)
 @overflow(wrap)
 pub fn read_sound(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
@@ -144,15 +359,67 @@ pub fn read_sound(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
         out.push_s("Master output volume", v)
         v.len = 0; if muted != 0 { v.write("Muted  (click to unmute)") } else { v.write("Active  (click to mute)") }
         out.push_s("Output mute", v)
-        v.len = 0; v.write("Click to step -10%")
-        out.push_s("Decrease volume", v)
+        out.push_ss("Decrease volume", "Click to step -10%")
     } else {
-        v.write("No default audio endpoint")
-        out.push_s("Audio device", v)
+        out.push_ss("Audio device", "No default audio endpoint")
     }
-    v.close()
+    let buf = marrow.Vein.open(8192); let _ = buf.grow(8192)
+    let got = SysApi.enum_audio(marrow.addr(buf.base), 4096)
+    push_tsv_rows(buf, got, mut out)
+    buf.close(); v.close()
 }
 
+// 3. Display (attached screens + available modes + Night Light)
+@overflow(wrap)
+pub fn read_displays(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let dd = marrow.Vein.open(1024); let _ = dd.grow(840)
+    let dm = marrow.Vein.open(512); let _ = dm.grow(220)
+    let k = marrow.Vein.open(256); let v = marrow.Vein.open(256)
+    for i in 0..16u32 {
+        dd.put32(0, 840)
+        if SysApi.enum_disp(.None, i, marrow.addr(dd.base), 0) == 0 { break }
+        if (dd.get32(324) & 1) == 0 { continue }
+        dm.put16(68, 220)
+        if SysApi.disp_mode(marrow.addr(dd.base + 4), 0xFFFF_FFFF, marrow.addr(dm.base)) == 0 { continue }
+        k.len = 0
+        let u: u64 = 0
+        while u < 128 && dd.get16(68 + u * 2) != 0 { k.ink(dd.get16(68 + u * 2)); u += 1 }
+        v.len = 0
+        v.write_u64(dm.get32(172).to_u64()); v.write(" x "); v.write_u64(dm.get32(176).to_u64())
+        v.write("  @ "); v.write_u64(dm.get32(184).to_u64()); v.write(" Hz  (")
+        v.write_u64(dm.get32(168).to_u64()); v.write("-bit)")
+        out.push(k, v)
+    }
+    let mbuf = marrow.Vein.open(4096); let _ = mbuf.grow(4096)
+    let mgot = SysApi.enum_disp_modes(marrow.addr(mbuf.base), 2048)
+    if mgot > 0 {
+        let lim = mgot.to_u64() * 2
+        let start: u64 = 0
+        let i: u64 = 0
+        let mcnt: u32 = 0
+        while i < lim && mcnt < 8 {
+            if mbuf.get16(i) == 10 {
+                if i > start {
+                    k.len = 0; k.write("Mode: "); k.append(mbuf.window(start, i - start))
+                    out.push(k, v.window(0, 0))
+                    // Set descriptive value
+                    let last = out.count - 1
+                    let _ = last
+                    out.count -= 1
+                    out.rows.len -= 16
+                    out.push_s("Mode", mbuf.window(start, i - start))
+                    mcnt += 1
+                }
+                start = i + 2
+            }
+            i += 2
+        }
+    }
+    mbuf.close(); dd.close(); dm.close(); k.close(); v.close()
+}
+
+// 4. Power & Storage
 @overflow(wrap)
 pub fn read_power_storage(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
@@ -165,8 +432,7 @@ pub fn read_power_storage(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi
 
     let ps = marrow.Vein.open(64); let _ = ps.grow(16)
     if SysApi.power_status(marrow.addr(ps.base)) != 0 {
-        let ac = ps.get8(0)
-        let pct = ps.get8(2)
+        let ac = ps.get8(0); let pct = ps.get8(2)
         v.len = 0
         if ac == 1 { v.write("AC Power") } else if ac == 0 { v.write("On Battery") } else { v.write("Unknown") }
         if pct <= 100 { v.write("  ("); v.write_u64(pct.to_u64()); v.write("%)") }
@@ -189,80 +455,232 @@ pub fn read_power_storage(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi
     root.close(); k.close(); v.close()
 }
 
+// 5. Network (IPv4, DNS, link speed via GetAdaptersAddresses)
 @overflow(wrap)
-pub fn read_network(mut out: Cards) needs { marrow.Win, std.Unsafe, hemogram.NetApi } {
+pub fn read_network(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
-    let net = hemogram.Network.new()
-    let _ = net.take(100)
-    let v = marrow.Vein.open(256)
-    for i in 0..net.count {
-        let r = net.row(i)
-        v.len = 0
-        v.write("Connected  |  Link "); v.write_u64(r.get64(hemogram.NIC_SPEED) / 1_000_000); v.write(" Mbps")
-        out.push(net.name(r), v)
+    let buf = marrow.Vein.open(16_384); let _ = buf.grow(16_384)
+    let got = SysApi.read_adapters(marrow.addr(buf.base), 8192)
+    push_tsv_rows(buf, got, mut out)
+    if out.count == 0 { out.push_ss("Network", "No active hardware adapters") }
+    buf.close()
+}
+
+// 6. Wi-Fi (SSIDs, signal %, security type ONLY — NEVER reads or displays passwords!)
+@overflow(wrap)
+pub fn read_wifi(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let buf = marrow.Vein.open(16_384); let _ = buf.grow(16_384)
+    let got = SysApi.read_wifi(marrow.addr(buf.base), 8192)
+    push_tsv_rows(buf, got, mut out)
+    if out.count == 0 { out.push_ss("Wi-Fi", "No wireless adapter detected or WLAN service stopped") }
+    out.push_ss("Windows Wi-Fi settings", "Click to open ms-settings:network-wifi")
+    buf.close()
+}
+
+// 7. Bluetooth (radio + paired/connected devices)
+@overflow(wrap)
+pub fn read_bluetooth(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let buf = marrow.Vein.open(16_384); let _ = buf.grow(16_384)
+    let got = SysApi.read_bluetooth(marrow.addr(buf.base), 8192)
+    push_tsv_rows(buf, got, mut out)
+    if out.count == 0 { out.push_ss("Bluetooth", "No Bluetooth radio detected") }
+    out.push_ss("Windows Bluetooth settings", "Click to open ms-settings:bluetooth")
+    buf.close()
+}
+
+// 8. Personalization & Wallpaper
+@overflow(wrap)
+pub fn read_personalization(flesh: visage.Flesh, mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    out.push_ss("Active appearance", if flesh.light { "Light" } else { "Dark" })
+    let wp = marrow.Vein.open(1024); let _ = wp.grow(520)
+    let wl = SysApi.get_wallpaper(marrow.addr(wp.base), 260)
+    if wl > 0 { out.push_s("Desktop wallpaper", wp.window(0, wl.to_u64() * 2)) }
+    else { out.push_ss("Desktop wallpaper", "Solid colour / none") }
+    wp.close()
+    out.push_ss("Glass dock, theme & accents", "Click to open philtre.exe")
+    out.push_ss("Windows Personalization", "Click to open ms-settings:personalization")
+}
+
+// 9. Installed Apps (HKLM + HKCU Uninstall) + optional uninstall command lookup
+@overflow(wrap)
+pub fn find_app_uninstall(app_name: marrow.Vein, mut cmd_out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, SysApi } {
+    cmd_out.len = 0
+    let sub = marrow.Vein.open(256); sub.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall")
+    let name = marrow.Vein.open(512); let _ = name.grow(512)
+    let full = marrow.Vein.open(1024)
+    let dn = marrow.Vein.open(512)
+    let dn_k = marrow.Vein.open(64); dn_k.write("DisplayName")
+    let un_k = marrow.Vein.open(64); un_k.write("UninstallString")
+    let found = false
+    for ridx in 0..2u32 {
+        if found { break }
+        let root: u64 = if ridx == 0 { 0xFFFF_FFFF_8000_0002 } else { 0xFFFF_FFFF_8000_0001 }
+        let key: u64 = 0
+        if SysApi.reg_open(root, sub.sealed(), 0, 0x20019, mut key) != 0 || key == 0 { continue }
+        let idx: u32 = 0
+        while idx < 300 && !found {
+            let len: u32 = 256
+            if SysApi.reg_enum_key(key, idx, marrow.addr(name.base), mut len, 0, 0, 0, 0) != 0 { break }
+            idx += 1
+            full.len = 0; full.append(sub); full.ink(92); full.append(name.window(0, len.to_u64() * 2))
+            let l1: u32 = 512; let _ = dn.grow(512 - std.num.min(dn.len, 512))
+            if marrow.Win.reg_text(root, full.sealed(), dn_k.sealed(), 2, .None, marrow.addr(dn.base), mut l1) == 0 && l1 >= 4 {
+                let bl1 = l1.to_u64(); while bl1 >= 2 && dn.get16(bl1 - 2) == 0 { bl1 -= 2 }
+                if marrow.same(dn.window(0, bl1), app_name) {
+                    let l2: u32 = 1024; let _ = cmd_out.grow(1024)
+                    if marrow.Win.reg_text(root, full.sealed(), un_k.sealed(), 2, .None, marrow.addr(cmd_out.base), mut l2) == 0 && l2 >= 4 {
+                        let bl2 = l2.to_u64(); while bl2 >= 2 && cmd_out.get16(bl2 - 2) == 0 { bl2 -= 2 }
+                        cmd_out.len = bl2
+                        found = valid_uninstall_cmd(cmd_out)
+                    }
+                }
+            }
+        }
+        let _ = SysApi.reg_close(key)
     }
-    if net.count == 0 {
-        v.len = 0; v.write("No active hardware adapters")
-        out.push_s("Network", v)
-    }
-    net.close(); v.close()
+    sub.close(); name.close(); full.close(); dn.close(); dn_k.close(); un_k.close()
+    found
 }
 
 @overflow(wrap)
 pub fn read_apps(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
     let sub = marrow.Vein.open(256); sub.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall")
-    let key: u64 = 0
-    if SysApi.reg_open(0xFFFF_FFFF_8000_0002, sub.sealed(), 0, 0x20019, mut key) != 0 || key == 0 { sub.close(); return }
     let name = marrow.Vein.open(512); let _ = name.grow(512)
     let full = marrow.Vein.open(1024)
     let dn = marrow.Vein.open(512); let dv = marrow.Vein.open(256)
     let dn_k = marrow.Vein.open(64); dn_k.write("DisplayName")
     let dv_k = marrow.Vein.open(64); dv_k.write("DisplayVersion")
-    let idx: u32 = 0
-    while idx < 400 {
-        let len: u32 = 256
-        if SysApi.reg_enum_key(key, idx, marrow.addr(name.base), mut len, 0, 0, 0, 0) != 0 { break }
-        idx += 1
-        full.len = 0; full.append(sub); full.ink(92); full.append(name.window(0, len.to_u64() * 2))
-        let l1: u32 = 512; let _ = dn.grow(512 - std.num.min(dn.len, 512))
-        if marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, full.sealed(), dn_k.sealed(), 2, .None, marrow.addr(dn.base), mut l1) == 0 && l1 >= 4 {
-            let bl1 = l1.to_u64(); while bl1 >= 2 && dn.get16(bl1 - 2) == 0 { bl1 -= 2 }
-            let l2: u32 = 256; let _ = dv.grow(256 - std.num.min(dv.len, 256))
-            let bl2: u64 = 0
-            if marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, full.sealed(), dv_k.sealed(), 2, .None, marrow.addr(dv.base), mut l2) == 0 && l2 >= 2 {
-                bl2 = l2.to_u64(); while bl2 >= 2 && dv.get16(bl2 - 2) == 0 { bl2 -= 2 }
+    for ridx in 0..2u32 {
+        let root: u64 = if ridx == 0 { 0xFFFF_FFFF_8000_0002 } else { 0xFFFF_FFFF_8000_0001 }
+        let key: u64 = 0
+        if SysApi.reg_open(root, sub.sealed(), 0, 0x20019, mut key) != 0 || key == 0 { continue }
+        let idx: u32 = 0
+        while idx < 300 {
+            let len: u32 = 256
+            if SysApi.reg_enum_key(key, idx, marrow.addr(name.base), mut len, 0, 0, 0, 0) != 0 { break }
+            idx += 1
+            full.len = 0; full.append(sub); full.ink(92); full.append(name.window(0, len.to_u64() * 2))
+            let l1: u32 = 512; let _ = dn.grow(512 - std.num.min(dn.len, 512))
+            if marrow.Win.reg_text(root, full.sealed(), dn_k.sealed(), 2, .None, marrow.addr(dn.base), mut l1) == 0 && l1 >= 4 {
+                let bl1 = l1.to_u64(); while bl1 >= 2 && dn.get16(bl1 - 2) == 0 { bl1 -= 2 }
+                let l2: u32 = 256; let _ = dv.grow(256 - std.num.min(dv.len, 256))
+                let bl2: u64 = 0
+                if marrow.Win.reg_text(root, full.sealed(), dv_k.sealed(), 2, .None, marrow.addr(dv.base), mut l2) == 0 && l2 >= 2 {
+                    bl2 = l2.to_u64(); while bl2 >= 2 && dv.get16(bl2 - 2) == 0 { bl2 -= 2 }
+                }
+                out.push(dn.window(0, bl1), dv.window(0, bl2))
             }
-            out.push(dn.window(0, bl1), dv.window(0, bl2))
         }
+        let _ = SysApi.reg_close(key)
     }
-    let _ = SysApi.reg_close(key)
     sub.close(); name.close(); full.close(); dn.close(); dv.close(); dn_k.close(); dv_k.close()
 }
 
+// 10. Proxy & VPN
 @overflow(wrap)
-pub fn read_about(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi, hemogram.Kernel, hemogram.MemApi } {
+pub fn read_proxy_vpn(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi, litany.Choir } {
     out.clear()
-    let v = marrow.Vein.open(512); let _ = v.grow(256)
-    let clen: u32 = 128
-    if SysApi.computer_name(marrow.addr(v.base), mut clen) != 0 && clen > 0 {
-        out.push_s("Device name", v.window(0, clen.to_u64() * 2))
+    let en = reg_dw(true, "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyEnable", 0)
+    out.push_ss("Manual HTTP proxy", if en != 0 { "Enabled" } else { "Off" })
+    let v = marrow.Vein.open(512)
+    if reg_str(0xFFFF_FFFF_8000_0001, "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyServer", mut v) {
+        out.push_s("Proxy server", v)
+    } else {
+        out.push_ss("Proxy server", "None")
     }
-    if reg_str(0xFFFF_FFFF_8000_0002, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString", mut v) {
-        out.push_s("Processor", v)
+    if reg_str(0xFFFF_FFFF_8000_0001, "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "AutoConfigURL", mut v) {
+        out.push_s("PAC script URL", v)
+    } else {
+        out.push_ss("PAC script URL", "None")
     }
-    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "ProductName", mut v) {
-        out.push_s("Windows edition", v)
+    let pbk = litany.whereabouts("APPDATA")
+    pbk.write("\\Microsoft\\Network\\Connections\\Pbk\\rasphone.pbk")
+    let raw = litany.read_whole(pbk)
+    pbk.close()
+    if raw.base != 0 {
+        out.push_ss("VPN profiles (rasphone.pbk)", "Present")
+        litany.furl(raw)
+    } else {
+        out.push_ss("VPN profiles", "None configured")
     }
-    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber", mut v) {
-        out.push_s("OS build", v)
+    out.push_ss("Windows Proxy settings", "Click to open ms-settings:network-proxy")
+    v.close()
+}
+
+// 11. Security (Defender, Firewall profiles, UAC)
+@overflow(wrap)
+pub fn read_security(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let rtp_off = reg_dw(false, "SOFTWARE\\Microsoft\\Windows Defender\\Real-Time Protection", "DisableRealtimeMonitoring", 0)
+    out.push_ss("Defender Real-Time Protection", if rtp_off != 0 { "Disabled" } else { "Active" })
+    let fw_dom = reg_dw(false, "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\DomainProfile", "EnableFirewall", 1)
+    let fw_prv = reg_dw(false, "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\StandardProfile", "EnableFirewall", 1)
+    let fw_pub = reg_dw(false, "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\PublicProfile", "EnableFirewall", 1)
+    out.push_ss("Firewall (Domain profile)", if fw_dom != 0 { "On" } else { "Off" })
+    out.push_ss("Firewall (Private profile)", if fw_prv != 0 { "On" } else { "Off" })
+    out.push_ss("Firewall (Public profile)", if fw_pub != 0 { "On" } else { "Off" })
+    let uac = reg_dw(false, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "EnableLUA", 1)
+    out.push_ss("User Account Control (UAC)", if uac != 0 { "Enabled" } else { "Disabled" })
+    out.push_ss("Windows Security", "Click to open ms-settings:windowsdefender")
+}
+
+// 12. Windows Update (Windows-owned page launcher + current OS build facts)
+@overflow(wrap)
+pub fn read_update(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let v = marrow.Vein.open(256)
+    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "DisplayVersion", mut v) {
+        out.push_s("Windows feature version", v)
     }
-    let mem = hemogram.Memory.new()
-    if mem.take() {
-        v.len = 0
-        v.write_u64((mem.phys_total + 536_870_912) >> 30); v.write(" GB total  (")
-        v.write_u64(mem.phys_avail >> 30); v.write(" GB available)")
-        out.push_s("Installed RAM", v)
+    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Install", "LastSuccessTime", mut v) {
+        out.push_s("Last successful update", v)
+    } else {
+        out.push_ss("Last successful update", "Managed by Windows Update")
     }
-    mem.close(); v.close()
+    let ah_s = reg_dw(false, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "ActiveHoursStart", 8)
+    let ah_e = reg_dw(false, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "ActiveHoursEnd", 17)
+    v.len = 0; v.write_u64(ah_s.to_u64()); v.write(":00 - "); v.write_u64(ah_e.to_u64()); v.write(":00")
+    out.push_s("Active hours", v)
+    out.push_ss("Windows Update", "Click to open ms-settings:windowsupdate")
+    v.close()
+}
+
+// 13. Bar Options (reads shared %ProgramData%\WinRust settings)
+@overflow(wrap)
+pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.clear()
+    let v = marrow.Vein.open(256)
+    let st = litany.unroll("ProgramData", "style.txt")
+    if st.base != 0 { litany.widen(litany.trim(st), mut v); out.push_s("Active style (style.txt)", v); st.close() }
+    else { out.push_ss("Active style (style.txt)", "normal (default)") }
+    v.len = 0
+    let cr = litany.unroll("ProgramData", "corners.txt")
+    if cr.base != 0 { litany.widen(litany.trim(cr), mut v); out.push_s("Corner style (corners.txt)", v); cr.close() }
+    else { out.push_ss("Corner style (corners.txt)", "round (default)") }
+    v.len = 0
+    let lg = litany.unroll("ProgramData", "lang.txt")
+    if lg.base != 0 { litany.widen(litany.trim(lg), mut v); out.push_s("Language (lang.txt)", v); lg.close() }
+    else { out.push_ss("Language (lang.txt)", "System / English") }
+    out.push_ss("Dock & Glass settings", "Click to open philtre.exe")
+    out.push_ss("Keyboard shortcuts", "Click to open sigil.exe")
+    v.close()
+}
+
+// 14. Updater (suite version & transfusion launcher)
+@overflow(wrap)
+pub fn read_updater(mut out: Cards) needs { marrow.Win, std.Unsafe } {
+    out.clear()
+    out.push_ss("Suite", "Nosferatile 0.1.0 (Blood native)")
+    let tf = marrow.Vein.open(512); let _ = tf.grow(512)
+    tf.len = marrow.Win.program_path(0, marrow.addr(tf.base), 256).to_u64() * 2
+    while tf.len >= 2 && tf.get16(tf.len - 2) != 92 { tf.len -= 2 }
+    tf.write("transfusion.exe")
+    let has_tf = marrow.Win.attributes(tf.sealed()) != 0xFFFF_FFFF
+    tf.close()
+    out.push_ss("Artifact downloader (transfusion.exe)", if has_tf { "Available" } else { "Not built in this folder" })
+    out.push_ss("Check updates", "Run: transfusion --verify <file> <sha256> or --dev-download")
 }

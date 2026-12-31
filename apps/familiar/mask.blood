@@ -42,7 +42,7 @@ pub fn Body.bar_at(b: Body, colour: u32, x: i32, y: i32, r: i32, d: i32) needs {
 }
 
 @overflow(wrap)
-pub fn Body.slab(b: Body, x: i32, y: f64, w: i32, h: f64, r: i32, colour: u32) needs { std.Unsafe } {
+pub fn Body.slab(b: Body, x: i32, y: f64, w: i32, h: f64, r: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
     b.veil.round(x.to_f64(), y, w.to_f64(), h, if b.flesh.square { 0.0 } else { b.px(r).to_f64() }, colour)
 }
 

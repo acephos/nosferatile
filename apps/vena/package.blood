@@ -89,6 +89,12 @@ Package {
         "vn_symbol",
         "vn_told",
         "vn_welcome",
+        "vn_monitors",
+        "vn_desk_window",
+        "vn_desk_proc",
+        "vn_draw_icon",
+        "vn_wallpaper",
+        "vn_wallpaper_async",
     ], common: Link {
         c_sources: ["shell.c"],
     }, windows: Link {

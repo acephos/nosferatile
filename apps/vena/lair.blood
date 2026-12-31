@@ -1,0 +1,400 @@
+/// Where the icons of the desktop lie: a grid of cells on every monitor, and the places somebody gave them.
+namespace vena
+
+/// One monitor's part of the grid. Its cells are counted down the columns, from the left.
+@derive(Copy)
+pub struct Area {
+    pub l: i32
+    pub t: i32
+    pub r: i32
+    pub b: i32
+    /// Where the lattice begins, and how wide and high its cells are.
+    pub ox: i32
+    pub oy: i32
+    pub cx: i32
+    pub cy: i32
+    /// The first whole column and row, and how many there are.
+    pub first: i32
+    pub cols: i32
+    pub top: i32
+    pub rows: i32
+    /// Whether the last column was moved in from the edge to fit.
+    pub tucked: bool
+}
+
+/// `AREA` bytes for each monitor in `areas`; `used` has a byte for every cell of all of them.
+@derive(Copy)
+pub struct Grid { pub areas: marrow.Vein, pub count: u64, pub cells: u64, pub used: marrow.Vein }
+
+priv const AREA: u64 = 64
+
+@overflow(wrap)
+pub fn floor_by(a: i32, b: i32) -> i32 { let q = a / b; if a % b < 0 { q - 1 } else { q } }
+
+@overflow(wrap)
+pub fn ceil_by(a: i32, b: i32) -> i32 { 0 - floor_by(0 - a, b) }
+
+/// The columns' width: those that fit share what is left over, up to a quarter more.
+@overflow(wrap)
+pub fn wide_cell(width: i32, want: i32) -> i32 {
+    let n = width / want
+    if n <= 1 { want } else { std.num.min(width / n, want * 5 / 4) }
+}
+
+/// The rows' height: one more is squeezed in when no more than a fifth is lost, and names stay readable.
+@overflow(wrap)
+pub fn high_cell(height: i32, want: i32, least: i32) -> i32 {
+    let n = std.num.max(ceil_by(height, want), 1)
+    let fitted = height / n
+    let c = if fitted * 5 >= want * 4 { fitted } else { wide_cell(height, want) }
+    if c >= least { c } else { std.num.max(height / std.num.max(height / least, 1), least) }
+}
+
+@overflow(wrap)
+pub fn Area.new(l: i32, t: i32, r: i32, b: i32, ox: i32, oy: i32, cx: i32, cy: i32) -> Area {
+    let first = ceil_by(l - ox, cx)
+    let end = floor_by(r - ox, cx)
+    let top = ceil_by(t - oy, cy)
+    let rows = std.num.max(floor_by(b - oy, cy) - top, 0)
+    let tucked = first < end && (r - ox - end * cx) * 6 >= cx * 5
+    let cols = std.num.max(end - first, 0) + if tucked { 1 } else { 0 }
+    Area { l, t, r, b, ox, oy, cx, cy, first, cols, top, rows, tucked }
+}
+
+@overflow(wrap)
+pub fn Area.size(a: Area) -> u64 { (a.cols * a.rows).to_u64() }
+
+@overflow(wrap)
+pub fn Area.x_of(a: Area, col: i32) -> i32 { if a.tucked && col == a.cols - 1 { a.r - a.cx } else { a.ox + (a.first + col) * a.cx } }
+
+@overflow(wrap)
+pub fn Area.y_of(a: Area, row: i32) -> i32 { a.oy + (a.top + row) * a.cy }
+
+/// The column and row nearest to a cell's corner; they may lie outside.
+@overflow(wrap)
+pub fn Area.col_at(a: Area, x: i32) -> i32 {
+    floor_by(x - a.ox + a.cx / 2, a.cx) - a.first
+}
+
+@overflow(wrap)
+pub fn Area.row_at(a: Area, y: i32) -> i32 { floor_by(y - a.oy + a.cy / 2, a.cy) - a.top }
+
+/// How far a point is from it, squared.
+@overflow(wrap)
+pub fn Area.away(a: Area, x: i32, y: i32) -> i64 {
+    let dx = std.num.max(std.num.max(a.l - x, x - a.r + 1), 0).to_i64()
+    let dy = std.num.max(std.num.max(a.t - y, y - a.b + 1), 0).to_i64()
+    dx * dx + dy * dy
+}
+
+@overflow(wrap)
+pub fn Grid.new() -> Grid needs { marrow.Win, std.Unsafe } { Grid { areas: roomy(2048), count: 0, cells: 0, used: marrow.Vein.open(1_048_576) } }
+
+@overflow(wrap)
+pub fn Grid.close(g: Grid) needs { marrow.Win, std.Unsafe } { g.areas.close(); g.used.close() }
+
+@overflow(wrap)
+pub fn Grid.add(mut g: Grid, a: Area) needs { std.Unsafe } {
+    if g.count == 32 { return }
+    let q = g.areas.window(g.count * AREA, AREA)
+    let i: u64 = 0
+    for n in [a.l, a.t, a.r, a.b, a.ox, a.oy, a.cx, a.cy, a.first, a.cols, a.top, a.rows, if a.tucked { 1i32 } else { 0 }] { q.put32(i, n.to_u32()); i += 4 }
+    g.count += 1
+    g.cells += a.size()
+}
+
+@overflow(wrap)
+pub fn Grid.area(g: Grid, i: u64) -> Area needs { std.Unsafe } {
+    let q = g.areas.window(i * AREA, AREA)
+    Area {
+        l: q.get32(0).to_i32(), t: q.get32(4).to_i32(), r: q.get32(8).to_i32(), b: q.get32(12).to_i32(),
+        ox: q.get32(16).to_i32(), oy: q.get32(20).to_i32(), cx: q.get32(24).to_i32(), cy: q.get32(28).to_i32(),
+        first: q.get32(32).to_i32(), cols: q.get32(36).to_i32(), top: q.get32(40).to_i32(), rows: q.get32(44).to_i32(), tucked: q.get32(48) != 0,
+    }
+}
+
+/// Forgets which cells are taken.
+@overflow(wrap)
+pub fn Grid.clear(mut g: Grid) needs { marrow.Win, std.Unsafe } {
+    let u = g.used
+    u.len = 0
+    if g.cells > 0 { let _ = u.grow(g.cells) }
+    for i in 0..g.cells { u.put8(i, 0) }
+    g.used = u
+}
+
+/// The monitor a point is on, or the nearest one.
+@overflow(wrap)
+pub fn Grid.nearest(g: Grid, x: i32, y: i32) -> u64 needs { std.Unsafe } {
+    let best: u64 = 0
+    let least = std.i64.MAX
+    for i in 0..g.count { let d = g.area(i).away(x, y); if d < least { least = d; best = i } }
+    best
+}
+
+/// Where a cell is.
+@overflow(wrap)
+pub fn Grid.corner(g: Grid, cell: u64, mut x: i32, mut y: i32) needs { std.Unsafe } {
+    let left = cell
+    for i in 0..g.count {
+        let a = g.area(i)
+        if left < a.size() { x = a.x_of(left.to_i32() / a.rows); y = a.y_of(left.to_i32() % a.rows); return }
+        left -= a.size()
+    }
+    x = 0
+    y = 0
+}
+
+/// The cell of a monitor nearest to a corner, `NO` when that is outside.
+@overflow(wrap)
+pub fn Grid.cell_in(g: Grid, i: u64, x: i32, y: i32) -> u64 needs { std.Unsafe } {
+    let before: u64 = 0
+    for k in 0..i { before += g.area(k).size() }
+    let a = g.area(i)
+    let col = a.col_at(x)
+    let row = a.row_at(y)
+    if col < 0 || row < 0 || col >= a.cols || row >= a.rows { return NO }
+    before + (col * a.rows + row).to_u64()
+}
+
+/// The cell an icon with this corner belongs to, `NO` when it is on no monitor.
+@overflow(wrap)
+pub fn Grid.cell(g: Grid, x: i32, y: i32) -> u64 needs { std.Unsafe } {
+    if g.count == 0 { return NO }
+    let i = g.nearest(x, y)
+    if g.area(i).away(x, y) != 0 { NO } else { g.cell_in(i, x, y) }
+}
+
+@overflow(wrap)
+pub fn Grid.free(g: Grid, cell: u64) -> bool needs { std.Unsafe } { cell < g.cells && g.used.get8(cell) == 0 }
+
+@overflow(wrap)
+pub fn Grid.take(g: Grid, cell: u64) needs { std.Unsafe } { if cell < g.cells { g.used.put8(cell, 1) } }
+
+/// The first free cell, `NO` when all are taken.
+@overflow(wrap)
+pub fn Grid.first_free(g: Grid) -> u64 needs { std.Unsafe } { for i in 0..g.cells { if g.used.get8(i) == 0 { return i } }; NO }
+
+/// The free cell nearest to a corner. With `stay` those of the corner's own monitor come first.
+@overflow(wrap)
+pub fn Grid.near(g: Grid, x: i32, y: i32, stay: bool) -> u64 needs { std.Unsafe } {
+    let home = g.nearest(x, y)
+    let best = NO
+    let least = std.i64.MAX
+    let n: u64 = 0
+    for i in 0..g.count {
+        let a = g.area(i)
+        let col = a.col_at(x)
+        let row = a.row_at(y)
+        let far: i64 = if stay && i != home { 0x1_0000_0000_0000 } else { 0 }
+        for k in 0..a.size() {
+            if g.used.get8(n + k) != 0 { continue }
+            let dx = (k.to_i32() / a.rows - col).to_i64()
+            let dy = (k.to_i32() % a.rows - row).to_i64()
+            let d = dx * dx + dy * dy + far
+            if d < least { least = d; best = n + k }
+        }
+        n += a.size()
+    }
+    best
+}
+
+// ---- the places somebody gave them ----
+
+/// `PERCH` bytes for each: x, y, and where in `names` its name begins and how long it is.
+@derive(Copy)
+pub struct Seats { pub list: marrow.Vein, pub names: marrow.Vein, pub count: u64, pub cw: i32, pub ch: i32 }
+
+pub const PERCH: u64 = 16
+priv const FAR: i32 = 1_000_000
+
+@overflow(wrap)
+pub fn Seats.new() -> Seats needs { marrow.Win, std.Unsafe } { Seats { list: marrow.Vein.open(4_194_304), names: marrow.Vein.open(16_777_216), count: 0, cw: 0, ch: 0 } }
+
+@overflow(wrap)
+pub fn Seats.close(s: Seats) needs { marrow.Win, std.Unsafe } { s.list.close(); s.names.close() }
+
+@overflow(wrap)
+pub fn Seats.clear(mut s: Seats) { let a = s.list; a.len = 0; s.list = a; let b = s.names; b.len = 0; s.names = b; s.count = 0; s.cw = 0; s.ch = 0 }
+
+@overflow(wrap)
+pub fn Seats.at(s: Seats, i: u64) -> marrow.Vein needs { std.Unsafe } { s.list.window(i * PERCH, PERCH) }
+
+@overflow(wrap)
+pub fn Seats.name(s: Seats, i: u64) -> marrow.Vein needs { std.Unsafe } { let q = s.at(i); s.names.window(q.get32(8).to_u64(), q.get32(12).to_u64()) }
+
+@overflow(wrap)
+pub fn Seats.find(s: Seats, name: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    for i in 0..s.count { if s.at(i).get32(12).to_u64() == name.len && marrow.same(s.name(i), name) { return i } }
+    NO
+}
+
+/// Notes where a name is, over what was noted before.
+@overflow(wrap)
+pub fn Seats.put(mut s: Seats, name: marrow.Vein, x: i32, y: i32) needs { marrow.Win, std.Unsafe } {
+    let i = s.find(name)
+    if i == NO {
+        let names = s.names
+        let from = names.len
+        names.append(name)
+        s.names = names
+        let list = s.list
+        i = s.count
+        let _ = list.grow(PERCH)
+        s.list = list
+        s.count += 1
+        let q = s.at(i)
+        q.put32(8, from.to_u32()); q.put32(12, name.len.to_u32())
+    }
+    let q = s.at(i)
+    q.put32(0, x.to_u32()); q.put32(4, y.to_u32())
+}
+
+@overflow(wrap)
+pub fn Seats.drop(mut s: Seats, i: u64) needs { std.Unsafe } {
+    if i >= s.count { return }
+    for k in i..s.count - 1 { let a = s.at(k); let b = s.at(k + 1); a.put64(0, b.get64(0)); a.put64(8, b.get64(8)) }
+    s.count -= 1
+    let list = s.list
+    list.len -= PERCH
+    s.list = list
+}
+
+/// A whole number that may be below zero. `ok` turns false when it is none, or too far away.
+@overflow(wrap)
+pub fn whole_number(v: marrow.Vein, mut ok: bool) -> i32 needs { std.Unsafe } {
+    let minus = v.len > 0 && v.get8(0) == 45
+    let i: u64 = if minus { 1 } else { 0 }
+    if i == v.len || v.len > 8 { ok = false; return 0 }
+    let n: i32 = 0
+    while i < v.len {
+        let c = v.get8(i)
+        if c < 48 || c > 57 { ok = false; return 0 }
+        n = n * 10 + (c - 48).to_i32()
+        i += 1
+    }
+    if n > FAR { ok = false; return 0 }
+    if minus { 0 - n } else { n }
+}
+
+/// Reads the lines `x y name`, parted by tabs. False when anything in them is wrong: half a file is worse than an old one.
+@overflow(wrap)
+pub fn Seats.read(mut s: Seats, text: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    s.clear()
+    if text.len == 0 || text.get8(text.len - 1) != 10 { return false }
+    for i in 0..text.len { if text.get8(i) == 0 { return false } }
+    let at: u64 = 0
+    let ok = true
+    let wide = marrow.Vein.open(140_000)
+    while at < text.len && ok {
+        let line = litany.piece(text, mut at, 10, 10)
+        if line.len > 0 && line.get8(line.len - 1) == 13 { line.len -= 1 }
+        if line.len == 0 { continue }
+        let k: u64 = 0
+        let a = litany.piece(line, mut k, 9, 9)
+        let b = if k <= line.len { litany.piece(line, mut k, 9, 9) } else { line.window(0, 0) }
+        if s.count == 0 && s.cw == 0 && litany.reads(a, "#cell") {
+            let c = if k <= line.len { litany.piece(line, mut k, 9, 9) } else { line.window(0, 0) }
+            let w = whole_number(b, mut ok)
+            let h = whole_number(c, mut ok)
+            if w < 16 || h < 16 || w > 8192 || h > 8192 { ok = false }
+            s.cw = w
+            s.ch = h
+            continue
+        }
+        let x = whole_number(a, mut ok)
+        let y = whole_number(b, mut ok)
+        if !ok || k >= line.len || line.len - k > 40_000 { ok = false; break }
+        wide.len = 0
+        litany.widen(line.window(k, line.len - k), mut wide)
+        // Neither a name nor a place twice.
+        if s.find(wide) != NO { ok = false }
+        for i in 0..s.count { let q = s.at(i); if q.get32(0).to_i32() == x && q.get32(4).to_i32() == y { ok = false; break } }
+        if ok { s.put(wide, x, y) }
+    }
+    wide.close()
+    if !ok || s.count == 0 { s.clear(); return false }
+    true
+}
+
+@overflow(wrap)
+priv fn write_whole(mut out: marrow.Vein, n: i32) needs { marrow.Win, std.Unsafe } {
+    if n < 0 { litany.scrawl(mut out, "-"); write_bytes_u64(mut out, (0 - n).to_u64()) } else { write_bytes_u64(mut out, n.to_u64()) }
+}
+
+/// Writes them the way `read` wants them; `head`: with the size of the cells first.
+@overflow(wrap)
+pub fn Seats.write(s: Seats, mut out: marrow.Vein, head: bool) needs { marrow.Win, std.Unsafe } {
+    if head && s.cw > 0 { litany.scrawl(mut out, "#cell\t"); write_whole(mut out, s.cw); litany.scrawl(mut out, "\t"); write_whole(mut out, s.ch); litany.scrawl(mut out, "\n") }
+    for i in 0..s.count {
+        let q = s.at(i)
+        write_whole(mut out, q.get32(0).to_i32())
+        litany.scrawl(mut out, "\t")
+        write_whole(mut out, q.get32(4).to_i32())
+        litany.scrawl(mut out, "\t")
+        narrow(s.name(i), mut out)
+        litany.scrawl(mut out, "\n")
+    }
+}
+
+// ---- which icon goes where ----
+
+/// One of Windows' own icons, like the Recycle Bin: `lies` is its name for the shell.
+pub const F_SYS: u32 = 128
+/// It lies in a group, not on the open desktop.
+pub const F_KEPT: u32 = 256
+/// Where a row is that has no place of its own.
+pub const NOWHERE: i32 = -2_000_000
+
+/// What a row is called in the file of places: its name, or where it is when that isn't the user's own desktop.
+@overflow(wrap)
+pub fn icon_key(r: Roster, n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let lies = r.lies(n)
+    if r.is(n, F_SYS) { out.append(lies) } else if lies.len > 0 { join(mut out, lies, r.name(n)) } else { out.append(r.name(n)) }
+}
+
+pub const LAID_NEW: u32 = 1
+pub const LAID_MOVED: u32 = 2
+
+/// Gives every shown row a cell, and writes its corner into `seats`, eight bytes a row. Whoever has a place that is there and
+/// free keeps it. Whoever lost it gets the nearest one, and new ones the first. `fresh` was just made at `fx`, `fy`: its old
+/// place, if there is one, belonged to something else.
+@overflow(wrap)
+pub fn settle_icons(mut g: Grid, saved: Seats, r: Roster, mut seats: marrow.Vein, fresh: marrow.Vein, fx: i32, fy: i32) -> u32 needs { marrow.Win, std.Unsafe } {
+    g.clear()
+    seats.len = 0
+    if r.count > 0 { let _ = seats.grow(r.count * 8) }
+    for i in 0..r.count { seats.put32(i * 8, NOWHERE.to_u32()); seats.put32(i * 8 + 4, 0) }
+    let done: u32 = 0
+    let key = marrow.Vein.open(140_000)
+    let x: i32 = 0
+    let y: i32 = 0
+    // Those that can stay, those that have to move, and then the new ones.
+    for turn in 0..3u32 {
+        for i in 0..r.shown_count() {
+            let n = r.at(i)
+            if n == NO || r.is(n, F_KEPT) || seats.get32(n * 8).to_i32() != NOWHERE { continue }
+            key.len = 0
+            icon_key(r, n, mut key)
+            let new = fresh.len > 0 && marrow.same(key, fresh)
+            let k = if new { NO } else { saved.find(key) }
+            let cell = NO
+            if turn == 0 {
+                if k == NO { continue }
+                cell = g.cell(saved.at(k).get32(0).to_i32(), saved.at(k).get32(4).to_i32())
+                if !g.free(cell) { continue }
+            } else if turn == 1 {
+                if k == NO && !new { continue }
+                cell = if new { g.near(fx, fy, true) } else { g.near(saved.at(k).get32(0).to_i32(), saved.at(k).get32(4).to_i32(), true) }
+                done |= if new { LAID_NEW } else { LAID_MOVED }
+            } else { cell = g.first_free(); done |= LAID_NEW }
+            // More icons than cells: they lie on one another in the corner, as they do in Windows.
+            g.corner(if cell == NO { 0 } else { cell }, mut x, mut y)
+            g.take(cell)
+            seats.put32(n * 8, x.to_u32())
+            seats.put32(n * 8 + 4, y.to_u32())
+        }
+    }
+    key.close()
+    done
+}

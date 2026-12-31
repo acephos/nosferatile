@@ -1,4 +1,4 @@
-/// `diadem`: ultra-fast native desktop topbar/taskbar with Start menu, window context menus, Quick Settings flyout, and live telemetry (Vanguard-safe).
+/// `diadem`: multi-monitor native desktop topbar with Start menu, window pills, volume & brightness sliders, live calendar flyout, and 15 languages.
 Package {
     name: "diadem"
     version: "0.1.0"
@@ -21,14 +21,23 @@ Package {
         "ClientToScreen",
         "LockWorkStation",
         "diadem_enum_windows",
+        "diadem_win_monitor",
+        "diadem_appbar_set",
+        "diadem_appbar_remove",
+        "diadem_enum_monitors",
+        "diadem_get_vol",
+        "diadem_set_vol",
+        "diadem_get_bright",
+        "diadem_set_bright",
         "nf_proc",
     ], common: Link { c_sources: ["bar_enum.c"] }, windows: Link {
-        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "shell32", "ntdll"],
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "shell32", "ntdll", "ole32"],
         ld_flags: [
             "-Wl,/SUBSYSTEM:WINDOWS",
             "-Wl,/DELAYLOAD:dwmapi.dll",
             "-Wl,/DELAYLOAD:uxtheme.dll",
             "-Wl,/DELAYLOAD:shell32.dll",
+            "-Wl,/DELAYLOAD:ole32.dll",
         ],
     } }
 }

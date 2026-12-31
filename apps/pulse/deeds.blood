@@ -191,6 +191,21 @@ pub fn labour(at: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir,
             code = 0x4000_0000 | (std.num.max(m.free_zero, was) - was >> 20 & 0x0FFF_FFFF).to_u32()
         }
         m.close()
+    } else if j.what == DO_CURE + 15 || j.what == DO_CURE + 17 {
+        let mask = speed_profile_mask(if j.what == DO_CURE + 15 { 0 } else { 1 })
+        write_beside("phlebotomy.exe", mut file)
+        if marrow.Win.attributes(file.sealed()) == 0xFFFF_FFFF { code = 0x8000_0002 }
+        else {
+            code = 0
+            for gi in 0..GROUPS {
+                if ((mask >> gi) & 1) == 0 || group_on(gi) { continue }
+                args.len = 0
+                args.write("--apply ")
+                write_group(gi, mut args)
+                let rc = command(j.window, file, args)
+                if rc != 0 && code == 0 { code = rc }
+            }
+        }
     } else if j.what >= DO_CURE {
         let i = (j.what - DO_CURE) / 2 - 1
         let on = (j.what - DO_CURE) % 2 == 1
@@ -594,7 +609,9 @@ pub fn Pulse.deed(mut p: Pulse, what: u32) needs { marrow.Win, std.Unsafe, visag
         if what == DO_CURE + 13 { o.tell(mut v, "Virtualization-based security and memory integrity turn off after a reboot: a malicious driver gets into the kernel more easily. Turn on?") }
         if v.len > 0 { yes = p.sure(v) }
         v.len = 0
-        p.write_cure((what - DO_CURE) / 2, mut v)
+        if what == DO_CURE + 15 { o.tell(mut v, "Gaming") }
+        else if what == DO_CURE + 17 { o.tell(mut v, "Work") }
+        else { p.write_cure((what - DO_CURE) / 2, mut v) }
         if yes { p.begin(what, v) }
         v.close()
     }

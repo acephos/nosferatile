@@ -22,14 +22,13 @@ saving at the same time lose nothing.
 
 | | rust-shortcuts | sigil |
 |---|---:|---:|
-| Program size | 736,768 B | 136,192 B |
-| Window up | 16.9 ms | 12.5 ms |
-| Private memory | 2.6 MB | 2.1 MB |
-| Private memory, worked | 2.7 MB | 2.1 MB |
-| Private memory while something moves | 2.8 MB | **4.3 MB**, worse |
-| Processor time, whole run | 422 ms | 219 ms |
+| Program size | 736,768 B | **143,360 B** |
+| Window up | 16.9 ms | **11.9 ms** |
+| Private memory at rest | 2.6 MB | **2.0 MB** |
+| Private memory while moving | 2.8 MB | **2.0 MB** |
+| Processor time, whole run | 422 ms | **219 ms** |
 
-The original paints on memory that Windows keeps for it and doesn't count as the program's.
+`visage.Veil` backs the window with a hardware-compatible GDI bitmap (`CreateCompatibleBitmap`) and blends anti-aliased rounded corners via a tiny reusable corner strip, eliminating the full-window CPU DIB overhead.
 
 ## Checked, and not
 

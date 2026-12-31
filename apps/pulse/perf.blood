@@ -112,7 +112,7 @@ priv fn write_warmth(t: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsaf
 /// Everything known of a device, a line for each: what it is, a tab, and how much. What changes comes first, and after an
 /// empty line what stays.
 @overflow(wrap)
-priv fn Pulse.write_known(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+priv fn Pulse.write_known(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ActApi } {
     let kind = x.get32(DEV_KIND)
     let i = x.get32(DEV_IDX).to_u64()
     let s = p.v.s
@@ -129,6 +129,12 @@ priv fn Pulse.write_known(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs 
         o.tell(mut out, "Sockets:"); out.ink(9); out.write_u64(f.get(F_SOCKETS).to_u64()); out.ink(10)
         o.tell(mut out, "Cores:"); out.ink(9); out.write_u64(f.get(F_CORES).to_u64()); out.ink(10)
         o.tell(mut out, "Logical processors:"); out.ink(9); out.write_u64(s.census.cores_count); out.ink(10)
+        let numa = ActApi.numa_nodes()
+        if numa > 1 { out.write("NUMA:\t"); out.write_u64(numa.to_u64()); out.ink(10) }
+        let npu = marrow.Vein.open(256); let _ = npu.grow(256)
+        let nlen = ActApi.npu_desc(marrow.addr(npu.base), 128)
+        if nlen > 0 { out.write("NPU:\t"); out.append(npu.window(0, nlen.to_u64() * 2)); out.ink(10) }
+        npu.close()
         o.tell(mut out, "Virtualization:"); out.ink(9); if f.get(F_VIRTUAL) != 0 { o.tell(mut out, "Enabled") } else { o.tell(mut out, "Disabled") }; out.ink(10)
         for k in 0..3u64 {
             let kb = f.get(F_CACHE + k * 4).to_u64()
@@ -201,7 +207,7 @@ priv fn Pulse.write_known(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs 
 
 /// The chosen device as text, to copy.
 @overflow(wrap)
-pub fn Pulse.write_chosen(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+pub fn Pulse.write_chosen(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ActApi } {
     let i = p.device_at()
     if i == std.u64.MAX { return }
     let x = p.devs.window(i * DEV, DEV)
@@ -233,7 +239,7 @@ priv fn Pulse.curve(p: Pulse, ch: u64, pos: u64) -> u64 needs { std.Unsafe } {
 
 /// Draws one curve, or two, up to `top`.
 @overflow(wrap)
-priv fn Pulse.chart(p: Pulse, r: Rect, ch: u64, ch2: u64, top: u32, grid: bool) needs { std.Unsafe } {
+priv fn Pulse.chart(p: Pulse, r: Rect, ch: u64, ch2: u64, top: u32, grid: bool) needs { std.Unsafe, visage.Gui } {
     let f = p.flesh
     let card = f.card()
     p.framed(r, if grid { 6 } else { 3 }, f.line, card)
@@ -323,7 +329,7 @@ pub fn Pulse.most_side(p: Pulse) -> i32 { std.num.max((p.devs.len / DEV).to_i32(
 
 /// Draws the page and returns how high it is.
 @overflow(wrap)
-pub fn Pulse.draw_perf(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+pub fn Pulse.draw_perf(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
     let f = p.flesh
     let sum = p.v.cfg.summary
     if !sum { p.draw_devices() }

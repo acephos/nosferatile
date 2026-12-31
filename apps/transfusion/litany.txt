@@ -1,0 +1,194 @@
+# Translations for transfusion (15 languages: English + 14 translated).
+# Translations were generated automatically and have not been human-reviewed.
+
+error: cannot hash file
+  ru ошибка: не удалось вычислить хеш файла
+  ja エラー: ファイルをハッシュできません
+  pt erro: não foi possível calcular o hash do arquivo
+  zh 错误：无法计算文件哈希
+  cs chyba: nelze vypočítat hash souboru
+  es error: no se puede calcular el hash del archivo
+  de Fehler: Datei kann nicht gehasht werden
+  fr erreur : impossible de hacher le fichier
+  tr hata: dosya karması hesaplanamıyor
+  tw 錯誤：無法計算檔案雜湊
+  ko 오류: 파일 해시를 계산할 수 없음
+  uk помилка: не вдалося обчислити хеш файлу
+  ar خطأ: تعذر حساب تجزئة الملف
+  pl błąd: nie można obliczyć skrótu pliku
+
+error: cannot read file
+  ru ошибка: не удалось прочитать файл
+  ja エラー: ファイルを読み取れません
+  pt erro: não foi possível ler o arquivo
+  zh 错误：无法读取文件
+  cs chyba: nelze přečíst soubor
+  es error: no se puede leer el archivo
+  de Fehler: Datei kann nicht gelesen werden
+  fr erreur : impossible de lire le fichier
+  tr hata: dosya okunamıyor
+  tw 錯誤：無法讀取檔案
+  ko 오류: 파일을 읽을 수 없음
+  uk помилка: не вдалося прочитати файл
+  ar خطأ: تعذر قراءة الملف
+  pl błąd: nie można odczytać pliku
+
+ok: SHA-256 verified
+  ru ок: SHA-256 подтверждён
+  ja OK: SHA-256 を検証しました
+  pt ok: SHA-256 verificado
+  zh 正常：SHA-256 校验通过
+  cs ok: SHA-256 ověřeno
+  es ok: SHA-256 verificado
+  de ok: SHA-256 bestätigt
+  fr ok : SHA-256 vérifié
+  tr tamam: SHA-256 doğrulandı
+  tw 正常：SHA-256 驗證通過
+  ko 확인: SHA-256 검증 완료
+  uk ок: SHA-256 підтверджено
+  ar حسنًا: تم التحقق من SHA-256
+  pl ok: SHA-256 zweryfikowano
+
+MISMATCH: SHA-256 verification failed
+  ru НЕСОВПАДЕНИЕ: проверка SHA-256 не пройдена
+  ja 不一致: SHA-256 の検証に失敗しました
+  pt DIVERGÊNCIA: falha na verificação SHA-256
+  zh 不匹配：SHA-256 校验失败
+  cs NESHODA: ověření SHA-256 selhalo
+  es NO COINCIDE: falló la verificación SHA-256
+  de ABWEICHUNG: SHA-256-Prüfung fehlgeschlagen
+  fr ÉCART : échec de la vérification SHA-256
+  tr UYUŞMAZLIK: SHA-256 doğrulaması başarısız
+  tw 不符：SHA-256 驗證失敗
+  ko 불일치: SHA-256 검증 실패
+  uk НЕВІДПОВІДНІСТЬ: перевірка SHA-256 не пройдена
+  ar عدم تطابق: فشل التحقق من SHA-256
+  pl NIEZGODNOŚĆ: weryfikacja SHA-256 nie powiodła się
+
+error: cannot read manifest
+  ru ошибка: не удалось прочитать манифест
+  ja エラー: マニフェストを読み取れません
+  pt erro: não foi possível ler o manifesto
+  zh 错误：无法读取清单
+  cs chyba: nelze přečíst manifest
+  es error: no se puede leer el manifiesto
+  de Fehler: Manifest kann nicht gelesen werden
+  fr erreur : impossible de lire le manifeste
+  tr hata: bildirim dosyası okunamıyor
+  tw 錯誤：無法讀取資訊清單
+  ko 오류: 매니페스트를 읽을 수 없음
+  uk помилка: не вдалося прочитати маніфест
+  ar خطأ: تعذر قراءة البيان
+  pl błąd: nie można odczytać manifestu
+
+ok: manifest verified
+  ru ок: манифест подтверждён
+  ja OK: マニフェストを検証しました
+  pt ok: manifesto verificado
+  zh 正常：清单校验通过
+  cs ok: manifest ověřen
+  es ok: manifiesto verificado
+  de ok: Manifest bestätigt
+  fr ok : manifeste vérifié
+  tr tamam: bildirim doğrulandı
+  tw 正常：資訊清單驗證通過
+  ko 확인: 매니페스트 검증 완료
+  uk ок: маніфест підтверджено
+  ar حسنًا: تم التحقق من البيان
+  pl ok: manifest zweryfikowano
+
+MISMATCH: manifest verification failed
+  ru НЕСОВПАДЕНИЕ: проверка манифеста не пройдена
+  ja 不一致: マニフェストの検証に失敗しました
+  pt DIVERGÊNCIA: falha na verificação do manifesto
+  zh 不匹配：清单校验失败
+  cs NESHODA: ověření manifestu selhalo
+  es NO COINCIDE: falló la verificación del manifiesto
+  de ABWEICHUNG: Manifestprüfung fehlgeschlagen
+  fr ÉCART : échec de la vérification du manifeste
+  tr UYUŞMAZLIK: bildirim doğrulaması başarısız
+  tw 不符：資訊清單驗證失敗
+  ko 불일치: 매니페스트 검증 실패
+  uk НЕВІДПОВІДНІСТЬ: перевірка маніфесту не пройдена
+  ar عدم تطابق: فشل التحقق من البيان
+  pl NIEZGODNOŚĆ: weryfikacja manifestu nie powiodła się
+
+ok: swapped atomically
+  ru ок: атомарная замена выполнена
+  ja OK: アトミックに置換しました
+  pt ok: substituído atomicamente
+  zh 正常：已原子替换
+  cs ok: atomicky nahrazeno
+  es ok: reemplazado atómicamente
+  de ok: atomar ersetzt
+  fr ok : remplacé atomiquement
+  tr tamam: atomik olarak değiştirildi
+  tw 正常：已完成不可分割替換
+  ko 확인: 원자적 교체 완료
+  uk ок: атомарну заміну виконано
+  ar حسنًا: تم الاستبدال ذريًا
+  pl ok: podmieniono atomowo
+
+error: atomic swap failed (original preserved)
+  ru ошибка: атомарная замена не удалась (оригинал сохранён)
+  ja エラー: アトミック置換に失敗しました (元のファイルを保持)
+  pt erro: falha na substituição atômica (original preservado)
+  zh 错误：原子替换失败（原文件已保留）
+  cs chyba: atomická náhrada selhala (původní zachován)
+  es error: falló el reemplazo atómico (original conservado)
+  de Fehler: atomarer Austausch fehlgeschlagen (Original erhalten)
+  fr erreur : échec du remplacement atomique (original conservé)
+  tr hata: atomik değiştirme başarısız (orijinal korundu)
+  tw 錯誤：替換失敗（原檔案已保留）
+  ko 오류: 원자적 교체 실패 (원본 보존됨)
+  uk помилка: атомарна заміна не вдалася (оригінал збережено)
+  ar خطأ: فشل الاستبدال الذري (تم حفظ الأصل)
+  pl błąd: podmiana atomowa nie powiodła się (zachowano oryginał)
+
+ok: target recovered
+  ru ок: цель восстановлена
+  ja OK: 対象を復元しました
+  pt ok: destino recuperado
+  zh 正常：目标已恢复
+  cs ok: cíl obnoven
+  es ok: objetivo recuperado
+  de ok: Ziel wiederhergestellt
+  fr ok : cible récupérée
+  tr tamam: hedef kurtarıldı
+  tw 正常：目標已復原
+  ko 확인: 대상 복구 완료
+  uk ок: ціль відновлено
+  ar حسنًا: تمت استعادة الهدف
+  pl ok: przywrócono plik docelowy
+
+error: recovery failed
+  ru ошибка: восстановление не удалось
+  ja エラー: 復元に失敗しました
+  pt erro: falha na recuperação
+  zh 错误：恢复失败
+  cs chyba: obnovení selhalo
+  es error: falló la recuperación
+  de Fehler: Wiederherstellung fehlgeschlagen
+  fr erreur : échec de la récupération
+  tr hata: kurtarma başarısız
+  tw 錯誤：復原失敗
+  ko 오류: 복구 실패
+  uk помилка: відновлення не вдалося
+  ar خطأ: فشلت الاستعادة
+  pl błąd: przywracanie nie powiodło się
+
+usage: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  ru использование: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  ja 使い方: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  pt uso: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  zh 用法：transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  cs použití: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  es uso: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  de Verwendung: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  fr utilisation : transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  tr kullanım: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  tw 用法：transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  ko 사용법: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  uk використання: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  ar الاستخدام: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
+  pl użycie: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256> | --verify-manifest <manifest> <dir> | --swap <new> <target> | --recover <target>
