@@ -274,7 +274,7 @@ pub fn main() -> u8 {
 
         if marrow.one_of(arg, "--overlay") || arg.len == 0 {
             let is_shell = arg.len == 0
-            let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileHeart")
+            let mn = marrow.Vein.open(64); mn.write("Local\\NecropaneHeart")
             let _ = ShellApi.mutex(0, 0, mn.sealed())
             let exists = marrow.Win.last_error() == 183
             mn.close()

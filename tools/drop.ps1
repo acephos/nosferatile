@@ -4,10 +4,10 @@ param([Parameter(Mandatory)][string]$Exe)
 $sizes = 16, 32, 48
 # Outline to highlight, as 0xRRGGBB. Colour 0 is the see-through part.
 $palette = 0x000000, 0x5A0710, 0x7D0C18, 0xA01020, 0xB81828, 0xD02C3A, 0xE8505A, 0xF6A0A4
-if (-not ('Nosferatile.Drop' -as [type])) {
+if (-not ('Necropane.Drop' -as [type])) {
     Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.ComponentModel; using System.IO; using System.Runtime.InteropServices;
-namespace Nosferatile {
+namespace Necropane {
 public static class Drop {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr BeginUpdateResourceW(string file, bool wipe);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateResourceW(IntPtr h, IntPtr kind, IntPtr id, ushort lang, byte[] data, int len);
@@ -63,4 +63,4 @@ public static class Drop {
 } }
 '@
 }
-[Nosferatile.Drop]::Stamp((Resolve-Path $Exe).ProviderPath, $sizes, $palette)
+[Necropane.Drop]::Stamp((Resolve-Path $Exe).ProviderPath, $sizes, $palette)

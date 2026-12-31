@@ -5,10 +5,10 @@
 param([Parameter(Mandatory)][string]$App, [string]$Exe, [switch]$Check)
 $codes = 'ru', 'ja', 'pt', 'zh', 'cs', 'es', 'de', 'fr', 'tr', 'tw', 'ko', 'uk', 'ar', 'pl'
 $root = Split-Path $PSScriptRoot
-if (-not ('Nosferatile.Litany' -as [type])) {
+if (-not ('Necropane.Litany' -as [type])) {
     Add-Type -TypeDefinition @'
 using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Text;
-namespace Nosferatile {
+namespace Necropane {
 public static class Litany {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr BeginUpdateResourceW(string file, bool wipe);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateResourceW(IntPtr h, IntPtr kind, IntPtr id, ushort lang, byte[] data, int len);
@@ -64,11 +64,11 @@ foreach ($k in $texts.Keys) {
     foreach ($c in $codes) { if (-not $texts[$k].Contains($c)) { $bad += "no ${c}: $k" } elseif ((& $holes $k) -ne (& $holes $texts[$k][$c])) { $bad += "other holes in ${c}: $k" } elseif ($texts[$k][$c] -match '[\ud800-\udfff]') { $bad += "a letter rune() can't write in ${c}: $k" } }
 }
 $plain = { param($s) [regex]::Replace($s, '\\(.)', { param($m) switch -CaseSensitive ($m.Groups[1].Value) { 'n' { "`n" } 't' { "`t" } default { $_ } } }) }
-$marks = @($texts.Keys | ForEach-Object { [Nosferatile.Litany]::Mark((& $plain $_)) })
+$marks = @($texts.Keys | ForEach-Object { [Necropane.Litany]::Mark((& $plain $_)) })
 if (@($marks | Select-Object -Unique).Count -ne $marks.Count) { $bad += 'two texts have the same mark' }
 if ($bad) { $bad | ForEach-Object { "${App}: $_" }; exit 1 }
 if ($Check) { "${App}: $($texts.Count) texts in $($codes.Count) languages"; exit 0 }
 $m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $m
 $marks | ForEach-Object { $w.Write([uint32]$_) }
 foreach ($c in $codes) { foreach ($k in $texts.Keys) { $w.Write([Text.Encoding]::UTF8.GetBytes((& $plain $texts[$k][$c]))); $w.Write([byte]0) } }
-[Nosferatile.Litany]::Stamp((Resolve-Path $Exe).ProviderPath, [Nosferatile.Litany]::Pack($m.ToArray(), $marks.Count))
+[Necropane.Litany]::Stamp((Resolve-Path $Exe).ProviderPath, [Necropane.Litany]::Pack($m.ToArray(), $marks.Count))

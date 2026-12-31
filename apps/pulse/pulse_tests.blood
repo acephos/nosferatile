@@ -1,8 +1,8 @@
 namespace pulse
 
 // Three programs of our own stand in for whatever somebody wants to end: copies of ping under a name nothing else has.
-priv const PREY: str = "zz-nosferatile-prey.exe"
-priv const NEST: str = "zz-nosferatile-nest.exe"
+priv const PREY: str = "zz-necropane-prey.exe"
+priv const NEST: str = "zz-necropane-nest.exe"
 
 test "settings come back as they were, also the lines that mean nothing here" {
     provide { std.Unsafe, marrow.Win } {
@@ -361,7 +361,7 @@ test "only the processes that were meant are touched, and none Windows needs" {
         w.enforce(v.cfg, s.census, 59_000, v.voice, mut news)
         process_manners(pid, born, mut class, mut cores); assert class == 0x8000 && news.len == 0
         w.enforce(v.cfg, s.census, 1000, v.voice, mut news)
-        process_manners(pid, born, mut class, mut cores); assert class == 0x4000 && marrow.starts(news, "rule: 'zz-nosferatile-prey.exe' (pid ") && v.cfg.rules.get32(RULE_HITS) == 1
+        process_manners(pid, born, mut class, mut cores); assert class == 0x4000 && marrow.starts(news, "rule: 'zz-necropane-prey.exe' (pid ") && v.cfg.rules.get32(RULE_HITS) == 1
         // A pause in between starts the time anew.
         w.forget(); v.cfg.drop_rule(0); assert v.cfg.watch_load(name, ACT_NOTIFY); news.len = 0
         w.enforce(v.cfg, s.census, 59_000, v.voice, mut news)
@@ -439,10 +439,10 @@ priv fn living(c: hemogram.Census, name: str) -> u32 needs { std.Unsafe } {
 test "it starts with Windows only when asked, and services that aren't there say so" {
     provide { std.Unsafe, marrow.Win, visage.Gui, ActApi, SvcApi } {
         // A key of our own, that nothing starts from.
-        let key = "Software\\Nosferatile\\Pulse"
+        let key = "Software\\Necropane\\Pulse"
         assert !starts_with_windows(key) && start_with_windows(key, true) && starts_with_windows(key)
         assert start_with_windows(key, false) && !starts_with_windows(key) && start_with_windows(key, false)
-        let name = marrow.Vein.open(256); name.write("zz-nosferatile-nothing")
+        let name = marrow.Vein.open(256); name.write("zz-necropane-nothing")
         for what in 0..3u32 { assert control_service_w(name, what) == 1060 }
         name.close()
     }

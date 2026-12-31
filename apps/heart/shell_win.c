@@ -175,9 +175,9 @@ static DWORD WINAPI hk_thread_proc(LPVOID param) {
     ZeroMemory(&wc, sizeof(wc));
     wc.lpfnWndProc = hk_wndproc;
     wc.hInstance = hi;
-    wc.lpszClassName = L"NosferatileHeartMsg";
+    wc.lpszClassName = L"NecropaneHeartMsg";
     RegisterClassW(&wc);
-    HWND win = CreateWindowExW(WS_EX_TOOLWINDOW, L"NosferatileHeartMsg", NULL, WS_POPUP,
+    HWND win = CreateWindowExW(WS_EX_TOOLWINDOW, L"NecropaneHeartMsg", NULL, WS_POPUP,
         0, 0, 0, 0, NULL, NULL, hi, NULL);
     if (!win) return 0;
     g_hk_ok[0] = g_hk_ok[1] = g_hk_ok[2] = 0;

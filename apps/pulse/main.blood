@@ -462,7 +462,7 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
 @overflow(wrap)
 priv fn alone(take_over: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
     let name = marrow.Vein.open(64)
-    name.write("Local\\NosferatilePulse")
+    name.write("Local\\NecropanePulse")
     let tries: u32 = 0
     loop {
         marrow.Win.set_error(0)
@@ -483,7 +483,7 @@ priv fn alone(take_over: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gu
         let _ = ActApi.whose(other, mut pid)
         let _ = ActApi.allow_front(pid)
         name.len = 0
-        name.write("NosferatilePulseShow")
+        name.write("NecropanePulseShow")
         let _ = visage.Gui.post(other, visage.Gui.omen(name.sealed()), 0, 0)
     }
     name.close()
@@ -551,7 +551,7 @@ pub fn main() -> u8 {
         p.autostart = starts_with_windows(RUN_KEY)
         p.looks_msg = visage.omen(h, "WinRustStyleChanged")
         p.bar_msg = visage.omen(h, "TaskbarCreated")
-        p.show_msg = visage.omen(h, "NosferatilePulseShow")
+        p.show_msg = visage.omen(h, "NecropanePulseShow")
         p.keys_msg = visage.omen(h, "WinRustShortcutsChanged")
         visage.inherit()
         p.dress()

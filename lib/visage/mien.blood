@@ -178,7 +178,7 @@ pub fn rescale(h: u64, l: u64) needs { std.Unsafe, Gui } {
 @overflow(wrap)
 priv fn key_of(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
     let key = marrow.Vein.open(256)
-    key.write("Software\\Nosferatile\\")
+    key.write("Software\\Necropane\\")
     key.write(name)
     key
 }

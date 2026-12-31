@@ -575,7 +575,7 @@ priv fn clear_dens() needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes,
     let t = litany.whereabouts("TEMP")
     write_long(mut root, t)
     t.close()
-    root.write("\\nosferatile-vena")
+    root.write("\\necropane-vena")
     let facts = roomy(64)
     let there = marrow.Win.stat(root.sealed(), 0, marrow.addr(facts.base)) != 0 && (facts.get32(0) & 0x410) == 0x10
     facts.close()
@@ -629,7 +629,7 @@ priv fn clear_dens() needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes,
 priv fn write_den(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
     let t = litany.whereabouts("TEMP")
     out.append(t)
-    out.write("\\nosferatile-vena\\")
+    out.write("\\necropane-vena\\")
     let now: u64 = 0
     marrow.Win.file_time(mut now)
     out.write_u64(now)

@@ -21,8 +21,8 @@ dropped on it too.
 | Esc | leaves the slide show or full screen, else closes |
 
 It reads what Windows has decoders for: JPEG, PNG, BMP, GIF (animated too), TIFF, and WebP, HEIC and AVIF where
-those extensions are installed. It remembers where its window was, under `HKCU\Software\Nosferatile\Bloodmoon`.
-Setting a background writes `%LOCALAPPDATA%\Nosferatile\background.bmp`.
+those extensions are installed. It remembers where its window was, under `HKCU\Software\Necropane\Bloodmoon`.
+Setting a background writes `%LOCALAPPDATA%\Necropane\background.bmp`.
 
 ## Different from photoview on purpose
 

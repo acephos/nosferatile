@@ -601,7 +601,7 @@ pub fn wake(l: Lair) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, ShellA
     out.close()
     plan.close()
     store_plan.close()
-    if !is_done(l, "WinRustRunOnceDone") && claim(l, "NosferatileRunOnceDone") { n += run_once(l, safe) }
+    if !is_done(l, "WinRustRunOnceDone") && claim(l, "NecropaneRunOnceDone") { n += run_once(l, safe) }
     n
 }
 

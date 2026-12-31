@@ -338,7 +338,7 @@ priv fn judge(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visag
     pronounce(p, window, ASKING, out, traces)
 }
 
-/// `%LOCALAPPDATA%\Nosferatile\registry-backups\2026-11-15 10-42-07  name.reg`, with its folders made.
+/// `%LOCALAPPDATA%\Necropane\registry-backups\2026-11-15 10-42-07  name.reg`, with its folders made.
 @overflow(wrap)
 priv fn copy_place(path: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir, Glyphs, Servants } {
     let v = litany.whereabouts("LOCALAPPDATA")
@@ -346,7 +346,7 @@ priv fn copy_place(path: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Uns
         v.append(path.window(0, 4))
         v.write("\\")
     }
-    v.write("\\Nosferatile")
+    v.write("\\Necropane")
     let _ = marrow.Win.make_folder(v.sealed(), .None)
     v.write("\\registry-backups")
     let _ = marrow.Win.make_folder(v.sealed(), .None)

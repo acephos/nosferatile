@@ -27,5 +27,5 @@ HTTPS artifact downloader, signed manifest & SHA-256 verifier, semver rollback g
 
 ## Scope & caveats
 
-- NIST SHA-256 vector, positive ID validation, newline-sanitized status formatting, JSON field extraction, manifest parsing, path-traversal refusal, semver rollback protection, directory manifest verification, and real file-level atomic swap + interrupted recovery are verified by automated unit tests on an isolated temporary directory (`%TEMP%\zz-nosferatile-transfusion`, cleaned up immediately).
+- NIST SHA-256 vector, positive ID validation, newline-sanitized status formatting, JSON field extraction, manifest parsing, path-traversal refusal, semver rollback protection, directory manifest verification, and real file-level atomic swap + interrupted recovery are verified by automated unit tests on an isolated temporary directory (`%TEMP%\zz-necropane-transfusion`, cleaned up immediately).
 - Live `--dev-download` against GitHub Actions requires an authenticated Git Credential Manager session and network access; it is not executed against remote endpoints during automated offline testing.

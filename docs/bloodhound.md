@@ -15,7 +15,7 @@ user. Without any, it reads the drives itself, which takes administrator rights 
 they stand, in any case. It takes the rest of the line as the folder, which is the user's own unless named, and shows
 the newest 100. `%APPDATA%\WinRust\search-exclude.txt`, the same list the original has, keeps things out of all results.
 
-`--install` needs administrator rights. It copies the program to `C:\Program Files\Nosferatile`, where only administrators
+`--install` needs administrator rights. It copies the program to `C:\Program Files\Necropane`, where only administrators
 can change it, and adds one task per fixed NTFS or ReFS drive (`bloodhound-C` and so on) that runs it as the system. NTFS drives use the direct MFT fast path; ReFS and other non-NTFS volumes fall back to `track_walk`. Only whoever ran `--install`, or the user named with `--allow`, may ask besides administrators. A task that was turned off stays off. `--dry` shows all of it and changes nothing. The original's services are never touched.
 
 ## How it works
@@ -26,8 +26,8 @@ can change it, and adds one task per fixed NTFS or ReFS drive (`bloodhound-C` an
 - A name's path is only worked out if the name could still make the page.
 - For `text:` the service names the files, and the program reads them itself, with the rights of whoever asks. It
   remembers a sieve of each file: which runs of three letters it has. Next time most files needn't be opened. That is
-  kept in `%LOCALAPPDATA%\Nosferatile`, a few KB for each file, sealed so that damage can't hide a file.
-- PDF, RTF and Office files are read by Nosferatile itself, in `lib\ichor`. The original has Windows' own filters do
+  kept in `%LOCALAPPDATA%\Necropane`, a few KB for each file, sealed so that damage can't hide a file.
+- PDF, RTF and Office files are read by Necropane itself, in `lib\ichor`. The original has Windows' own filters do
   PDF, RTF and old Office files, in a process for each file. Where Windows lacks those filters, as here, it finds
   nothing in them.
 

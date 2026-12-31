@@ -70,7 +70,7 @@ test "all-users and provisioned scan, removal command planner, tasks probe, and 
 
         // 3. TaskCache\Tree probe finds real system task and rejects nonexistent task
         assert task_exists("\\Microsoft\\Windows\\Time Synchronization\\SynchronizeTime")
-        assert !task_exists("\\Microsoft\\Windows\\NoSuchNosferatileTask12345")
+        assert !task_exists("\\Microsoft\\Windows\\NoSuchNecropaneTask12345")
 
         // 4. Trusted system dirs return existing folders directly from Win32 APIs
         let d = marrow.Vein.open(512)

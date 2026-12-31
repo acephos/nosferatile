@@ -394,7 +394,7 @@ priv fn Vena.make_type(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, 
         let len: u32 = 1000
         if marrow.Win.reg_text(0xFFFF_FFFF_8000_0000, end.sealed(), .None, 2, .None, marrow.addr(known.base), mut len) != 0 {
             let kind = marrow.Vein.open(1024)
-            kind.write("Nosferatile"); kind.append(end)
+            kind.write("Necropane"); kind.append(end)
             path.len = own
             let _ = visage.Gui.keep(USER_KEY, path.sealed(), .None, 1, kind.sealed(), kind.len.to_u32() + 2)
             path.len = 0

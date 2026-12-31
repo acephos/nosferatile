@@ -216,7 +216,7 @@ priv fn start(path: marrow.Vein, after: str, ms: u32) -> u32 needs { marrow.Win,
     code
 }
 
-/// Appends `%LOCALAPPDATA%\Nosferatile\` and `name`, making the folder.
+/// Appends `%LOCALAPPDATA%\Necropane\` and `name`, making the folder.
 @overflow(wrap)
 pub fn own_file(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Rite } {
     let which = marrow.Vein.open(64)
@@ -226,7 +226,7 @@ pub fn own_file(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Rite }
     let n = Rite.env(which.sealed(), marrow.addr(path.base), 32_000).to_u64()
     which.close()
     path.len = if n > 32_000 { 0 } else { n * 2 }
-    path.write("\\Nosferatile")
+    path.write("\\Necropane")
     let _ = marrow.Win.make_folder(path.sealed(), .None)
     path.ink(92)
     path.write(name)

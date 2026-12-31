@@ -47,7 +47,7 @@ Eight desktop tools in a single binary: calculator, multi-tab notepad, registry 
 13 automated tests (`blood test apps\chirurgeon`):
 - Exact 64-bit & 128-bit calculator math (`2^53+1`, `2^64-1`, `-2^63`, `20!`, `abs(-(2^100+1))-2^100`), live 4-base formatting, precedence, DEG/RAD trig, percent, fractional mod, all 12 unit converter categories + overflow safety, sign toggle, hex auto-prefix, memory overflow, and history.
 - Notepad encoding & line-ending round-trips (UTF-8, UTF-8 BOM, UTF-16 LE/BE, ANSI; CRLF/LF/CR), find/replace with caret tracking, go-to-line, font DPI scaling, session restore with unsaved text, closed-tabs stack, dark-mode printing to memory DIB, and explicit **write-safety tests** (simulated partial write / disk full, simulated crash mid-write before `ReplaceFileW`, exclusively locked target file, and external modification conflict detection).
-- `.srt` subtitle timestamp parsing & multiline cue lookup, M3U playlist parsing, notification TSV + day grouping, live `wevtapi` publisher query, `SetupDi` device + driver enumeration and 12-class guard plan, physical disk + partition map probe, and full 6-type registry write/read/DACL/search/`.reg`-backup/delete cycle under an isolated `HKCU\Software\zz-nosferatile-chir-test` key (removed after test).
+- `.srt` subtitle timestamp parsing & multiline cue lookup, M3U playlist parsing, notification TSV + day grouping, live `wevtapi` publisher query, `SetupDi` device + driver enumeration and 12-class guard plan, physical disk + partition map probe, and full 6-type registry write/read/DACL/search/`.reg`-backup/delete cycle under an isolated `HKCU\Software\zz-necropane-chir-test` key (removed after test).
 
 ## Notes
 

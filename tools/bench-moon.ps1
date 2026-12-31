@@ -13,7 +13,7 @@ if (-not (Test-Path "$album\c.jpg")) {
         $g.Dispose(); $b.Save("$album\$($n[0]).jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
     }
 }
-$key = 'HKCU:\Software\Nosferatile\Bloodmoon'; $place = (Get-ItemProperty $key -ErrorAction SilentlyContinue).Place
+$key = 'HKCU:\Software\Necropane\Bloodmoon'; $place = (Get-ItemProperty $key -ErrorAction SilentlyContinue).Place
 $all = @{}
 $steps = 'mark:632,20,FF0000', 'wait:1200', 'memory', 'key:39', 'mark:632,20,00FF00', 'key:39', 'mark:632,20,0000FF', 'wait:800', 'memory', 'key:49', 'wait:900', 'memory', 'work'
 foreach ($round in 0..$Rounds) {

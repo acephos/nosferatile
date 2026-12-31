@@ -54,7 +54,7 @@ priv fn slot(id: u64, mask: u64) -> u64 { (id * 0x9E37_79B9_7F4A_7C15 >> 32) & m
 pub fn Chronicle.open(drive: u8) -> Chronicle needs { marrow.Win, std.Unsafe, Depths } {
     let c = Chronicle { path: marrow.Vein.open(131_072), base: 0, end: 0, len: 0, slots: marrow.Vein.over(0, 0), mask: 0, count: 0, known: 0, chapters: 0 }
     if !env("LOCALAPPDATA", mut c.path) { return c }
-    c.path.write("\\Nosferatile")
+    c.path.write("\\Necropane")
     let _ = marrow.Win.make_folder(c.path.sealed(), .None)
     c.path.write("\\ichor-")
     c.path.ink(drive.to_u16())

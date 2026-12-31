@@ -1,4 +1,4 @@
-﻿# Calls the launcher on a desktop out of sight, with settings, histories and files made up for it, and has it do
+# Calls the launcher on a desktop out of sight, with settings, histories and files made up for it, and has it do
 # everything it can do. Nothing here touches the real settings or the real clipboard. Only one small made-up file
 # goes to the Recycle Bin, and it is taken out of there again.
 param([string]$Part)
@@ -138,7 +138,7 @@ foreach ($s in $slip) { Remove-Item -LiteralPath "$bin\$($s.Name.Replace('$I', '
 }
 if ($Part -eq 'doom') {
 # Deletes forever: a made-up folder, and what points at it in a made-up part of the registry.
-$zz = "zz-nosferatile-$([Guid]::NewGuid().ToString('N'))"; $key = "HKCU:\Software\$zz"
+$zz = "zz-necropane-$([Guid]::NewGuid().ToString('N'))"; $key = "HKCU:\Software\$zz"
 function New-Victim($h) {
     New-Item -ItemType Directory -Force "$h\things\app\deep\er", "$h\kept" | Out-Null
     foreach ($n in 'a.exe', 'deep\b.txt', 'deep\er\c.txt') { [IO.File]::WriteAllText("$h\things\app\$n", 'x' * 1000) }
@@ -160,7 +160,7 @@ try {
     Assert-That "its row too: $t" ($t -match "680x$(72 + 52 + 34)\n"); $past = Get-Lines "$h\WinRust\search-history.tsv"; Assert-That "and its place in the history: $past" ($past.Count -eq 1)
     $l = Test-Traces; Assert-That "the traces are gone: $l" (-not $l[0] -and -not $l[1]); Assert-That 'the look-alike stays' ((Get-Item "$key\Run").GetValue('other') -like '*apple*')
     # The copy brings them back.
-    $reg = @(Get-ChildItem "$h\Nosferatile\registry-backups\*.reg"); Assert-That "a copy: $reg" ($reg.Count -eq 1 -and $reg[0].Name -match '^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d  app\.reg$')
+    $reg = @(Get-ChildItem "$h\Necropane\registry-backups\*.reg"); Assert-That "a copy: $reg" ($reg.Count -eq 1 -and $reg[0].Name -match '^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d  app\.reg$')
     if ($reg.Count) { $p = Start-Process reg.exe -ArgumentList "import `"$($reg[0].FullName)`"" -WindowStyle Hidden -PassThru -Wait }
     $l = Test-Traces; Assert-That "and back: $l" ($l[0] -eq "`"$h\things\app\a.exe`" /s" -and $l[1] -and (Get-Item "$key\Uninstall\Prod\Sub").GetValue('Size') -eq 5 -and (Get-Item "$key\Uninstall\Prod").GetValue('InstallLocation') -eq "$h\things\app")
 
@@ -168,7 +168,7 @@ try {
     $h = New-Home 'doom-held'; Set-Past $h 'app'; New-Victim $h; $hold = [IO.File]::Open("$h\things\app\deep\er\c.txt", 'Open', 'Read', 'None')
     try { $t = Invoke-It $h ($ask + 'click:580,334' + 'wait:2000' + "shot:$o\summon-undead.png") } finally { $hold.Close() }
     Assert-That 'the rest is gone' (-not (Test-Path "$h\things\app\a.exe") -and (Test-Path "$h\things\app\deep\er\c.txt") -and -not (Test-Path "$h\things\app\way") -and (Test-Path "$h\kept\d.txt"))
-    $l = Test-Traces; Assert-That "the registry was left alone: $l" ($l[0] -and $l[1] -and -not (Test-Path "$h\Nosferatile"))
+    $l = Test-Traces; Assert-That "the registry was left alone: $l" ($l[0] -and $l[1] -and -not (Test-Path "$h\Necropane"))
 
     # A guarded folder is guarded behind a link, too. Everybody's folder is a made-up one here.
     $h = New-Home 'doom-guard'; New-Item -ItemType Directory "$h\guarded" | Out-Null; [IO.File]::WriteAllText("$h\guarded\e.txt", 'stays'); New-Item -ItemType Junction -Path "$h\things\way" -Target $h | Out-Null

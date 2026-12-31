@@ -13,7 +13,7 @@ priv const TASK: str = "bloodhound-"
 @overflow(wrap)
 priv fn home() -> marrow.Vein needs { marrow.Win, std.Unsafe } {
     let v = litany.stronghold()
-    if v.len > 0 { v.write("\\Nosferatile") }
+    if v.len > 0 { v.write("\\Necropane") }
     v
 }
 

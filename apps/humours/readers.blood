@@ -674,7 +674,7 @@ pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.C
 @overflow(wrap)
 pub fn read_updater(mut out: Cards) needs { marrow.Win, std.Unsafe } {
     out.clear()
-    out.push_ss("Suite", "Nosferatile 0.1.0 (Blood native)")
+    out.push_ss("Suite", "Necropane 0.1.0 (Blood native)")
     let tf = marrow.Vein.open(512); let _ = tf.grow(512)
     tf.len = marrow.Win.program_path(0, marrow.addr(tf.base), 256).to_u64() * 2
     while tf.len >= 2 && tf.get16(tf.len - 2) != 92 { tf.len -= 2 }

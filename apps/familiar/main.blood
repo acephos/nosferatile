@@ -299,7 +299,7 @@ pub fn Body.dress(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litan
     b.no_fonts()
     let v = b.scratch
     v.len = 0
-    b.words.tell(mut v, "WinRust Search")
+    b.words.tell(mut v, "Necropane Search")
     b.save()
     let _ = visage.Gui.title(b.window, v.sealed())
     b.load()
@@ -634,7 +634,7 @@ pub fn Body.look_about(mut b: Body, drive: u32) needs { marrow.Win, std.Unsafe, 
 pub fn Body.speak(mut b: Body, text: marrow.Vein, how: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
     b.settle()
     let title = marrow.Vein.open(1024)
-    b.words.tell(mut title, "WinRust Search")
+    b.words.tell(mut title, "Necropane Search")
     b.busy = true
     b.save()
     let r = visage.Gui.box_up(b.window, text.sealed(), title.sealed(), how | 0x5_0000)

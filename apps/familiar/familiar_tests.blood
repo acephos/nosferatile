@@ -630,7 +630,7 @@ test "nothing is looked for that is no place in a drive" {
 }
 
 /// A made-up part of the registry, of which the search sees nothing else.
-priv const GRAVE: str = "Software\\Nosferatile-made-up-for-a-test"
+priv const GRAVE: str = "Software\\Necropane-made-up-for-a-test"
 
 priv fn bury(place: str, name: str, kind: u32, text: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
     let key = marrow.Vein.open(1024)
@@ -728,7 +728,7 @@ test "traces are found, written down and deleted, and nothing else" {
         let code: u32 = 0
         let above = crypt(OWN)
         name.len = 0
-        name.write("Nosferatile-made-up-for-a-test")
+        name.write("Necropane-made-up-for-a-test")
         let key = enter(s.form, above, name, TO_DELETE, true, mut code)
         assert key != 0 && s.raze(key)
         let _ = marrow.Win.close(key)

@@ -26,7 +26,7 @@ test "command line" {
 test "parallel folder walk sums multi-subdirectory tree accurately" {
     provide { std.Unsafe, marrow.Win } {
         let root = marrow.Vein.open(512)
-        root.write("\\\\?\\C:\\Windows\\Temp\\zz-nosferatile-leech-mt")
+        root.write("\\\\?\\C:\\Windows\\Temp\\zz-necropane-leech-mt")
         let _ = marrow.Win.make_folder(root.sealed(), .None)
         let payload = marrow.Vein.open(256); let _ = payload.grow(100)
         for idx in 0..4u64 {

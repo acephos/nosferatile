@@ -76,7 +76,7 @@ pub fn fetch(url: marrow.Vein, follow: bool, seconds: u64, most: u64, mut out: m
 priv fn rouse() -> u64 needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Limbs } {
     let name = marrow.Vein.open(128)
     // Some hosts only answer programs with plain text.
-    name.write("curl/8 (Nosferatile)")
+    name.write("curl/8 (Necropane)")
     let _ = name.sealed()
     let set = litany.whereabouts("HTTPS_PROXY")
     if set.len == 0 {

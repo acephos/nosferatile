@@ -1,4 +1,4 @@
-/// How a window looks: whatever is chosen in WinRust, read from the same files, or else Nosferatile's own black.
+/// How a window looks: whatever is chosen in WinRust, read from the same files, or else Necropane's own black.
 namespace visage
 
 /// Colours are Windows' 0x00BBGGRR.

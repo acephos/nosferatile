@@ -204,7 +204,7 @@ test "Seek math, repeat cycle, mouse-wheel volume accumulation, and per-player p
         assert !player_process_name(sid, mut pn)
 
         // Non-existent player process returns -1 (never touches system master volume!)
-        let fake = marrow.Vein.open(64); fake.write("zz-nosferatile-nonexistent-player")
+        let fake = marrow.Vein.open(64); fake.write("zz-necropane-nonexistent-player")
         assert BarApi.player_volume(fake.sealed(), 0) == -1
         sid.close(); pn.close(); fake.close()
     }

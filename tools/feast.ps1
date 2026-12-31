@@ -91,7 +91,7 @@ Assert-That 'while it is still open' ((Ask $Exe $mine "text:melons $dir") -join 
 $s = New-Object IO.FileStream "$dir\old.txt", 'Open', 'ReadWrite', 'None'; Assert-That 'locked files are passed over' (-not ((Ask $Exe $mine "text:needle, $dir") -match 'old')); $s.Dispose()
 
 # What was learned survives damage: cut short, or full of rubbish.
-$book = Get-ChildItem "$mine\Nosferatile" -Filter ichor-* | Select-Object -First 1; Assert-That 'one book' (@(Get-ChildItem "$mine\Nosferatile").Count -eq 1)
+$book = Get-ChildItem "$mine\Necropane" -Filter ichor-* | Select-Object -First 1; Assert-That 'one book' (@(Get-ChildItem "$mine\Necropane").Count -eq 1)
 $want = (Ask $Exe $mine "text:needle $dir") -join '|'; $bytes = [IO.File]::ReadAllBytes($book.FullName)
 foreach ($cut in 0, 7, 40, 100, [int]($bytes.Length / 2), ($bytes.Length - 1)) { $part = New-Object byte[] $cut; [Array]::Copy($bytes, $part, $cut); [IO.File]::WriteAllBytes($book.FullName, $part); Assert-That "book cut to $cut" ((Ask $Exe $mine "text:needle $dir") -join '|' -eq $want) }
 $bad = [byte[]]$bytes.Clone(); for ($i = 8; $i -lt 32; $i++) { $bad[$i] = 255 }; [IO.File]::WriteAllBytes($book.FullName, $bad); Assert-That 'rubbish in the book' ((Ask $Exe $mine "text:needle $dir") -join '|' -eq $want)

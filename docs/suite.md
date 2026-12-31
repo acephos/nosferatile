@@ -1,6 +1,6 @@
 # Suite overview
 
-All 20 Nosferatile programs have dedicated pages under `docs/`, automated unit tests (**215/215 passing**), embedded icons
+All 20 Necropane programs have dedicated pages under `docs/`, automated unit tests (**215/215 passing**), embedded icons
 (plus exchangeable `.ico` override loading from `<exe_dir>\<name>.ico` or `%ProgramData%\WinRust\icons\<name>.ico` via `visage.app_icon`), and 15-language packs (all 19 apps with user-facing text pass `tools\litany.ps1 -Check`; `crimson` has no UI text).
 
 None of the 20 programs injects into other processes, installs global keyboard/mouse hooks, attaches debuggers, or loads kernel
@@ -23,7 +23,7 @@ rendering a multi-monitor native desktop with async WIC wallpaper decoding, real
 ## Safety & testing boundary
 
 - Every GUI program was exercised out of sight via `build\medium.exe -asis` on an isolated hidden desktop and visually inspected.
-- Registry, filesystem, and undo-journal mutation tests run strictly against isolated `HKCU\Software\zz-nosferatile-*` keys and
+- Registry, filesystem, and undo-journal mutation tests run strictly against isolated `HKCU\Software\zz-necropane-*` keys and
   temporary directories under `%TEMP%`, cleaned up immediately.
 - Host-wide destructive operations (live service/task/Defender/`hosts` edits, active logon shell replacement, display mode
   switching, Wi-Fi password reads, disk partitioning) are never executed against the host machine during testing.

@@ -36,7 +36,7 @@ pub const DEED_COUNT: u32 = 94
 // Tells every second of these.
 priv const KINS: str = "rust-search|Search (rust-search)|topbar|Bar and desktop (topbar)|rust-explorer|File manager (rust-explorer)|rtaskmgr-win32|Task manager (rtaskmgr)|photoview|Photo viewer (photoview)|wiztree|Disk analysis (wiztree)"
 /// Where each is installed. A tilde stands for the user's own programs.
-priv const HOMES: str = "Nosferatile\\familiar.exe rs-search\\rs.exe rs-search\\rs-launcher.exe|Nosferatile\\diadem.exe topbar\\topbar.exe ~topbar.exe|Nosferatile\\vena.exe rust-explorer\\rust-explorer.exe winrust-files\\rs-files.exe ~rust-explorer.exe|Nosferatile\\pulse.exe rtaskmgr\\rtaskmgr-win32.exe|Nosferatile\\bloodmoon.exe photoview\\photoview.exe|Nosferatile\\arteria.exe winrust-disk\\wiztree.exe"
+priv const HOMES: str = "Necropane\\familiar.exe rs-search\\rs.exe rs-search\\rs-launcher.exe|Necropane\\diadem.exe topbar\\topbar.exe ~topbar.exe|Necropane\\vena.exe rust-explorer\\rust-explorer.exe winrust-files\\rs-files.exe ~rust-explorer.exe|Necropane\\pulse.exe rtaskmgr\\rtaskmgr-win32.exe|Necropane\\bloodmoon.exe photoview\\photoview.exe|Necropane\\arteria.exe winrust-disk\\wiztree.exe"
 pub const KIN_COUNT: u32 = 6
 /// In place of one program: all of them.
 pub const EVERY: u32 = 99

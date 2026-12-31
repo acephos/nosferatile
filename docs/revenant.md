@@ -6,7 +6,7 @@
 
 **Watching.** It sleeps until `topbar.exe` ends. After a crash it starts the bar again, by the bar's scheduled
 task or else directly, at most three times in ten minutes. If the bar was closed, or keeps crashing, it makes
-sure that Windows' own taskbar isn't left hidden. The log is `%LOCALAPPDATA%\Nosferatile\revenant.log`.
+sure that Windows' own taskbar isn't left hidden. The log is `%LOCALAPPDATA%\Necropane\revenant.log`.
 It uses the same lock as reshell, so the two never both keep watch.
 
 **Battery mode.** A power plan named SuperSaver (on battery: at most 40% of the processor, no boost, brightness

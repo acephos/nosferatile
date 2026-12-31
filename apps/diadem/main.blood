@@ -529,7 +529,7 @@ pub fn main() -> u8 {
         let no_appbar = demo_flyout || marrow.one_of(arg, "--no-appbar")
 
         if !demo_flyout {
-            let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileDiadem")
+            let mn = marrow.Vein.open(64); mn.write("Local\\NecropaneDiadem")
             let _ = BarApi.mutex(0, 0, mn.sealed())
             let exists = marrow.Win.last_error() == 183
             mn.close()

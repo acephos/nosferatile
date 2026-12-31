@@ -1,6 +1,6 @@
-/* Build-time packer: compresses a directory of Nosferatile release files using
+/* Build-time packer: compresses a directory of Necropane release files using
  * Windows native Cabinet LZMS (COMPRESS_ALGORITHM_LZMS) and embeds the bundle
- * into Nosferatile-Setup.exe as RCDATA resource ID 100 ("NFPK" v1 format).
+ * into Necropane-Setup.exe as RCDATA resource ID 100 ("NFPK" v1 format).
  *
  * Bundle binary format (before LZMS compression):
  *   u32 magic = 'N','F','P','K' (0x4B50464E)

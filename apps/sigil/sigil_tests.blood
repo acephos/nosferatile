@@ -238,7 +238,7 @@ test "warnings can be read" {
 test "changes go to the file as it is now" {
     provide { std.Unsafe, marrow.Win, litany.Choir, Seals } {
         let path = litany.whereabouts("TEMP")
-        path.write("\\nosferatile-sigil.txt")
+        path.write("\\necropane-sigil.txt")
         let _ = marrow.Win.remove_file(path.sealed())
         let t = table_of("")
         assert read_choices(path, t) == 0 && saved(t, "")

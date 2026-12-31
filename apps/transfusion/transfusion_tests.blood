@@ -68,7 +68,7 @@ test "manifest parsing, traversal refusal, semver rollback guard, directory veri
         assert !parse_manifest(bad, mut mv, mut me)
 
         // Isolated temp directory: verify_manifest_dir + atomic swap_exe + interrupted recover_exe
-        let dir = litany.whereabouts("TEMP"); dir.write("\\zz-nosferatile-transfusion")
+        let dir = litany.whereabouts("TEMP"); dir.write("\\zz-necropane-transfusion")
         let _ = marrow.Win.make_folder(dir.sealed(), .None)
         let app = marrow.Vein.open(1024); app.append(dir); app.write("\\app.exe")
         let neu = marrow.Vein.open(1024); neu.append(dir); neu.write("\\new.exe")

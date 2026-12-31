@@ -9,7 +9,7 @@ $medium = "$build\medium.exe"
 Remove-Item $medium -ErrorAction SilentlyContinue
 Add-Type -TypeDefinition ([IO.File]::ReadAllText("$PSScriptRoot\medium\Medium.cs")) -ReferencedAssemblies System.Drawing -OutputAssembly $medium -OutputType ConsoleApplication
 # Closing a window saves where it was; what was saved before comes back at the end.
-$key = 'HKCU:\Software\Nosferatile\Bloodmoon'; $place = (Get-ItemProperty $key -ErrorAction SilentlyContinue).Place
+$key = 'HKCU:\Software\Necropane\Bloodmoon'; $place = (Get-ItemProperty $key -ErrorAction SilentlyContinue).Place
 # The usual look in English, whatever is set for WinRust on this PC.
 $home2 = "$build\moon-home"; New-Item -ItemType Directory -Force "$home2\WinRust" | Out-Null
 [IO.File]::WriteAllText("$home2\WinRust\lang.txt", 'en')
@@ -80,9 +80,9 @@ $c = & $pixels 'zoom' 0; Assert-That "zoomed: $c" (Test-Colour $c[0] 'FF0000'); 
 
 # Deleting: one of three pictures in a folder of its own. It lands in the recycle bin.
 $bin = "$build\pictures-to-delete"; New-Item -ItemType Directory -Force $bin | Out-Null
-'a', 'b', 'c' | ForEach-Object { Copy-Item "$pictures\07 tiny.png" "$bin\nosferatile-test-$_.png" -Force }
-$runs = [ordered]@{}; Start-Run 'delete' "$bin\nosferatile-test-b.png" 'until:%', 'key:46', 'wait:1500', 'windows', 'title'
-$d = Get-Run 'delete'; Assert-That "delete: $($d -join ' ; ')" (-not (Test-Path "$bin\nosferatile-test-b.png") -and (Test-Path "$bin\nosferatile-test-a.png") -and ($d -match 'title nosferatile-test-c.png  \(2/2\)'))
+'a', 'b', 'c' | ForEach-Object { Copy-Item "$pictures\07 tiny.png" "$bin\necropane-test-$_.png" -Force }
+$runs = [ordered]@{}; Start-Run 'delete' "$bin\necropane-test-b.png" 'until:%', 'key:46', 'wait:1500', 'windows', 'title'
+$d = Get-Run 'delete'; Assert-That "delete: $($d -join ' ; ')" (-not (Test-Path "$bin\necropane-test-b.png") -and (Test-Path "$bin\necropane-test-a.png") -and ($d -match 'title necropane-test-c.png  \(2/2\)'))
 if ($place) { Set-ItemProperty $key Place $place -Type Binary } else { Remove-ItemProperty $key Place -ErrorAction SilentlyContinue }
 "$script:right right, $script:wrong wrong"
 if ($script:wrong) { exit 1 }

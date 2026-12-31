@@ -801,21 +801,21 @@ Question
   ar {0} من WinRust
   pl {0} z WinRust
 
-WinRust Search
-  ru Поиск WinRust
-  ja WinRust 検索
-  pt Pesquisa WinRust
-  zh WinRust 搜索
-  cs Vyhledávání WinRust
-  es Búsqueda de WinRust
-  de WinRust-Suche
-  fr Recherche WinRust
-  tr WinRust Arama
-  tw WinRust 搜尋
-  ko WinRust 검색
-  uk Пошук WinRust
-  ar بحث WinRust
-  pl Wyszukiwanie WinRust
+Necropane Search
+  ru Поиск Necropane
+  ja Necropane 検索
+  pt Pesquisa Necropane
+  zh Necropane 搜索
+  cs Vyhledávání Necropane
+  es Búsqueda de Necropane
+  de Necropane-Suche
+  fr Recherche Necropane
+  tr Necropane Arama
+  tw Necropane 搜尋
+  ko Necropane 검색
+  uk Пошук Necropane
+  ar بحث Necropane
+  pl Wyszukiwanie Necropane
 
 Shortcut {0} is already in use by another program
   ru Горячая клавиша {0} занята другой программой

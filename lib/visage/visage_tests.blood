@@ -101,7 +101,7 @@ priv fn lay(path: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe } { assert
 
 priv fn after(will: str, own: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
     let path = litany.whereabouts("TEMP")
-    path.write("\\nosferatile-heir\\")
+    path.write("\\necropane-heir\\")
     path.write_u64(will.len() * 100 + own.len())
     path.write("\\shortcuts.txt")
     if own.len() > 0 { lay(path, own) } else { let _ = marrow.Win.remove_file(path.sealed()) }
@@ -112,7 +112,7 @@ priv fn after(will: str, own: str) -> marrow.Vein needs { marrow.Win, std.Unsafe
 test "the shortcut of the first launcher" {
     provide { std.Unsafe, marrow.Win, litany.Choir } {
         let base = litany.whereabouts("TEMP")
-        base.write("\\nosferatile-heir")
+        base.write("\\necropane-heir")
         let _ = marrow.Win.make_folder(base.sealed(), .None)
         assert litany.reads(litany.trim(after("\u{FEFF} OFF \r\n", "")), "search.open = none")
         assert after("Alt+Space", "").base == 0 && after("Q", "").base == 0

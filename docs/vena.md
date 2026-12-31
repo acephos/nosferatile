@@ -35,7 +35,7 @@ Settings are in `%APPDATA%\rust-explorer` and `%APPDATA%\WinRust`, which an inst
 - Deleting for good always asks first.
 - What comes out of a downloaded archive is marked as downloaded too, so Windows still warns about it, and nothing in it can land
   outside the folder.
-- Files opened from inside an archive lie in `%TEMP%\nosferatile-vena`. After a day they are cleared away, except those that were
+- Files opened from inside an archive lie in `%TEMP%\necropane-vena`. After a day they are cleared away, except those that were
   changed.
 
 vena doesn't reach into other programs. It never sets itself up as Windows' file manager: folders open in Explorer as before.

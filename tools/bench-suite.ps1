@@ -1,4 +1,4 @@
-# Benchmarks the 12 new Nosferatile programs against their WinRust 0.9.1 baseline counterparts.
+# Benchmarks the 12 new Necropane programs against their WinRust 0.9.1 baseline counterparts.
 # GUI apps run on an isolated hidden desktop via build\medium.exe with fake APPDATA/ProgramData.
 # CLI apps run read-only dry-run/audit flags via kernel GetProcessTimes / K32GetProcessMemoryInfo.
 param([int]$Rounds = 3)
@@ -39,7 +39,7 @@ $rows = foreach ($p in $all20) {
     $nb = (Get-Item "$base\$($p[1]).exe").Length
     $totNew += $na; $totOld += $nb
     [pscustomobject]@{
-        nosferatile = $p[0]
+        necropane = $p[0]
         new_B = $na
         winrust = $p[1]
         old_B = $nb
@@ -47,7 +47,7 @@ $rows = foreach ($p in $all20) {
     }
 }
 $rows | Format-Table -AutoSize | Out-String -Width 140
-"TOTAL: Nosferatile = {0:N2} MB ({1:N0} B)  vs  WinRust = {2:N2} MB ({3:N0} B)  -> {4:N1}x smaller" -f ($totNew/1MB), $totNew, ($totOld/1MB), $totOld, ($totOld/[double]$totNew)
+"TOTAL: Necropane = {0:N2} MB ({1:N0} B)  vs  WinRust = {2:N2} MB ({3:N0} B)  -> {4:N1}x smaller" -f ($totNew/1MB), $totNew, ($totOld/1MB), $totOld, ($totOld/[double]$totNew)
 
 Write-Host "`n=== 2. CLI BENCHMARKS (DRY-RUN / AUDIT / HELP, $Rounds ROUNDS) ==="
 & "$PSScriptRoot\bench.ps1" -Exe "$base\rs-shell.exe", "$b\heart.exe" -Arguments @('--dry-run') -Rounds $Rounds

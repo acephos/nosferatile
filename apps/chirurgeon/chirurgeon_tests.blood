@@ -233,7 +233,7 @@ test "notepad find next/prev, match case, replace all with caret tracking, go-to
 test "notepad write-safety protects original file on partial write, crash mid-write, and locked file" {
     provide { std.Unsafe, marrow.Win, NoteApi, litany.Choir } {
         let dir = litany.whereabouts("TEMP")
-        dir.write("\\nosferatile-chir-writesafe")
+        dir.write("\\necropane-chir-writesafe")
         let _ = marrow.Win.make_folder(dir.sealed(), .None)
         let fpath = marrow.Vein.open(512); fpath.append(dir); fpath.write("\\safe.txt")
         let orig = marrow.Vein.open(64); litany.scrawl(mut orig, "ORIGINAL IMPORTANT TEXT")
@@ -278,7 +278,7 @@ test "notepad write-safety protects original file on partial write, crash mid-wr
 test "notepad session restore with unsaved text, closed tabs stack, and dark-mode printing work" {
     provide { std.Unsafe, marrow.Win, NoteApi, litany.Choir } {
         let dir = litany.whereabouts("TEMP")
-        dir.write("\\nosferatile-chir-sess")
+        dir.write("\\necropane-chir-sess")
         let _ = marrow.Win.make_folder(dir.sealed(), .None)
 
         // 1. Session round-trip with 2 tabs (tab 0 saved, tab 1 dirty untitled with unsaved text)
@@ -365,8 +365,8 @@ test "wevtapi events, SetupDi devices + protected guard, and physical disk map w
 
 test "registry tests all 6 value types, DACL permissions, search, and mandatory .reg backup under isolated HKCU key" {
     provide { std.Unsafe, marrow.Win, ExtApi, litany.Choir } {
-        // Strictly isolated test key under HKCU\Software\zz-nosferatile-chir-test (deleted at end of test!)
-        let sub = marrow.Vein.open(128); sub.write("Software\\zz-nosferatile-chir-test")
+        // Strictly isolated test key under HKCU\Software\zz-necropane-chir-test (deleted at end of test!)
+        let sub = marrow.Vein.open(128); sub.write("Software\\zz-necropane-chir-test")
         let vn = marrow.Vein.open(64)
         let data = marrow.Vein.open(128)
 
@@ -405,7 +405,7 @@ test "registry tests all 6 value types, DACL permissions, search, and mandatory 
 
         // Delete single value with mandatory .reg backup first, then delete whole test key with backup
         let bpath = litany.whereabouts("TEMP")
-        bpath.write("\\nosferatile-reg-backup-test.reg")
+        bpath.write("\\necropane-reg-backup-test.reg")
         vn.len = 0; vn.write("s_val")
         assert ExtApi.reg_del_val_bak(0, sub.sealed(), vn.sealed(), bpath.sealed()) != 0
         assert ExtApi.reg_del_key_backup(0, sub.sealed(), bpath.sealed()) != 0

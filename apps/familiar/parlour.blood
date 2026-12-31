@@ -376,7 +376,7 @@ pub fn Parlour.stir_mods(p: Parlour, new: marrow.Vein) needs { marrow.Win, std.U
 @overflow(wrap)
 pub fn Parlour.speak(mut p: Parlour, text: marrow.Vein, how: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
     let title = marrow.Vein.open(1024)
-    if p.kind == S_APPS { p.words.tell(mut title, "WinRust app store") } else { p.words.tell(mut title, "WinRust Search") }
+    if p.kind == S_APPS { p.words.tell(mut title, "WinRust app store") } else { p.words.tell(mut title, "Necropane Search") }
     p.save()
     let r = visage.Gui.box_up(p.window, text.sealed(), title.sealed(), how | 0x5_0000)
     p.load()

@@ -6,7 +6,7 @@ Shows one folder at a time, everything in it as large as the space it takes. Cli
 file to show it in the file manager; Ctrl+click shows a folder there too. Right click or Backspace goes
 up, Tab to the next drive, F5 reads again, Esc closes. It asks for administrator rights if it lacks them.
 It changes nothing on the drive. It remembers where its window was, under
-`HKCU\Software\Nosferatile\Arteria`.
+`HKCU\Software\Necropane\Arteria`.
 
 ## Different from wiztree on purpose
 

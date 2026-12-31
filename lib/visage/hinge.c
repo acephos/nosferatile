@@ -231,7 +231,7 @@ static LONG WINAPI nf_crash_filter(EXCEPTION_POINTERS *ep) {
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH - 48);
     if (n == 0 || n >= MAX_PATH - 48) return EXCEPTION_CONTINUE_SEARCH;
 
-    static const wchar_t sub1[] = L"\\Nosferatile";
+    static const wchar_t sub1[] = L"\\Necropane";
     static const wchar_t sub2[] = L"\\crashes";
     lstrcpyW(dir + n, sub1); CreateDirectoryW(dir, NULL);
     lstrcpyW(dir + n + 12, sub2); CreateDirectoryW(dir, NULL);
@@ -261,7 +261,7 @@ static LONG WINAPI nf_crash_filter(EXCEPTION_POINTERS *ep) {
     HANDLE hf = CreateFileW(logp, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf != INVALID_HANDLE_VALUE) {
         char msg[512]; int mp = 0;
-        nf_write_str(msg, &mp, "Nosferatile Crash Report\r\npid=");
+        nf_write_str(msg, &mp, "Necropane Crash Report\r\npid=");
         nf_write_u32(msg, &mp, pid);
         nf_write_str(msg, &mp, "\r\nwin_build=");
         nf_write_u32(msg, &mp, *(volatile unsigned *)0x7FFE0260);

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- WiX Toolset v4 MSI specification for Nosferatile (x64).
-     Build with: wix build installer\nosferatile.wxs -arch x64 -d BinDir=build -d Version=1.0.0 -o release\Nosferatile-1.0.0-x64.msi
-     Sign with:  signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 <CERT_THUMBPRINT> release\Nosferatile-1.0.0-x64.msi -->
+<!-- WiX Toolset v4 MSI specification for Necropane (x64).
+     Build with: wix build installer\necropane.wxs -arch x64 -d BinDir=build -d Version=1.0.0 -o release\Necropane-1.0.0-x64.msi
+     Sign with:  signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 <CERT_THUMBPRINT> release\Necropane-1.0.0-x64.msi -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Nosferatile"
-           Manufacturer="Nosferatile"
+  <Package Name="Necropane"
+           Manufacturer="Necropane"
            Version="$(var.Version)"
            UpgradeCode="B7F4E2D1-4A89-4C3B-9E61-82A1F0D3C701"
            Scope="perMachine">
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Nosferatile is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Necropane is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Launch Condition="VersionNT64 &gt;= 603" Message="Nosferatile requires 64-bit Windows 10 (1809+) or Windows 11." />
+    <Launch Condition="VersionNT64 &gt;= 603" Message="Necropane requires 64-bit Windows 10 (1809+) or Windows 11." />
 
     <Property Id="VCRT140_EXISTS">
       <DirectorySearch Id="SearchSystem64" Path="[System64Folder]">
@@ -23,11 +23,11 @@
             Message="Microsoft Visual C++ 2015-2022 Redistributable (x64) is required. Install vc_redist.x64.exe from https://aka.ms/vs/17/release/vc_redist.x64.exe and re-run setup." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="Nosferatile" />
+      <Directory Id="INSTALLFOLDER" Name="Necropane" />
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="ApplicationProgramsFolder" Name="Nosferatile" />
+      <Directory Id="ApplicationProgramsFolder" Name="Necropane" />
     </StandardDirectory>
 
     <ComponentGroup Id="ProductBinaries" Directory="INSTALLFOLDER">
@@ -56,21 +56,21 @@
 
     <ComponentGroup Id="StartMenuShortcuts" Directory="ApplicationProgramsFolder">
       <Component Id="CmpShortcuts" Guid="C81E3B29-61A2-48E7-A012-7E4B91C2A802">
-        <Shortcut Id="ScFamiliar" Name="Nosferatile Launcher" Target="[INSTALLFOLDER]familiar.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScVena" Name="Nosferatile File Manager" Target="[INSTALLFOLDER]vena.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScPulse" Name="Nosferatile Task Manager" Target="[INSTALLFOLDER]pulse.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScHumours" Name="Nosferatile Settings" Target="[INSTALLFOLDER]humours.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScChirurgeon" Name="Nosferatile Accessories" Target="[INSTALLFOLDER]chirurgeon.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScArteria" Name="Nosferatile Disk Map" Target="[INSTALLFOLDER]arteria.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScSigil" Name="Nosferatile Shortcuts" Target="[INSTALLFOLDER]sigil.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScPhiltre" Name="Nosferatile Style" Target="[INSTALLFOLDER]philtre.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="ScDiadem" Name="Nosferatile Topbar" Target="[INSTALLFOLDER]diadem.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScFamiliar" Name="Necropane Launcher" Target="[INSTALLFOLDER]familiar.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScVena" Name="Necropane File Manager" Target="[INSTALLFOLDER]vena.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScPulse" Name="Necropane Task Manager" Target="[INSTALLFOLDER]pulse.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScHumours" Name="Necropane Settings" Target="[INSTALLFOLDER]humours.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScChirurgeon" Name="Necropane Accessories" Target="[INSTALLFOLDER]chirurgeon.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScArteria" Name="Necropane Disk Map" Target="[INSTALLFOLDER]arteria.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScSigil" Name="Necropane Shortcuts" Target="[INSTALLFOLDER]sigil.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScPhiltre" Name="Necropane Style" Target="[INSTALLFOLDER]philtre.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ScDiadem" Name="Necropane Topbar" Target="[INSTALLFOLDER]diadem.exe" WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="CleanStartMenu" On="uninstall" />
-        <RegistryValue Root="HKCU" Key="Software\Nosferatile\MSI" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Necropane\MSI" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 
-    <Feature Id="Main" Title="Nosferatile Suite (All 20 Programs)" Level="1">
+    <Feature Id="Main" Title="Necropane Suite (All 20 Programs)" Level="1">
       <ComponentGroupRef Id="ProductBinaries" />
       <ComponentGroupRef Id="StartMenuShortcuts" />
     </Feature>

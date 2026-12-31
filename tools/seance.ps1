@@ -45,7 +45,7 @@ $env:LOCALAPPDATA = "$dir\home-$Part"; $env:NF_EFFIGY = "$dir\effigy.bin"
 # Not in the language chosen for WinRust.
 $env:ProgramData = "$dir\home-$Part"
 New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
-$log = "$env:LOCALAPPDATA\Nosferatile\revenant.log"; $state = "$env:LOCALAPPDATA\Nosferatile\torpor.state"
+$log = "$env:LOCALAPPDATA\Necropane\revenant.log"; $state = "$env:LOCALAPPDATA\Necropane\torpor.state"
 $script:wrong = 0; $script:right = 0
 function Assert-That($what, $ok) { if ($ok) { $script:right++ } else { $script:wrong++; "WRONG: $what" } }
 function Stop-All { Get-Process $(if ($Part -eq 'vigil') { 'nf-revenant', 'nf-bar' } else { 'nf-torpor', 'nf-steam', 'nf-riot', 'nf-game' }) -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 100 }

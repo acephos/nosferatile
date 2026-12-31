@@ -17,7 +17,7 @@ static volatile LONG g_open;
 static TRACEHANDLE g_trace = INVALID_PROCESSTRACE_HANDLE;
 static HANDLE g_thread;
 
-static const WCHAR SESS_NAME[] = L"NosferatilePulseNet";
+static const WCHAR SESS_NAME[] = L"NecropanePulseNet";
 
 /* The first part of the numbers that TCP's and UDP's events go by. */
 #define TCP_EVENTS 0x9a280ac0u

@@ -19,7 +19,7 @@ When fetching lyrics, `siren` sends HTTPS `GET` requests to `https://lrclib.net/
 - `artist_name` (the track's artist from SMTC, and if multiple artists separated by `, ` return no match, a second lookup with only the first artist)
 - `track_name` (the track's title from SMTC)
 - `duration` (the track's rounded length in seconds, on the first pass; omitted on the fallback pass, then verified within ±10 s against the response's `duration`)
-- User-Agent header: `Nosferatile-Siren/0.1.0`
+- User-Agent header: `Necropane-Siren/0.1.0`
 
 No user identifiers, tokens, or listening history are sent. Fetched `.lrc` files are cached locally under `%APPDATA%\WinRust\lyrics\`.
 

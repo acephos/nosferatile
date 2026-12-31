@@ -238,7 +238,7 @@ pub fn fetch_lyrics(artist: marrow.Vein, title: marrow.Vein, len_ms: u64, mut lr
         }
     }
 
-    let ag = marrow.Vein.open(64); ag.write("Nosferatile-Siren/0.1.0")
+    let ag = marrow.Vein.open(64); ag.write("Necropane-Siren/0.1.0")
     let ses = LrcHttp.open(ag.sealed(), 0, .None, .None, 0)
     ag.close()
     if ses == 0 { cp.close(); return LYRIC_OFFLINE }

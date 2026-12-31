@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Automated soak and handle-leak test across the Nosferatile GUI suite and bloodhound service.
+    Automated soak and handle-leak test across the Necropane GUI suite and bloodhound service.
     Verifies flat private memory and bounded handles across repeated interaction cycles on an
     isolated hidden desktop (no host mutations).
 #>

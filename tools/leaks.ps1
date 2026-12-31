@@ -2,8 +2,8 @@
 # side, as nothing is timed. Takes about half a minute.
 param([string[]]$Exe = @("$(Split-Path $PSScriptRoot)\build\arteria.exe"), [string[]]$Drive = @('C:', 'D:', 'Q:'), [int]$Rounds = 4, [int]$RoundSeconds = 4)
 if (Get-Process VALORANT-Win64-Shipping, VALORANT -ErrorAction SilentlyContinue) { throw 'Valorant is running; try again later.' }
-if (-not ('Nosferatile.Post' -as [type])) {
-    Add-Type -Namespace Nosferatile -Name Post -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
+if (-not ('Necropane.Post' -as [type])) {
+    Add-Type -Namespace Necropane -Name Post -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
 }
 $all = foreach ($e in $Exe) {
     foreach ($d in $Drive) {
@@ -21,7 +21,7 @@ foreach ($round in 0..$Rounds) {
             $cpu = $x.p.TotalProcessorTime.TotalMilliseconds
             # Still at work since the last look: leave it be.
             if ($cpu -ne $x.cpu) { $x.cpu = $cpu; continue }
-            [void][Nosferatile.Post]::PostMessageW($x.p.MainWindowHandle, 0x100, [IntPtr]116, [IntPtr]::Zero)
+            [void][Necropane.Post]::PostMessageW($x.p.MainWindowHandle, 0x100, [IntPtr]116, [IntPtr]::Zero)
             $x.sent++
         }
         Start-Sleep -Milliseconds 100
@@ -31,6 +31,6 @@ foreach ($round in 0..$Rounds) {
 }
 foreach ($x in $all) {
     "$($x.name)  $($x.seen -join '  |  ')"
-    [void][Nosferatile.Post]::PostMessageW($x.p.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    [void][Necropane.Post]::PostMessageW($x.p.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
     if (-not $x.p.WaitForExit(3000)) { $x.p.Kill() }
 }

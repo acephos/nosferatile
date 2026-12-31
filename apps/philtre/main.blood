@@ -1312,7 +1312,7 @@ pub fn main() -> u8 {
         let welcome = force_welcome || welcome_due()
         if welcome { wide = 880; if tall == 640 { tall = 680 } }
 
-        let mname = marrow.Vein.open(64); mname.write("Local\\NosferatilePhiltre")
+        let mname = marrow.Vein.open(64); mname.write("Local\\NecropanePhiltre")
         let _ = WinExtra.mutex(0, 0, mname.sealed())
         let exists = marrow.Win.last_error() == 183
         mname.close()

@@ -105,26 +105,26 @@ priv fn file_reads(path: marrow.Vein, s: str) -> bool needs { marrow.Win, std.Un
 
 test "a second run keeps what the first one noted, and a failed change leaves no trace" {
     provide { std.Unsafe, marrow.Win, litany.Choir, TweakApi } {
-        let path = litany.whereabouts("TEMP"); path.write("\\nosferatile-journal-test.txt")
+        let path = litany.whereabouts("TEMP"); path.write("\\necropane-journal-test.txt")
         let _ = TweakApi.del_file(path.sealed())
         let out = marrow.Vein.open(4096)
         let failed: u32 = 0
         // A made-up value in a key that Windows itself forgets at sign-out.
         let key = "Volatile Environment"
-        let name = "zz-nosferatile-test"
+        let name = "zz-necropane-test"
         let _ = delete_reg_val(HKCU, key, name)
 
         let one = Journal.open(path); assert one.good()
         apply_dword(HKCU, "HKCU", key, name, 1, one, mut failed, mut out)
         let rival = Journal.open(path); assert !rival.good()
         one.close(path)
-        assert failed == 0 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-nosferatile-test|-\n")
+        assert failed == 0 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-necropane-test|-\n")
 
         // Nothing left to change: the undo file has to stay.
         let two = Journal.open(path)
         apply_dword(HKCU, "HKCU", key, name, 1, two, mut failed, mut out)
         two.close(path)
-        assert failed == 0 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-nosferatile-test|-\n")
+        assert failed == 0 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-necropane-test|-\n")
 
         // One more change goes behind the first, and one that Windows refuses is taken back.
         let three = Journal.open(path)
@@ -132,7 +132,7 @@ test "a second run keeps what the first one noted, and a failed change leaves no
         apply_dword(HKCU, "HKCU", key, name, 7, three, mut failed, mut out)
         apply_dword(0, "HKCU", key, name, 5, three, mut failed, mut out)
         three.close(path)
-        assert failed == 2 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-nosferatile-test|-\nreg|HKCU\\Volatile Environment|zz-nosferatile-test|1\n")
+        assert failed == 2 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-necropane-test|-\nreg|HKCU\\Volatile Environment|zz-necropane-test|1\n")
         assert TweakApi.del_file(path.sealed()) != 0
 
         // When nothing at all was changed there is nothing to undo, so no file either.
@@ -179,7 +179,7 @@ test "a delayed start is told apart from an automatic one" {
         assert told_right("Schedule", "SYSTEM\\CurrentControlSet\\Services\\Schedule")
         assert told_right("RpcEptMapper", "SYSTEM\\CurrentControlSet\\Services\\RpcEptMapper")
         assert svc_start_type("RpcEptMapper") == SVC_AUTO
-        assert svc_start_type("no-such-service-nosferatile") == SVC_NONE
+        assert svc_start_type("no-such-service-necropane") == SVC_NONE
         // A driver that starts with Windows.
         assert svc_start_type("disk") == SVC_NONE
     }

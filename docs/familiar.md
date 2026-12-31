@@ -25,7 +25,7 @@ bloodhound's. History, pins and the Start list are the same files WinRust has, s
 **Delete forever + clean registry** first counts the files and looks through `HKCU\Software` and `HKLM\SOFTWARE` for what
 points at them and at nothing else, and shows both. Only then can it be confirmed; Enter alone cancels. The registry is
 left alone unless every file is gone and a copy of the entries was saved as a `.reg` file in
-`%LOCALAPPDATA%\Nosferatile\registry-backups`. Links are removed, not followed. Windows' own folders are refused, also when
+`%LOCALAPPDATA%\Necropane\registry-backups`. Links are removed, not followed. Windows' own folders are refused, also when
 a link leads to them.
 
 ## Mods

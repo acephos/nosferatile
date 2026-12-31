@@ -1097,7 +1097,7 @@ priv fn paper_file() -> marrow.Vein needs { marrow.Win, std.Unsafe, Hands } {
     let _ = path.grow(65_536)
     path.len = Hands.env(which.sealed(), marrow.addr(path.base), 32_000).to_u64() * 2
     which.close()
-    path.write("\\Nosferatile")
+    path.write("\\Necropane")
     let _ = marrow.Win.make_folder(path.sealed(), .None)
     path.write("\\background.bmp")
     path

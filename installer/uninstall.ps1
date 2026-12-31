@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Cleanly uninstalls Nosferatile binaries, Start Menu shortcuts, optional search services,
+    Cleanly uninstalls Necropane binaries, Start Menu shortcuts, optional search services,
     and Add/Remove Programs metadata. Preserves user preferences unless -PurgeSettings is set.
 #>
 [CmdletBinding()]
@@ -16,14 +16,14 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $InstallDir) {
     $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-    $InstallDir = if (Test-Path (Join-Path $here 'vena.exe')) { $here } elseif ($PerUser) { Join-Path $env:LOCALAPPDATA 'Programs\Nosferatile' } else { Join-Path $env:ProgramFiles 'Nosferatile' }
+    $InstallDir = if (Test-Path (Join-Path $here 'vena.exe')) { $here } elseif ($PerUser) { Join-Path $env:LOCALAPPDATA 'Programs\Necropane' } else { Join-Path $env:ProgramFiles 'Necropane' }
 }
 
 if (-not $RegistryRoot) {
     $RegistryRoot = if ($PerUser -or $InstallDir.StartsWith($env:LOCALAPPDATA, [StringComparison]::OrdinalIgnoreCase)) {
-        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nosferatile'
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Necropane'
     } else {
-        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nosferatile'
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Necropane'
     }
 }
 
@@ -55,8 +55,8 @@ if (-not $SkipProcessStop) {
 
 # 3. Remove Start Menu shortcuts
 foreach ($menuRoot in @(
-    (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Nosferatile'),
-    (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Nosferatile')
+    (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Necropane'),
+    (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Necropane')
 )) {
     if ((Test-Path $menuRoot) -and -not $SkipProcessStop) {
         try { Remove-Item -Recurse -Force $menuRoot } catch {}
@@ -85,8 +85,8 @@ if (Test-Path $InstallDir) {
 
 # 6. Optional settings purge
 if ($PurgeSettings) {
-    $localDir = Join-Path $env:LOCALAPPDATA 'Nosferatile'
+    $localDir = Join-Path $env:LOCALAPPDATA 'Necropane'
     if (Test-Path $localDir) { Remove-Item -Recurse -Force $localDir }
 }
 
-Write-Host "Uninstalled Nosferatile from $InstallDir"
+Write-Host "Uninstalled Necropane from $InstallDir"

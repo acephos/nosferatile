@@ -1,4 +1,4 @@
-/* Nosferatile-Setup.exe — Single-file native Win32 installer & uninstaller.
+/* Necropane-Setup.exe — Single-file native Win32 installer & uninstaller.
  *
  * Design: Modern minimalist dark-obsidian split-rail UI with restrained arterial-crimson
  * accents: crisp SDF blood-drop mark, volumetric crimson backlight that rises like a dark
@@ -435,7 +435,7 @@ static void paint_window(HWND h) {
     draw_backdrop(rw);
 
     /* ---- LEFT RAIL: Editorial Identity & Specs ---- */
-    draw_txt(g_mdc, g_fWord, COL_TEXT, 0, px(142), rw, px(166), DT_CENTER | DT_SINGLELINE, L"N O S F E R A T I L E");
+    draw_txt(g_mdc, g_fWord, COL_TEXT, 0, px(142), rw, px(166), DT_CENTER | DT_SINGLELINE, L"N E C R O P A N E");
 
     /* Monospace version pill */
     int pv_w = px(96), pv_x = (rw - pv_w) / 2, pv_y = px(174);
@@ -477,7 +477,7 @@ static void paint_window(HWND h) {
 
     /* Section Heading */
     draw_txt(g_mdc, g_fH1, COL_TEXT, rx, px(28), rr - px(80), px(58), DT_LEFT | DT_SINGLELINE,
-             g_uninstall ? L"Uninstall Nosferatile" : L"Install Nosferatile");
+             g_uninstall ? L"Uninstall Necropane" : L"Install Necropane");
     draw_txt(g_mdc, g_fBody, COL_SUB, rx, px(58), rr, px(80), DT_LEFT | DT_SINGLELINE,
              g_uninstall ? L"Clean removal of binaries, services, and shortcuts."
                          : L"Twenty native Windows utilities, verified with SHA-256.");
@@ -520,7 +520,7 @@ static void paint_window(HWND h) {
         fill_round(rx + 1, uy0 + 1, rr - 1, uy1 - 1, px(9), COL_ELEV, 255);
         draw_txt(g_mdc, g_fBold, COL_TEXT, rx + px(18), uy0 + px(16), rr - px(18), uy0 + px(38), DT_LEFT | DT_SINGLELINE, L"What will be removed");
         draw_txt(g_mdc, g_fBody, COL_SUB, rx + px(18), uy0 + px(46), rr - px(18), uy1 - px(16), DT_LEFT | DT_WORDBREAK,
-                 L"\x2022  All 20 Nosferatile executables and Uninstall.exe\r\n\r\n"
+                 L"\x2022  All 20 Necropane executables and Uninstall.exe\r\n\r\n"
                  L"\x2022  bloodhound scheduled search services (if installed)\r\n\r\n"
                  L"\x2022  Start Menu shortcuts, sign-in entries, and Installed Apps record\r\n\r\n"
                  L"Your personal themes and shortcuts in %APPDATA%\\WinRust are kept.");
@@ -654,7 +654,7 @@ static void create_shortcut(const wchar_t *lnk_path, const wchar_t *target, cons
 
 static void register_arp(const wchar_t *install_dir, uint64_t total_bytes) {
     HKEY root = (g_reg_subkey[0] != 0 || !g_is_admin) ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE;
-    const wchar_t *sub = g_reg_subkey[0] ? g_reg_subkey : L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nosferatile";
+    const wchar_t *sub = g_reg_subkey[0] ? g_reg_subkey : L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Necropane";
     HKEY k = NULL;
     if (RegCreateKeyExW(root, sub, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) != ERROR_SUCCESS) return;
 
@@ -669,9 +669,9 @@ static void register_arp(const wchar_t *install_dir, uint64_t total_bytes) {
 
     DWORD kb = (DWORD)((total_bytes + 1023) / 1024);
     DWORD one = 1;
-    RegSetValueExW(k, L"DisplayName", 0, REG_SZ, (const BYTE *)L"Nosferatile", 12 * sizeof(wchar_t));
+    RegSetValueExW(k, L"DisplayName", 0, REG_SZ, (const BYTE *)L"Necropane", 10 * sizeof(wchar_t));
     RegSetValueExW(k, L"DisplayVersion", 0, REG_SZ, (const BYTE *)APP_VERSION_W, (DWORD)((wcslen(APP_VERSION_W) + 1) * sizeof(wchar_t)));
-    RegSetValueExW(k, L"Publisher", 0, REG_SZ, (const BYTE *)L"Nosferatile", 12 * sizeof(wchar_t));
+    RegSetValueExW(k, L"Publisher", 0, REG_SZ, (const BYTE *)L"Necropane", 10 * sizeof(wchar_t));
     RegSetValueExW(k, L"InstallLocation", 0, REG_SZ, (const BYTE *)install_dir, (DWORD)((wcslen(install_dir) + 1) * sizeof(wchar_t)));
     RegSetValueExW(k, L"DisplayIcon", 0, REG_SZ, (const BYTE *)icon, (DWORD)((wcslen(icon) + 1) * sizeof(wchar_t)));
     RegSetValueExW(k, L"UninstallString", 0, REG_SZ, (const BYTE *)uninst_cmd, (DWORD)((wcslen(uninst_cmd) + 1) * sizeof(wchar_t)));
@@ -790,18 +790,18 @@ static int do_install_work(void) {
         wchar_t sm[MAX_PATH] = {0};
         if (SUCCEEDED(SHGetFolderPathW(NULL, g_is_admin ? CSIDL_COMMON_PROGRAMS : CSIDL_PROGRAMS, NULL, 0, sm))) {
             wchar_t folder[MAX_PATH];
-            _snwprintf(folder, MAX_PATH, L"%ls\\Nosferatile", sm);
+            _snwprintf(folder, MAX_PATH, L"%ls\\Necropane", sm);
             make_dirs_recursive(folder);
             static const struct { const wchar_t *name; const wchar_t *exe; const wchar_t *desc; } scs[] = {
-                { L"Nosferatile Launcher",     L"familiar.exe",   L"Instant launcher (Alt+Space)" },
-                { L"Nosferatile File Manager", L"vena.exe",       L"Fast tabbed file manager" },
-                { L"Nosferatile Task Manager", L"pulse.exe",      L"Task manager & system monitor" },
-                { L"Nosferatile Settings",     L"humours.exe",    L"14-page Windows Settings" },
-                { L"Nosferatile Accessories",  L"chirurgeon.exe", L"Calc, Notepad, Regedit, Disks, Devices, Events, Player" },
-                { L"Nosferatile Disk Map",     L"arteria.exe",    L"Drive treemap analyzer" },
-                { L"Nosferatile Shortcuts",    L"sigil.exe",      L"Global keyboard shortcuts" },
-                { L"Nosferatile Style",        L"philtre.exe",    L"Theme & glass customization" },
-                { L"Nosferatile Topbar",       L"diadem.exe",     L"Multi-monitor desktop topbar" },
+                { L"Necropane Launcher",     L"familiar.exe",   L"Instant launcher (Alt+Space)" },
+                { L"Necropane File Manager", L"vena.exe",       L"Fast tabbed file manager" },
+                { L"Necropane Task Manager", L"pulse.exe",      L"Task manager & system monitor" },
+                { L"Necropane Settings",     L"humours.exe",    L"14-page Windows Settings" },
+                { L"Necropane Accessories",  L"chirurgeon.exe", L"Calc, Notepad, Regedit, Disks, Devices, Events, Player" },
+                { L"Necropane Disk Map",     L"arteria.exe",    L"Drive treemap analyzer" },
+                { L"Necropane Shortcuts",    L"sigil.exe",      L"Global keyboard shortcuts" },
+                { L"Necropane Style",        L"philtre.exe",    L"Theme & glass customization" },
+                { L"Necropane Topbar",       L"diadem.exe",     L"Multi-monitor desktop topbar" },
             };
             for (int k = 0; k < 9; k++) {
                 wchar_t lp[MAX_PATH], tp[MAX_PATH];
@@ -828,11 +828,16 @@ static int do_install_work(void) {
             if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_WRITE, NULL, &rk, NULL) == ERROR_SUCCESS) {
                 wchar_t dcmd[MAX_PATH + 8];
                 _snwprintf(dcmd, MAX_PATH + 8, L"\"%ls\\diadem.exe\"", g_install_dir);
-                RegSetValueExW(rk, L"NosferatileDiadem", 0, REG_SZ, (const BYTE *)dcmd, (DWORD)((wcslen(dcmd) + 1) * sizeof(wchar_t)));
+                RegSetValueExW(rk, L"NecropaneDiadem", 0, REG_SZ, (const BYTE *)dcmd, (DWORD)((wcslen(dcmd) + 1) * sizeof(wchar_t)));
                 RegCloseKey(rk);
             }
         }
         if (g_opts[4].checked && !g_silent) {
+            /* Politely hand off Alt+Space from any running rs-launcher or older familiar before launching */
+            HWND old_rs = FindWindowW(L"rs_launcher", NULL);
+            if (old_rs) { PostMessageW(old_rs, WM_CLOSE, 0, 0); Sleep(250); }
+            HWND old_fam = FindWindowW(L"familiar", NULL);
+            if (old_fam) { PostMessageW(old_fam, WM_CLOSE, 0, 0); Sleep(250); }
             wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
             ShellExecuteW(NULL, L"open", fam, NULL, g_install_dir, SW_SHOWNORMAL);
         }
@@ -856,9 +861,13 @@ static int do_uninstall_work(void) {
         L"manifest.txt", L"NOTICE.md"
     };
 
-    if (g_reg_subkey[0] == 0 && g_is_admin) {
-        wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
-        if (GetFileAttributesW(bh) != INVALID_FILE_ATTRIBUTES) run_hidden(bh, L"--uninstall", 10000);
+    if (g_reg_subkey[0] == 0) {
+        HWND hf = FindWindowW(L"familiar", NULL); if (hf) { PostMessageW(hf, WM_CLOSE, 0, 0); Sleep(200); }
+        HWND hd = FindWindowW(L"Diadem", NULL);   if (hd) { PostMessageW(hd, WM_CLOSE, 0, 0); Sleep(200); }
+        if (g_is_admin) {
+            wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
+            if (GetFileAttributesW(bh) != INVALID_FILE_ATTRIBUTES) run_hidden(bh, L"--uninstall", 10000);
+        }
     }
 
     int nf = (int)(sizeof(files) / sizeof(files[0]));
@@ -875,7 +884,7 @@ static int do_uninstall_work(void) {
             wchar_t sm[MAX_PATH] = {0};
             if (SUCCEEDED(SHGetFolderPathW(NULL, csids[c], NULL, 0, sm))) {
                 wchar_t folder[MAX_PATH], pat[MAX_PATH];
-                _snwprintf(folder, MAX_PATH, L"%ls\\Nosferatile", sm);
+                _snwprintf(folder, MAX_PATH, L"%ls\\Necropane", sm);
                 _snwprintf(pat, MAX_PATH, L"%ls\\*.lnk", folder);
                 WIN32_FIND_DATAW fd;
                 HANDLE hf = FindFirstFileW(pat, &fd);
@@ -892,13 +901,13 @@ static int do_uninstall_work(void) {
         HKEY rk = NULL;
         if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_WRITE, &rk) == ERROR_SUCCESS) {
             RegDeleteValueW(rk, L"familiar");
-            RegDeleteValueW(rk, L"NosferatileDiadem");
+            RegDeleteValueW(rk, L"NecropaneDiadem");
             RegCloseKey(rk);
         }
     }
 
     HKEY root = (g_reg_subkey[0] != 0 || !g_is_admin) ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE;
-    const wchar_t *sub = g_reg_subkey[0] ? g_reg_subkey : L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nosferatile";
+    const wchar_t *sub = g_reg_subkey[0] ? g_reg_subkey : L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Necropane";
     RegDeleteKeyW(root, sub);
 
     wchar_t uninstp[MAX_PATH];
@@ -907,7 +916,7 @@ static int do_uninstall_work(void) {
     if (!RemoveDirectoryW(g_install_dir)) MoveFileExW(g_install_dir, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
 
     g_pct = 100;
-    set_status(L"Nosferatile has been removed.");
+    set_status(L"Necropane has been removed.");
     return 1;
 }
 
@@ -1068,20 +1077,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
         if (g_is_admin) {
             wchar_t pf[MAX_PATH] = {0};
             if (GetEnvironmentVariableW(L"ProgramFiles", pf, MAX_PATH) > 0)
-                _snwprintf(g_install_dir, MAX_PATH, L"%ls\\Nosferatile", pf);
+                _snwprintf(g_install_dir, MAX_PATH, L"%ls\\Necropane", pf);
         }
         if (g_install_dir[0] == 0) {
             wchar_t la[MAX_PATH] = {0};
             if (GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH) > 0)
-                _snwprintf(g_install_dir, MAX_PATH, L"%ls\\Programs\\Nosferatile", la);
-            else wcscpy(g_install_dir, L"C:\\Nosferatile");
+                _snwprintf(g_install_dir, MAX_PATH, L"%ls\\Programs\\Necropane", la);
+            else wcscpy(g_install_dir, L"C:\\Necropane");
         }
     }
 
     g_opts[0].checked = 1; g_opts[0].title = L"Start Launcher at sign-in";
     g_opts[0].sub   = L"Alt+Space / Win+S for apps, files, math, and text search";
     g_opts[1].checked = g_no_shortcuts ? 0 : 1; g_opts[1].title = L"Start Menu shortcuts";
-    g_opts[1].sub   = L"Add Nosferatile folder to Windows Start Menu";
+    g_opts[1].sub   = L"Add Necropane folder to Windows Start Menu";
     g_opts[2].checked = 1; g_opts[2].title = L"Instant file search service";
     g_opts[2].sub   = L"Background NTFS/ReFS index via bloodhound (~14 ms)";
     g_opts[3].checked = 0; g_opts[3].title = L"Desktop topbar at sign-in";
@@ -1109,7 +1118,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     wc.hInstance = inst;
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    wc.lpszClassName = L"NosferatileSetup";
+    wc.lpszClassName = L"NecropaneSetup";
     RegisterClassW(&wc);
 
     HDC sdc = GetDC(NULL);
@@ -1122,7 +1131,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     int sy = (GetSystemMetrics(SM_CYSCREEN) - wh) / 2;
 
     g_hwnd = CreateWindowExW(
-        WS_EX_APPWINDOW, L"NosferatileSetup", L"Nosferatile Setup",
+        WS_EX_APPWINDOW, L"NecropaneSetup", L"Necropane Setup",
         WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU,
         sx, sy, ww, wh, NULL, NULL, inst, NULL
     );

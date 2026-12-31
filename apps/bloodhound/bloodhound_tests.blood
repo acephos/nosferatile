@@ -151,7 +151,7 @@ test "a drive's task" {
 test "track_walk indexes non-NTFS / ReFS directory tree" {
     provide { std.Unsafe, marrow.Win, Text } {
         let root = marrow.Vein.open(512)
-        root.write("C:\\Windows\\Temp\\zz-nosferatile-refs-walk")
+        root.write("C:\\Windows\\Temp\\zz-necropane-refs-walk")
         let sub = marrow.Vein.open(512); sub.append(root); sub.write("\\sub")
         let f1 = marrow.Vein.open(512); f1.append(sub); f1.write("\\alpha_refs.txt")
         let _ = marrow.Win.make_folder(root.sealed(), .None)

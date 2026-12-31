@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds, optionally Authenticode-signs, verifies via transfusion, and packages all 20 Nosferatile
+    Builds, optionally Authenticode-signs, verifies via transfusion, and packages all 20 Necropane
     programs into a distributable release archive with winrust-manifest 1 + SHA256SUMS.txt.
 .EXAMPLE
     .\tools\release.ps1 -Version 1.0.0
@@ -81,7 +81,7 @@ try {
     Copy-Item "$root\README.md"               (Join-Path $stage 'README.md') -Force
 
     # Pack release zip
-    $zipPath = Join-Path $root "release\nosferatile-v$Version-win-x64.zip"
+    $zipPath = Join-Path $root "release\necropane-v$Version-win-x64.zip"
     if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
     Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -CompressionLevel Optimal
     $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -90,7 +90,7 @@ try {
     # Build single-file double-clickable bloody GUI installer (static CRT /MT, zero PowerShell/VCRT dependency)
     . "$root\env.ps1"
     $packExe = Join-Path $root 'build\pack.exe'
-    $setupExe = Join-Path $root "release\Nosferatile-Setup-v$Version-win-x64.exe"
+    $setupExe = Join-Path $root "release\Necropane-Setup-v$Version-win-x64.exe"
     & clang.exe -Os -D_CRT_SECURE_NO_WARNINGS -DUNICODE -D_UNICODE "$root\installer\pack.c" -o $packExe -lcabinet -lbcrypt
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile installer/pack.c" }
     & clang.exe -Os -D_CRT_SECURE_NO_WARNINGS -DUNICODE -D_UNICODE -D_MT -Xclang --dependent-lib=libcmt "$root\installer\setup.c" -o $setupExe `

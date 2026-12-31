@@ -12,7 +12,7 @@ saving at the same time lose nothing.
 
 ## Different from rust-shortcuts on purpose
 
-- It finds the rewritten programs too, in `Program Files\Nosferatile`.
+- It finds the rewritten programs too, in `Program Files\Necropane`.
 - A second after the last movement it gives back the memory it paints on, half of all it holds. The caret of the search
   blinks without anything else being painted.
 

@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Installs the 20-program Nosferatile suite with integrity verification, VC++ runtime check,
+    Installs the 20-program Necropane suite with integrity verification, VC++ runtime check,
     Start Menu shortcuts, and Add/Remove Programs registration.
 .EXAMPLE
     .\install.ps1
     .\install.ps1 -PerUser
-    .\install.ps1 -InstallDir "C:\Tools\Nosferatile" -NoShortcuts
+    .\install.ps1 -InstallDir "C:\Tools\Necropane" -NoShortcuts
 #>
 [CmdletBinding()]
 param(
@@ -22,11 +22,11 @@ $ErrorActionPreference = 'Stop'
 
 # 1. Architecture & OS pre-flight
 if (-not [Environment]::Is64BitOperatingSystem) {
-    throw 'Nosferatile requires 64-bit (x64) Windows 10 1809+ or Windows 11.'
+    throw 'Necropane requires 64-bit (x64) Windows 10 1809+ or Windows 11.'
 }
 $osBuild = [Environment]::OSVersion.Version.Build
 if ($osBuild -lt 17763) {
-    throw "Windows build $osBuild is unsupported. Nosferatile requires Windows 10 1809 (build 17763) or later."
+    throw "Windows build $osBuild is unsupported. Necropane requires Windows 10 1809 (build 17763) or later."
 }
 
 # 2. Check Visual C++ Runtime (VCRUNTIME140.dll)
@@ -45,7 +45,7 @@ if (-not $SourceDir) {
     } elseif (Test-Path (Join-Path $here '..\build\vena.exe')) {
         $SourceDir = (Resolve-Path (Join-Path $here '..\build')).Path
     } else {
-        throw 'Cannot locate Nosferatile binaries. Pass -SourceDir explicitly.'
+        throw 'Cannot locate Necropane binaries. Pass -SourceDir explicitly.'
     }
 }
 
@@ -53,9 +53,9 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if (-not $InstallDir) {
     if ($PerUser -or -not $isAdmin) {
         $PerUser = $true
-        $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Nosferatile'
+        $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Necropane'
     } else {
-        $InstallDir = Join-Path $env:ProgramFiles 'Nosferatile'
+        $InstallDir = Join-Path $env:ProgramFiles 'Necropane'
     }
 }
 
@@ -100,14 +100,14 @@ foreach ($extra in 'uninstall.ps1', 'NOTICE.md') {
 
 # 6. Register Add/Remove Programs uninstall metadata
 if (-not $RegistryRoot) {
-    $RegistryRoot = if ($PerUser) { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nosferatile' } else { 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nosferatile' }
+    $RegistryRoot = if ($PerUser) { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Necropane' } else { 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Necropane' }
 }
 New-Item -Path $RegistryRoot -Force | Out-Null
 $uninstallScript = Join-Path $InstallDir 'uninstall.ps1'
 $uninstallCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$uninstallScript`" -InstallDir `"$InstallDir`" -RegistryRoot `"$RegistryRoot`""
-Set-ItemProperty -Path $RegistryRoot -Name 'DisplayName' -Value 'Nosferatile'
+Set-ItemProperty -Path $RegistryRoot -Name 'DisplayName' -Value 'Necropane'
 Set-ItemProperty -Path $RegistryRoot -Name 'DisplayVersion' -Value $Version
-Set-ItemProperty -Path $RegistryRoot -Name 'Publisher' -Value 'Nosferatile'
+Set-ItemProperty -Path $RegistryRoot -Name 'Publisher' -Value 'Necropane'
 Set-ItemProperty -Path $RegistryRoot -Name 'InstallLocation' -Value $InstallDir
 Set-ItemProperty -Path $RegistryRoot -Name 'DisplayIcon' -Value (Join-Path $InstallDir 'vena.exe')
 Set-ItemProperty -Path $RegistryRoot -Name 'EstimatedSize' -Type DWord -Value ([int][Math]::Ceiling($totalBytes / 1024.0))
@@ -118,22 +118,22 @@ Set-ItemProperty -Path $RegistryRoot -Name 'UninstallString' -Value $uninstallCm
 # 7. Create Start Menu shortcuts
 if (-not $NoShortcuts) {
     $menuRoot = if ($PerUser) {
-        Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Nosferatile'
+        Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Necropane'
     } else {
-        Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Nosferatile'
+        Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Necropane'
     }
     New-Item -ItemType Directory -Force -Path $menuRoot | Out-Null
     $wsh = New-Object -ComObject WScript.Shell
     $shortcuts = @{
-        'Nosferatile Launcher (familiar)'      = 'familiar.exe'
-        'Nosferatile File Manager (vena)'      = 'vena.exe'
-        'Nosferatile Task Manager (pulse)'     = 'pulse.exe'
-        'Nosferatile Settings (humours)'       = 'humours.exe'
-        'Nosferatile Accessories (chirurgeon)' = 'chirurgeon.exe'
-        'Nosferatile Disk Map (arteria)'       = 'arteria.exe'
-        'Nosferatile Shortcuts (sigil)'        = 'sigil.exe'
-        'Nosferatile Style (philtre)'          = 'philtre.exe'
-        'Nosferatile Topbar (diadem)'          = 'diadem.exe'
+        'Necropane Launcher (familiar)'      = 'familiar.exe'
+        'Necropane File Manager (vena)'      = 'vena.exe'
+        'Necropane Task Manager (pulse)'     = 'pulse.exe'
+        'Necropane Settings (humours)'       = 'humours.exe'
+        'Necropane Accessories (chirurgeon)' = 'chirurgeon.exe'
+        'Necropane Disk Map (arteria)'       = 'arteria.exe'
+        'Necropane Shortcuts (sigil)'        = 'sigil.exe'
+        'Necropane Style (philtre)'          = 'philtre.exe'
+        'Necropane Topbar (diadem)'          = 'diadem.exe'
     }
     foreach ($name in $shortcuts.Keys) {
         $lnk = $wsh.CreateShortcut((Join-Path $menuRoot "$name.lnk"))
@@ -152,4 +152,4 @@ if ($InstallSearchService) {
     }
 }
 
-Write-Host ("Installed Nosferatile v{0} ({1} programs, {2:n2} MB) to {3}" -f $Version, $apps.Count, ($totalBytes / 1MB), $InstallDir)
+Write-Host ("Installed Necropane v{0} ({1} programs, {2:n2} MB) to {3}" -f $Version, $apps.Count, ($totalBytes / 1MB), $InstallDir)

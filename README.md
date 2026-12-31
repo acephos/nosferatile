@@ -1,4 +1,4 @@
-# Nosferatile
+# Necropane
 
 Small, fast programs for Windows, written in [Blood](https://github.com/anomalyco/blood). A drive scanner that reads the
 file table itself, a search whose service answers in 14 ms, a launcher that is on screen in 18 ms, a file manager + multi-monitor
@@ -44,7 +44,7 @@ measured numbers, test coverage, and honest caveats.
 Measured on Windows 11 (Ryzen 5 5600H), out of sight on isolated settings (`build\medium.exe -asis`), against the Rust programs
 with the same job in WinRust 0.9.1 where available:
 
-| | | Rust | Nosferatile |
+| | | Rust | Necropane |
 |---|---|---:|---:|
 | leech | scan a drive with 144,000 entries | 985 ms | **179 ms** |
 | | peak private memory | 76.0 MB | **5.6 MB** |
@@ -73,7 +73,7 @@ with the same job in WinRust 0.9.1 where available:
 | phlebotomy | read-only `ntfs` plan wall time | — | **5.0 ms** |
 | transfusion | `--sha256` wall time | — | **5.4 ms** |
 
-Nosferatile beats WinRust 0.9.1 on every measured speed, binary size, disk index size, and memory metric across all 20 programs. Each program's page under `docs/` lists its full numbers, methodology, and what has or has not been tested on real hardware.
+Necropane beats WinRust 0.9.1 on every measured speed, binary size, disk index size, and memory metric across all 20 programs. Each program's page under `docs/` lists its full numbers, methodology, and what has or has not been tested on real hardware.
 
 ## Where the speed comes from
 
@@ -88,17 +88,17 @@ Nosferatile beats WinRust 0.9.1 on every measured speed, binary size, disk index
 
 ## Install (Windows 10 1809+ / Windows 11 x64)
 
-1. Download **`Nosferatile-Setup-v1.0.0-win-x64.exe`** (~1.9 MB single-file installer — contains all 20 programs, 15 languages, icons, and built-in uninstaller; requires no PowerShell or zip extraction).
-2. Double-click **`Nosferatile-Setup-v1.0.0-win-x64.exe`**, choose your options (autostart `Alt+Space` launcher, Start Menu shortcuts, `bloodhound` instant search service, optional `diadem` topbar), and click **Install** (~1 second install with per-file SHA-256 verification).
-3. Press **`Alt+Space`** or **`Win+S`** anywhere to summon the launcher, or open any tool from **Start Menu → Nosferatile**.
-4. To uninstall cleanly at any time, use **Windows Settings → Apps → Installed Apps → Nosferatile → Uninstall**.
+1. Download **`Necropane-Setup-v1.0.0-win-x64.exe`** (~1.9 MB single-file installer — contains all 20 programs, 15 languages, icons, and built-in uninstaller; requires no PowerShell or zip extraction).
+2. Double-click **`Necropane-Setup-v1.0.0-win-x64.exe`**, choose your options (autostart `Alt+Space` launcher, Start Menu shortcuts, `bloodhound` instant search service, optional `diadem` topbar), and click **Install** (~1 second install with per-file SHA-256 verification).
+3. Press **`Alt+Space`** or **`Win+S`** anywhere to summon the launcher, or open any tool from **Start Menu → Necropane**.
+4. To uninstall cleanly at any time, use **Windows Settings → Apps → Installed Apps → Necropane → Uninstall**.
 
 ## Building
 
 [docs/building.md](docs/building.md) explains how to build from source. The programs need Microsoft's Visual C++ runtime
-(`VCRUNTIME140.dll`) on the PC (`Nosferatile-Setup.exe` itself uses a static CRT so it runs and guides installation even on
+(`VCRUNTIME140.dll`) on the PC (`Necropane-Setup.exe` itself uses a static CRT so it runs and guides installation even on
 a fresh machine missing the runtime). `build.ps1` checks, runs all 215 tests, builds all 20 programs, stamps icons and packs
-all 15 languages into `build\`. `tools\release.ps1 -Version 1.0.0` builds the single-file `Nosferatile-Setup-v1.0.0-win-x64.exe`
+all 15 languages into `build\`. `tools\release.ps1 -Version 1.0.0` builds the single-file `Necropane-Setup-v1.0.0-win-x64.exe`
 and verified release zip.
 
 | Folder | |
@@ -124,12 +124,13 @@ The programs work beside an installed WinRust: they use the same files for langu
 
 ## Names
 
-Nosferatile is Nosferatu, the 1922 vampire, crossed with the tiles of Windows. Each program takes its name from blood, in
-biology, myth or fantasy: `leech` finds what is draining a drive, `arteria` draws it as a tree of vessels, `revenant` brings
-the bar back from the dead, `bloodhound` tracks things down, `familiar` is the spirit that fetches things for a witch.
+Necropane is necromancy applied to Windows' panes: pouring living Blood into a bloated, half-dead OS shell. Each program
+takes its name from blood, anatomy, or dark fantasy: `leech` finds what is draining a drive, `arteria` draws it as a tree of
+vessels, `revenant` brings the bar back from the dead, `bloodhound` tracks things down, `familiar` is the spirit that fetches
+things on command.
 
 ## Credits
 
 Inspired by [WinRust](https://github.com/HuhDept/WinRust) by Lemxy, whose programs set the list of features. It was built
 with WinRust's source code at hand, and uses its texts, most of their translations and its colours under the MIT licence.
-[NOTICE.md](NOTICE.md) has the details. Nosferatile is a separate project, not affiliated with WinRust or Blood.
+[NOTICE.md](NOTICE.md) has the details. Necropane is a separate project, not affiliated with WinRust or Blood.

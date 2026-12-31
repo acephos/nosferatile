@@ -8,10 +8,10 @@ $names = @{
     937984 = 'rusty-lyrics'; 462848 = 'purge'; 611840 = 'debloat'; 1057280 = 'winrust-dev-dl'
 }
 $b = [IO.File]::ReadAllBytes($From)
-if (-not ('Nosferatile.Carve' -as [type])) {
+if (-not ('Necropane.Carve' -as [type])) {
     Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic;
-namespace Nosferatile { public static class Carve {
+namespace Necropane { public static class Carve {
     // Every program inside b, as its start and length: the furthest end of any section.
     public static List<int[]> Find(byte[] b) {
         var r = new List<int[]>();
@@ -28,7 +28,7 @@ namespace Nosferatile { public static class Carve {
 } }
 '@
 }
-foreach ($x in [Nosferatile.Carve]::Find($b)) {
+foreach ($x in [Necropane.Carve]::Find($b)) {
     if ($Size -and $Size -notcontains $x[1]) { continue }
     $name = if ($names[$x[1]]) { $names[$x[1]] } else { "unknown-$($x[1])" }
     $file = "$out\$name.exe"

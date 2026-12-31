@@ -135,7 +135,7 @@ test "prints, and writes a background" {
             // Some systems come without this printer; the script says so.
             if dc != 0 {
                 let name = marrow.Vein.open(256)
-                name.write("Nosferatile test")
+                name.write("Necropane test")
                 assert print_on(dc, film, f, name, paper.sealed())
                 let _ = Hands.drop_dc(dc)
             }

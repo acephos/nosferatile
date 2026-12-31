@@ -1014,7 +1014,7 @@ pub fn write_error(code: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsa
 @overflow(wrap)
 pub fn tell_box(words: litany.Litany, text: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
     let title = marrow.Vein.open(1024)
-    words.tell(mut title, "WinRust Search")
+    words.tell(mut title, "Necropane Search")
     // The text may be a part of something, with no room for the zero that Windows wants after it.
     let said = marrow.Vein.open(text.len + 64)
     said.append(text)

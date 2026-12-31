@@ -185,7 +185,7 @@ pub fn request_git_token(mut tok_out: marrow.Vein) -> bool needs { marrow.Win, s
 @overflow(wrap)
 pub fn https_get_auth(host_w: marrow.Vein, path_w: marrow.Vein, token: marrow.Vein, mut out: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, HttpApi } {
     out.len = 0
-    let ag = marrow.Vein.open(64); ag.write("Nosferatile-Transfusion/0.2")
+    let ag = marrow.Vein.open(64); ag.write("Necropane-Transfusion/0.2")
     let ses = HttpApi.open(ag.sealed(), 0, .None, .None, 0)
     ag.close()
     if ses == 0 { return 0 }
@@ -307,7 +307,7 @@ pub fn main() -> u8 {
             }
             let host = marrow.Vein.open(64); host.write("api.github.com")
             let apath = marrow.Vein.open(256)
-            apath.write("/repos/acephos/nosferatile/actions/artifacts/"); apath.write_u64(art_id); apath.write("/zip")
+            apath.write("/repos/acephos/necropane/actions/artifacts/"); apath.write_u64(art_id); apath.write("/zip")
             let zip_data = marrow.Vein.open(1_048_576)
             let code = https_get_auth(host, apath, tok, mut zip_data)
             if code < 200 || code >= 300 || zip_data.len == 0 {

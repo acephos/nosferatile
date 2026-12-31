@@ -251,7 +251,7 @@ priv fn enlist(h: u64, drive: u8) -> u64 needs { marrow.Win, std.Unsafe, litany.
     let file = litany.stronghold()
     let args = marrow.Vein.open(1024)
     let base = file.len
-    file.write("\\Nosferatile\\bloodhound.exe")
+    file.write("\\Necropane\\bloodhound.exe")
     if marrow.Win.attributes(file.sealed()) != std.u32.MAX { args.write("--install --allow ") } else {
         file.len = base
         file.write("\\rs-search\\rs.exe")

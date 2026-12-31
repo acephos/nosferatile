@@ -165,7 +165,7 @@ priv fn reg_dw_eq(root: u64, sub: str, name: str, want: u32) -> bool needs { mar
     ok
 }
 
-/// Whether a group's target registry values are already set on this Windows (even if configured outside Nosferatile).
+/// Whether a group's target registry values are already set on this Windows (even if configured outside Necropane).
 @overflow(wrap)
 pub fn group_already_set(i: u32) -> bool needs { marrow.Win, std.Unsafe } {
     let lm: u64 = 0xFFFF_FFFF_8000_0002

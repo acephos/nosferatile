@@ -482,7 +482,7 @@ priv const PARTS: str = "hotkeys commands every at on widgets search expand"
 @overflow(wrap)
 pub fn scrutinise(src: marrow.Vein, mut why: marrow.Vein) -> Pact needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes, Hands, Servants } {
     let folder = litany.whereabouts("TEMP")
-    folder.write("\\nosferatile-")
+    folder.write("\\necropane-")
     folder.write_u64(Hands.my_process().to_u64())
     folder.ink(45)
     folder.write_u64(Servants.myself().to_u64())

@@ -156,13 +156,13 @@ test "commands are taken apart as the shell does" {
 test "what belongs to a sign-in starts once, and nothing else does" {
     provide { std.Unsafe, marrow.Win, litany.Choir, ShellApi, Errands, Lab } {
         // A registry and folders of our own.
-        let _ = Lab.forget(HKCU, wide("Software\\zz-nosferatile-heart").sealed())
+        let _ = Lab.forget(HKCU, wide("Software\\zz-necropane-heart").sealed())
         let l = Lair { user: 0, machine: 0, hushed: true }
         let fresh: u32 = 0
-        assert Errands.key_make(HKCU, wide("Software\\zz-nosferatile-heart\\user").sealed(), 0, 0, 0, 0xF003F, 0, mut l.user, mut fresh) == 0
-        assert Errands.key_make(HKCU, wide("Software\\zz-nosferatile-heart\\machine").sealed(), 0, 0, 0, 0xF003F, 0, mut l.machine, mut fresh) == 0
+        assert Errands.key_make(HKCU, wide("Software\\zz-necropane-heart\\user").sealed(), 0, 0, 0, 0xF003F, 0, mut l.user, mut fresh) == 0
+        assert Errands.key_make(HKCU, wide("Software\\zz-necropane-heart\\machine").sealed(), 0, 0, 0, 0xF003F, 0, mut l.machine, mut fresh) == 0
         let place = litany.whereabouts("TEMP")
-        place.write("\\zz nosferatile heart")
+        place.write("\\zz necropane heart")
         let _ = marrow.Win.make_folder(place.sealed(), .None)
         let menu = marrow.Vein.open(16_384)
         menu.append(place)
@@ -256,6 +256,6 @@ test "what belongs to a sign-in starts once, and nothing else does" {
         }
         let _ = ShellApi.reg_close(l.user)
         let _ = ShellApi.reg_close(l.machine)
-        assert Lab.forget(HKCU, wide("Software\\zz-nosferatile-heart").sealed()) == 0
+        assert Lab.forget(HKCU, wide("Software\\zz-necropane-heart").sealed()) == 0
     }
 }
