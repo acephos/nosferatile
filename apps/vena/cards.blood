@@ -174,7 +174,7 @@ priv fn Vena.rename_all(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui,
 // ---- drawing ----
 
 /// A field with a heading above it. Returns what is below it.
-// Tells: field_box 2
+// Tells: field_box 0
 @overflow(wrap)
 priv fn Vena.field_box(mut v: Vena, i: u32, r: Rect, s: str) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
     let f = v.flesh
@@ -189,7 +189,7 @@ priv fn Vena.field_box(mut v: Vena, i: u32, r: Rect, s: str) -> i32 needs { marr
 }
 
 /// A button with a text, its right end at `right`. Returns where it begins.
-// Tells: push 2
+// Tells: push 0
 @overflow(wrap)
 priv fn Vena.push(v: Vena, right: i32, y: i32, s: str, what: u32, main: bool, can: bool) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
     let t = v.scratch

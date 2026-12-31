@@ -47,6 +47,8 @@ pub const TIMER_EDGE: u64 = 6
 pub const TIMER_SPRING: u64 = 7
 pub const TIMER_SORT: u64 = 8
 pub const TIMER_DROP: u64 = 9
+/// Nothing has been drawn for a second.
+pub const TIMER_THIN: u64 = 10
 
 /// The shortcuts that can be changed in WinRust, and what they are otherwise. Their numbers follow.
 pub const GRIPS: str = "explorer.new_tab Ctrl+T explorer.close_tab Ctrl+W explorer.reopen_tab Ctrl+Shift+T explorer.next_tab Ctrl+Tab explorer.new_folder Ctrl+Shift+N explorer.search Ctrl+F explorer.address Ctrl+L explorer.toggle_hidden Ctrl+H explorer.toggle_view Ctrl+M explorer.rename F2 explorer.delete Delete explorer.undo Ctrl+Z explorer.redo Ctrl+Y explorer.copy_path Ctrl+Shift+C explorer.paste_shortcut Ctrl+Shift+V explorer.refresh F5 explorer.quick_look Space explorer.parent Backspace explorer.back Alt+Left explorer.forward Alt+Right explorer.properties Alt+Enter explorer.fullscreen F11"

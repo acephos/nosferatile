@@ -1,7 +1,7 @@
 # The early programs
 
-Seven programs that run but aren't finished. [pulse](pulse.md), [philtre](philtre.md), [siren](siren.md),
-[banshee](banshee.md) and [cautery](cautery.md) are further along and have pages of their own.
+Six programs that run but aren't finished. [pulse](pulse.md), [vena](vena.md), [philtre](philtre.md),
+[siren](siren.md), [banshee](banshee.md) and [cautery](cautery.md) are further along and have pages of their own.
 
 What holds for all of them:
 
@@ -12,22 +12,6 @@ What holds for all of them:
   takes the numbers; they will be published here when a program does the whole job.
 
 None of them reaches into other programs or listens in on the keyboard, and none loads a driver.
-
-## vena, 361,472 B
-
-    build\vena.exe [folder]
-
-Manages files, in tabs. It is in the middle of being rewritten, so expect faults.
-
-Tried on made-up files, and working: details, lists and icons in three sizes, a details pane, quick look, menus, renaming, new
-folders and files, copy, cut and paste, the Recycle Bin, deleting for good, packing and unpacking archives, and undo and redo.
-
-Written but not tested yet: searching with `bloodhound`, looking into archives, small pictures, colour labels, renaming many
-files at once, SHA-256 sums, dragging files, the view of the Recycle Bin, and the settings.
-
-Known fault: undoing a copy can leave some of the copies behind.
-
-Missing: icons on the desktop.
 
 ## heart, 62,464 B
 

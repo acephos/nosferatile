@@ -16,7 +16,7 @@ pub fn Vena.open_box(mut v: Vena, what: u32, row: u64, text: marrow.Vein, upto: 
     v.box_text.len = 0
     v.box_text.append(own)
     v.save()
-    let h = visage.Gui.create(0, name.sealed(), .None, 0x4000_0080, 0, 0, 10, 10, v.window, 0, 0, 0)
+    let h = visage.Gui.create(0, name.sealed(), .None, 0x4000_0080, 0, 0, 4000, 10, v.window, 0, 0, 0)
     v.wake()
     name.close()
     if h == 0 { v.box_for = BOX_NONE; own.close(); return }
@@ -276,7 +276,7 @@ pub fn Vena.run_file(mut v: Vena, path: marrow.Vein, verb: marrow.Vein, args: ma
     if code <= 32 {
         let why = marrow.Win.last_error()
         if code == 31 || why == 1155 { let w = marrow.Vein.open(64); w.write("openas"); v.save(); let _ = visage.Gui.run(v.window, w.sealed(), f.sealed(), .None, .None, 1); v.wake(); w.close() }
-        else if why != 1223 { v.say_with("Couldn't open \u{201C}{0}\u{201D}", leaf(path), nothing()) }
+        else if why != 1223 { v.say_with("Couldn't open \"{0}\"", leaf(path), nothing()) }
     }
     f.close(); a.close(); d.close()
 }

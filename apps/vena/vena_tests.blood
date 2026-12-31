@@ -320,3 +320,55 @@ test "a free name is found" {
         assert says(v, "new.txt")
     }
 }
+
+@overflow(wrap)
+priv fn log_of(list: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(8192)
+    let from: u64 = 0
+    for i in 0..list.len() {
+        if list.byte(i) == 32 {
+            let p = marrow.Vein.open(1024)
+            for k in from..i { p.ink(list.byte(k).to_u16()) }
+            write_pair(mut out, 99, p, p)
+            p.close()
+            from = i + 1
+        }
+    }
+    out
+}
+
+test "only the outermost is undone" {
+    provide { marrow.Win, std.Unsafe } {
+        // The folder first, or last, as Windows likes.
+        for i in 0..2u64 {
+            let v = if i == 0 { log_of("C:\\a C:\\a\\b C:\\a\\b\\c C:\\ab C:\\d ") } else { log_of("C:\\a\\b\\c C:\\a\\b C:\\a C:\\ab C:\\d ") }
+            outermost(mut v)
+            assert same_bytes(v, log_of("C:\\a C:\\ab C:\\d "))
+            v.close()
+        }
+        // Into a folder that was there before: all that is new is undone, the folder stays.
+        let v = log_of("C:\\old\\x C:\\old\\y\\z C:\\old\\y C:\\old\\w ")
+        outermost(mut v)
+        assert same_bytes(v, log_of("C:\\old\\x C:\\old\\y C:\\old\\w "))
+    }
+}
+
+@overflow(wrap)
+priv fn zone_of(s: str) -> u32 needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    litany.scrawl(mut v, s)
+    let z = zone_in(v, v.len)
+    v.close()
+    z
+}
+
+test "only the internet and blocked sites leave a mark" {
+    provide { marrow.Win, std.Unsafe } {
+        assert zone_of("[ZoneTransfer]\nzoneid = 3") == 3
+        assert zone_of("[ZoneTransfer]\r\nZoneId=4\r\n") == 4
+        assert zone_of("[ZoneTransfer]\r\nZoneId=2\r\n") == 0
+        assert zone_of("[ZoneTransfer]\r\nZoneId=33\r\n") == 0
+        assert zone_of("[ZoneTransfer]\r\nHostUrl=https://x/?ZoneId=3\r\n") == 0
+        assert zone_of("") == 0
+    }
+}

@@ -317,7 +317,7 @@ pub fn Vena.draw_tip(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, vi
     t.close()
 }
 
-// Tells: name 1
+// Tells: name 0
 @overflow(wrap)
 priv fn Vena.name(v: Vena, mut out: marrow.Vein, s: str, grip: u32) needs { marrow.Win, std.Unsafe } {
     v.words.tell(mut out, s)
@@ -890,7 +890,7 @@ priv fn Vena.open_shell(mut v: Vena, program: str, words: str, admin: bool, fold
     v.save()
     let code = visage.Gui.run(v.window, if admin { verb.sealed() } else { .None }, file.sealed(), if admin { args.sealed() } else { .None }, dir.sealed(), 1)
     v.wake()
-    if code <= 32 && marrow.Win.last_error() != 1223 { v.say_with("Couldn't open \u{201C}{0}\u{201D}", file, nothing()) }
+    if code <= 32 && marrow.Win.last_error() != 1223 { v.say_with("Couldn't open \"{0}\"", file, nothing()) }
     file.close(); args.close(); verb.close(); dir.close()
 }
 

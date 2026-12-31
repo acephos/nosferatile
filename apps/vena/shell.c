@@ -11,6 +11,7 @@
 #include <shobjidl.h>
 #include <shlwapi.h>
 #include <shlguid.h>
+#include <sherrors.h>
 #include <propsys.h>
 #include <propkey.h>
 #include <wincodec.h>
@@ -83,6 +84,10 @@ static void note(Log *log, WCHAR kind, IShellItem *from, IShellItem *to) {
     if (b) CoTaskMemFree(b);
 }
 
+/* What was skipped says so with a success. A folder that went into one of the same name is not a new one: only what went
+   into it is. */
+static BOOL counts(HRESULT r) { return SUCCEEDED(r) && r != COPYENGINE_S_USER_IGNORED && r != COPYENGINE_S_MERGE; }
+
 static HRESULT STDMETHODCALLTYPE sink_ask(IFileOperationProgressSink *me, REFIID id, void **out) {
     if (same_id(id, &IID_IUnknown) || same_id(id, &IID_IFileOperationProgressSink)) { *out = me; IFileOperationProgressSink_AddRef(me); return S_OK; }
     *out = NULL;
@@ -93,10 +98,10 @@ static ULONG STDMETHODCALLTYPE sink_drop(IFileOperationProgressSink *me) { retur
 static HRESULT STDMETHODCALLTYPE sink_start(IFileOperationProgressSink *me) { return S_OK; }
 static HRESULT STDMETHODCALLTYPE sink_finish(IFileOperationProgressSink *me, HRESULT r) { return S_OK; }
 static HRESULT STDMETHODCALLTYPE sink_pre_rename(IFileOperationProgressSink *me, DWORD f, IShellItem *i, LPCWSTR n) { return S_OK; }
-static HRESULT STDMETHODCALLTYPE sink_renamed(IFileOperationProgressSink *me, DWORD f, IShellItem *i, LPCWSTR n, HRESULT r, IShellItem *now) { if (SUCCEEDED(r) && now) note(((Sink *)me)->log, 'r', i, now); else ((Sink *)me)->log->failed |= 1; return S_OK; }
+static HRESULT STDMETHODCALLTYPE sink_renamed(IFileOperationProgressSink *me, DWORD f, IShellItem *i, LPCWSTR n, HRESULT r, IShellItem *now) { if (counts(r) && now) note(((Sink *)me)->log, 'r', i, now); else if (FAILED(r)) ((Sink *)me)->log->failed |= 1; return S_OK; }
 static HRESULT STDMETHODCALLTYPE sink_pre(IFileOperationProgressSink *me, DWORD f, IShellItem *i, IShellItem *d, LPCWSTR n) { return S_OK; }
-static HRESULT STDMETHODCALLTYPE sink_moved(IFileOperationProgressSink *me, DWORD f, IShellItem *i, IShellItem *d, LPCWSTR n, HRESULT r, IShellItem *now) { if (SUCCEEDED(r) && now) note(((Sink *)me)->log, 'm', i, now); else ((Sink *)me)->log->failed |= 1; return S_OK; }
-static HRESULT STDMETHODCALLTYPE sink_copied(IFileOperationProgressSink *me, DWORD f, IShellItem *i, IShellItem *d, LPCWSTR n, HRESULT r, IShellItem *now) { if (SUCCEEDED(r) && now) note(((Sink *)me)->log, 'c', i, now); else ((Sink *)me)->log->failed |= 1; return S_OK; }
+static HRESULT STDMETHODCALLTYPE sink_moved(IFileOperationProgressSink *me, DWORD f, IShellItem *i, IShellItem *d, LPCWSTR n, HRESULT r, IShellItem *now) { if (counts(r) && now) note(((Sink *)me)->log, 'm', i, now); else if (FAILED(r)) ((Sink *)me)->log->failed |= 1; return S_OK; }
+static HRESULT STDMETHODCALLTYPE sink_copied(IFileOperationProgressSink *me, DWORD f, IShellItem *i, IShellItem *d, LPCWSTR n, HRESULT r, IShellItem *now) { if (counts(r) && now) note(((Sink *)me)->log, 'c', i, now); else if (FAILED(r)) ((Sink *)me)->log->failed |= 1; return S_OK; }
 static HRESULT STDMETHODCALLTYPE sink_pre_delete(IFileOperationProgressSink *me, DWORD f, IShellItem *i) { return S_OK; }
 static HRESULT STDMETHODCALLTYPE sink_deleted(IFileOperationProgressSink *me, DWORD f, IShellItem *i, HRESULT r, IShellItem *now) { if (SUCCEEDED(r) && now) note(((Sink *)me)->log, 'd', i, now); else if (FAILED(r)) ((Sink *)me)->log->failed |= 1; return S_OK; }
 static HRESULT STDMETHODCALLTYPE sink_pre_new(IFileOperationProgressSink *me, DWORD f, IShellItem *d, LPCWSTR n) { return S_OK; }

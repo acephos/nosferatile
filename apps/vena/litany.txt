@@ -1,0 +1,4000 @@
+(Empty)
+  ru (Пусто)
+  ja (空)
+  pt (Vazio)
+  zh (空)
+  cs (Prázdné)
+  es (Vacío)
+  de (Leer)
+  fr (Vide)
+  tr (Boş)
+  tw (空)
+  ko (비어 있음)
+  uk (Порожньо)
+  ar (فارغ)
+  pl (Pusto)
+
+{0} file
+  ru Файл {0}
+  ja {0} ファイル
+  pt Arquivo {0}
+  zh {0} 文件
+  cs Soubor {0}
+  es Archivo {0}
+  de {0}-Datei
+  fr {0} fichier
+  tr {0} dosyası
+  tw {0} 檔案
+  ko {0} 파일
+  uk Файл {0}
+  ar ملف {0}
+  pl Plik {0}
+
+{0} free of {1}
+  ru {0} свободно из {1}
+  ja {0} 空き / {1}
+  pt {0} livres de {1}
+  zh {0} 可用，共 {1}
+  cs Volné místo: {0} z {1}
+  es {0} libres de {1}
+  de {0} frei von {1}
+  fr {0} libres sur {1}
+  tr {0} boş / {1}
+  tw 可用 {0}，共 {1}
+  ko {1} 중 {0} 사용 가능
+  uk {0} вільно з {1}
+  ar {0} حرة من {1}
+  pl {0} wolne z {1}
+
+{0} items
+  ru Элементов: {0}
+  ja {0} 個の項目
+  pt {0} itens
+  zh {0} 个项目
+  cs Položky: {0}
+  es {0} elementos
+  de {0} Elemente
+  fr {0} éléments
+  tr {0} öğe
+  tw {0} 個項目
+  ko {0}개 항목
+  uk Елементів: {0}
+  ar العناصر: {0}
+  pl Elementy: {0}
+
+{0} items selected
+  ru Выбрано: {0}
+  ja {0} 個の項目を選択
+  pt {0} itens selecionados
+  zh 已选择 {0} 项
+  cs Vybrané položky: {0}
+  es {0} elementos seleccionados
+  de {0} Elemente ausgewählt
+  fr {0} éléments sélectionnés
+  tr {0} öğe seçildi
+  tw 已選取 {0} 個項目
+  ko {0}개 항목 선택됨
+  uk Вибрано елементів: {0}
+  ar تم تحديد {0} من العناصر
+  pl Zaznaczone elementy: {0}
+
+{0} selected
+  ru выбрано: {0}
+  ja {0} 個選択
+  pt {0} selecionado(s)
+  zh 已选择 {0} 项
+  cs Vybráno: {0}
+  es {0} seleccionados
+  de {0} ausgewählt
+  fr {0} élément(s) sélectionné(s)
+  tr {0} seçili
+  tw 已選取 {0} 個項目
+  ko {0}개 선택됨
+  uk вибрано: {0}
+  ar تم تحديد {0}
+  pl zaznaczono: {0}
+
+{0}: drive
+  ru Диск {0}:
+  ja {0}: ドライブ
+  pt Unidade {0}:
+  zh {0}: 驱动器
+  cs {0}: disk
+  es Unidad {0}:
+  de Laufwerk {0}:
+  fr Lecteur {0} :
+  tr {0}: sürücüsü
+  tw {0}: 磁碟機
+  ko {0}: 드라이브
+  uk Диск {0}:
+  ar {0}: محرك أقراص
+  pl Dysk {0}:
+
+…and {0} more
+  ru …и ещё {0}
+  ja …他 {0} 件
+  pt …e mais {0}
+  zh …还有 {0} 个
+  cs …a další ({0})
+  es …y {0} más
+  de …und {0} weitere
+  fr …et {0} de plus
+  tr …ve {0} tane daha
+  tw …還有 {0} 個
+  ko …외 {0}개
+  uk …і ще {0}
+  ar …و{0} أخرى
+  pl …i jeszcze {0}
+
+1 item
+  ru 1 элемент
+  ja 1 個の項目
+  pt 1 item
+  zh 1 个项目
+  cs 1 položka
+  es 1 elemento
+  de 1 Element
+  fr 1 élément
+  tr 1 öğe
+  tw 1 個項目
+  ko 1개 항목
+  uk 1 елемент
+  ar عنصر واحد
+  pl 1 element
+
+A file name can't contain any of the following characters:\n\\ / : * ? \" < > |
+  ru Имя файла не может содержать ни один из следующих символов:\n\\ / : * ? \" < > |
+  ja ファイル名に次の文字を含めることはできません:\n\\ / : * ? \" < > |
+  pt Um nome de arquivo não pode conter nenhum dos seguintes caracteres:\n\\ / : * ? \" < > |
+  zh 文件名不能包含以下任何字符:\n\\ / : * ? \" < > |
+  cs Název souboru nesmí obsahovat žádný z těchto znaků:\n\\ / : * ? \" < > |
+  es Un nombre de archivo no puede contener ninguno de los siguientes caracteres:\n\\ / : * ? \" < > |
+  de Ein Dateiname darf keines der folgenden Zeichen enthalten:\n\\ / : * ? \" < > |
+  fr Un nom de fichier ne peut contenir aucun des caractères suivants :\n\\ / : * ? \" < > |
+  tr Dosya adı aşağıdaki karakterlerden hiçbirini içeremez:\n\\ / : * ? \" < > |
+  tw 檔案名稱不能包含以下任何字元:\n\\ / : * ? \" < > |
+  ko 파일 이름에는 다음 문자를 사용할 수 없습니다:\n\\ / : * ? \" < > |
+  uk Ім'я файлу не може містити жодного з таких символів:\n\\ / : * ? \" < > |
+  ar لا يمكن أن يحتوي اسم ملف على أي من الأحرف التالية:\n\\ / : * ؟ \" < > |
+  pl Nazwa pliku nie może zawierać żadnego z następujących znaków:\n\\ / : * ? \" < > |
+
+A long time ago
+  ru Давно
+  ja ずっと前
+  pt Há muito tempo
+  zh 很久以前
+  cs Dávno
+  es Hace mucho tiempo
+  de Vor langer Zeit
+  fr Il y a longtemps
+  tr Uzun zaman önce
+  tw 很久以前
+  ko 오래 전
+  uk Давно
+  ar منذ زمن طويل
+  pl Dawno temu
+
+Add folder
+  ru Добавить папку
+  ja このフォルダーを追加
+  pt Adicionar pasta
+  zh 添加当前目录
+  cs Přidat složku
+  es Añadir carpeta
+  de Ordner hinzufügen
+  fr Ajouter ce dossier
+  tr Klasörü ekle
+  tw 新增目前資料夾
+  ko 현재 폴더 추가
+  uk Додати теку
+  ar إضافة المجلد
+  pl Dodaj folder
+
+Add new file type…
+  ru Добавить тип файла…
+  ja ファイルの種類を追加…
+  pt Adicionar tipo de arquivo…
+  zh 新建文件类型…
+  cs Přidat nový typ souboru…
+  es Agregar tipo de archivo…
+  de Dateityp hinzufügen…
+  fr Ajouter un type de fichier…
+  tr Dosya türü ekle…
+  tw 新增檔案類型…
+  ko 새 파일 형식 추가…
+  uk Додати новий тип файлу…
+  ar إضافة نوع ملف جديد…
+  pl Dodaj nowy typ pliku…
+
+All drives
+  ru Все диски
+  ja 全ドライブ
+  pt Todas as unidades
+  zh 所有驱动器
+  cs Všechny disky
+  es Todas las unidades
+  de Alle Laufwerke
+  fr Tous les lecteurs
+  tr Tüm sürücüler
+  tw 所有磁碟機
+  ko 모든 드라이브
+  uk Усі диски
+  ar كل محركات الأقراص
+  pl Wszystkie dyski
+
+Already exists: {0}
+  ru Уже существует: {0}
+  ja 既に存在します: {0}
+  pt Já existe: {0}
+  zh 已存在：{0}
+  cs Již existuje: {0}
+  es Ya existe: {0}
+  de Bereits vorhanden: {0}
+  fr Existe déjà : {0}
+  tr Zaten var: {0}
+  tw 已存在：{0}
+  ko 이미 있습니다: {0}
+  uk Уже існує: {0}
+  ar موجود بالفعل: {0}
+  pl Już istnieje: {0}
+
+Alternating row colors
+  ru Чередование строк
+  ja 行の背景色を交互に変える
+  pt Cores alternadas nas linhas
+  zh 交替行颜色
+  cs Střídavé barvy řádků
+  es Colores de fila alternos
+  de Abwechselnde Zeilenfarben
+  fr Couleurs de ligne alternées
+  tr Değişken satır renkleri
+  tw 交替列色彩
+  ko 교대 행 색상
+  uk Чергування кольорів рядків
+  ar ألوان صفوف متناوبة
+  pl Naprzemienne kolory wierszy
+
+Always on this device
+  ru Всегда на этом устройстве
+  ja 常にこのデバイス上に保持
+  pt Sempre neste dispositivo
+  zh 始终保留在此设备上
+  cs Vždy na tomto zařízení
+  es Siempre en este dispositivo
+  de Immer auf diesem Gerät
+  fr Toujours sur cet appareil
+  tr Her zaman bu cihazda
+  tw 一律保留在此裝置上
+  ko 항상 이 장치에 유지
+  uk Завжди на цьому пристрої
+  ar دائمًا على هذا الجهاز
+  pl Zawsze na tym urządzeniu
+
+Always show icons, never thumbnails
+  ru Всегда отображать значки, а не эскизы
+  ja 常にアイコンを表示し、縮小版は表示しない
+  pt Sempre mostrar ícones, nunca miniaturas
+  zh 始终显示图标，从不显示缩略图
+  cs Vždy zobrazovat ikony, nikdy ne miniatury
+  es Mostrar siempre iconos, nunca vistas en miniatura
+  de Immer Symbole statt Miniaturansichten anzeigen
+  fr Toujours afficher des icônes, jamais des miniatures
+  tr Her zaman simge göster, küçük resim gösterme
+  tw 一律顯示圖示，不顯示縮圖
+  ko 항상 아이콘으로 표시하고 미리 보기는 표시하지 않음
+  uk Завжди показувати значки, а не ескізи
+  ar إظهار الأيقونات دائمًا، وليس الصور المصغرة
+  pl Zawsze pokazuj ikony, nigdy miniatury
+
+Apply to all folders
+  ru Применить ко всем папкам
+  ja すべてのフォルダーに適用
+  pt Aplicar a todas as pastas
+  zh 应用到所有文件夹
+  cs Použít na všechny složky
+  es Aplicar a todas las carpetas
+  de Für alle Ordner übernehmen
+  fr Appliquer à tous les dossiers
+  tr Tüm klasörlere uygula
+  tw 套用到所有資料夾
+  ko 모든 폴더에 적용
+  uk Застосувати до всіх тек
+  ar تطبيق على كل المجلدات
+  pl Zastosuj do wszystkich folderów
+
+Are you sure you want to move \"{0}\" to the Recycle Bin?
+  ru Переместить «{0}» в корзину?
+  ja 「{0}」をごみ箱に移動しますか?
+  pt Tem certeza de que deseja mover \"{0}\" para a Lixeira?
+  zh 确实要把“{0}”移到回收站吗？
+  cs Opravdu chcete přesunout \"{0}\" do koše?
+  es ¿Seguro que quieres mover \"{0}\" a la Papelera de reciclaje?
+  de Möchten Sie \"{0}\" wirklich in den Papierkorb verschieben?
+  fr Voulez-vous vraiment placer « {0} » dans la Corbeille ?
+  tr \"{0}\" öğesini Geri Dönüşüm Kutusu'na taşımak istediğinizden emin misiniz?
+  tw 確定要將「{0}」移至資源回收筒嗎？
+  ko \"{0}\"을(를) 휴지통으로 이동하시겠습니까?
+  uk Перемістити «{0}» до Кошика?
+  ar هل أنت متأكد أنك تريد نقل \"{0}\" إلى سلة المحذوفات؟
+  pl Czy na pewno chcesz przenieść „{0}” do Kosza?
+
+Are you sure you want to move these {0} items to the Recycle Bin?
+  ru Переместить эти элементы ({0}) в корзину?
+  ja これらの {0} 個の項目をごみ箱に移動しますか?
+  pt Tem certeza de que deseja mover estes {0} itens para a Lixeira?
+  zh 确实要把这 {0} 个项目移到回收站吗？
+  cs Opravdu chcete přesunout vybrané položky ({0}) do koše?
+  es ¿Seguro que quieres mover estos {0} elementos a la Papelera de reciclaje?
+  de Möchten Sie diese {0} Elemente wirklich in den Papierkorb verschieben?
+  fr Voulez-vous vraiment placer ces {0} éléments dans la Corbeille ?
+  tr Bu {0} öğeyi Geri Dönüşüm Kutusu'na taşımak istediğinizden emin misiniz?
+  tw 確定要將這 {0} 個項目移至資源回收筒嗎？
+  ko 이 {0}개 항목을 휴지통으로 이동하시겠습니까?
+  uk Перемістити ці елементи ({0}) до Кошика?
+  ar هل أنت متأكد أنك تريد نقل هذه العناصر الـ{0} إلى سلة المحذوفات؟
+  pl Czy na pewno chcesz przenieść te elementy ({0}) do Kosza?
+
+Are you sure you want to permanently delete \"{0}\"?
+  ru Вы действительно хотите безвозвратно удалить «{0}»?
+  ja 「{0}」を完全に削除してもよろしいですか?
+  pt Tem certeza de que deseja excluir \"{0}\" permanentemente?
+  zh 确实要永久删除“{0}”吗？
+  cs Opravdu chcete trvale odstranit \"{0}\"?
+  es ¿Seguro que quieres eliminar \"{0}\" de forma permanente?
+  de Möchten Sie \"{0}\" wirklich endgültig löschen?
+  fr Voulez-vous vraiment supprimer définitivement « {0} » ?
+  tr \"{0}\" öğesini kalıcı olarak silmek istediğinizden emin misiniz?
+  tw 確定要永久刪除「{0}」嗎？
+  ko \"{0}\"을(를) 영구적으로 삭제하시겠습니까?
+  uk Ви дійсно хочете назавжди видалити «{0}»?
+  ar هل أنت متأكد أنك تريد حذف \"{0}\" نهائيًا؟
+  pl Czy na pewno chcesz trwale usunąć „{0}”?
+
+Are you sure you want to permanently delete these {0} items?
+  ru Вы действительно хотите безвозвратно удалить эти элементы ({0})?
+  ja これらの {0} 個の項目を完全に削除してもよろしいですか?
+  pt Tem certeza de que deseja excluir estes {0} itens permanentemente?
+  zh 确实要永久删除这 {0} 个项目吗？
+  cs Opravdu chcete trvale odstranit vybrané položky ({0})?
+  es ¿Seguro que quieres eliminar estos {0} elementos de forma permanente?
+  de Möchten Sie diese {0} Elemente wirklich endgültig löschen?
+  fr Voulez-vous vraiment supprimer définitivement ces {0} éléments ?
+  tr Bu {0} öğeyi kalıcı olarak silmek istediğinizden emin misiniz?
+  tw 確定要永久刪除這 {0} 個項目嗎？
+  ko 이 {0}개 항목을 영구적으로 삭제하시겠습니까?
+  uk Ви дійсно хочете назавжди видалити ці елементи ({0})?
+  ar هل أنت متأكد أنك تريد حذف هذه العناصر الـ{0} نهائيًا؟
+  pl Czy na pewno chcesz trwale usunąć te elementy ({0})?
+
+Arguments (optional)
+  ru Аргументы (необязательно)
+  ja 引数 (省略可)
+  pt Argumentos (opcional)
+  zh 参数（可选）
+  cs Argumenty (volitelné)
+  es Argumentos (opcional)
+  de Argumente (optional)
+  fr Arguments (facultatif)
+  tr Bağımsız değişkenler (isteğe bağlı)
+  tw 引數（選填）
+  ko 인수(선택 사항)
+  uk Аргументи (необов'язково)
+  ar الوسائط (اختياري)
+  pl Argumenty (opcjonalnie)
+
+Ascending
+  ru По возрастанию
+  ja 昇順
+  pt Crescente
+  zh 升序
+  cs Vzestupně
+  es Ascendente
+  de Aufsteigend
+  fr Croissant
+  tr Artan
+  tw 遞增
+  ko 오름차순
+  uk За зростанням
+  ar تصاعدي
+  pl Rosnąco
+
+Ask before moving to the Recycle Bin
+  ru Спрашивать перед удалением в корзину
+  ja ごみ箱に移動する前に確認する
+  pt Perguntar antes de mover para a Lixeira
+  zh 移到回收站前先询问
+  cs Ptát se před přesunutím do koše
+  es Preguntar antes de mover a la Papelera de reciclaje
+  de Vor dem Verschieben in den Papierkorb nachfragen
+  fr Demander avant de placer dans la Corbeille
+  tr Geri Dönüşüm Kutusu'na taşımadan önce sor
+  tw 移至資源回收筒前先詢問
+  ko 휴지통으로 이동하기 전에 확인
+  uk Запитувати перед переміщенням до Кошика
+  ar السؤال قبل النقل إلى سلة المحذوفات
+  pl Pytaj przed przeniesieniem do Kosza
+
+Availability
+  ru Доступность
+  ja 利用可能性
+  pt Disponibilidade
+  zh 可用性
+  cs Dostupnost
+  es Disponibilidad
+  de Verfügbarkeit
+  fr Disponibilité
+  tr Kullanılabilirlik
+  tw 可用性
+  ko 가용성
+  uk Доступність
+  ar التوفر
+  pl Dostępność
+
+Back
+  ru Назад
+  ja 戻る
+  pt Voltar
+  zh 返回
+  cs Zpět
+  es Volver
+  de Zurück
+  fr Retour
+  tr Geri
+  tw 返回
+  ko 뒤로
+  uk Назад
+  ar رجوع
+  pl Wstecz
+
+Blue
+  ru Синяя
+  ja 青
+  pt Azul
+  zh 蓝色
+  cs Modrá
+  es Azul
+  de Blau
+  fr Bleue
+  tr Mavi
+  tw 藍色
+  ko 파랑
+  uk Синя
+  ar أزرق
+  pl Niebieska
+
+Browse…
+  ru Обзор…
+  ja 参照…
+  pt Procurar…
+  zh 浏览…
+  cs Procházet…
+  es Examinar…
+  de Durchsuchen…
+  fr Parcourir…
+  tr Gözat…
+  tw 瀏覽…
+  ko 찾아보기…
+  uk Огляд…
+  ar استعراض…
+  pl Przeglądaj…
+
+C:\\ (default)
+  ru C:\\ (по умолчанию)
+  ja C:\\ (既定)
+  pt C:\\ (padrão)
+  zh C:\\（默认）
+  cs C:\\ (výchozí)
+  es C:\\ (predeterminado)
+  de C:\\ (Standard)
+  fr C:\\ (par défaut)
+  tr C:\\ (varsayılan)
+  tw C:\\（預設）
+  ko C:\\ (기본값)
+  uk C:\\ (за замовчуванням)
+  ar C:\\ (افتراضي)
+  pl C:\\ (domyślnie)
+
+Calculate folder sizes
+  ru Вычислить размеры папок
+  ja フォルダーのサイズを計算
+  pt Calcular tamanhos das pastas
+  zh 计算文件夹大小
+  cs Spočítat velikosti složek
+  es Calcular tamaños de carpetas
+  de Ordnergrößen berechnen
+  fr Calculer la taille des dossiers
+  tr Klasör boyutlarını hesapla
+  tw 計算資料夾大小
+  ko 폴더 크기 계산
+  uk Обчислити розміри тек
+  ar حساب أحجام المجلدات
+  pl Oblicz rozmiary folderów
+
+Calculate size
+  ru Вычислить размер
+  ja サイズを計算
+  pt Calcular tamanho
+  zh 计算大小
+  cs Spočítat velikost
+  es Calcular tamaño
+  de Größe berechnen
+  fr Calculer la taille
+  tr Boyutu hesapla
+  tw 計算大小
+  ko 크기 계산
+  uk Обчислити розмір
+  ar حساب الحجم
+  pl Oblicz rozmiar
+
+Calculating the checksum…
+  ru Вычисление контрольной суммы…
+  ja チェックサムを計算しています…
+  pt Calculando a soma de verificação…
+  zh 正在计算校验和…
+  cs Počítá se kontrolní součet…
+  es Calculando la suma de comprobación…
+  de Prüfsumme wird berechnet…
+  fr Calcul de la somme de contrôle…
+  tr Sağlama toplamı hesaplanıyor…
+  tw 正在計算總和檢查碼…
+  ko 체크섬 계산 중…
+  uk Обчислення контрольної суми…
+  ar جارٍ حساب المجموع الاختباري…
+  pl Obliczanie sumy kontrolnej…
+
+Cancel
+  ru Отмена
+  ja キャンセル
+  pt Cancelar
+  zh 取消
+  cs Zrušit
+  es Cancelar
+  de Abbrechen
+  fr Annuler
+  tr İptal
+  tw 取消
+  ko 취소
+  uk Скасувати
+  ar إلغاء الأمر
+  pl Anuluj
+
+Cannot move {0} into itself or its subfolder
+  ru Нельзя переместить {0} в себя или свою подпапку
+  ja {0} を自身またはサブフォルダーに移動できません
+  pt Não é possível mover {0} para dentro de si mesmo ou de uma subpasta
+  zh 无法将 {0} 移动到其自身或其子文件夹中
+  cs Položku {0} nelze přesunout do ní samé ani do její podsložky
+  es No se puede mover {0} dentro de sí mismo o de una subcarpeta
+  de {0} kann nicht in sich selbst oder einen Unterordner verschoben werden
+  fr Impossible de déplacer {0} dans lui-même ou un sous-dossier
+  tr {0} kendisinin veya alt klasörünün içine taşınamaz
+  tw 無法將 {0} 移動至其自身或其子資料夾中
+  ko {0}을(를) 자기 자신이나 하위 폴더로 이동할 수 없습니다
+  uk Не можна перемістити {0} до себе або у свою підтеку
+  ar لا يمكن نقل {0} إلى نفسه أو إلى مجلده الفرعي
+  pl Nie można przenieść {0} do niego samego ani do jego podfolderu
+
+CD drive
+  ru CD-дисковод
+  ja CD ドライブ
+  pt Unidade de CD
+  zh CD 驱动器
+  cs Jednotka CD
+  es Unidad de CD
+  de CD-Laufwerk
+  fr Lecteur CD
+  tr CD sürücüsü
+  tw CD 光碟機
+  ko CD 드라이브
+  uk CD-дисковод
+  ar محرك أقراص CD
+  pl Stacja CD
+
+Choose a file system folder to paste here
+  ru Для вставки выберите обычную папку
+  ja 貼り付けるには、ファイル システムのフォルダーを選んでください
+  pt Escolha uma pasta do sistema de arquivos para colar aqui
+  zh 请选择文件系统中的文件夹进行粘贴
+  cs Pro vložení vyberte složku v systému souborů
+  es Elige una carpeta del sistema de archivos para pegar aquí
+  de Wählen Sie zum Einfügen einen Ordner des Dateisystems
+  fr Choisissez un dossier du système de fichiers pour coller ici
+  tr Buraya yapıştırmak için dosya sistemindeki bir klasörü seçin
+  tw 請選擇檔案系統中的資料夾以貼上內容
+  ko 붙여넣으려면 파일 시스템의 폴더를 선택하세요
+  uk Щоб вставити, виберіть папку файлової системи
+  ar اختر مجلد نظام ملفات للصقه هنا
+  pl Wybierz folder w systemie plików, aby tu wkleić
+
+Choose folder…
+  ru Выбрать папку…
+  ja フォルダーを選択…
+  pt Escolher pasta…
+  zh 选择文件夹…
+  cs Vybrat složku…
+  es Elegir carpeta…
+  de Ordner auswählen …
+  fr Choisir un dossier…
+  tr Klasör seç…
+  tw 選擇資料夾…
+  ko 폴더 선택…
+  uk Обрати теку…
+  ar اختيار مجلد…
+  pl Wybierz folder…
+
+Clipboard
+  ru Буфер обмена
+  ja クリップボード
+  pt Área de transferência
+  zh 剪贴板
+  cs Schránka
+  es Portapapeles
+  de Zwischenablage
+  fr Presse-papiers
+  tr Pano
+  tw 剪貼簿
+  ko 클립보드
+  uk Буфер обміну
+  ar الحافظة
+  pl Schowek
+
+Close other tabs
+  ru Закрыть другие вкладки
+  ja 他のタブを閉じる
+  pt Fechar outras abas
+  zh 关闭其他标签页
+  cs Zavřít ostatní karty
+  es Cerrar otras pestañas
+  de Andere Tabs schließen
+  fr Fermer les autres onglets
+  tr Diğer sekmeleri kapat
+  tw 關閉其他分頁
+  ko 다른 탭 닫기
+  uk Закрити інші вкладки
+  ar إغلاق علامات التبويب الأخرى
+  pl Zamknij inne karty
+
+Close tab
+  ru Закрыть вкладку
+  ja タブを閉じる
+  pt Fechar aba
+  zh 关闭标签页
+  cs Zavřít kartu
+  es Cerrar pestaña
+  de Tab schließen
+  fr Fermer l’onglet
+  tr Sekmeyi kapat
+  tw 關閉分頁
+  ko 탭 닫기
+  uk Закрити вкладку
+  ar إغلاق علامة التبويب
+  pl Zamknij kartę
+
+Close tabs to the right
+  ru Закрыть вкладки справа
+  ja 右側のタブを閉じる
+  pt Fechar abas à direita
+  zh 关闭右侧标签页
+  cs Zavřít karty napravo
+  es Cerrar pestañas a la derecha
+  de Tabs rechts schließen
+  fr Fermer les onglets à droite
+  tr Sağdaki sekmeleri kapat
+  tw 關閉右側分頁
+  ko 오른쪽 탭 닫기
+  uk Закрити вкладки праворуч
+  ar إغلاق علامات التبويب على اليمين
+  pl Zamknij karty po prawej
+
+Color label
+  ru Цветная метка
+  ja 色ラベル
+  pt Etiqueta de cor
+  zh 颜色标签
+  cs Barevný štítek
+  es Etiqueta de color
+  de Farbmarkierung
+  fr Étiquette de couleur
+  tr Renk etiketi
+  tw 顏色標籤
+  ko 색 라벨
+  uk Кольорова мітка
+  ar تسمية لونية
+  pl Etykieta koloru
+
+Colored icons in the left pane
+  ru Цветные значки в левой панели
+  ja 左ペインに色付きアイコンを表示
+  pt Ícones coloridos no painel esquerdo
+  zh 左侧窗格使用彩色图标
+  cs Barevné ikony v levém panelu
+  es Íconos de colores en el panel izquierdo
+  de Farbige Symbole im linken Bereich
+  fr Icônes en couleur dans le volet gauche
+  tr Sol bölmede renkli simgeler
+  tw 左側窗格使用彩色圖示
+  ko 왼쪽 창에 컬러 아이콘 표시
+  uk Кольорові значки на лівій панелі
+  ar أيقونات ملونة في الجزء الأيسر
+  pl Kolorowe ikony w lewym panelu
+
+Compress to ZIP
+  ru Сжать в ZIP
+  ja ZIP に圧縮
+  pt Compactar em ZIP
+  zh 压缩为 ZIP
+  cs Komprimovat do ZIP
+  es Comprimir en ZIP
+  de In ZIP-Datei komprimieren
+  fr Compresser en ZIP
+  tr ZIP olarak sıkıştır
+  tw 壓縮為 ZIP
+  ko ZIP으로 압축
+  uk Стиснути в ZIP
+  ar ضغط إلى ZIP
+  pl Kompresuj do ZIP
+
+copy
+  ru копирование
+  ja コピー
+  pt cópia
+  zh 复制
+  cs kopírování
+  es copia
+  de Kopieren
+  fr copie
+  tr kopyalama
+  tw 複製
+  ko 복사
+  uk копіювання
+  ar النسخ
+  pl kopiowanie
+
+Copy
+  ru Копировать
+  ja コピー
+  pt Copiar
+  zh 复制
+  cs Kopírovat
+  es Copiar
+  de Kopieren
+  fr Copier
+  tr Kopyala
+  tw 複製
+  ko 복사
+  uk Копіювати
+  ar نسخ
+  pl Kopiuj
+
+Copy address
+  ru Копировать адрес
+  ja アドレスをコピー
+  pt Copiar endereço
+  zh 复制地址
+  cs Kopírovat adresu
+  es Copiar dirección
+  de Adresse kopieren
+  fr Copier l’adresse
+  tr Adresi kopyala
+  tw 複製位址
+  ko 주소 복사
+  uk Копіювати адресу
+  ar نسخ العنوان
+  pl Kopiuj adres
+
+Copy as path
+  ru Копировать как путь
+  ja パスとしてコピー
+  pt Copiar como caminho
+  zh 复制文件地址
+  cs Kopírovat jako cestu
+  es Copiar como ruta
+  de Als Pfad kopieren
+  fr Copier en tant que chemin d’accès
+  tr Yol olarak kopyala
+  tw 複製為路徑
+  ko 경로로 복사
+  uk Копіювати як шлях
+  ar نسخ كمسار
+  pl Kopiuj jako ścieżkę
+
+Copy here
+  ru Копировать сюда
+  ja ここにコピー
+  pt Copiar para cá
+  zh 复制到此处
+  cs Kopírovat sem
+  es Copiar aquí
+  de Hierher kopieren
+  fr Copier ici
+  tr Buraya kopyala
+  tw 複製到這裡
+  ko 여기에 복사
+  uk Копіювати сюди
+  ar نسخ إلى هنا
+  pl Kopiuj tutaj
+
+Copy to
+  ru Копировать в
+  ja コピー先
+  pt Copiar para
+  zh 复制到
+  cs Kopírovat do
+  es Copiar a
+  de Kopieren nach
+  fr Copier vers
+  tr Kopyala
+  tw 複製到
+  ko 복사 위치
+  uk Копіювати до
+  ar نسخ إلى
+  pl Kopiuj do
+
+Could not write to the registry
+  ru Не удалось записать в реестр
+  ja レジストリに書き込めませんでした
+  pt Não foi possível gravar no registro
+  zh 无法写入注册表
+  cs Do registru nelze zapisovat
+  es No se pudo escribir en el registro
+  de In die Registrierung konnte nicht geschrieben werden
+  fr Impossible d’écrire dans le registre
+  tr Kayıt defterine yazılamadı
+  tw 無法寫入登錄檔
+  ko 레지스트리에 쓸 수 없습니다
+  uk Не вдалося записати в реєстр
+  ar تعذرت الكتابة في السجل
+  pl Nie udało się zapisać do rejestru
+
+Couldn't open \"{0}\"
+  ru Не удалось открыть «{0}»
+  ja 「{0}」を開けませんでした
+  pt Não foi possível abrir \"{0}\"
+  zh 无法打开“{0}”
+  cs Nelze otevřít \"{0}\"
+  es No se pudo abrir \"{0}\"
+  de \"{0}\" konnte nicht geöffnet werden
+  fr Impossible d'ouvrir « {0} »
+  tr \"{0}\" açılamadı
+  tw 無法開啟「{0}」
+  ko \"{0}\"을(를) 열 수 없습니다
+  uk Не вдалося відкрити «{0}»
+  ar تعذر فتح \"{0}\"
+  pl Nie można otworzyć \"{0}\"
+
+Couldn't open a new window: {0}
+  ru Не удалось открыть новое окно: {0}
+  ja 新しいウィンドウを開けませんでした: {0}
+  pt Não foi possível abrir uma nova janela: {0}
+  zh 无法打开新窗口：{0}
+  cs Nové okno nelze otevřít: {0}
+  es No se pudo abrir una ventana nueva: {0}
+  de Neues Fenster konnte nicht geöffnet werden: {0}
+  fr Impossible d’ouvrir une nouvelle fenêtre : {0}
+  tr Yeni pencere açılamadı: {0}
+  tw 無法開啟新視窗：{0}
+  ko 새 창을 열 수 없습니다: {0}
+  uk Не вдалося відкрити нове вікно: {0}
+  ar تعذر فتح نافذة جديدة: {0}
+  pl Nie udało się otworzyć nowego okna: {0}
+
+Couldn't start {0}
+  ru Не удалось запустить {0}
+  ja {0} を起動できませんでした
+  pt Não foi possível iniciar {0}
+  zh 无法启动 {0}
+  cs Nelze spustit {0}
+  es No se pudo iniciar {0}
+  de {0} konnte nicht gestartet werden
+  fr Impossible de démarrer {0}
+  tr {0} başlatılamadı
+  tw 無法啟動 {0}
+  ko {0}을(를) 시작할 수 없습니다
+  uk Не вдалося запустити {0}
+  ar تعذر بدء {0}
+  pl Nie udało się uruchomić {0}
+
+Create
+  ru Создать
+  ja 作成
+  pt Criar
+  zh 创建
+  cs Vytvořit
+  es Crear
+  de Erstellen
+  fr Créer
+  tr Oluştur
+  tw 建立
+  ko 만들기
+  uk Створити
+  ar إنشاء
+  pl Utwórz
+
+Create shortcut
+  ru Создать ярлык
+  ja ショートカットの作成
+  pt Criar atalho
+  zh 创建快捷方式
+  cs Vytvořit zástupce
+  es Crear acceso directo
+  de Verknüpfung erstellen
+  fr Créer un raccourci
+  tr Kısayol oluştur
+  tw 建立捷徑
+  ko 바로 가기 만들기
+  uk Створити ярлик
+  ar إنشاء اختصار
+  pl Utwórz skrót
+
+Create shortcuts here
+  ru Создать ярлыки
+  ja ここにショートカットを作成
+  pt Criar atalhos aqui
+  zh 在此处创建快捷方式
+  cs Vytvořit zástupce zde
+  es Crear accesos directos aquí
+  de Verknüpfungen hier erstellen
+  fr Créer les raccourcis ici
+  tr Kısayolları burada oluştur
+  tw 在這裡建立捷徑
+  ko 여기에 바로 가기 만들기
+  uk Створити ярлики тут
+  ar إنشاء اختصارات هنا
+  pl Utwórz skróty tutaj
+
+Cut
+  ru Вырезать
+  ja 切り取り
+  pt Recortar
+  zh 剪切
+  cs Vyjmout
+  es Cortar
+  de Ausschneiden
+  fr Couper
+  tr Kes
+  tw 剪下
+  ko 잘라내기
+  uk Вирізати
+  ar قص
+  pl Wytnij
+
+Date deleted
+  ru Дата удаления
+  ja 削除日時
+  pt Data de exclusão
+  zh 删除日期
+  cs Datum odstranění
+  es Fecha de eliminación
+  de Gelöscht am
+  fr Date de suppression
+  tr Silinme tarihi
+  tw 刪除日期
+  ko 삭제한 날짜
+  uk Дата видалення
+  ar تاريخ الحذف
+  pl Data usunięcia
+
+Date format
+  ru Формат даты
+  ja 日付の形式
+  pt Formato de data
+  zh 日期格式
+  cs Formát data
+  es Formato de fecha
+  de Datumsformat
+  fr Format de date
+  tr Tarih biçimi
+  tw 日期格式
+  ko 날짜 형식
+  uk Формат дати
+  ar تنسيق التاريخ
+  pl Format daty
+
+Date modified
+  ru Дата изменения
+  ja 更新日時
+  pt Data de modificação
+  zh 修改日期
+  cs Datum změny
+  es Fecha de modificación
+  de Änderungsdatum
+  fr Date de modification
+  tr Değiştirilme tarihi
+  tw 修改日期
+  ko 수정한 날짜
+  uk Дата змінення
+  ar تاريخ التعديل
+  pl Data modyfikacji
+
+Decrease space between items (compact view)
+  ru Уменьшить интервал между элементами (компактный вид)
+  ja 項目の間隔を縮小 (コンパクト表示)
+  pt Diminuir o espaçamento entre itens (exibição compacta)
+  zh 减小项目间距（紧凑视图）
+  cs Zmenšit mezery mezi položkami (kompaktní zobrazení)
+  es Disminuir el espacio entre elementos (vista compacta)
+  de Abstand zwischen Elementen verringern (kompakte Ansicht)
+  fr Réduire l’espacement entre les éléments (affichage compact)
+  tr Öğeler arasındaki boşluğu azalt (kompakt görünüm)
+  tw 減少項目間的間距（精簡檢視）
+  ko 항목 사이의 간격 줄이기(간단히 보기)
+  uk Зменшити проміжок між елементами (компактний вигляд)
+  ar تقليل المسافة بين العناصر (عرض مضغوط)
+  pl Zmniejsz odstępy między elementami (widok kompaktowy)
+
+Default Shift+Delete to Yes
+  ru По умолчанию «Да» для Shift+Delete
+  ja Shift+Delete の既定を「はい」にする
+  pt Definir Sim como padrão para Shift+Delete
+  zh Shift+Delete 默认选中“是”
+  cs Výchozí volba Ano pro Shift+Delete
+  es Establecer Sí como predeterminado para Shift+Delete
+  de Shift+Entf standardmäßig auf Ja
+  fr Sélectionner Oui par défaut pour Maj+Suppr
+  tr Shift+Delete için varsayılanı Evet yap
+  tw Shift+Delete 預設選取「是」
+  ko Shift+Delete 기본값을 '예'로 설정
+  uk За замовчуванням «Так» для Shift+Delete
+  ar تعيين «نعم» كخيار افتراضي لـ Shift+Delete
+  pl Domyślnie wybieraj Tak dla Shift+Delete
+
+delete
+  ru удаление
+  ja 削除
+  pt exclusão
+  zh 删除
+  cs odstranění
+  es eliminación
+  de Löschen
+  fr suppression
+  tr silme
+  tw 刪除
+  ko 삭제
+  uk видалення
+  ar الحذف
+  pl usunięcie
+
+Delete
+  ru Удалить
+  ja 削除
+  pt Excluir
+  zh 删除(D)
+  cs Odstranit
+  es Eliminar
+  de Löschen
+  fr Supprimer
+  tr Sil
+  tw 刪除(D)
+  ko 삭제
+  uk Видалити
+  ar حذف
+  pl Usuń
+
+Delete {0} item(s) permanently? This cannot be undone.
+  ru Удалить навсегда ({0})? Это нельзя отменить.
+  ja {0} 個の項目を完全に削除しますか? 元に戻せません。
+  pt Excluir {0} item(ns) permanentemente? Isso não pode ser desfeito.
+  zh 永久删除 {0} 个项目？此操作无法撤消。
+  cs Trvale odstranit položky ({0})? Tuto akci nelze vrátit zpět.
+  es ¿Eliminar {0} elemento(s) de forma permanente? No se puede deshacer.
+  de {0} Elemente endgültig löschen? Das kann nicht rückgängig gemacht werden.
+  fr Supprimer définitivement {0} élément(s) ? Cette action est irréversible.
+  tr {0} öğe kalıcı olarak silinsin mi? Bu işlem geri alınamaz.
+  tw 確定要永久刪除 {0} 個項目嗎？此動作無法復原。
+  ko {0}개 항목을 영구적으로 삭제할까요? 이 작업은 되돌릴 수 없습니다.
+  uk Видалити назавжди ({0})? Цю дію не можна скасувати.
+  ar حذف {0} عنصر نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.
+  pl Trwale usunąć elementy ({0})? Tego nie można cofnąć.
+
+Delete File
+  ru Удаление файлов
+  ja ファイルの削除
+  pt Excluir arquivo
+  zh 删除文件
+  cs Odstranit soubor
+  es Eliminar archivo
+  de Datei löschen
+  fr Supprimer le fichier
+  tr Dosyayı sil
+  tw 刪除檔案
+  ko 파일 삭제
+  uk Видалення файлу
+  ar حذف الملف
+  pl Usuwanie pliku
+
+Delete permanently
+  ru Удалить навсегда
+  ja 完全に削除
+  pt Excluir permanentemente
+  zh 永久删除
+  cs Trvale odstranit
+  es Eliminar permanentemente
+  de Endgültig löschen
+  fr Supprimer définitivement
+  tr Kalıcı olarak sil
+  tw 永久刪除
+  ko 영구 삭제
+  uk Видалити остаточно
+  ar حذف نهائي
+  pl Usuń trwale
+
+Descending
+  ru По убыванию
+  ja 降順
+  pt Decrescente
+  zh 降序
+  cs Sestupně
+  es Descendente
+  de Absteigend
+  fr Décroissant
+  tr Azalan
+  tw 遞減
+  ko 내림차순
+  uk За спаданням
+  ar تنازلي
+  pl Malejąco
+
+Desktop
+  ru Рабочий стол
+  ja デスクトップ
+  pt Área de Trabalho
+  zh 桌面
+  cs Plocha
+  es Escritorio
+  de Desktop
+  fr Bureau
+  tr Masaüstü
+  tw 桌面
+  ko 바탕 화면
+  uk Робочий стіл
+  ar سطح المكتب
+  pl Pulpit
+
+Details
+  ru Таблица
+  ja 詳細
+  pt Detalhes
+  zh 详细信息
+  cs Podrobnosti
+  es Detalles
+  de Details
+  fr Détails
+  tr Ayrıntılar
+  tw 詳細資料
+  ko 자세히
+  uk Таблиця
+  ar التفاصيل
+  pl Szczegóły
+
+Details pane
+  ru Панель сведений
+  ja 詳細ウィンドウ
+  pt Painel de detalhes
+  zh 详细信息窗格
+  cs Podokno podrobností
+  es Panel de detalles
+  de Detailbereich
+  fr Volet Détails
+  tr Ayrıntılar bölmesi
+  tw 詳細資料窗格
+  ko 세부 정보 창
+  uk Панель відомостей
+  ar جزء التفاصيل
+  pl Okienko szczegółów
+
+Documents
+  ru Документы
+  ja ドキュメント
+  pt Documentos
+  zh 文档
+  cs Dokumenty
+  es Documentos
+  de Dokumente
+  fr Documents
+  tr Belgeler
+  tw 文件
+  ko 문서
+  uk Документи
+  ar المستندات
+  pl Dokumenty
+
+Does not match the checksum on the clipboard
+  ru Не совпадает с контрольной суммой в буфере обмена
+  ja クリップボードのチェックサムと一致しません
+  pt Não corresponde à soma de verificação na área de transferência
+  zh 与剪贴板中的校验和不一致
+  cs Neshoduje se s kontrolním součtem ve schránce
+  es No coincide con la suma de comprobación del portapapeles
+  de Stimmt nicht mit der Prüfsumme in der Zwischenablage überein
+  fr Ne correspond pas à la somme de contrôle du Presse-papiers
+  tr Panodaki sağlama toplamıyla eşleşmiyor
+  tw 與剪貼簿中的總和檢查碼不符
+  ko 클립보드의 체크섬과 일치하지 않습니다
+  uk Не збігається з контрольною сумою в буфері обміну
+  ar لا يطابق المجموع الاختباري الموجود في الحافظة
+  pl Niezgodna z sumą kontrolną w schowku
+
+Downloads
+  ru Загрузки
+  ja ダウンロード
+  pt Downloads
+  zh 下载
+  cs Stažené soubory
+  es Descargas
+  de Downloads
+  fr Téléchargements
+  tr İndirilenler
+  tw 下載
+  ko 다운로드
+  uk Завантаження
+  ar التنزيلات
+  pl Pobrane
+
+Drives
+  ru Диски
+  ja ドライブ
+  pt Unidades
+  zh 本地磁盘
+  cs Jednotky
+  es Unidades
+  de Laufwerke
+  fr Lecteurs
+  tr Sürücüler
+  tw 本機磁碟
+  ko 드라이브
+  uk Диски
+  ar محركات الأقراص
+  pl Dyski
+
+Duplicate tab
+  ru Дублировать вкладку
+  ja タブを複製
+  pt Duplicar aba
+  zh 复制标签页
+  cs Duplikovat kartu
+  es Duplicar pestaña
+  de Tab duplizieren
+  fr Dupliquer l’onglet
+  tr Sekmeyi çoğalt
+  tw 複製分頁
+  ko 탭 복제
+  uk Дублювати вкладку
+  ar تكرار علامة التبويب
+  pl Duplikuj kartę
+
+Earlier this month
+  ru Ранее в этом месяце
+  ja 今月
+  pt No início deste mês
+  zh 本月早些时候
+  cs Dříve tento měsíc
+  es Anteriormente este mes
+  de Anfang des Monats
+  fr Plus tôt ce mois-ci
+  tr Bu ay
+  tw 本月較早
+  ko 이번 달 초
+  uk Раніше цього місяця
+  ar في وقت سابق من هذا الشهر
+  pl Wcześniej w tym miesiącu
+
+Earlier this week
+  ru Ранее на этой неделе
+  ja 今週
+  pt No início desta semana
+  zh 本周早些时候
+  cs Dříve tento týden
+  es Anteriormente esta semana
+  de Anfang der Woche
+  fr Plus tôt cette semaine
+  tr Bu hafta
+  tw 本週較早
+  ko 이번 주 초
+  uk Раніше цього тижня
+  ar في وقت سابق من هذا الأسبوع
+  pl Wcześniej w tym tygodniu
+
+Earlier this year
+  ru Ранее в этом году
+  ja 今年
+  pt No início deste ano
+  zh 今年早些时候
+  cs Dříve tento rok
+  es Anteriormente este año
+  de Anfang des Jahres
+  fr Plus tôt cette année
+  tr Bu yıl
+  tw 今年較早
+  ko 올해 초
+  uk Раніше цього року
+  ar في وقت سابق من هذا العام
+  pl Wcześniej w tym roku
+
+Edit
+  ru Изменить
+  ja 編集
+  pt Editar
+  zh 编辑
+  cs Úpravy
+  es Editar
+  de Bearbeiten
+  fr Modifier
+  tr Düzenle
+  tw 編輯
+  ko 편집
+  uk Змінити
+  ar تحرير
+  pl Edytuj
+
+Edit…
+  ru Изменить…
+  ja 編集…
+  pt Editar…
+  zh 编辑…
+  cs Upravit…
+  es Editar…
+  de Bearbeiten…
+  fr Modifier…
+  tr Düzenle…
+  tw 編輯…
+  ko 편집…
+  uk Змінити…
+  ar تحرير…
+  pl Edytuj…
+
+Empty Recycle Bin
+  ru Очистить корзину
+  ja ごみ箱を空にする
+  pt Esvaziar Lixeira
+  zh 清空回收站
+  cs Vysypat koš
+  es Vaciar la Papelera de reciclaje
+  de Papierkorb leeren
+  fr Vider la Corbeille
+  tr Geri Dönüşüm Kutusu'nu boşalt
+  tw 清理資源回收筒
+  ko 휴지통 비우기
+  uk Очистити Кошик
+  ar إفراغ سلة المحذوفات
+  pl Opróżnij Kosz
+
+Empty the Recycle Bin ({0} item(s))? This cannot be undone.
+  ru Очистить корзину ({0})? Это нельзя отменить.
+  ja ごみ箱を空にしますか ({0} 個)? 元に戻せません。
+  pt Esvaziar a Lixeira ({0} item(ns))? Isso não pode ser desfeito.
+  zh 清空回收站（{0} 个项目）？此操作无法撤消。
+  cs Vysypat koš (položky: {0})? Tuto akci nelze vrátit zpět.
+  es ¿Vaciar la Papelera de reciclaje ({0} elemento(s))? No se puede deshacer.
+  de Papierkorb leeren ({0} Elemente)? Das kann nicht rückgängig gemacht werden.
+  fr Vider la Corbeille ({0} élément(s)) ? Cette action est irréversible.
+  tr Geri Dönüşüm Kutusu boşaltılsın mı ({0} öğe)? Bu işlem geri alınamaz.
+  tw 確定要清理資源回收筒（{0} 個項目）嗎？此動作無法復原。
+  ko 휴지통을 비울까요({0}개 항목)? 이 작업은 되돌릴 수 없습니다.
+  uk Очистити Кошик ({0})? Цю дію неможливо скасувати.
+  ar إفراغ سلة المحذوفات ({0} عنصر)؟ لا يمكن التراجع عن هذا الإجراء.
+  pl Opróżnić Kosz (elementy: {0})? Tego nie można cofnąć.
+
+Enter a valid extension, for example .md
+  ru Введите правильное расширение, например .md
+  ja 有効な拡張子を入力してください (例: .md)
+  pt Digite uma extensão válida, por exemplo .md
+  zh 请输入有效的扩展名，例如 .md
+  cs Zadejte platnou příponu, například .md
+  es Escriba una extensión válida, por ejemplo .md
+  de Geben Sie eine gültige Erweiterung ein, zum Beispiel .md
+  fr Saisissez une extension valide, par exemple .md
+  tr Geçerli bir uzantı girin, örneğin .md
+  tw 請輸入有效的副檔名，例如 .md
+  ko 올바른 확장자를 입력하세요. 예: .md
+  uk Введіть правильне розширення, наприклад .md
+  ar أدخل امتدادًا صالحًا، على سبيل المثال .md
+  pl Podaj prawidłowe rozszerzenie, na przykład .md
+
+Enter the full path of a file or folder
+  ru Введите полный путь к файлу или папке
+  ja ファイルまたはフォルダーの完全なパスを入力してください
+  pt Insira o caminho completo de um arquivo ou pasta
+  zh 请输入文件或文件夹的完整路径
+  cs Zadejte úplnou cestu k souboru nebo složce
+  es Escribe la ruta completa de un archivo o una carpeta
+  de Geben Sie den vollständigen Pfad einer Datei oder eines Ordners ein
+  fr Entrez le chemin complet d’un fichier ou d’un dossier
+  tr Bir dosyanın veya klasörün tam yolunu girin
+  tw 請輸入檔案或資料夾的完整路徑
+  ko 파일 또는 폴더의 전체 경로를 입력하세요
+  uk Введіть повний шлях до файлу або папки
+  ar أدخل المسار الكامل لملف أو مجلد
+  pl Podaj pełną ścieżkę pliku lub folderu
+
+Extension (for example .md)
+  ru Расширение (например, .md)
+  ja 拡張子 (例: .md)
+  pt Extensão (por exemplo, .md)
+  zh 文件扩展名（例如 .md）
+  cs Přípona (například .md)
+  es Extensión (por ejemplo, .md)
+  de Erweiterung (zum Beispiel .md)
+  fr Extension (par exemple .md)
+  tr Uzantı (örneğin .md)
+  tw 副檔名（例如 .md）
+  ko 확장자(예: .md)
+  uk Розширення (наприклад, .md)
+  ar الامتداد (على سبيل المثال .md)
+  pl Rozszerzenie (na przykład .md)
+
+Extra large icons
+  ru Огромные значки
+  ja 特大アイコン
+  pt Ícones extra grandes
+  zh 超大图标
+  cs Velmi velké ikony
+  es Íconos muy grandes
+  de Extra große Symbole
+  fr Très grandes icônes
+  tr Çok büyük simgeler
+  tw 超大圖示
+  ko 아주 큰 아이콘
+  uk Величезні значки
+  ar أيقونات كبيرة جدًا
+  pl Bardzo duże ikony
+
+Extract here
+  ru Извлечь сюда
+  ja ここに展開
+  pt Extrair aqui
+  zh 解压到此处
+  cs Extrahovat sem
+  es Extraer aquí
+  de Hier entpacken
+  fr Extraire ici
+  tr Buraya çıkar
+  tw 解壓縮至此處
+  ko 여기에 압축 풀기
+  uk Розпакувати сюди
+  ar استخراج هنا
+  pl Wyodrębnij tutaj
+
+Extracting {0}
+  ru Распаковка {0}
+  ja {0} を展開中
+  pt Extraindo {0}
+  zh 正在解压 {0}
+  cs Extrahuje se {0}
+  es Extrayendo {0}
+  de {0} wird entpackt
+  fr Extraction de {0}
+  tr {0} çıkarılıyor
+  tw 正在解壓縮 {0}
+  ko {0} 압축 푸는 중
+  uk Розпакування {0}
+  ar جارٍ استخراج {0}
+  pl Wyodrębnianie {0}
+
+Failed
+  ru Не удалось
+  ja 失敗
+  pt Falhou
+  zh 失败
+  cs Chyba
+  es Falló
+  de Fehlgeschlagen
+  fr Échec
+  tr Başarısız
+  tw 失敗
+  ko 실패
+  uk Не вдалося
+  ar فشل
+  pl Niepowodzenie
+
+Favorites
+  ru Избранное
+  ja お気に入り
+  pt Favoritos
+  zh 收藏
+  cs Oblíbené
+  es Favoritos
+  de Favoriten
+  fr Favoris
+  tr Sık kullanılanlar
+  tw 我的最愛
+  ko 즐겨찾기
+  uk Вибране
+  ar المفضلة
+  pl Ulubione
+
+File
+  ru Файл
+  ja ファイル
+  pt Arquivo
+  zh 文件
+  cs Soubor
+  es Archivo
+  de Datei
+  fr Fichier
+  tr Dosya
+  tw 檔案
+  ko 파일
+  uk Файл
+  ar ملف
+  pl Plik
+
+File folder
+  ru Папка с файлами
+  ja ファイル フォルダー
+  pt Pasta de arquivos
+  zh 文件夹
+  cs Složka souborů
+  es Carpeta de archivos
+  de Dateiordner
+  fr Dossier
+  tr Dosya klasörü
+  tw 檔案資料夾
+  ko 파일 폴더
+  uk Тека з файлами
+  ar مجلد ملفات
+  pl Folder plików
+
+File type badges
+  ru Пиктограммы типа файла
+  ja ファイルの種類バッジ
+  pt Emblemas de tipo de arquivo
+  zh 文件类型角标
+  cs Odznaky typu souboru
+  es Insignias de tipo de archivo
+  de Dateityp-Symbole
+  fr Badges de type de fichier
+  tr Dosya türü rozetleri
+  tw 檔案類型圖示標記
+  ko 파일 형식 배지
+  uk Піктограми типу файлу
+  ar شارات أنواع الملفات
+  pl Plakietki typów plików
+
+Find
+  ru Найти
+  ja 検索する文字列
+  pt Localizar
+  zh 查找内容
+  cs Najít
+  es Buscar
+  de Suchen nach
+  fr Rechercher
+  tr Bul
+  tw 尋找
+  ko 찾을 내용
+  uk Знайти
+  ar بحث
+  pl Znajdź
+
+Find and replace
+  ru Найти и заменить
+  ja 検索と置換
+  pt Localizar e substituir
+  zh 查找和替换
+  cs Najít a nahradit
+  es Buscar y reemplazar
+  de Suchen und ersetzen
+  fr Rechercher et remplacer
+  tr Bul ve değiştir
+  tw 尋找和取代
+  ko 찾기 및 바꾸기
+  uk Знайти й замінити
+  ar بحث واستبدال
+  pl Znajdź i zamień
+
+Folder
+  ru Папка
+  ja フォルダー
+  pt Pasta
+  zh 文件夹
+  cs Složka
+  es Carpeta
+  de Ordner
+  fr Dossier
+  tr Klasör
+  tw 資料夾
+  ko 폴더
+  uk Тека
+  ar المجلد
+  pl Folder
+
+Folder menu
+  ru Меню папки
+  ja フォルダー メニュー
+  pt Menu da pasta
+  zh 文件夹菜单
+  cs Nabídka složky
+  es Menú de carpeta
+  de Ordner-Menü
+  fr Menu du dossier
+  tr Klasör menüsü
+  tw 資料夾功能表
+  ko 폴더 메뉴
+  uk Меню теки
+  ar قائمة المجلد
+  pl Menu folderu
+
+Forward
+  ru Вперёд
+  ja 進む
+  pt Avançar
+  zh 前进
+  cs Vpřed
+  es Adelante
+  de Vorwärts
+  fr Suivant
+  tr İleri
+  tw 下一頁
+  ko 앞으로
+  uk Уперед
+  ar إلى الأمام
+  pl Dalej
+
+Found: {0}
+  ru Найдено: {0}
+  ja 見つかった項目: {0}
+  pt Encontrados: {0}
+  zh 已找到：{0}
+  cs Nalezeno: {0}
+  es Encontrados: {0}
+  de Gefunden: {0}
+  fr Trouvés : {0}
+  tr Bulunan: {0}
+  tw 已找到：{0}
+  ko 찾은 항목: {0}
+  uk Знайдено: {0}
+  ar تم العثور على: {0}
+  pl Znaleziono: {0}
+
+Free space
+  ru Свободно
+  ja 空き領域
+  pt Espaço livre
+  zh 可用空间
+  cs Volné místo
+  es Espacio libre
+  de Freier Speicher
+  fr Espace libre
+  tr Boş alan
+  tw 可用空間
+  ko 사용 가능한 공간
+  uk Вільно
+  ar المساحة الحرة
+  pl Wolne miejsce
+
+Full screen
+  ru Во весь экран
+  ja フルスクリーン
+  pt Tela cheia
+  zh 全屏显示
+  cs Celá obrazovka
+  es Pantalla completa
+  de Vollbild
+  fr Plein écran
+  tr Tam ekran
+  tw 全螢幕
+  ko 전체 화면
+  uk На весь екран
+  ar ملء الشاشة
+  pl Pełny ekran
+
+GB
+  ru ГБ
+  ja GB
+  pt GB
+  zh GB
+  cs GB
+  es GB
+  de GB
+  fr Go
+  tr GB
+  tw GB
+  ko GB
+  uk ГБ
+  ar ج.ب
+  pl GB
+
+Goto
+  ru Перейти
+  ja 移動
+  pt Ir para
+  zh 前往
+  cs Přejít na
+  es Ir a
+  de Gehe zu
+  fr Aller à
+  tr Git
+  tw 前往
+  ko 이동
+  uk Перейти
+  ar الانتقال إلى
+  pl Przejdź do
+
+Gray
+  ru Серая
+  ja グレー
+  pt Cinza
+  zh 灰色
+  cs Šedá
+  es Gris
+  de Grau
+  fr Grise
+  tr Gri
+  tw 灰色
+  ko 회색
+  uk Сіра
+  ar رمادي
+  pl Szara
+
+Green
+  ru Зелёная
+  ja 緑
+  pt Verde
+  zh 绿色
+  cs Zelená
+  es Verde
+  de Grün
+  fr Verte
+  tr Yeşil
+  tw 綠色
+  ko 초록
+  uk Зелена
+  ar أخضر
+  pl Zielona
+
+Group by
+  ru Группировка
+  ja グループ化
+  pt Agrupar por
+  zh 分组依据
+  cs Seskupit podle
+  es Agrupar por
+  de Gruppieren nach
+  fr Regrouper par
+  tr Gruplandırma ölçütü
+  tw 分組方式
+  ko 분류 방법
+  uk Групувати за
+  ar تجميع حسب
+  pl Grupuj według
+
+Group Downloads by date
+  ru Группировать «Загрузки» по дате
+  ja ダウンロードを日付でグループ化
+  pt Agrupar Downloads por data
+  zh 按日期对“下载”分组
+  cs Seskupit Stažené soubory podle data
+  es Agrupar Descargas por fecha
+  de Downloads nach Datum gruppieren
+  fr Regrouper les téléchargements par date
+  tr İndirilenleri tarihe göre gruplandır
+  tw 依日期將「下載」分組
+  ko 다운로드를 날짜별로 분류
+  uk Групувати «Завантаження» за датою
+  ar تجميع التنزيلات حسب التاريخ
+  pl Grupuj folder Pobrane według daty
+
+Group every folder by date
+  ru Группировать все папки по дате
+  ja すべてのフォルダーを日付でグループ化
+  pt Agrupar todas as pastas por data
+  zh 按日期对所有文件夹分组
+  cs Seskupit všechny složky podle data
+  es Agrupar todas las carpetas por fecha
+  de Alle Ordner nach Datum gruppieren
+  fr Regrouper tous les dossiers par date
+  tr Tüm klasörleri tarihe göre gruplandır
+  tw 依日期將所有資料夾分組
+  ko 모든 폴더를 날짜별로 분류
+  uk Групувати всі папки за датою
+  ar تجميع كل المجلدات حسب التاريخ
+  pl Grupuj wszystkie foldery według daty
+
+Group every folder by type
+  ru Группировать все папки по типу
+  ja すべてのフォルダーを種類でグループ化
+  pt Agrupar todas as pastas por tipo
+  zh 按类型对所有文件夹分组
+  cs Seskupit všechny složky podle typu
+  es Agrupar todas las carpetas por tipo
+  de Alle Ordner nach Typ gruppieren
+  fr Regrouper tous les dossiers par type
+  tr Tüm klasörleri türe göre gruplandır
+  tw 依類型將所有資料夾分組
+  ko 모든 폴더를 유형별로 분류
+  uk Групувати всі папки за типом
+  ar تجميع كل المجلدات حسب النوع
+  pl Grupuj wszystkie foldery według typu
+
+Hide from Quick access
+  ru Скрыть из быстрого доступа
+  ja クイック アクセスから非表示にする
+  pt Ocultar do Acesso rápido
+  zh 从快速访问中隐藏
+  cs Skrýt z Rychlého přístupu
+  es Ocultar de Acceso rápido
+  de Aus Schnellzugriff ausblenden
+  fr Masquer de l’accès rapide
+  tr Hızlı erişimden gizle
+  tw 從快速存取隱藏
+  ko 바로 가기에서 숨기기
+  uk Приховати зі швидкого доступу
+  ar إخفاء من الوصول السريع
+  pl Ukryj w Szybkim dostępie
+
+Home
+  ru Главная
+  ja ホーム
+  pt Início
+  zh 主页
+  cs Domů
+  es Inicio
+  de Start
+  fr Accueil
+  tr Ana sayfa
+  tw 首頁
+  ko 홈
+  uk Головна
+  ar الرئيسية
+  pl Strona główna
+
+Invert selection
+  ru Обратить выделение
+  ja 選択の切り替え
+  pt Inverter seleção
+  zh 反向选择
+  cs Invertovat výběr
+  es Invertir selección
+  de Auswahl umkehren
+  fr Inverser la sélection
+  tr Seçimi ters çevir
+  tw 反向選擇
+  ko 선택 영역 반전
+  uk Обернути виділення
+  ar عكس التحديد
+  pl Odwróć zaznaczenie
+
+Item check boxes
+  ru Флажки элементов
+  ja 項目チェック ボックス
+  pt Caixas de seleção de item
+  zh 项目复选框
+  cs Zaškrtávací políčka položek
+  es Casillas de elemento
+  de Elementkontrollkästchen
+  fr Cases à cocher des éléments
+  tr Öğe onay kutuları
+  tw 項目核取方塊
+  ko 항목 확인란
+  uk Прапорці елементів
+  ar مربعات اختيار العناصر
+  pl Pola wyboru elementów
+
+KB
+  ru КБ
+  ja KB
+  pt KB
+  zh KB
+  cs kB
+  es KB
+  de KB
+  fr Ko
+  tr KB
+  tw KB
+  ko KB
+  uk КБ
+  ar ك.ب
+  pl KB
+
+Large icons
+  ru Крупные значки
+  ja 大きいアイコン
+  pt Ícones grandes
+  zh 大图标
+  cs Velké ikony
+  es Íconos grandes
+  de Große Symbole
+  fr Grandes icônes
+  tr Büyük simgeler
+  tw 大圖示
+  ko 큰 아이콘
+  uk Великі значки
+  ar أيقونات كبيرة
+  pl Duże ikony
+
+Last month
+  ru В прошлом месяце
+  ja 先月
+  pt Mês passado
+  zh 上个月
+  cs Minulý měsíc
+  es El mes pasado
+  de Letzter Monat
+  fr Le mois dernier
+  tr Geçen ay
+  tw 上個月
+  ko 지난달
+  uk Минулого місяця
+  ar الشهر الماضي
+  pl W zeszłym miesiącu
+
+Last opened
+  ru Дата открытия
+  ja 最後に開いた日時
+  pt Última abertura
+  zh 上次打开时间
+  cs Naposledy otevřené
+  es Última apertura
+  de Zuletzt geöffnet
+  fr Dernière ouverture
+  tr Son açılma
+  tw 上次開啟時間
+  ko 마지막으로 연 날짜
+  uk Дата відкриття
+  ar آخر فتح
+  pl Ostatnio otwarte
+
+Last week
+  ru На прошлой неделе
+  ja 先週
+  pt Semana passada
+  zh 上周
+  cs Minulý týden
+  es La semana pasada
+  de Letzte Woche
+  fr La semaine dernière
+  tr Geçen hafta
+  tw 上週
+  ko 지난주
+  uk Минулого тижня
+  ar الأسبوع الماضي
+  pl W zeszłym tygodniu
+
+Length
+  ru Длина
+  ja 長さ
+  pt Comprimento
+  zh 长度
+  cs Délka
+  es Longitud
+  de Länge
+  fr Longueur
+  tr Uzunluk
+  tw 長度
+  ko 길이
+  uk Довжина
+  ar الطول
+  pl Długość
+
+List
+  ru Список
+  ja 一覧
+  pt Lista
+  zh 列表
+  cs Seznam
+  es Lista
+  de Liste
+  fr Liste
+  tr Liste
+  tw 清單
+  ko 목록
+  uk Список
+  ar قائمة
+  pl Lista
+
+Loading…
+  ru Загрузка…
+  ja 読み込み中…
+  pt Carregando…
+  zh 正在加载…
+  cs Načítání…
+  es Cargando…
+  de Wird geladen …
+  fr Chargement…
+  tr Yükleniyor…
+  tw 載入中…
+  ko 불러오는 중…
+  uk Завантаження…
+  ar جارٍ التحميل…
+  pl Ładowanie…
+
+Local disk
+  ru Локальный диск
+  ja ローカル ディスク
+  pt Disco local
+  zh 本地磁盘
+  cs Místní disk
+  es Disco local
+  de Lokaler Datenträger
+  fr Disque local
+  tr Yerel disk
+  tw 本機磁碟
+  ko 로컬 디스크
+  uk Локальний диск
+  ar قرص محلي
+  pl Dysk lokalny
+
+Location
+  ru Расположение
+  ja 場所
+  pt Local
+  zh 位置
+  cs Umístění
+  es Ubicación
+  de Speicherort
+  fr Emplacement
+  tr Konum
+  tw 位置
+  ko 위치
+  uk Розташування
+  ar الموقع
+  pl Lokalizacja
+
+Location of the file or folder
+  ru Расположение файла или папки
+  ja ファイルまたはフォルダーの場所
+  pt Local do arquivo ou da pasta
+  zh 文件或文件夹的位置
+  cs Umístění souboru nebo složky
+  es Ubicación del archivo o la carpeta
+  de Speicherort der Datei oder des Ordners
+  fr Emplacement du fichier ou du dossier
+  tr Dosyanın veya klasörün konumu
+  tw 檔案或資料夾的位置
+  ko 파일 또는 폴더의 위치
+  uk Розташування файлу або папки
+  ar موقع الملف أو المجلد
+  pl Lokalizacja pliku lub folderu
+
+Map network drive…
+  ru Подключить сетевой диск…
+  ja ネットワーク ドライブの割り当て…
+  pt Mapear unidade de rede…
+  zh 映射网络驱动器…
+  cs Připojit síťovou jednotku…
+  es Conectar a unidad de red…
+  de Netzlaufwerk verbinden…
+  fr Connecter un lecteur réseau…
+  tr Ağ sürücüsüne bağlan…
+  tw 連線網路磁碟機…
+  ko 네트워크 드라이브 연결…
+  uk Підключити мережевий диск…
+  ar تعيين محرك أقراص الشبكة…
+  pl Mapuj dysk sieciowy…
+
+Matches the checksum on the clipboard
+  ru Совпадает с контрольной суммой в буфере обмена
+  ja クリップボードのチェックサムと一致します
+  pt Corresponde à soma de verificação na área de transferência
+  zh 与剪贴板中的校验和一致
+  cs Shoduje se s kontrolním součtem ve schránce
+  es Coincide con la suma de comprobación del portapapeles
+  de Stimmt mit der Prüfsumme in der Zwischenablage überein
+  fr Correspond à la somme de contrôle du Presse-papiers
+  tr Panodaki sağlama toplamıyla eşleşiyor
+  tw 與剪貼簿中的總和檢查碼相符
+  ko 클립보드의 체크섬과 일치합니다
+  uk Збігається з контрольною сумою в буфері обміну
+  ar يطابق المجموع الاختباري الموجود في الحافظة
+  pl Zgodna z sumą kontrolną w schowku
+
+MB
+  ru МБ
+  ja MB
+  pt MB
+  zh MB
+  cs MB
+  es MB
+  de MB
+  fr Mo
+  tr MB
+  tw MB
+  ko MB
+  uk МБ
+  ar م.ب
+  pl MB
+
+Medium icons
+  ru Обычные значки
+  ja 中アイコン
+  pt Ícones médios
+  zh 中等图标
+  cs Střední ikony
+  es Íconos medianos
+  de Mittelgroße Symbole
+  fr Icônes moyennes
+  tr Orta boy simgeler
+  tw 中圖示
+  ko 보통 아이콘
+  uk Звичайні значки
+  ar أيقونات متوسطة
+  pl Średnie ikony
+
+Mix folders with files
+  ru Папки вместе с файлами
+  ja フォルダーとファイルを混在させる
+  pt Misturar pastas com arquivos
+  zh 文件夹与文件混合排列
+  cs Řadit složky společně se soubory
+  es Mezclar carpetas con archivos
+  de Ordner und Dateien gemischt anzeigen
+  fr Mélanger les dossiers et les fichiers
+  tr Klasörleri dosyalarla karışık göster
+  tw 資料夾與檔案混合排列
+  ko 폴더와 파일 함께 정렬
+  uk Папки разом із файлами
+  ar عرض المجلدات مع الملفات معًا
+  pl Mieszaj foldery z plikami
+
+move
+  ru перемещение
+  ja 移動
+  pt movimentação
+  zh 移动
+  cs přesunutí
+  es movimiento
+  de Verschieben
+  fr déplacement
+  tr taşıma
+  tw 移動
+  ko 이동
+  uk переміщення
+  ar النقل
+  pl przeniesienie
+
+Move here
+  ru Переместить сюда
+  ja ここに移動
+  pt Mover para cá
+  zh 移动到此处
+  cs Přesunout sem
+  es Mover aquí
+  de Hierher verschieben
+  fr Déplacer ici
+  tr Buraya taşı
+  tw 移動到這裡
+  ko 여기로 이동
+  uk Перемістити сюди
+  ar نقل إلى هنا
+  pl Przenieś tutaj
+
+Move tab to new window
+  ru Переместить в новое окно
+  ja タブを新しいウィンドウに移動
+  pt Mover aba para nova janela
+  zh 移至新窗口
+  cs Přesunout kartu do nového okna
+  es Mover pestaña a una ventana nueva
+  de Tab in neues Fenster verschieben
+  fr Déplacer l’onglet dans une nouvelle fenêtre
+  tr Sekmeyi yeni pencereye taşı
+  tw 移至新視窗
+  ko 새 창으로 탭 이동
+  uk Перемістити вкладку в нове вікно
+  ar نقل علامة التبويب إلى نافذة جديدة
+  pl Przenieś kartę do nowego okna
+
+Move to
+  ru Переместить в
+  ja 移動先
+  pt Mover para
+  zh 移动到
+  cs Přesunout do
+  es Mover a
+  de Verschieben nach
+  fr Déplacer vers
+  tr Taşı
+  tw 移動到
+  ko 이동 위치
+  uk Перемістити до
+  ar نقل إلى
+  pl Przenieś do
+
+Music
+  ru Музыка
+  ja ミュージック
+  pt Música
+  zh 音乐
+  cs Hudba
+  es Música
+  de Musik
+  fr Musique
+  tr Müzik
+  tw 音樂
+  ko 음악
+  uk Музика
+  ar الموسيقى
+  pl Muzyka
+
+Name
+  ru Имя
+  ja 名前
+  pt Nome
+  zh 名称
+  cs Název
+  es Nombre
+  de Name
+  fr Nom
+  tr Ad
+  tw 名稱
+  ko 이름
+  uk Ім'я
+  ar الاسم
+  pl Nazwa
+
+Name and number
+  ru Имя и номер
+  ja 名前と番号
+  pt Nome e número
+  zh 名称和编号
+  cs Název a číslo
+  es Nombre y número
+  de Name und Nummer
+  fr Nom et numéro
+  tr Ad ve numara
+  tw 名稱和編號
+  ko 이름과 번호
+  uk Ім'я та номер
+  ar الاسم والرقم
+  pl Nazwa i numer
+
+Name of the shortcut (optional)
+  ru Имя ярлыка (необязательно)
+  ja ショートカットの名前 (省略可)
+  pt Nome do atalho (opcional)
+  zh 快捷方式名称（可选）
+  cs Název zástupce (volitelný)
+  es Nombre del acceso directo (opcional)
+  de Name der Verknüpfung (optional)
+  fr Nom du raccourci (facultatif)
+  tr Kısayolun adı (isteğe bağlı)
+  tw 捷徑名稱（選填）
+  ko 바로 가기 이름(선택 사항)
+  uk Назва ярлика (необов'язково)
+  ar اسم الاختصار (اختياري)
+  pl Nazwa skrótu (opcjonalnie)
+
+Network
+  ru Сеть
+  ja ネットワーク
+  pt Rede
+  zh 网络
+  cs Síť
+  es Red
+  de Netzwerk
+  fr Réseau
+  tr Ağ
+  tw 網路
+  ko 네트워크
+  uk Мережа
+  ar الشبكة
+  pl Sieć
+
+Network drive
+  ru Сетевой диск
+  ja ネットワーク ドライブ
+  pt Unidade de rede
+  zh 网络驱动器
+  cs Síťový disk
+  es Unidad de red
+  de Netzlaufwerk
+  fr Lecteur réseau
+  tr Ağ sürücüsü
+  tw 網路磁碟機
+  ko 네트워크 드라이브
+  uk Мережевий диск
+  ar محرك أقراص الشبكة
+  pl Dysk sieciowy
+
+New
+  ru Создать
+  ja 新規作成
+  pt Novo
+  zh 新建
+  cs Nové
+  es Nuevo
+  de Neu
+  fr Nouveau
+  tr Yeni
+  tw 新增
+  ko 새로 만들기
+  uk Створити
+  ar جديد
+  pl Nowy
+
+New file type
+  ru Новый тип файла
+  ja 新しいファイルの種類
+  pt Novo tipo de arquivo
+  zh 新建文件类型
+  cs Nový typ souboru
+  es Nuevo tipo de archivo
+  de Neuer Dateityp
+  fr Nouveau type de fichier
+  tr Yeni dosya türü
+  tw 新增檔案類型
+  ko 새 파일 형식
+  uk Новий тип файлу
+  ar نوع ملف جديد
+  pl Nowy typ pliku
+
+New folder
+  ru Новая папка
+  ja 新しいフォルダー
+  pt Nova pasta
+  zh 新建文件夹
+  cs Nová složka
+  es Nueva carpeta
+  de Neuer Ordner
+  fr Nouveau dossier
+  tr Yeni klasör
+  tw 新增資料夾
+  ko 새 폴더
+  uk Нова тека
+  ar مجلد جديد
+  pl Nowy folder
+
+new item
+  ru создание
+  ja 新規作成
+  pt criação
+  zh 新建
+  cs vytvoření
+  es creación
+  de Erstellen
+  fr création
+  tr oluşturma
+  tw 新增
+  ko 새로 만들기
+  uk створення
+  ar عنصر جديد
+  pl nowy element
+
+New name
+  ru Новое имя
+  ja 新しい名前
+  pt Novo nome
+  zh 新名称
+  cs Nový název
+  es Nuevo nombre
+  de Neuer Name
+  fr Nouveau nom
+  tr Yeni ad
+  tw 新名稱
+  ko 새 이름
+  uk Нове ім'я
+  ar الاسم الجديد
+  pl Nowa nazwa
+
+New shortcut
+  ru Новый ярлык
+  ja 新しいショートカット
+  pt Novo atalho
+  zh 新建快捷方式
+  cs Nový zástupce
+  es Nuevo acceso directo
+  de Neue Verknüpfung
+  fr Nouveau raccourci
+  tr Yeni kısayol
+  tw 新增捷徑
+  ko 새 바로 가기
+  uk Новий ярлик
+  ar اختصار جديد
+  pl Nowy skrót
+
+New tab
+  ru Новая вкладка
+  ja 新しいタブ
+  pt Nova guia
+  zh 新建标签页
+  cs Nová karta
+  es Nueva pestaña
+  de Neuer Tab
+  fr Nouvel onglet
+  tr Yeni sekme
+  tw 新增分頁
+  ko 새 탭
+  uk Нова вкладка
+  ar علامة تبويب جديدة
+  pl Nowa karta
+
+New text document.txt
+  ru Новый текстовый документ.txt
+  ja 新しいテキスト ドキュメント.txt
+  pt Novo documento de texto.txt
+  zh 新建文本文档.txt
+  cs Nový textový dokument.txt
+  es Nuevo documento de texto.txt
+  de Neues Textdokument.txt
+  fr Nouveau document texte.txt
+  tr Yeni metin belgesi.txt
+  tw 新增文字文件.txt
+  ko 새 텍스트 문서.txt
+  uk Новий текстовий документ.txt
+  ar مستند نصي جديد.txt
+  pl Nowy dokument tekstowy.txt
+
+New text file
+  ru Новый текстовый файл
+  ja 新しいテキスト ドキュメント
+  pt Novo arquivo de texto
+  zh 新建文本文件
+  cs Nový textový soubor
+  es Nuevo archivo de texto
+  de Neue Textdatei
+  fr Nouveau fichier texte
+  tr Yeni metin dosyası
+  tw 新增文字檔
+  ko 새 텍스트 파일
+  uk Новий текстовий файл
+  ar ملف نصي جديد
+  pl Nowy plik tekstowy
+
+New window
+  ru Новое окно
+  ja 新しいウィンドウ
+  pt Nova janela
+  zh 新建窗口
+  cs Jiné okno
+  es Nueva ventana
+  de Neues Fenster
+  fr Nouvelle fenêtre
+  tr Yeni pencere
+  tw 開啟新視窗
+  ko 대상 변경
+  uk Нове вікно
+  ar نافذة جديدة
+  pl Nowe okno
+
+None
+  ru Нет
+  ja なし
+  pt Nenhum
+  zh 无
+  cs Žádné
+  es Ninguno
+  de Keine
+  fr Aucun
+  tr Yok
+  tw 無
+  ko 없음
+  uk Немає
+  ar لا شيء
+  pl Brak
+
+Nothing found
+  ru Ничего не найдено
+  ja 何も見つかりません
+  pt Nada encontrado
+  zh 未找到任何内容
+  cs Nic nenalezeno
+  es No se encontró nada
+  de Nichts gefunden
+  fr Aucun résultat
+  tr Bir şey bulunamadı
+  tw 找不到任何項目
+  ko 검색 결과가 없습니다
+  uk Нічого не знайдено
+  ar لم يتم العثور على شيء
+  pl Nic nie znaleziono
+
+On this device
+  ru На этом устройстве
+  ja このデバイス上
+  pt Neste dispositivo
+  zh 在此设备上
+  cs Na tomto zařízení
+  es En este dispositivo
+  de Auf diesem Gerät
+  fr Sur cet appareil
+  tr Bu cihazda
+  tw 在此裝置上
+  ko 이 장치에 있음
+  uk На цьому пристрої
+  ar على هذا الجهاز
+  pl Na tym urządzeniu
+
+Online only
+  ru Только в Интернете
+  ja オンラインのみ
+  pt Somente online
+  zh 仅联机可用
+  cs Pouze online
+  es Solo en línea
+  de Nur online
+  fr En ligne uniquement
+  tr Yalnızca çevrimiçi
+  tw 僅限線上
+  ko 온라인 전용
+  uk Лише в Інтернеті
+  ar عبر الإنترنت فقط
+  pl Tylko online
+
+Open
+  ru Открыть
+  ja 開く
+  pt Abrir
+  zh 打开
+  cs Otevřít
+  es Abrir
+  de Öffnen
+  fr Ouvrir
+  tr Aç
+  tw 開啟
+  ko 열기
+  uk Відкрити
+  ar فتح
+  pl Otwórz
+
+Open cmd as administrator
+  ru Открыть cmd от имени администратора
+  ja 管理者としてコマンド プロンプトを開く
+  pt Abrir cmd como administrador
+  zh 以管理员身份打开命令提示符
+  cs Otevřít cmd jako správce
+  es Abrir cmd como administrador
+  de cmd als Administrator öffnen
+  fr Ouvrir l’invite de commandes en tant qu’administrateur
+  tr cmd'yi yönetici olarak aç
+  tw 以系統管理員身分開啟命令提示字元
+  ko 관리자 권한으로 cmd 열기
+  uk Відкрити cmd від імені адміністратора
+  ar فتح cmd كمسؤول
+  pl Otwórz cmd jako administrator
+
+Open cmd here
+  ru Открыть командную строку здесь
+  ja ここでコマンド プロンプトを開く
+  pt Abrir cmd aqui
+  zh 在此处打开命令提示符
+  cs Otevřít cmd zde
+  es Abrir cmd aquí
+  de Eingabeaufforderung hier öffnen
+  fr Ouvrir l’invite de commandes ici
+  tr cmd'yi burada aç
+  tw 在此處開啟命令提示字元
+  ko 여기서 cmd 열기
+  uk Відкрити командний рядок тут
+  ar فتح cmd هنا
+  pl Otwórz tutaj cmd
+
+Open file location
+  ru Открыть расположение файла
+  ja ファイルの場所を開く
+  pt Abrir local do arquivo
+  zh 打开文件位置
+  cs Otevřít umístění souboru
+  es Abrir ubicación del archivo
+  de Dateispeicherort öffnen
+  fr Ouvrir l’emplacement du fichier
+  tr Dosya konumunu aç
+  tw 開啟檔案位置
+  ko 파일 위치 열기
+  uk Відкрити розташування файлу
+  ar فتح موقع الملف
+  pl Otwórz lokalizację pliku
+
+Open folders in the same window
+  ru Открывать папки в том же окне
+  ja フォルダーを同じウィンドウで開く
+  pt Abrir pastas na mesma janela
+  zh 在同一窗口中打开文件夹
+  cs Otevírat složky ve stejném okně
+  es Abrir carpetas en la misma ventana
+  de Ordner im selben Fenster öffnen
+  fr Ouvrir les dossiers dans la même fenêtre
+  tr Klasörleri aynı pencerede aç
+  tw 在同一視窗中開啟資料夾
+  ko 같은 창에서 폴더 열기
+  uk Відкривати папки в тому самому вікні
+  ar فتح المجلدات في النافذة نفسها
+  pl Otwieraj foldery w tym samym oknie
+
+Open in new tab
+  ru Открыть в новой вкладке
+  ja 新しいタブで開く
+  pt Abrir em nova guia
+  zh 在新标签页中打开
+  cs Otevřít na nové kartě
+  es Abrir en nueva pestaña
+  de In neuem Tab öffnen
+  fr Ouvrir dans un nouvel onglet
+  tr Yeni sekmede aç
+  tw 在新分頁中開啟
+  ko 새 탭에서 열기
+  uk Відкрити в новій вкладці
+  ar فتح في علامة تبويب جديدة
+  pl Otwórz w nowej karcie
+
+Open in new window
+  ru Открыть в новом окне
+  ja 新しいウィンドウで開く
+  pt Abrir em nova janela
+  zh 在新窗口中打开
+  cs Otevřít v novém okně
+  es Abrir en una ventana nueva
+  de In neuem Fenster öffnen
+  fr Ouvrir dans une nouvelle fenêtre
+  tr Yeni pencerede aç
+  tw 在新視窗中開啟
+  ko 새 창에서 열기
+  uk Відкрити в новому вікні
+  ar فتح في نافذة جديدة
+  pl Otwórz w nowym oknie
+
+Open in Terminal
+  ru Открыть в Терминале
+  ja ターミナルで開く
+  pt Abrir no Terminal
+  zh 在终端中打开
+  cs Otevřít v Terminálu
+  es Abrir en Terminal
+  de In Terminal öffnen
+  fr Ouvrir dans le terminal
+  tr Terminal'de aç
+  tw 在終端機中開啟
+  ko 터미널에서 열기
+  uk Відкрити в Терміналі
+  ar فتح في Terminal
+  pl Otwórz w Terminalu
+
+Open in VS Code
+  ru Открыть в VS Code
+  ja VS Code で開く
+  pt Abrir no VS Code
+  zh 在 VS Code 中打开
+  cs Otevřít ve VS Code
+  es Abrir en VS Code
+  de In VS Code öffnen
+  fr Ouvrir dans VS Code
+  tr VS Code'da aç
+  tw 在 VS Code 中開啟
+  ko VS Code에서 열기
+  uk Відкрити у VS Code
+  ar فتح في VS Code
+  pl Otwórz w VS Code
+
+Open in Windows Explorer
+  ru Открыть в Проводнике Windows
+  ja エクスプローラーで開く
+  pt Abrir no Explorador do Windows
+  zh 在 Windows 资源管理器中打开
+  cs Otevřít v Průzkumníku Windows
+  es Abrir en el Explorador de Windows
+  de Im Windows-Explorer öffnen
+  fr Ouvrir dans l'Explorateur Windows
+  tr Windows Gezgini'nde aç
+  tw 在 Windows 檔案總管中開啟
+  ko Windows 탐색기에서 열기
+  uk Відкрити у Провіднику Windows
+  ar فتح في مستكشف Windows
+  pl Otwórz w Eksploratorze Windows
+
+Open PowerShell as administrator
+  ru Открыть PowerShell от имени администратора
+  ja 管理者として PowerShell を開く
+  pt Abrir PowerShell como administrador
+  zh 以管理员身份打开 PowerShell
+  cs Otevřít PowerShell jako správce
+  es Abrir PowerShell como administrador
+  de PowerShell als Administrator öffnen
+  fr Ouvrir PowerShell en tant qu’administrateur
+  tr PowerShell'i yönetici olarak aç
+  tw 以系統管理員身分開啟 PowerShell
+  ko 관리자 권한으로 PowerShell 열기
+  uk Відкрити PowerShell від імені адміністратора
+  ar فتح PowerShell كمسؤول
+  pl Otwórz PowerShell jako administrator
+
+Open PowerShell here
+  ru Открыть PowerShell здесь
+  ja ここで PowerShell を開く
+  pt Abrir PowerShell aqui
+  zh 在此处打开 PowerShell
+  cs Otevřít PowerShell zde
+  es Abrir PowerShell aquí
+  de PowerShell hier öffnen
+  fr Ouvrir PowerShell ici
+  tr PowerShell'i burada aç
+  tw 在此處開啟 PowerShell
+  ko 여기에서 PowerShell 열기
+  uk Відкрити PowerShell тут
+  ar فتح PowerShell هنا
+  pl Otwórz tutaj PowerShell
+
+Open with…
+  ru Открыть с помощью…
+  ja プログラムから開く…
+  pt Abrir com…
+  zh 打开方式…
+  cs Otevřít v programu…
+  es Abrir con…
+  de Öffnen mit…
+  fr Ouvrir avec…
+  tr Birlikte aç…
+  tw 開啟檔案…
+  ko 연결 프로그램…
+  uk Відкрити за допомогою…
+  ar فتح باستخدام…
+  pl Otwórz za pomocą…
+
+Open ZIP files with their app
+  ru Открывать ZIP-файлы в их программе
+  ja ZIP ファイルを関連付けられたアプリで開く
+  pt Abrir arquivos ZIP com o aplicativo deles
+  zh 用关联的应用打开 ZIP 文件
+  cs Otevírat soubory ZIP v jejich aplikaci
+  es Abrir los archivos ZIP con su aplicación
+  de ZIP-Dateien mit ihrer App öffnen
+  fr Ouvrir les fichiers ZIP avec leur application
+  tr ZIP dosyalarını kendi uygulamasıyla aç
+  tw 用關聯的應用程式開啟 ZIP 檔案
+  ko ZIP 파일을 연결된 앱으로 열기
+  uk Відкривати ZIP-файли в їхній програмі
+  ar فتح ملفات ZIP بالتطبيق المخصص لها
+  pl Otwieraj pliki ZIP w ich aplikacji
+
+Orange
+  ru Оранжевая
+  ja オレンジ
+  pt Laranja
+  zh 橙色
+  cs Oranžová
+  es Naranja
+  de Orange
+  fr Orange
+  tr Turuncu
+  tw 橙色
+  ko 주황
+  uk Помаранчева
+  ar برتقالي
+  pl Pomarańczowa
+
+Original location
+  ru Исходное расположение
+  ja 元の場所
+  pt Local original
+  zh 原位置
+  cs Původní umístění
+  es Ubicación original
+  de Ursprünglicher Ort
+  fr Emplacement d'origine
+  tr Özgün konum
+  tw 原始位置
+  ko 원래 위치
+  uk Початкове розташування
+  ar الموقع الأصلي
+  pl Oryginalna lokalizacja
+
+Packing {0}
+  ru Упаковка {0}
+  ja {0} を圧縮中
+  pt Compactando {0}
+  zh 正在压缩 {0}
+  cs Komprimuje se {0}
+  es Comprimiendo {0}
+  de {0} wird gepackt
+  fr Création de l’archive {0}
+  tr {0} paketleniyor
+  tw 正在壓縮 {0}
+  ko {0} 압축 중
+  uk Пакування {0}
+  ar جارٍ حزم {0}
+  pl Pakowanie {0}
+
+Paste
+  ru Вставить
+  ja 貼り付け
+  pt Colar
+  zh 粘贴
+  cs Vložit
+  es Pegar
+  de Einfügen
+  fr Coller
+  tr Yapıştır
+  tw 貼上
+  ko 붙여넣기
+  uk Вставити
+  ar لصق
+  pl Wklej
+
+Paste shortcut
+  ru Вставить ярлык
+  ja ショートカットの貼り付け
+  pt Colar atalho
+  zh 粘贴快捷方式
+  cs Vložit zástupce
+  es Pegar acceso directo
+  de Verknüpfung einfügen
+  fr Coller le raccourci
+  tr Kısayol yapıştır
+  tw 貼上捷徑
+  ko 바로 가기 붙여넣기
+  uk Вставити ярлик
+  ar لصق الاختصار
+  pl Wklej skrót
+
+Pictures
+  ru Изображения
+  ja ピクチャ
+  pt Imagens
+  zh 图片
+  cs Obrázky
+  es Imágenes
+  de Bilder
+  fr Images
+  tr Resimler
+  tw 圖片
+  ko 사진
+  uk Зображення
+  ar الصور
+  pl Obrazy
+
+Pin to Quick access
+  ru Закрепить в быстром доступе
+  ja クイック アクセスにピン留め
+  pt Fixar no Acesso rápido
+  zh 固定到快速访问
+  cs Připnout do Rychlého přístupu
+  es Anclar a Acceso rápido
+  de An Schnellzugriff anheften
+  fr Épingler à l’accès rapide
+  tr Hızlı erişime sabitle
+  tw 釘選到快速存取
+  ko 바로 가기에 고정
+  uk Закріпити у швидкому доступі
+  ar التثبيت في الوصول السريع
+  pl Przypnij do Szybkiego dostępu
+
+Pin to Start
+  ru Закрепить в меню «Пуск»
+  ja スタートにピン留め
+  pt Fixar no Iniciar
+  zh 固定到开始菜单
+  cs Připnout na Start
+  es Anclar a Inicio
+  de An Start anheften
+  fr Épingler à Démarrer
+  tr Başlat'a sabitle
+  tw 釘選到開始選單
+  ko 시작 화면에 고정
+  uk Закріпити в «Пуску»
+  ar التثبيت في قائمة ابدأ
+  pl Przypnij do Start
+
+Properties
+  ru Свойства
+  ja プロパティ
+  pt Propriedades
+  zh 属性
+  cs Vlastnosti
+  es Propiedades
+  de Eigenschaften
+  fr Propriétés
+  tr Özellikler
+  tw 內容
+  ko 속성
+  uk Властивості
+  ar خصائص
+  pl Właściwości
+
+Purple
+  ru Фиолетовая
+  ja 紫
+  pt Roxa
+  zh 紫色
+  cs Fialová
+  es Morada
+  de Violett
+  fr Violette
+  tr Mor
+  tw 紫色
+  ko 보라
+  uk Фіолетова
+  ar بنفسجي
+  pl Fioletowa
+
+Quick access
+  ru Быстрый доступ
+  ja クイック アクセス
+  pt Acesso rápido
+  zh 快速访问
+  cs Rychlý přístup
+  es Acceso rápido
+  de Schnellzugriff
+  fr Accès rapide
+  tr Hızlı erişim
+  tw 快速存取
+  ko 빠른 액세스
+  uk Швидкий доступ
+  ar الوصول السريع
+  pl Szybki dostęp
+
+Recent files
+  ru Недавние файлы
+  ja 最近使ったファイル
+  pt Arquivos recentes
+  zh 最近使用的文件
+  cs Poslední soubory
+  es Archivos recientes
+  de Zuletzt verwendete Dateien
+  fr Fichiers récents
+  tr Son kullanılan dosyalar
+  tw 最近使用的檔案
+  ko 최근 파일
+  uk Нещодавні файли
+  ar الملفات الأخيرة
+  pl Ostatnie pliki
+
+Recycle Bin
+  ru Корзина
+  ja ごみ箱
+  pt Lixeira
+  zh 回收站
+  cs Koš
+  es Papelera de reciclaje
+  de Papierkorb
+  fr Corbeille
+  tr Geri Dönüşüm Kutusu
+  tw 資源回收筒
+  ko 휴지통
+  uk Кошик
+  ar سلة المحذوفات
+  pl Kosz
+
+Red
+  ru Красная
+  ja 赤
+  pt Vermelha
+  zh 红色
+  cs Červená
+  es Roja
+  de Rot
+  fr Rouge
+  tr Kırmızı
+  tw 紅色
+  ko 빨강
+  uk Червона
+  ar أحمر
+  pl Czerwona
+
+Redo {0}
+  ru Повторить {0}
+  ja やり直し - {0}
+  pt Refazer {0}
+  zh 恢复{0}
+  cs Znovu: {0}
+  es Rehacer {0}
+  de {0} wiederholen
+  fr Rétablir : {0}
+  tr Yinele: {0}
+  tw 取消復原{0}
+  ko {0} 다시 실행
+  uk Повторити {0}
+  ar إعادة {0}
+  pl Ponów: {0}
+
+Refresh
+  ru Обновить
+  ja 最新の情報に更新
+  pt Atualizar
+  zh 刷新
+  cs Aktualizovat
+  es Actualizar
+  de Aktualisieren
+  fr Actualiser
+  tr Yenile
+  tw 重新整理
+  ko 새로 고침
+  uk Оновити
+  ar التحديث
+  pl Odśwież
+
+Removable disk
+  ru Съёмный диск
+  ja リムーバブル ディスク
+  pt Disco removível
+  zh 可移动磁盘
+  cs Vyměnitelný disk
+  es Disco extraíble
+  de Wechseldatenträger
+  fr Disque amovible
+  tr Çıkarılabilir disk
+  tw 卸除式磁碟
+  ko 이동식 디스크
+  uk Знімний диск
+  ar قرص قابل للإزالة
+  pl Dysk wymienny
+
+Remove label
+  ru Убрать метку
+  ja ラベルを外す
+  pt Remover etiqueta
+  zh 移除标签
+  cs Odebrat štítek
+  es Quitar etiqueta
+  de Markierung entfernen
+  fr Retirer l’étiquette
+  tr Etiketi kaldır
+  tw 移除標籤
+  ko 라벨 제거
+  uk Прибрати мітку
+  ar إزالة التسمية
+  pl Usuń etykietę
+
+rename
+  ru переименование
+  ja 名前の変更
+  pt renomeação
+  zh 重命名
+  cs přejmenování
+  es cambio de nombre
+  de Umbenennen
+  fr renommage
+  tr yeniden adlandırma
+  tw 重新命名
+  ko 이름 바꾸기
+  uk перейменування
+  ar إعادة التسمية
+  pl zmiana nazwy
+
+Rename
+  ru Переименовать
+  ja 名前の変更
+  pt Renomear
+  zh 重命名
+  cs Přejmenovat
+  es Cambiar nombre
+  de Umbenennen
+  fr Renommer
+  tr Yeniden adlandır
+  tw 重新命名
+  ko 이름 바꾸기
+  uk Перейменувати
+  ar إعادة تسمية
+  pl Zmień nazwę
+
+Rename {0} items
+  ru Переименовать: {0}
+  ja {0} 個の項目の名前を変更
+  pt Renomear {0} itens
+  zh 重命名 {0} 个项目
+  cs Přejmenovat položky ({0})
+  es Cambiar el nombre de {0} elementos
+  de {0} Elemente umbenennen
+  fr Renommer {0} éléments
+  tr {0} öğeyi yeniden adlandır
+  tw 重新命名 {0} 個項目
+  ko {0}개 항목 이름 바꾸기
+  uk Перейменувати: {0}
+  ar إعادة تسمية {0} من العناصر
+  pl Zmień nazwy ({0})
+
+Reopen closed tab
+  ru Открыть закрытую вкладку
+  ja 閉じたタブを開く
+  pt Reabrir aba fechada
+  zh 重新打开关闭的标签页
+  cs Znovu otevřít zavřenou kartu
+  es Reabrir pestaña cerrada
+  de Geschlossenen Tab wieder öffnen
+  fr Rouvrir l’onglet fermé
+  tr Kapatılan sekmeyi yeniden aç
+  tw 重新開啟關閉的分頁
+  ko 닫은 탭 다시 열기
+  uk Відкрити закриту вкладку
+  ar إعادة فتح علامة التبويب المغلقة
+  pl Otwórz ponownie zamkniętą kartę
+
+Replace with
+  ru Заменить на
+  ja 置換後の文字列
+  pt Substituir por
+  zh 替换为
+  cs Nahradit za
+  es Reemplazar por
+  de Ersetzen durch
+  fr Remplacer par
+  tr Şununla değiştir
+  tw 取代為
+  ko 바꿀 내용
+  uk Замінити на
+  ar استبدال بـ
+  pl Zamień na
+
+Resolution
+  ru Разрешение
+  ja 解像度
+  pt Resolução
+  zh 分辨率
+  cs Rozlišení
+  es Resolución
+  de Auflösung
+  fr Résolution
+  tr Çözünürlük
+  tw 解析度
+  ko 해상도
+  uk Роздільна здатність
+  ar الدقة
+  pl Rozdzielczość
+
+Restore
+  ru Восстановить
+  ja 元に戻す
+  pt Restaurar
+  zh 还原
+  cs Obnovit
+  es Restaurar
+  de Wiederherstellen
+  fr Restaurer
+  tr Geri yükle
+  tw 還原
+  ko 복원
+  uk Відновити
+  ar استعادة
+  pl Przywróć
+
+Restore all
+  ru Восстановить все
+  ja すべて元に戻す
+  pt Restaurar tudo
+  zh 全部还原
+  cs Obnovit vše
+  es Restaurar todo
+  de Alle wiederherstellen
+  fr Tout restaurer
+  tr Hepsini geri yükle
+  tw 全部還原
+  ko 모두 복원
+  uk Відновити всі
+  ar استعادة الكل
+  pl Przywróć wszystko
+
+Restore all {0} item(s) to where they were?
+  ru Восстановить все объекты ({0}) на прежние места?
+  ja {0} 個の項目をすべて元の場所に戻しますか?
+  pt Restaurar todos os {0} itens para onde estavam?
+  zh 将全部 {0} 个项目还原到原位置？
+  cs Obnovit všechny položky ({0}) na původní místo?
+  es ¿Restaurar los {0} elemento(s) a su ubicación original?
+  de Alle {0} Elemente an ihren ursprünglichen Ort wiederherstellen?
+  fr Restaurer les {0} élément(s) à leur emplacement d’origine ?
+  tr {0} öğe eski konumlarına geri yüklensin mi?
+  tw 要將全部 {0} 個項目還原到原位置嗎？
+  ko {0}개 항목을 모두 원래 위치로 복원할까요?
+  uk Відновити всі об'єкти ({0}) на попередні місця?
+  ar استعادة جميع العناصر ({0}) إلى أماكنها السابقة؟
+  pl Przywrócić wszystkie elementy ({0}) na poprzednie miejsca?
+
+Run as administrator
+  ru Запуск от имени администратора
+  ja 管理者として実行
+  pt Executar como administrador
+  zh 以管理员身份运行
+  cs Spustit jako správce
+  es Ejecutar como administrador
+  de Als Administrator ausführen
+  fr Exécuter en tant qu’administrateur
+  tr Yönetici olarak çalıştır
+  tw 以系統管理員身分執行
+  ko 관리자 권한으로 실행
+  uk Запуск від імені адміністратора
+  ar تشغيل كمسؤول
+  pl Uruchom jako administrator
+
+Run with PowerShell
+  ru Выполнить с помощью PowerShell
+  ja PowerShell で実行
+  pt Executar com o PowerShell
+  zh 使用 PowerShell 运行
+  cs Spustit pomocí PowerShellu
+  es Ejecutar con PowerShell
+  de Mit PowerShell ausführen
+  fr Exécuter avec PowerShell
+  tr PowerShell ile çalıştır
+  tw 用 PowerShell 執行
+  ko PowerShell에서 실행
+  uk Запустити з PowerShell
+  ar تشغيل باستخدام PowerShell
+  pl Uruchom w programie PowerShell
+
+Search
+  ru Поиск
+  ja 検索
+  pt Pesquisar
+  zh 搜索
+  cs Hledat
+  es Buscar
+  de Suchen
+  fr Rechercher
+  tr Ara
+  tw 搜尋
+  ko 검색
+  uk Пошук
+  ar البحث
+  pl Szukaj
+
+Search scope (click to switch)
+  ru Область поиска (нажмите для смены)
+  ja 検索範囲（クリックして切替）
+  pt Escopo da pesquisa (clique para alternar)
+  zh 搜索范围（点击切换）
+  cs Rozsah hledání (kliknutím přepnete)
+  es Ámbito de búsqueda (clic para cambiar)
+  de Suchbereich (Klick zum Wechseln)
+  fr Portée de recherche (cliquer pour changer)
+  tr Arama kapsamı (değiştirmek için tıklayın)
+  tw 搜尋範圍（按一下即可切換）
+  ko 검색 범위 (클릭하여 전환)
+  uk Область пошуку (натисніть для зміни)
+  ar نطاق البحث (انقر للتبديل)
+  pl Zakres wyszukiwania (kliknij, aby zmienić)
+
+Searching…
+  ru Поиск…
+  ja 検索中…
+  pt Procurando…
+  zh 正在搜索…
+  cs Hledání…
+  es Buscando…
+  de Suche…
+  fr Recherche en cours…
+  tr Aranıyor…
+  tw 搜尋中…
+  ko 검색 중…
+  uk Пошук…
+  ar جارٍ البحث…
+  pl Wyszukiwanie…
+
+Select
+  ru Выделение
+  ja 選択
+  pt Selecionar
+  zh 选择
+  cs Vybrat
+  es Seleccionar
+  de Auswählen
+  fr Sélection
+  tr Seç
+  tw 選取
+  ko 선택
+  uk Виділення
+  ar تحديد
+  pl Zaznaczanie
+
+Select all
+  ru Выделить все
+  ja すべて選択
+  pt Selecionar tudo
+  zh 全选
+  cs Vybrat vše
+  es Seleccionar todo
+  de Alles auswählen
+  fr Sélectionner tout
+  tr Tümünü seç
+  tw 全選
+  ko 모두 선택
+  uk Виділити все
+  ar تحديد الكل
+  pl Zaznacz wszystko
+
+Select none
+  ru Снять выделение
+  ja 選択解除
+  pt Limpar seleção
+  zh 全部取消
+  cs Zrušit výběr
+  es No seleccionar nada
+  de Nichts auswählen
+  fr Ne rien sélectionner
+  tr Hiçbirini seçme
+  tw 全部不選
+  ko 선택 안 함
+  uk Зняти виділення
+  ar إلغاء التحديد
+  pl Usuń zaznaczenie
+
+Send to desktop (create shortcut)
+  ru Отправить на рабочий стол (ярлык)
+  ja デスクトップへ送る (ショートカットの作成)
+  pt Enviar para a área de trabalho (criar atalho)
+  zh 发送到桌面快捷方式
+  cs Odeslat na plochu (vytvořit zástupce)
+  es Enviar al escritorio (crear acceso directo)
+  de An Desktop senden (Verknüpfung erstellen)
+  fr Envoyer sur le Bureau (créer un raccourci)
+  tr Masaüstüne gönder (kısayol oluştur)
+  tw 傳送到桌面 (建立捷徑)
+  ko 바탕 화면으로 보내기(바로 가기 만들기)
+  uk Надіслати на робочий стіл (створити ярлик)
+  ar إرسال إلى سطح المكتب (إنشاء اختصار)
+  pl Wyślij na pulpit (utwórz skrót)
+
+Set as desktop background
+  ru Сделать фоновым изображением рабочего стола
+  ja デスクトップの背景に設定
+  pt Definir como plano de fundo da área de trabalho
+  zh 设置为桌面背景
+  cs Nastavit jako pozadí plochy
+  es Establecer como fondo de escritorio
+  de Als Desktophintergrund festlegen
+  fr Choisir comme arrière-plan du Bureau
+  tr Masaüstü arka planı olarak ayarla
+  tw 設定為桌面背景
+  ko 바탕 화면 배경으로 설정
+  uk Зробити фоновим зображенням робочого стола
+  ar تعيين كخلفية لسطح المكتب
+  pl Ustaw jako tło pulpitu
+
+Settings
+  ru Параметры
+  ja 設定
+  pt Configurações
+  zh 设置
+  cs Nastavení
+  es Configuración
+  de Einstellungen
+  fr Paramètres
+  tr Ayarlar
+  tw 設定
+  ko 설정
+  uk Параметри
+  ar الإعدادات
+  pl Ustawienia
+
+Several items would get the same name: {0}
+  ru Одинаковое имя у нескольких объектов: {0}
+  ja 複数の項目が同じ名前になります: {0}
+  pt Vários itens ficariam com o mesmo nome: {0}
+  zh 多个项目将使用相同的名称：{0}
+  cs Více položek by mělo stejný název: {0}
+  es Varios elementos tendrían el mismo nombre: {0}
+  de Mehrere Elemente bekämen denselben Namen: {0}
+  fr Plusieurs éléments auraient le même nom : {0}
+  tr Birden çok öğe aynı adı alırdı: {0}
+  tw 多個項目會使用相同的名稱：{0}
+  ko 여러 항목의 이름이 같아집니다: {0}
+  uk Кілька елементів матимуть однакове ім'я: {0}
+  ar ستحصل عدة عناصر على الاسم نفسه: {0}
+  pl Kilka elementów miałoby tę samą nazwę: {0}
+
+SHA-256 checksum
+  ru Контрольная сумма SHA-256
+  ja SHA-256 チェックサム
+  pt Soma de verificação SHA-256
+  zh SHA-256 校验和
+  cs Kontrolní součet SHA-256
+  es Suma de comprobación SHA-256
+  de SHA-256-Prüfsumme
+  fr Somme de contrôle SHA-256
+  tr SHA-256 sağlama toplamı
+  tw SHA-256 總和檢查碼
+  ko SHA-256 체크섬
+  uk Контрольна сума SHA-256
+  ar المجموع الاختباري SHA-256
+  pl Suma kontrolna SHA-256
+
+Shortcut…
+  ru Ярлык…
+  ja ショートカット…
+  pt Atalho…
+  zh 快捷方式…
+  cs Zástupce…
+  es Acceso directo…
+  de Verknüpfung…
+  fr Raccourci…
+  tr Kısayol…
+  tw 捷徑…
+  ko 바로 가기…
+  uk Ярлик…
+  ar اختصار…
+  pl Skrót…
+
+Show file details on hover
+  ru Показывать сведения о файле при наведении
+  ja マウスを重ねるとファイルの詳細を表示
+  pt Mostrar detalhes do arquivo ao passar o mouse
+  zh 悬停时显示文件详细信息
+  cs Po najetí myší zobrazit podrobnosti o souboru
+  es Mostrar los detalles del archivo al pasar el ratón
+  de Dateidetails beim Zeigen mit der Maus anzeigen
+  fr Afficher les détails du fichier au survol
+  tr Üzerine gelince dosya ayrıntılarını göster
+  tw 游標停留時顯示檔案詳細資料
+  ko 마우스를 올리면 파일 세부 정보 표시
+  uk Показувати відомості про файл під час наведення
+  ar إظهار تفاصيل الملف عند التمرير فوقه
+  pl Pokaż szczegóły pliku po najechaniu
+
+Show hidden files
+  ru Показывать скрытые файлы
+  ja 隠しファイルを表示
+  pt Mostrar arquivos ocultos
+  zh 显示隐藏文件
+  cs Zobrazit skryté soubory
+  es Mostrar archivos ocultos
+  de Versteckte Dateien anzeigen
+  fr Afficher les fichiers cachés
+  tr Gizli dosyaları göster
+  tw 顯示隱藏檔案
+  ko 숨김 파일 표시
+  uk Показувати приховані файли
+  ar إظهار الملفات المخفية
+  pl Pokaż ukryte pliki
+
+Show more options
+  ru Дополнительные параметры
+  ja その他のオプションを表示
+  pt Mostrar mais opções
+  zh 显示更多选项
+  cs Zobrazit další možnosti
+  es Mostrar más opciones
+  de Weitere Optionen anzeigen
+  fr Afficher plus d’options
+  tr Daha fazla seçenek göster
+  tw 顯示其他選項
+  ko 추가 옵션 표시
+  uk Додаткові параметри
+  ar إظهار المزيد من الخيارات
+  pl Pokaż więcej opcji
+
+Show OneDrive in Quick access
+  ru Показать OneDrive в быстром доступе
+  ja OneDrive をクイック アクセスに表示する
+  pt Mostrar o OneDrive no Acesso rápido
+  zh 在快速访问中显示 OneDrive
+  cs Zobrazit OneDrive v Rychlém přístupu
+  es Mostrar OneDrive en Acceso rápido
+  de OneDrive im Schnellzugriff anzeigen
+  fr Afficher OneDrive dans l’accès rapide
+  tr OneDrive’ı hızlı erişimde göster
+  tw 在快速存取中顯示 OneDrive
+  ko 바로 가기에 OneDrive 표시
+  uk Показати OneDrive у швидкому доступі
+  ar إظهار OneDrive في الوصول السريع
+  pl Pokaż OneDrive w Szybkim dostępie
+
+Show protected system files
+  ru Показывать защищённые системные файлы
+  ja 保護されたシステム ファイルを表示
+  pt Mostrar arquivos protegidos do sistema
+  zh 显示受保护的系统文件
+  cs Zobrazit chráněné systémové soubory
+  es Mostrar archivos protegidos del sistema
+  de Geschützte Systemdateien anzeigen
+  fr Afficher les fichiers protégés du système
+  tr Korumalı sistem dosyalarını göster
+  tw 顯示受保護的系統檔案
+  ko 보호된 시스템 파일 표시
+  uk Показувати захищені системні файли
+  ar إظهار ملفات النظام المحمية
+  pl Pokaż chronione pliki systemowe
+
+Show the full Windows menu on right-click
+  ru Полное меню Windows по правому щелчку
+  ja 右クリックで Windows の完全なメニューを表示
+  pt Mostrar o menu completo do Windows ao clicar com o botão direito
+  zh 右键单击时显示完整的 Windows 菜单
+  cs Po kliknutí pravým tlačítkem zobrazit úplnou nabídku Windows
+  es Mostrar el menú completo de Windows al hacer clic derecho
+  de Beim Rechtsklick das vollständige Windows-Menü anzeigen
+  fr Afficher le menu Windows complet au clic droit
+  tr Sağ tıklamada tam Windows menüsünü göster
+  tw 按一下滑鼠右鍵時顯示完整的 Windows 功能表
+  ko 마우스 오른쪽 단추를 클릭하면 전체 Windows 메뉴 표시
+  uk Повне меню Windows за правим клацанням
+  ar إظهار قائمة Windows الكاملة عند النقر بزر الماوس الأيمن
+  pl Pokazuj pełne menu Windows po kliknięciu prawym przyciskiem
+
+Size
+  ru Размер
+  ja サイズ
+  pt Tamanho
+  zh 大小
+  cs Velikost
+  es Tamaño
+  de Größe
+  fr Taille
+  tr Boyut
+  tw 大小
+  ko 크기
+  uk Розмір
+  ar الحجم
+  pl Rozmiar
+
+Size columns to fit
+  ru Столбцы по ширине содержимого
+  ja 列のサイズを内容に合わせる
+  pt Dimensionar colunas para caber
+  zh 将列调整为合适的大小
+  cs Přizpůsobit šířku sloupců obsahu
+  es Ajustar el tamaño de las columnas
+  de Spaltenbreite an Inhalt anpassen
+  fr Ajuster la taille des colonnes
+  tr Sütunları sığacak şekilde boyutlandır
+  tw 將欄位調整為適當大小
+  ko 열 크기를 내용에 맞추기
+  uk Стовпці за шириною вмісту
+  ar ضبط عرض الأعمدة حسب المحتوى
+  pl Dopasuj szerokość kolumn
+
+Small icons
+  ru Мелкие значки
+  ja 小さいアイコン
+  pt Ícones pequenos
+  zh 小图标
+  cs Malé ikony
+  es Íconos pequeños
+  de Kleine Symbole
+  fr Petites icônes
+  tr Küçük simgeler
+  tw 小圖示
+  ko 작은 아이콘
+  uk Дрібні значки
+  ar أيقونات صغيرة
+  pl Małe ikony
+
+Sort by
+  ru Сортировка
+  ja 並べ替え
+  pt Classificar por
+  zh 排序方式
+  cs Seřadit podle
+  es Ordenar por
+  de Sortieren nach
+  fr Trier par
+  tr Sırala
+  tw 排序方式
+  ko 정렬 기준
+  uk Сортування
+  ar فرز حسب
+  pl Sortuj według
+
+Start folder
+  ru Стартовая папка
+  ja 起動フォルダー
+  pt Pasta inicial
+  zh 启动文件夹
+  cs Výchozí složka
+  es Carpeta inicial
+  de Startordner
+  fr Dossier de démarrage
+  tr Başlangıç klasörü
+  tw 啟動資料夾
+  ko 시작 폴더
+  uk Стартова тека
+  ar مجلد البدء
+  pl Folder startowy
+
+TB
+  ru ТБ
+  ja TB
+  pt TB
+  zh TB
+  cs TB
+  es TB
+  de TB
+  fr To
+  tr TB
+  tw TB
+  ko TB
+  uk ТБ
+  ar ت.ب
+  pl TB
+
+The checksum could not be calculated
+  ru Не удалось вычислить контрольную сумму
+  ja チェックサムを計算できませんでした
+  pt Não foi possível calcular a soma de verificação
+  zh 无法计算校验和
+  cs Kontrolní součet se nepodařilo spočítat
+  es No se pudo calcular la suma de comprobación
+  de Die Prüfsumme konnte nicht berechnet werden
+  fr Impossible de calculer la somme de contrôle
+  tr Sağlama toplamı hesaplanamadı
+  tw 無法計算總和檢查碼
+  ko 체크섬을 계산할 수 없습니다
+  uk Не вдалося обчислити контрольну суму
+  ar تعذر حساب المجموع الاختباري
+  pl Nie udało się obliczyć sumy kontrolnej
+
+The file {0} has been changed
+  ru Файл {0} был изменён
+  ja ファイル {0} は変更されています
+  pt O arquivo {0} foi alterado
+  zh 文件 {0} 已被修改
+  cs Soubor {0} byl změněn
+  es El archivo {0} ha cambiado
+  de Die Datei {0} wurde geändert
+  fr Le fichier {0} a été modifié
+  tr {0} dosyası değiştirildi
+  tw 檔案 {0} 已被修改
+  ko {0} 파일이 변경되었습니다
+  uk Файл {0} було змінено
+  ar تغيّر الملف {0}
+  pl Plik {0} został zmieniony
+
+The Recycle Bin is empty
+  ru Корзина пуста
+  ja ごみ箱は空です
+  pt A Lixeira está vazia
+  zh 回收站为空
+  cs Koš je prázdný
+  es La Papelera de reciclaje está vacía
+  de Der Papierkorb ist leer
+  fr La Corbeille est vide
+  tr Geri Dönüşüm Kutusu boş
+  tw 資源回收筒是空的
+  ko 휴지통이 비어 있습니다
+  uk Кошик порожній
+  ar سلة المحذوفات فارغة
+  pl Kosz jest pusty
+
+This drive
+  ru Этот диск
+  ja このドライブ
+  pt Esta unidade
+  zh 当前驱动器
+  cs Tento disk
+  es Esta unidad
+  de Dieses Laufwerk
+  fr Ce lecteur
+  tr Bu sürücü
+  tw 目前磁碟機
+  ko 이 드라이브
+  uk Цей диск
+  ar محرك الأقراص هذا
+  pl Ten dysk
+
+This folder
+  ru Эта папка
+  ja このフォルダー
+  pt Esta pasta
+  zh 当前文件夹
+  cs Tato složka
+  es Esta carpeta
+  de Dieser Ordner
+  fr Ce dossier
+  tr Bu klasör
+  tw 目前資料夾
+  ko 이 폴더
+  uk Ця тека
+  ar هذا المجلد
+  pl Ten folder
+
+This folder is empty
+  ru Эта папка пуста
+  ja このフォルダーは空です
+  pt Esta pasta está vazia
+  zh 此文件夹为空
+  cs Tato složka je prázdná
+  es Esta carpeta está vacía
+  de Dieser Ordner ist leer
+  fr Ce dossier est vide
+  tr Bu klasör boş
+  tw 此資料夾是空的
+  ko 이 폴더는 비어 있습니다
+  uk Ця тека порожня
+  ar هذا المجلد فارغ
+  pl Ten folder jest pusty
+
+This folder is inside an archive: new items cannot be created here
+  ru Эта папка находится внутри архива: здесь нельзя создавать файлы и папки
+  ja このフォルダーはアーカイブ内にあります: ここでは新しい項目を作成できません
+  pt Esta pasta está dentro de um arquivo: não é possível criar novos itens aqui
+  zh 此文件夹位于压缩文件内：无法在此创建新项目
+  cs Tato složka je v archivu: nové položky zde nelze vytvářet
+  es Esta carpeta está dentro de un archivo: no se pueden crear elementos nuevos aquí
+  de Dieser Ordner liegt in einem Archiv: Hier können keine neuen Elemente erstellt werden
+  fr Ce dossier se trouve dans une archive : impossible d’y créer de nouveaux éléments
+  tr Bu klasör bir arşivin içinde: burada yeni öğe oluşturulamaz
+  tw 此資料夾位於壓縮檔內：無法在此建立新項目
+  ko 이 폴더는 압축 파일 안에 있어 새 항목을 만들 수 없습니다
+  uk Ця тека всередині архіву: тут не можна створювати файли й теки
+  ar هذا المجلد داخل أرشيف: لا يمكن إنشاء عناصر جديدة هنا
+  pl Ten folder znajduje się w archiwum: nie można tu tworzyć nowych elementów
+
+This PC
+  ru Этот компьютер
+  ja PC
+  pt Este Computador
+  zh 此电脑
+  cs Tento počítač
+  es Este equipo
+  de Dieser PC
+  fr Ce PC
+  tr Bu Bilgisayar
+  tw 本機
+  ko 내 PC
+  uk Цей ПК
+  ar هذا الكمبيوتر
+  pl Ten komputer
+
+To check a download, copy the checksum from its site, then choose this command again.
+  ru Чтобы проверить загрузку, скопируйте контрольную сумму с её сайта и выберите эту команду ещё раз.
+  ja ダウンロードを確認するには、サイトのチェックサムをコピーしてから、このコマンドをもう一度選んでください。
+  pt Para verificar um download, copie a soma de verificação do site e escolha este comando novamente.
+  zh 要检查下载的文件，请从其网站复制校验和，然后再次选择此命令。
+  cs Chcete-li ověřit stažený soubor, zkopírujte kontrolní součet z jeho webu a zvolte tento příkaz znovu.
+  es Para comprobar una descarga, copia la suma de comprobación de su sitio y vuelve a elegir este comando.
+  de Um einen Download zu prüfen, kopieren Sie die Prüfsumme von der Website und wählen Sie diesen Befehl erneut.
+  fr Pour vérifier un téléchargement, copiez la somme de contrôle depuis son site, puis choisissez à nouveau cette commande.
+  tr Bir indirmeyi denetlemek için sitesindeki sağlama toplamını kopyalayın, sonra bu komutu yeniden seçin.
+  tw 若要檢查下載的檔案，請從其網站複製總和檢查碼，然後再次選擇此命令。
+  ko 다운로드를 확인하려면 사이트에서 체크섬을 복사한 다음 이 명령을 다시 선택하세요.
+  uk Щоб перевірити завантаження, скопіюйте контрольну суму з його сайту й виберіть цю команду ще раз.
+  ar للتحقق من تنزيل، انسخ المجموع الاختباري من موقعه، ثم اختر هذا الأمر مرة أخرى.
+  pl Aby sprawdzić pobrany plik, skopiuj sumę kontrolną z jego strony, a potem ponownie wybierz to polecenie.
+
+Today
+  ru Сегодня
+  ja 今日
+  pt Hoje
+  zh 今天
+  cs Dnes
+  es Hoy
+  de Heute
+  fr Aujourd’hui
+  tr Bugün
+  tw 今天
+  ko 오늘
+  uk Сьогодні
+  ar اليوم
+  pl Dzisiaj
+
+Today / Yesterday
+  ru Сегодня / Вчера
+  ja 今日 / 昨日
+  pt Hoje / Ontem
+  zh 今天 / 昨天
+  cs Dnes / Včera
+  es Hoy / Ayer
+  de Heute / Gestern
+  fr Aujourd’hui / Hier
+  tr Bugün / Dün
+  tw 今天 / 昨天
+  ko 오늘 / 어제
+  uk Сьогодні / Вчора
+  ar اليوم / أمس
+  pl Dzisiaj / Wczoraj
+
+Total size
+  ru Общий размер
+  ja 合計サイズ
+  pt Tamanho total
+  zh 总大小
+  cs Celková velikost
+  es Tamaño total
+  de Gesamtgröße
+  fr Taille totale
+  tr Toplam boyut
+  tw 總大小
+  ko 전체 크기
+  uk Загальний розмір
+  ar الحجم الإجمالي
+  pl Łączny rozmiar
+
+Type
+  ru Тип
+  ja 種類
+  pt Tipo
+  zh 项目类型
+  cs Typ
+  es Tipo
+  de Typ
+  fr Type
+  tr Tür
+  tw 項目類型
+  ko 유형
+  uk Тип
+  ar النوع
+  pl Typ
+
+Type name (optional)
+  ru Название типа (необязательно)
+  ja 種類の名前 (省略可)
+  pt Nome do tipo (opcional)
+  zh 类型名称（可选）
+  cs Název typu (volitelný)
+  es Nombre del tipo (opcional)
+  de Typname (optional)
+  fr Nom du type (facultatif)
+  tr Tür adı (isteğe bağlı)
+  tw 類型名稱（選填）
+  ko 형식 이름(선택 사항)
+  uk Назва типу (необов'язково)
+  ar اسم النوع (اختياري)
+  pl Nazwa typu (opcjonalnie)
+
+Undo {0}
+  ru Отменить {0}
+  ja 元に戻す - {0}
+  pt Desfazer {0}
+  zh 撤消{0}
+  cs Zpět: {0}
+  es Deshacer {0}
+  de {0} rückgängig machen
+  fr Annuler : {0}
+  tr Geri al: {0}
+  tw 復原{0}
+  ko {0} 실행 취소
+  uk Скасувати {0}
+  ar تراجع عن {0}
+  pl Cofnij: {0}
+
+Unpin from Quick access
+  ru Открепить от быстрого доступа
+  ja クイック アクセスからピン留めを解除
+  pt Desafixar do Acesso rápido
+  zh 从快速访问取消固定
+  cs Odepnout z Rychlého přístupu
+  es Desanclar de Acceso rápido
+  de Von Schnellzugriff lösen
+  fr Désépingler de l’accès rapide
+  tr Hızlı erişimden kaldır
+  tw 從快速存取取消釘選
+  ko 바로 가기에서 고정 해제
+  uk Відкріпити від швидкого доступу
+  ar إلغاء التثبيت من الوصول السريع
+  pl Odepnij od Szybkiego dostępu
+
+Up one folder
+  ru На уровень вверх
+  ja 上のフォルダーへ
+  pt Subir uma pasta
+  zh 返回上级文件夹
+  cs O složku výš
+  es Subir una carpeta
+  de Übergeordneter Ordner
+  fr Dossier parent
+  tr Üst klasör
+  tw 移至上一層資料夾
+  ko 상위 폴더로
+  uk На рівень угору
+  ar الصعود مجلدًا واحدًا
+  pl Folder wyżej
+
+Use current folder
+  ru Использовать текущую папку
+  ja 現在のフォルダーを使う
+  pt Usar pasta atual
+  zh 使用当前文件夹
+  cs Použít aktuální složku
+  es Usar la carpeta actual
+  de Aktuellen Ordner verwenden
+  fr Utiliser le dossier actuel
+  tr Geçerli klasörü kullan
+  tw 使用目前資料夾
+  ko 현재 폴더 사용
+  uk Використати поточну теку
+  ar استخدام المجلد الحالي
+  pl Użyj bieżącego folderu
+
+Videos
+  ru Видео
+  ja ビデオ
+  pt Vídeos
+  zh 视频
+  cs Videa
+  es Vídeos
+  de Videos
+  fr Vidéos
+  tr Videolar
+  tw 影片
+  ko 동영상
+  uk Відео
+  ar مقاطع الفيديو
+  pl Wideo
+
+View
+  ru Вид
+  ja 表示
+  pt Exibir
+  zh 查看
+  cs Zobrazení
+  es Ver
+  de Ansicht
+  fr Affichage
+  tr Görünüm
+  tw 檢視
+  ko 보기
+  uk Вигляд
+  ar عرض
+  pl Widok
+
+Wait for the current file operation to finish
+  ru Дождитесь окончания текущей операции
+  ja 現在のファイル操作が終わるまでお待ちください
+  pt Aguarde o término da operação de arquivo atual
+  zh 请等待当前文件操作完成
+  cs Počkejte, až skončí probíhající operace se soubory
+  es Espere a que termine la operación de archivo actual
+  de Warten Sie, bis der aktuelle Dateivorgang beendet ist
+  fr Attendez la fin de l’opération de fichier en cours
+  tr Mevcut dosya işleminin bitmesini bekleyin
+  tw 請等待目前的檔案操作完成
+  ko 현재 파일 작업이 끝날 때까지 기다리세요
+  uk Дочекайтеся завершення поточної операції
+  ar انتظر انتهاء عملية الملف الحالية
+  pl Poczekaj na zakończenie bieżącej operacji na plikach
+
+Wait for the running operation to finish, then try again.
+  ru Дождитесь окончания текущей операции и повторите.
+  ja 実行中の操作が終わってから、もう一度お試しください。
+  pt Aguarde o término da operação atual e tente novamente.
+  zh 请等待当前操作完成后重试。
+  cs Počkejte, až skončí probíhající operace, a zkuste to znovu.
+  es Espera a que termine la operación en curso y vuelve a intentarlo.
+  de Warten Sie, bis der laufende Vorgang beendet ist, und versuchen Sie es erneut.
+  fr Attendez la fin de l’opération en cours, puis réessayez.
+  tr Süren işlemin bitmesini bekleyip tekrar deneyin.
+  tw 請等目前的作業完成後再試一次。
+  ko 진행 중인 작업이 끝난 뒤 다시 시도하세요.
+  uk Дочекайтеся завершення поточної операції та повторіть спробу.
+  ar انتظر انتهاء العملية الجارية، ثم حاول مرة أخرى.
+  pl Poczekaj na zakończenie trwającej operacji i spróbuj ponownie.
+
+Windows Share
+  ru Системный обмен
+  ja Windows 共有
+  pt Compartilhar do Windows
+  zh 系统分享
+  cs Sdílení Windows
+  es Compartir de Windows
+  de Windows-Freigabe
+  fr Partage Windows
+  tr Windows Paylaşımı
+  tw 系統分享
+  ko Windows 공유
+  uk Системний обмін
+  ar Windows Share
+  pl Udostępnianie Windows
+
+Windows Share is not available for this selection
+  ru Системный обмен недоступен для выбранных элементов
+  ja この選択では Windows 共有を利用できません
+  pt O Compartilhamento do Windows não está disponível para esta seleção
+  zh 当前所选项目不支持系统分享
+  cs Sdílení Windows není pro tento výběr k dispozici
+  es Compartir de Windows no está disponible para esta selección
+  de Windows-Freigabe ist für diese Auswahl nicht verfügbar
+  fr Le partage Windows n’est pas disponible pour cette sélection
+  tr Windows Paylaşımı bu seçim için kullanılamıyor
+  tw 目前所選項目不支援系統分享
+  ko 이 선택 항목에서는 Windows 공유를 사용할 수 없습니다
+  uk Системний обмін недоступний для вибраних елементів
+  ar Windows Share غير متاح لهذا التحديد
+  pl Udostępnianie Windows nie jest dostępne dla tego zaznaczenia
+
+Yellow
+  ru Жёлтая
+  ja 黄
+  pt Amarela
+  zh 黄色
+  cs Žlutá
+  es Amarilla
+  de Gelb
+  fr Jaune
+  tr Sarı
+  tw 黃色
+  ko 노랑
+  uk Жовта
+  ar أصفر
+  pl Żółta
+
+Yesterday
+  ru Вчера
+  ja 昨日
+  pt Ontem
+  zh 昨天
+  cs Včera
+  es Ayer
+  de Gestern
+  fr Hier
+  tr Dün
+  tw 昨天
+  ko 어제
+  uk Учора
+  ar أمس
+  pl Wczoraj
+

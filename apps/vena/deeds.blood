@@ -51,7 +51,39 @@ priv fn operate_now(window: u64, what: u32, list: marrow.Vein, target: marrow.Ve
     into.close(); called.close()
     failed = bad.to_u64()
     out.len = used.to_u64() * 2
+    outermost(mut out)
     out
+}
+
+/// Windows tells of a folder and of all that is in it, in either order. Only the outermost things need to be undone.
+@overflow(wrap)
+pub fn outermost(mut log: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kept = marrow.Vein.open(log.len * 2 + 64)
+    let from = nothing()
+    let to = nothing()
+    let was = nothing()
+    let at: u64 = 0
+    let end: u64 = 0
+    while at < log.len {
+        let start = at
+        if next_pair(log, mut at, mut from, mut to) == 0 { break }
+        let inside = false
+        while kept.len > 0 {
+            let k = kept.get64(kept.len - 8)
+            let _ = next_pair(log, mut k, mut from, mut was)
+            if within(to, was) { inside = true; break }
+            if !within(was, to) { break }
+            end = kept.get64(kept.len - 8)
+            kept.len -= 8
+        }
+        if inside { continue }
+        let n = kept.grow(8)
+        kept.put64(n, end)
+        for i in 0..(at - start) / 2 { log.put16(end + i * 2, log.get16(start + i * 2)) }
+        end += at - start
+    }
+    log.len = end
+    kept.close()
 }
 
 /// Notes one thing done: a letter, what it was and what it is now.
@@ -637,7 +669,7 @@ pub fn Vena.empty_bin(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, v
     let text = marrow.Vein.open(4096)
     let title = marrow.Vein.open(1024)
     let c = marrow.Vein.open(64)
-    if v.at == AT_BIN { if v.r.count == 0 { return }; c.write_u64(v.r.count) } else { c.write("\u{2026}") }
+    if v.at == AT_BIN { if v.r.count == 0 { return }; c.write_u64(v.r.count) } else { c.ink(0x2026) }
     v.words.chant(mut text, "Empty the Recycle Bin ({0} item(s))? This cannot be undone.", c, nothing())
     v.words.tell(mut title, "Empty Recycle Bin")
     let yes = v.ask(text, title, 0x134) == 6

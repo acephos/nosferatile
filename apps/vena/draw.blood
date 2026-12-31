@@ -11,7 +11,9 @@ pub const INK_HEAD: u64 = 5
 pub const INK_TINY: u64 = 6
 pub const INK_TITLE: u64 = 7
 pub const INK_CODE: u64 = 8
-priv const INKS: u64 = 9
+/// One large sign.
+pub const INK_GRAND: u64 = 9
+priv const INKS: u64 = 10
 
 /// One line, in the middle of its height, with dots where it is too long.
 pub const LEFT: u32 = 0x8824
@@ -33,8 +35,8 @@ pub fn Vena.make_fonts(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, 
         if v.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(v.fonts.get64(i * 8)) }
         let face = v.scratch
         face.len = 0
-        if i == INK_SIGN || i == INK_MARK { visage.write_sign_face(mut face) } else if i == INK_CODE { face.write("Consolas") } else { v.flesh.write_voice(mut face) }
-        let size: i32 = if i == INK_SIGN { 32 } else if i == INK_SMALL { 24 } else if i == INK_MARK { 16 } else if i == INK_HEAD { 23 } else if i == INK_TINY { 21 } else if i == INK_TITLE { 34 } else { 26 }
+        if i == INK_SIGN || i == INK_MARK || i == INK_GRAND { visage.write_sign_face(mut face) } else if i == INK_CODE { face.write("Consolas") } else { v.flesh.write_voice(mut face) }
+        let size: i32 = if i == INK_GRAND { 96 } else if i == INK_SIGN { 32 } else if i == INK_SMALL { 24 } else if i == INK_MARK { 16 } else if i == INK_HEAD { 23 } else if i == INK_TINY { 21 } else if i == INK_TITLE { 34 } else { 26 }
         v.fonts.put64(i * 8, visage.Gui.font(0 - (size * v.dpi + 96) / 192, 0, 0, 0, if i == INK_BOLD || i == INK_HEAD || i == INK_TITLE { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
     }
 }
@@ -713,6 +715,7 @@ pub fn Vena.paint(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visag
         if v.card == CARD_NONE && v.tip { v.draw_tip() }
         if v.toast.len > 0 { v.bubble(v.toast, v.nav_w() + v.px(16), v.h - v.px(80), std.num.max(v.w - v.nav_w() - v.px(60), v.px(200))) }
         let _ = visage.Brushes.copy_over(dc, 0, 0, v.w, v.h, v.veil.dc, 0, 0, 0x00CC_0020)
+        let _ = visage.Gui.timer(v.window, TIMER_THIN, 1000, 0)
     }
     let _ = visage.Gui.end_paint(v.window, ps)
     v.seat_box()

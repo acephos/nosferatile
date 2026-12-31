@@ -203,9 +203,106 @@ pub fn Roster.read_archive(mut r: Roster, path: marrow.Vein) needs { marrow.Win,
     slots.close(); room.close(); a.close()
 }
 
+/// What Windows wrote down about where a downloaded file came from: SmartScreen and Office go by it. What comes out of a
+/// downloaded archive gets it as well, with only the zone and the archive in it, as in Explorer. Empty for anything else.
+@overflow(wrap)
+pub fn mark_of(archive: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, archive)
+    long.write(":Zone.Identifier")
+    let f = marrow.Win.create_file(long.sealed(), 0x8000_0000, 5, .None, 3, 0x80, 0)
+    long.close()
+    let out = marrow.Vein.open(300_000)
+    if f == NO { return out }
+    let t = roomy(65_600)
+    let got = roomy(16)
+    let _ = marrow.Win.read_file(marrow.addr(f), marrow.addr(t.base), 65_536, marrow.addr(got.base), .None)
+    let _ = marrow.Win.close(f)
+    let zone = zone_in(t, got.get32(0).to_u64())
+    t.close(); got.close()
+    if zone == 0 { return out }
+    litany.scrawl(mut out, "[ZoneTransfer]\r\nZoneId=")
+    out.put8(out.grow(1), (48 + zone).to_u8())
+    litany.scrawl(mut out, "\r\nReferrerUrl=")
+    narrow(archive, mut out)
+    litany.scrawl(mut out, "\r\n")
+    out
+}
+
+/// The zone such a mark names, if it is the internet (3) or a blocked site (4), or else 0.
+@overflow(wrap)
+pub fn zone_in(t: marrow.Vein, len: u64) -> u32 needs { std.Unsafe } {
+    let key = "zoneid"
+    let at: u64 = 0
+    while at < len {
+        while at < len && (t.get8(at) == 32 || t.get8(at) == 9) { at += 1 }
+        let k: u64 = 0
+        while k < key.len() && at + k < len && (t.get8(at + k) | 32) == key.byte(k) { k += 1 }
+        if k == key.len() {
+            at += k
+            while at < len && (t.get8(at) == 32 || t.get8(at) == 9) { at += 1 }
+            if at < len && t.get8(at) == 61 {
+                at += 1
+                while at < len && (t.get8(at) == 32 || t.get8(at) == 9) { at += 1 }
+                let c = if at < len { t.get8(at) } else { 0 }
+                let next = if at + 1 < len { t.get8(at + 1) } else { 0 }
+                return if (c == 51 || c == 52) && next <= 32 { (c - 48).to_u32() } else { 0 }
+            }
+        }
+        while at < len && t.get8(at) != 10 { at += 1 }
+        at += 1
+    }
+    0
+}
+
+/// Not every drive can hold a mark; the file is there without it then. `path` is a long one.
+@overflow(wrap)
+priv fn put_mark(path: marrow.Vein, mark: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if mark.len == 0 { return }
+    let p = marrow.Vein.open(140_000)
+    p.append(path)
+    p.write(":Zone.Identifier")
+    let f = marrow.Win.create_file(p.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    p.close()
+    if f == NO { return }
+    let sent: u32 = 0
+    let _ = marrow.Win.write_file(marrow.addr(f), marrow.addr(mark.base), mark.len.to_u32(), mut sent, .None)
+    let _ = marrow.Win.close(f)
+}
+
+/// Marks everything in a folder that has just been unpacked. The files keep their dates.
+@overflow(wrap)
+pub fn mark_all(folder: marrow.Vein, mark: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if mark.len == 0 { return }
+    let from = marrow.Vein.open(140_000)
+    write_long(mut from, folder)
+    if from.get16(from.len - 2) == 92 { from.len -= 2 }
+    let t = marrow.Tendril.new(false)
+    let p = marrow.Vein.open(140_000)
+    let time = roomy(16)
+    let _ = t.go(from)
+    loop {
+        match t.next() {
+            .File => {}
+            .Enter => { continue }
+            .Leave => { continue }
+            .Denied { code } => { continue }
+            .Done => { break }
+        }
+        p.len = 0
+        p.append(t.path)
+        p.append(t.entry.window(marrow.ENTRY_NAME, t.entry.get32(60).to_u64()))
+        time.put64(0, t.entry.get64(marrow.ENTRY_WRITTEN))
+        put_mark(p, mark)
+        let f = marrow.Win.create_file(p.sealed(), 0x100, 7, .None, 3, 0, 0)
+        if f != NO { let _ = Desk.file_time(f, .None, .None, marrow.addr(time.base)); let _ = marrow.Win.close(f) }
+    }
+    t.close(); p.close(); time.close(); from.close()
+}
+
 /// Unpacks one entry into a file. Returns Windows' code for what went wrong.
 @overflow(wrap)
-priv fn Archive.unpack(a: Archive, e: Entry, to: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
+priv fn Archive.unpack(a: Archive, e: Entry, to: marrow.Vein, mark: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
     if e.locked || (e.how != 0 && e.how != 8) || e.size > MOST_ENTRY || e.packed > MOST_ENTRY { return 50 }
     let head = roomy(64)
     let there = read_at(a.file, e.lies, head.base, 30) && head.get32(0) == 0x0403_4B50
@@ -227,7 +324,6 @@ priv fn Archive.unpack(a: Archive, e: Entry, to: marrow.Vein) -> u32 needs { mar
         let long = marrow.Vein.open(140_000)
         write_long(mut long, to)
         let f = marrow.Win.create_file(long.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
-        long.close()
         if f == NO { code = marrow.Win.last_error() } else {
             let done: u64 = 0
             while done < out.len {
@@ -235,9 +331,12 @@ priv fn Archive.unpack(a: Archive, e: Entry, to: marrow.Vein) -> u32 needs { mar
                 if marrow.Win.write_file(marrow.addr(f), marrow.addr(out.base + done), std.num.min(out.len - done, 268_435_456).to_u32(), mut sent, .None) == 0 { code = marrow.Win.last_error(); break }
                 done += sent.to_u64()
             }
+            // Before the date: this counts as a change.
+            put_mark(long, mark)
             if e.time != 0 { let t = roomy(16); t.put64(0, e.time); let _ = Desk.file_time(f, .None, .None, marrow.addr(t.base)); t.close() }
             let _ = marrow.Win.close(f)
         }
+        long.close()
     }
     if out.base != raw.base { out.close() }
     raw.close()
@@ -249,6 +348,7 @@ priv fn Archive.unpack(a: Archive, e: Entry, to: marrow.Vein) -> u32 needs { mar
 pub fn take_out(archive: marrow.Vein, names: marrow.Vein, folder: marrow.Vein, mut made: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
     let a = Archive.open(archive)
     if !a.ok { a.close(); return 11 }
+    let mark = mark_of(archive)
     let room = marrow.Vein.open(400_000)
     let to = marrow.Vein.open(140_000)
     let e = Entry.none()
@@ -272,13 +372,13 @@ pub fn take_out(archive: marrow.Vein, names: marrow.Vein, folder: marrow.Vein, m
             any = true
             if e.folder { make_way(to); continue }
             make_way(above(to))
-            let bad = a.unpack(e, to)
+            let bad = a.unpack(e, to, mark)
             if bad != 0 { code = bad }
         }
         if any { let p = marrow.Vein.open(140_000); join(mut p, folder, free); made.append(p); made.ink(0); p.close() }
         free.close()
     }
-    room.close(); to.close(); a.close()
+    room.close(); to.close(); mark.close(); a.close()
     code
 }
 
@@ -372,6 +472,9 @@ pub fn Errand.unpack(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, 
             args.close()
             let _ = marrow.Win.close(f)
             if code != 0 { e.code = if code == 1223 { 1 } else { 0xFFFF } }
+            let mark = mark_of(e.path)
+            mark_all(e.more, mark)
+            mark.close()
             made.append(e.more); made.ink(0)
             // Nothing came out: then nothing stays.
             if code != 0 { let long = marrow.Vein.open(140_000); write_long(mut long, e.more); if marrow.Win.remove_folder(long.sealed()) != 0 { made.len = 0 }; long.close() }
@@ -464,6 +567,63 @@ priv fn Vena.names_inside(v: Vena, cut: u64) -> marrow.Vein needs { marrow.Win, 
     out
 }
 
+/// Clears away what was taken out of archives more than a day ago. What somebody has changed since then stays, and so does
+/// everything that isn't in one of our own folders, whose names are the time they were made.
+@overflow(wrap)
+priv fn clear_dens() needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let root = marrow.Vein.open(140_000)
+    let t = litany.whereabouts("TEMP")
+    write_long(mut root, t)
+    t.close()
+    root.write("\\nosferatile-vena")
+    let facts = roomy(64)
+    let there = marrow.Win.stat(root.sealed(), 0, marrow.addr(facts.base)) != 0 && (facts.get32(0) & 0x410) == 0x10
+    facts.close()
+    if there {
+        let now: u64 = 0
+        marrow.Win.file_time(mut now)
+        let from = root.len + 2
+        let files = marrow.Vein.open(67_108_864)
+        let folders = marrow.Vein.open(67_108_864)
+        let walk = marrow.Tendril.new(false)
+        let _ = walk.go(root)
+        loop {
+            let folder = false
+            match walk.next() {
+                .File => {}
+                .Enter => { folder = true }
+                .Leave => { continue }
+                .Denied { code } => { continue }
+                .Done => { break }
+            }
+            let made: u64 = 0
+            let k = from
+            while k < walk.path.len && walk.path.get16(k) >= 48 && walk.path.get16(k) <= 57 { made = made * 10 + walk.path.get16(k).to_u64() - 48; k += 2 }
+            if k == from || k >= walk.path.len || walk.path.get16(k) != 92 || made > now || now - made < 864_000_000_000 { continue }
+            if folder { folders.append(walk.path.window(0, walk.path.len - 2)); folders.ink(0) }
+            else if walk.entry.get64(marrow.ENTRY_WRITTEN) <= made {
+                files.append(walk.path)
+                files.append(walk.entry.window(marrow.ENTRY_NAME, walk.entry.get32(60).to_u64()))
+                files.ink(0)
+            }
+        }
+        walk.close()
+        let at: u64 = 0
+        while at < files.len { let _ = marrow.Win.remove_file(next_text(files, mut at).sealed()) }
+        // The innermost first. Windows refuses those with something left in them.
+        let end = folders.len
+        while end > 0 {
+            let start = end - 2
+            while start > 0 && folders.get16(start - 2) != 0 { start -= 2 }
+            let k = start
+            let _ = marrow.Win.remove_folder(next_text(folders, mut k).sealed())
+            end = start
+        }
+        files.close(); folders.close()
+    }
+    root.close()
+}
+
 /// A folder of our own for files that were taken out of an archive to be opened, pasted or dragged.
 @overflow(wrap)
 priv fn write_den(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
@@ -481,6 +641,7 @@ priv fn write_den(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.C
 pub fn Vena.take_chosen(mut v: Vena, mut made: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
     let cut = archive_part(v.path)
     if cut == 0 { return false }
+    clear_dens()
     let den = marrow.Vein.open(140_000)
     write_den(mut den)
     make_way(den)

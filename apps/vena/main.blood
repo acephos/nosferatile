@@ -579,6 +579,7 @@ priv fn Vena.timer(mut v: Vena, which: u64) needs { marrow.Win, std.Unsafe, visa
     else if which == TIMER_SEEK { v.seek() }
     else if which == TIMER_SPRING { if v.loading { v.waited = true; v.spoil() } }
     else if which == TIMER_SORT { v.arrange() }
+    else if which == TIMER_THIN { v.veil.thin() }
     else if which == TIMER_DROP { if v.drop_kind == HIT_TAB { v.show_tab(v.drop_arg.to_u64()) } }
 }
 

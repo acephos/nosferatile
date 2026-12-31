@@ -134,7 +134,7 @@ priv fn Vena.draw_seen(v: Vena, r: Rect) needs { std.Unsafe, visage.Gui, visage.
 }
 
 /// One fact of the pane: what it is, small, and below it what it says. Returns where the next one goes.
-// Tells: fact 1
+// Tells: fact 0
 @overflow(wrap)
 priv fn Vena.fact(v: Vena, y: i32, s: str, t: marrow.Vein) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
     if t.len == 0 { return y }
@@ -143,8 +143,8 @@ priv fn Vena.fact(v: Vena, y: i32, s: str, t: marrow.Vein) -> i32 needs { marrow
     let own = marrow.Vein.open(t.len + 16)
     own.append(t)
     v.label(INK_SMALL, v.flesh.quiet, Rect { x, y, r, d: y + v.px(18) }, LEFT, s)
-    let h = std.num.min(v.extent(INK_BODY, own, r - x, WRAP).d, v.px(72))
-    v.text(INK_BODY, v.flesh.text, Rect { x, y: y + v.px(18), r, d: y + v.px(18) + h }, WRAP, own)
+    let h = std.num.min(v.extent(INK_BODY, own, r - x, WRAP | 0x2000).d, v.px(72))
+    v.text(INK_BODY, v.flesh.text, Rect { x, y: y + v.px(18), r, d: y + v.px(18) + h }, WRAP | 0x2000, own)
     own.close()
     y + v.px(28) + h
 }
@@ -170,7 +170,7 @@ pub fn Vena.draw_pane(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, v
     if v.chosen > 1 {
         let n = marrow.Vein.open(64)
         n.write_u64(v.chosen)
-        v.glyph(INK_TITLE, f.quiet, Rect { x: left, y, r: right, d: y + v.px(90) }, 0xE8B7)
+        v.glyph(INK_GRAND, f.quiet, Rect { x: left, y, r: right, d: y + v.px(90) }, 0xE8B7)
         v.words.chant(mut t, "{0} items selected", n, nothing())
         v.text(INK_BOLD, f.text, Rect { x: left, y: y + v.px(96), r: right, d: y + v.px(120) }, LEFT, t)
         t.len = 0

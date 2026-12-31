@@ -29,7 +29,7 @@ priv fn Vena.nav_line(mut v: Vena, what: u32, sign: u16, from: u64, path: marrow
     q
 }
 
-// Tells: nav_word 3
+// Tells: nav_word 1
 @overflow(wrap)
 priv fn Vena.nav_word(mut v: Vena, what: u32, sign: u16, path: str, arg: u32, s: str) needs { marrow.Win, std.Unsafe } {
     let from = v.nav_text.len

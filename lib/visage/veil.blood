@@ -63,6 +63,18 @@ pub fn Veil.drop(mut v: Veil) needs { Gui, Brushes } {
     v = Veil.none()
 }
 
+/// Lets go of the picture, which is nearly all of it. Texts can still be measured, and the next `fit` makes a new one.
+@overflow(wrap)
+pub fn Veil.thin(mut v: Veil) needs { Gui, Brushes } {
+    if v.picture == 0 { return }
+    if v.old != 0 { let _ = Gui.select(v.dc, v.old) }
+    let _ = Gui.drop_object(v.picture)
+    v.picture = 0
+    v.bits = 0
+    v.w = 0
+    v.h = 0
+}
+
 /// Windows writes colours the other way round than its pictures do.
 @inline(always)
 @overflow(wrap)
