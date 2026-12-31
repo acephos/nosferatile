@@ -1,0 +1,12 @@
+/// `cantor`: a tool for work on the script language. Runs a script and prints how it ends.
+Package {
+    name: "cantor"
+    version: "0.1.0"
+    entry: "cantor.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+        Dep { name: "grimoire", source: .Path { path: "../../lib/grimoire" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: ["nf_deed"] }
+}

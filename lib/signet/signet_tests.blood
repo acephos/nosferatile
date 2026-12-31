@@ -1,0 +1,62 @@
+namespace signet
+
+priv fn unhex(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let n = s.len() / 2
+    let _ = v.grow(n)
+    for i in 0..n { v.put8(i, byte_in(s, i)) }
+    v
+}
+
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    litany.scrawl(mut v, s)
+    v
+}
+
+priv fn same(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a.get8(i) != b.get8(i) { return false } }
+    true
+}
+
+test "sums" {
+    provide { std.Unsafe, marrow.Win, Wax } {
+        let out = marrow.Vein.open(4096)
+        assert digest(bytes("abc"), false, mut out)
+        assert same(out, unhex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+        out.len = 0
+        assert digest(bytes(""), true, mut out)
+        assert same(out, unhex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"))
+    }
+}
+
+test "the signatures in RFC 8032" {
+    provide { std.Unsafe, marrow.Win, Wax } {
+        let k1 = unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        let s1 = unhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+        assert genuine(bytes(""), s1, k1)
+        assert !genuine(bytes("a"), s1, k1)
+        assert genuine(unhex("72"), unhex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"), unhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"))
+        assert genuine(unhex("af82"), unhex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"), unhex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"))
+        for i in [0u64, 31, 32, 63] {
+            s1.put8(i, s1.get8(i) ^ 1)
+            assert !genuine(bytes(""), s1, k1)
+            s1.put8(i, s1.get8(i) ^ 1)
+        }
+        k1.put8(5, k1.get8(5) ^ 4)
+        assert !genuine(bytes(""), s1, k1)
+        assert !genuine(bytes(""), s1.window(0, 63), k1)
+    }
+}
+
+test "the list that WinRust's moderators signed" {
+    provide { std.Unsafe, marrow.Win, Wax } {
+        let key = unhex("2ffea97da86e818345b090cd5e3e13da95b39e8ef505266a60831aabb0ab1959")
+        let sig = unhex("fc23950025d61ad3364fbd01ef2ca5afdd6e8055cdcca2da0c40b2c11dc9f11a04fbaba71120d58915c5f3fe8250d1eca4cf651750f3b75987ed86077ed3330d")
+        let list = bytes("winrust-mods 1\nbdcfe2152d1036bcc7e5d3b8413d9a1c6460fbdd79590764d56e566b6574ca2e agent-status.rhai\nc17427d1c12f9476f5a715fe6f96723e0ea994f79665e28df9f1bed096fd2684 resource-monitor.rhai\n")
+        assert genuine(list, sig, key)
+        list.put8(20, 48)
+        assert !genuine(list, sig, key)
+    }
+}

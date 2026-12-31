@@ -1,0 +1,731 @@
+/// The values of a script and where they live.
+///
+/// A value is two words: what it is, and either itself or where it is kept. Lists, maps and texts are kept in the
+/// script's `Den`. A copy of a list or map is only a promise: both sides get marked as `FROZEN`, and whoever changes
+/// theirs first makes a real copy. Texts never change.
+namespace grimoire
+
+@derive(Copy)
+pub struct Val { pub tag: u64, pub of: u64 }
+
+// What it is: the lowest byte of `tag`.
+pub const NOTHING: u64 = 0
+pub const TRUTH: u64 = 1
+pub const WHOLE: u64 = 2
+pub const REAL: u64 = 3
+pub const RUNE: u64 = 4
+/// The length in bytes is in the upper half of `tag`.
+pub const TEXT: u64 = 5
+pub const LIST: u64 = 6
+pub const CHART: u64 = 7
+/// A function: its name, its number or -1, how many values are given to it already, those, and what it holds on to.
+pub const RITE: u64 = 8
+/// `a..b`, `a..=b` and `range(a, b, step)`: three numbers.
+pub const SPAN: u64 = 9
+pub const SPAN_TO: u64 = 10
+pub const STEPS: u64 = 11
+/// Something of the host's, which looks like a map that can't be changed.
+pub const VIEW: u64 = 12
+pub const MOMENT: u64 = 13
+/// A variable that functions hold on to lives in one of these.
+pub const CELL: u64 = 14
+/// Not a value but where one is.
+pub const PLACE: u64 = 15
+
+pub const FROZEN: u64 = 256
+/// The text has letters that take two units.
+pub const PAIRS: u64 = 512
+
+pub const MOST_TEXT: u64 = 2_097_152
+pub const MOST_ITEMS: u64 = 100_000
+
+@inline(always)
+@overflow(wrap)
+pub fn Val.kind(v: Val) -> u64 { v.tag & 255 }
+@inline(always)
+@overflow(wrap)
+pub fn nothing() -> Val { Val { tag: NOTHING, of: 0 } }
+@inline(always)
+@overflow(wrap)
+pub fn whole(n: i64) -> Val { Val { tag: WHOLE, of: n.to_u64() } }
+@inline(always)
+@overflow(wrap)
+pub fn truth(yes: bool) -> Val { Val { tag: TRUTH, of: if yes { 1 } else { 0 } } }
+@inline(always)
+@overflow(wrap)
+pub fn real(x: f64) -> Val { Val { tag: REAL, of: x.to_bits() } }
+@inline(always)
+@overflow(wrap)
+pub fn rune(c: u32) -> Val { Val { tag: RUNE, of: c.to_u64() } }
+@inline(always)
+@overflow(wrap)
+pub fn Val.int(v: Val) -> i64 { v.of.to_i64() }
+/// A number as one with a fraction.
+@inline(always)
+@overflow(wrap)
+pub fn Val.float(v: Val) -> f64 { if v.kind() == REAL { std.f64.from_bits(v.of) } else { v.of.to_i64().to_f64() } }
+/// The same number on the other side of nought.
+@overflow(wrap)
+pub fn flip(x: f64) -> f64 { std.f64.from_bits(x.to_bits() ^ 0x8000_0000_0000_0000) }
+/// A text's units.
+@inline(always)
+@overflow(wrap)
+pub fn Val.text(v: Val) -> marrow.Vein { marrow.Vein.over(v.of, v.tag >> 32) }
+/// The raw memory of a list, map or function.
+@inline(always)
+@overflow(wrap)
+pub fn Val.room(v: Val) -> marrow.Vein needs { std.Unsafe } { marrow.Vein.over(v.of, if v.of == 0 { 0 } else { marrow.Vein.over(v.of - 16, 16).get32(4).to_u64() }) }
+/// How many things are in a list.
+@inline(always)
+@overflow(wrap)
+pub fn Val.count(v: Val) -> u64 needs { std.Unsafe } { v.room().len / 16 }
+
+@inline(always)
+@overflow(wrap)
+pub fn val_at(v: marrow.Vein, at: u64) -> Val needs { std.Unsafe } { Val { tag: v.get64(at), of: v.get64(at + 8) } }
+@inline(always)
+@overflow(wrap)
+pub fn put_val(v: marrow.Vein, at: u64, x: Val) needs { std.Unsafe } {
+    v.put64(at, x.tag)
+    v.put64(at + 8, x.of)
+}
+/// What an address points at.
+@inline(always)
+@overflow(wrap)
+pub fn load(at: u64) -> Val needs { std.Unsafe } { val_at(marrow.Vein.over(at, 16), 0) }
+@inline(always)
+@overflow(wrap)
+pub fn store(at: u64, x: Val) needs { std.Unsafe } { put_val(marrow.Vein.over(at, 16), 0, x) }
+
+@inline(always)
+@overflow(wrap)
+pub fn holds_items(kind: u64) -> bool { kind == LIST || kind == CHART }
+
+/// A value that is handed on while its place keeps it, too.
+@inline(always)
+@overflow(wrap)
+pub fn share(at: u64) -> Val needs { std.Unsafe } {
+    let v = load(at)
+    if holds_items(v.kind()) && (v.tag & FROZEN) == 0 {
+        v.tag |= FROZEN
+        store(at, v)
+    }
+    v
+}
+
+/// The memory of a script's lists, maps and texts. What is no longer wanted stays until `gather`.
+///
+/// Before each thing are sixteen bytes: its room, how much of that is used, and what it is or, while things
+/// are being moved, where it went.
+@derive(Copy)
+pub struct Den { pub v: marrow.Vein }
+
+priv const DEN: u64 = 1_073_741_824
+
+@overflow(wrap)
+pub fn Den.open() -> Den needs { marrow.Win } { Den { v: marrow.Vein.open(DEN) } }
+
+/// Sets room aside and returns where it begins.
+@overflow(wrap)
+pub fn Den.carve(mut d: Den, kind: u64, used: u64, room: u64) -> u64 needs { marrow.Win, std.Unsafe } {
+    let most = (std.num.max(room, 16) + 15) & 0xFFFF_FFFF_FFFF_FFF0
+    let at = d.v.grow(most + 16)
+    d.v.put32(at, most.to_u32())
+    d.v.put32(at + 4, used.to_u32())
+    d.v.put64(at + 8, kind)
+    d.v.base + at + 16
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Den.owns(d: Den, at: u64) -> bool { at - d.v.base < d.v.len }
+
+@overflow(wrap)
+pub fn Den.text(mut d: Den, from: marrow.Vein) -> Val needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.over(d.carve(TEXT, from.len, from.len), 0)
+    let tag = TEXT | from.len << 32
+    let i: u64 = 0
+    while i < from.len {
+        let c = from.get16(i)
+        if (c & 0xF800) == 0xD800 { tag |= PAIRS }
+        v.put16(i, c)
+        i += 2
+    }
+    Val { tag, of: v.base }
+}
+
+@overflow(wrap)
+pub fn Den.word(mut d: Den, s: str) -> Val needs { marrow.Win, std.Unsafe } {
+    let n = s.len() * 2
+    let at = d.carve(TEXT, n, n)
+    for i in 0..s.len() { marrow.Vein.over(at, n).put16(i * 2, s.byte(i).to_u16()) }
+    Val { tag: TEXT | n << 32, of: at }
+}
+
+/// Puts one text after another. If nothing came after the first one yet, it simply grows.
+@overflow(wrap)
+pub fn Den.join(mut d: Den, a: Val, b: marrow.Vein) -> Val needs { marrow.Win, std.Unsafe } {
+    let n = a.tag >> 32
+    let of = a.of
+    let last = d.v.base + d.v.len
+    if d.owns(of) {
+        let head = marrow.Vein.over(of - 16, 16)
+        if of + head.get32(0).to_u64() == last && head.get32(4).to_u64() == n && b.len > 0 {
+            let more = n + b.len
+            let room = head.get32(0).to_u64()
+            if more > room {
+                let extra = (more - room + 15) & 0xFFFF_FFFF_FFFF_FFF0
+                let _ = d.v.grow(extra)
+                head.put32(0, (room + extra).to_u32())
+            }
+            head.put32(4, more.to_u32())
+        } else { of = 0 }
+    } else { of = 0 }
+    if of == 0 {
+        of = d.carve(TEXT, n + b.len, n + b.len)
+        copy_bytes(of, a.of, n)
+    }
+    let v = marrow.Vein.over(of, 0)
+    let tag = TEXT | (a.tag & PAIRS) | (n + b.len) << 32
+    let i: u64 = 0
+    while i < b.len {
+        let c = b.get16(i)
+        if (c & 0xF800) == 0xD800 { tag |= PAIRS }
+        v.put16(n + i, c)
+        i += 2
+    }
+    Val { tag, of }
+}
+
+/// A new list with `n` things, all nothing, and room for more.
+@overflow(wrap)
+pub fn Den.list(mut d: Den, n: u64, room: u64) -> Val needs { marrow.Win, std.Unsafe } { Val { tag: LIST, of: d.carve(LIST, n * 16, std.num.max(n, room) * 16) } }
+
+@overflow(wrap)
+pub fn Den.chart(mut d: Den) -> Val needs { marrow.Win, std.Unsafe } { Val { tag: CHART, of: d.carve(CHART, 0, 128) } }
+
+@overflow(wrap)
+pub fn Den.span(mut d: Den, kind: u64, from: i64, to: i64, step: i64) -> Val needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.over(d.carve(kind, 24, 32), 24)
+    v.put64(0, from.to_u64())
+    v.put64(8, to.to_u64())
+    v.put64(16, step.to_u64())
+    Val { tag: kind, of: v.base }
+}
+
+@overflow(wrap)
+pub fn copy_bytes(to: u64, from: u64, len: u64) needs { std.Unsafe } {
+    let a = marrow.Vein.over(to, len)
+    let b = marrow.Vein.over(from, len)
+    let i: u64 = 0
+    while i + 8 <= len {
+        a.put64(i, b.get64(i))
+        i += 8
+    }
+    while i + 2 <= len {
+        a.put16(i, b.get16(i))
+        i += 2
+    }
+}
+
+/// The same, from the end, for moving things up within a list.
+@overflow(wrap)
+pub fn copy_up(to: u64, from: u64, len: u64) needs { std.Unsafe } {
+    let a = marrow.Vein.over(to, len)
+    let b = marrow.Vein.over(from, len)
+    let i = len
+    while i >= 8 {
+        i -= 8
+        a.put64(i, b.get64(i))
+    }
+}
+
+/// Makes the list or map at a place its owner's alone, with room for `extra` bytes more. Returns its memory.
+@overflow(wrap)
+pub fn Den.thaw(mut d: Den, at: u64, extra: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = load(at)
+    let old = v.room()
+    let frozen = (v.tag & FROZEN) != 0
+    if !frozen && old.len + extra <= marrow.Vein.over(v.of - 16, 16).get32(0).to_u64() { return old }
+    let room = old.len + extra
+    if extra > 0 { room = std.num.max(room, old.len * 2) }
+    let of = d.carve(v.kind(), old.len, room)
+    let new = marrow.Vein.over(of, old.len)
+    copy_bytes(of, old.base, old.len)
+    if frozen {
+        // Whatever is inside is now in both.
+        let i: u64 = 0
+        while i < new.len {
+            if holds_items(new.get64(i) & 255) { new.put64(i, new.get64(i) | FROZEN) }
+            i += 16
+        }
+    }
+    store(at, Val { tag: v.kind(), of })
+    new
+}
+
+/// Says how much of a thing's room is used now.
+@inline(always)
+@overflow(wrap)
+pub fn set_used(v: marrow.Vein, len: u64) needs { std.Unsafe } { marrow.Vein.over(v.base - 16, 16).put32(4, len.to_u32()) }
+
+/// Makes room for `n` things at `i` in the list at a place, and returns where.
+@overflow(wrap)
+pub fn Den.part(mut d: Den, at: u64, i: u64, n: u64) -> u64 needs { marrow.Win, std.Unsafe } {
+    let v = d.thaw(at, n * 16)
+    copy_up(v.base + (i + n) * 16, v.base + i * 16, v.len - i * 16)
+    set_used(v, v.len + n * 16)
+    v.base + i * 16
+}
+
+@overflow(wrap)
+pub fn Den.push(mut d: Den, at: u64, x: Val) needs { marrow.Win, std.Unsafe } {
+    let v = d.thaw(at, 16)
+    put_val(v, v.len, x)
+    set_used(v, v.len + 16)
+}
+
+/// Takes `n` things out of the list at a place.
+@overflow(wrap)
+pub fn Den.cut(mut d: Den, at: u64, i: u64, n: u64) needs { marrow.Win, std.Unsafe } {
+    let v = d.thaw(at, 0)
+    copy_bytes(v.base + i * 16, v.base + (i + n) * 16, v.len - (i + n) * 16)
+    set_used(v, v.len - n * 16)
+}
+
+/// A new list from a part of another.
+@overflow(wrap)
+pub fn Den.slice(mut d: Den, from: Val, i: u64, n: u64) -> Val needs { marrow.Win, std.Unsafe } {
+    let new = d.list(n, n)
+    for k in 0..n { store(new.of + k * 16, share(from.of + (i + k) * 16)) }
+    new
+}
+
+// Maps keep their keys in order: sixteen bytes for the key, sixteen for the value.
+
+/// Which of two texts comes first: -1, 0 or 1, letter by letter.
+@overflow(wrap)
+pub fn order_text(a: marrow.Vein, b: marrow.Vein) -> i32 needs { std.Unsafe } {
+    let n = std.num.min(a.len, b.len)
+    let i: u64 = 0
+    while i < n {
+        let x = a.get16(i).to_u32()
+        let y = b.get16(i).to_u32()
+        if x != y {
+            // Letters of two units come after all others.
+            if x >= 0xD800 && y >= 0xD800 {
+                x = if x >= 0xE000 { x - 0x800 } else { x + 0x2000 }
+                y = if y >= 0xE000 { y - 0x800 } else { y + 0x2000 }
+            }
+            return if x < y { -1 } else { 1 }
+        }
+        i += 2
+    }
+    if a.len == b.len { 0 } else if a.len < b.len { -1 } else { 1 }
+}
+
+/// Where a key is, or would be. `there` says which.
+@overflow(wrap)
+pub fn seek(chart: Val, key: marrow.Vein, mut there: bool) -> u64 needs { std.Unsafe } {
+    let v = chart.room()
+    let lo: u64 = 0
+    let hi = v.len / 32
+    there = false
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let o = order_text(val_at(v, mid * 32).text(), key)
+        if o == 0 {
+            there = true
+            return mid * 32
+        }
+        if o < 0 { lo = mid + 1 } else { hi = mid }
+    }
+    lo * 32
+}
+
+/// Where the value of a key is, or 0.
+@overflow(wrap)
+pub fn find(chart: Val, key: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let there = false
+    let i = seek(chart, key, mut there)
+    if there { chart.of + i + 16 } else { 0 }
+}
+
+/// Puts a value into the map at a place.
+@overflow(wrap)
+pub fn Den.set(mut d: Den, at: u64, key: Val, x: Val) needs { marrow.Win, std.Unsafe } {
+    let there = false
+    let i = seek(load(at), key.text(), mut there)
+    if there {
+        let v = d.thaw(at, 0)
+        put_val(v, i + 16, x)
+        return
+    }
+    let v = d.thaw(at, 32)
+    copy_up(v.base + i + 32, v.base + i, v.len - i)
+    put_val(v, i, key)
+    put_val(v, i + 16, x)
+    set_used(v, v.len + 32)
+}
+
+// Tidying up: what can still be reached moves to a new den, and the old one goes back to Windows.
+
+/// Moves what a value needs, and returns the value as it is now.
+@overflow(wrap)
+pub fn Den.fetch(old: Den, mut new: Den, x: Val) -> Val needs { marrow.Win, std.Unsafe } {
+    let kind = x.kind()
+    if kind < TEXT || kind == MOMENT || kind == PLACE || !old.owns(x.of) { return x }
+    let head = marrow.Vein.over(x.of - 16, 16)
+    if head.get64(8) < 256 {
+        let used = head.get32(4).to_u64()
+        let to = new.carve(kind, used, used)
+        copy_bytes(to, x.of, (used + 7) & 0xFFFF_FFFF_FFFF_FFF8)
+        head.put64(8, to)
+    }
+    Val { tag: x.tag, of: head.get64(8) }
+}
+
+/// Moves what the values in `roots` need.
+@overflow(wrap)
+pub fn Den.gather(old: Den, mut new: Den, roots: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < roots.len {
+        put_val(roots, i, old.fetch(mut new, val_at(roots, i)))
+        i += 16
+    }
+}
+
+/// Moves what the things that moved need, until nothing is left to move.
+@overflow(wrap)
+pub fn Den.settle(old: Den, mut new: Den) needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < new.v.len {
+        let room = new.v.get32(at).to_u64()
+        let used = new.v.get32(at + 4).to_u64()
+        let kind = new.v.get64(at + 8)
+        if kind == LIST || kind == CHART || kind == RITE || kind == CELL || kind == VIEW { old.gather(mut new, new.v.window(at + 16, used)) }
+        at += room + 16
+    }
+}
+
+// Texts, letter by letter.
+
+/// How many letters a text has.
+@overflow(wrap)
+pub fn letters(v: Val) -> u64 needs { std.Unsafe } {
+    let t = v.text()
+    if (v.tag & PAIRS) == 0 { return t.len / 2 }
+    let n: u64 = 0
+    let at: u64 = 0
+    while at < t.len {
+        let _ = letter(t, mut at)
+        n += 1
+    }
+    n
+}
+
+/// Reads one letter and goes past it.
+@overflow(wrap)
+pub fn letter(t: marrow.Vein, mut at: u64) -> u32 needs { std.Unsafe } {
+    let c = t.get16(at).to_u32()
+    at += 2
+    if (c & 0xFC00) != 0xD800 || at >= t.len { return c }
+    let d = t.get16(at).to_u32()
+    if (d & 0xFC00) != 0xDC00 { return c }
+    at += 2
+    0x1_0000 + ((c & 0x3FF) << 10 | (d & 0x3FF))
+}
+
+/// Where the letter with number `i` starts.
+@overflow(wrap)
+pub fn spot(v: Val, i: u64) -> u64 needs { std.Unsafe } {
+    let t = v.text()
+    if (v.tag & PAIRS) == 0 { return std.num.min(i * 2, t.len) }
+    let at: u64 = 0
+    let n = i
+    while n > 0 && at < t.len {
+        let _ = letter(t, mut at)
+        n -= 1
+    }
+    at
+}
+
+@overflow(wrap)
+pub fn put_letter(mut out: marrow.Vein, c: u32) needs { marrow.Win, std.Unsafe } {
+    if c < 0x1_0000 { out.ink(c.to_u16()) } else {
+        out.ink((0xD800 + ((c - 0x1_0000) >> 10)).to_u16())
+        out.ink((0xDC00 + ((c - 0x1_0000) & 0x3FF)).to_u16())
+    }
+}
+
+/// The name of a value's kind, as Rhai has it.
+@overflow(wrap)
+pub fn write_kind(mut out: marrow.Vein, v: Val) needs { marrow.Win, std.Unsafe } {
+    let k = v.kind()
+    if k == NOTHING { out.write("()") } else if k == TRUTH { out.write("bool") } else if k == WHOLE { out.write("i64") } else if k == REAL { out.write("f64") } else if k == RUNE { out.write("char") } else if k == TEXT { out.write("string") } else if k == LIST { out.write("array") } else if k == CHART { out.write("map") } else if k == RITE { out.write("Fn") } else if k == SPAN { out.write("range") } else if k == SPAN_TO { out.write("range=") } else if k == STEPS { out.write("range") } else if k == MOMENT { out.write("timestamp") } else if k == VIEW { out.write("Window") } else { out.write("iterator") }
+}
+
+// As text.
+
+@overflow(wrap)
+pub fn write_int(mut out: marrow.Vein, n: i64) needs { marrow.Win, std.Unsafe } {
+    if n < 0 { out.ink(45) }
+    out.write_u64(if n < 0 { 0 - n.to_u64() } else { n.to_u64() })
+}
+
+pub extern service Runes {
+    fn lock(at: u64) = "AcquireSRWLockExclusive"
+    fn unlock(at: u64) = "ReleaseSRWLockExclusive"
+    fn deed(at: u64) -> u32 = "nf_do_deed"
+    fn log_one(x: f64) -> f64 = "log1p"
+    fn ticks(mut now: i64) -> i32 = "QueryPerformanceCounter"
+    fn pace(mut each: i64) -> i32 = "QueryPerformanceFrequency"
+    fn read_real(text: Option<marrow.Addr>, end: Option<marrow.Addr>) -> f64 = "strtod"
+    fn digits(into: Option<marrow.Addr>, len: u64, x: f64, count: i32, mut point: i32, mut minus: i32) -> i32 = "_ecvt_s"
+    fn map_text(locale: Option<marrow.Addr>, how: u32, from: Option<marrow.Addr>, units: i32, into: Option<marrow.Addr>, room: i32, version: Option<marrow.Addr>, more: Option<marrow.Addr>, sort: i64) -> i32 = "LCMapStringEx"
+}
+
+/// Writes a number with a fraction so that reading it gives the same number, in as few digits as that takes. `plain` is how
+/// scripts show it; otherwise as in JSON.
+@overflow(wrap)
+pub fn write_real(mut out: marrow.Vein, x: f64, plain: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    if std.f64.is_nan(x) {
+        out.write("NaN")
+        return
+    }
+    let size = std.f64.abs(x)
+    if x < 0.0 || (size == 0.0 && !plain && x.to_bits() != 0) { out.ink(45) }
+    if size > std.f64.MAX {
+        out.write("inf")
+        return
+    }
+    if size == 0.0 {
+        out.write("0.0")
+        return
+    }
+    // Digits, then the same as a number to read back.
+    let v = marrow.Vein.open(256)
+    let _ = v.grow(128)
+    let point: i32 = 0
+    let minus: i32 = 0
+    let least: u64 = if size < 2.3e-308 { 1 } else { 15 }
+    for count in least..18u64 {
+        for i in 0..16u64 { v.put64(i * 8, 0) }
+        let _ = Runes.digits(marrow.addr(v.base), 40, size, count.to_i32(), mut point, mut minus)
+        v.put8(64, 46)
+        for i in 0..count { v.put8(65 + i, v.get8(i)) }
+        let e = 65 + count
+        let p = if point < 0 { 0 - point } else { point }
+        v.put8(e, 101)
+        v.put8(e + 1, if point < 0 { 45 } else { 43 })
+        v.put8(e + 2, (48 + p / 100).to_u8())
+        v.put8(e + 3, (48 + p / 10 % 10).to_u8())
+        v.put8(e + 4, (48 + p % 10).to_u8())
+        if Runes.read_real(marrow.addr(v.base + 64), .None) == size { break }
+    }
+    let n: u64 = 17
+    while n > 1 && (v.get8(n - 1) == 48 || v.get8(n - 1) == 0) { n -= 1 }
+    if (plain && (size >= 10_000_000_000_000.0 || size < 0.000_000_000_000_1)) || (!plain && (size >= 10_000_000_000_000_000.0 || size < 0.000_1)) {
+        out.ink(v.get8(0).to_u16())
+        if n > 1 { out.ink(46) }
+        for i in 1..n { out.ink(v.get8(i).to_u16()) }
+        out.ink(101)
+        write_int(mut out, (point - 1).to_i64())
+    } else {
+        let whole_part = if point < 0 { 0 } else { point.to_u64() }
+        if whole_part == 0 { out.ink(48) }
+        for i in 0..whole_part { out.ink(if i < n { v.get8(i).to_u16() } else { 48 }) }
+        out.ink(46)
+        for _ in point..0 { out.ink(48) }
+        for i in whole_part..n { out.ink(v.get8(i).to_u16()) }
+        if n <= whole_part { out.ink(48) }
+    }
+    v.close()
+}
+
+/// Reads a whole text as a number with a fraction.
+@overflow(wrap)
+pub fn read_real(t: marrow.Vein, mut x: f64) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    // Only what people write as numbers: the C library also knows hexadecimal ones and words.
+    let some = false
+    let exponent = false
+    let i: u64 = 0
+    if t.len > 1000 { return false }
+    let v = marrow.Vein.open(1024)
+    let _ = v.grow(1002)
+    let ok = true
+    while i < t.len {
+        let c = t.get16(i)
+        if c >= 48 && c <= 57 { some = true } else if (c == 101 || c == 69) && some && !exponent {
+            exponent = true
+            some = false
+        } else if !(c == 46 && !exponent) && !((c == 43 || c == 45) && (i == 0 || t.get16(i - 2) == 101 || t.get16(i - 2) == 69)) { ok = false }
+        v.put8(i / 2, if c < 128 { c.to_u8() } else { 63 })
+        i += 2
+    }
+    if ok && some {
+        x = Runes.read_real(marrow.addr(v.base), marrow.addr(v.base + 1000 - 8))
+        // It has to have read all of it: not `1.2.3`.
+        ok = v.get64(1000 - 8) == v.base + t.len / 2
+    } else { ok = false }
+    v.close()
+    ok
+}
+
+/// Reads a whole text as a number without one.
+@overflow(wrap)
+pub fn read_int(t: marrow.Vein, base: u64, mut n: i64) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    let minus = t.len > 0 && t.get16(0) == 45
+    if t.len > 0 && (minus || t.get16(0) == 43) { i = 2 }
+    if i >= t.len { return false }
+    let most: u64 = if minus { 0x8000_0000_0000_0000 } else { 0x7FFF_FFFF_FFFF_FFFF }
+    let sum: u64 = 0
+    while i < t.len {
+        let c = t.get16(i).to_u64()
+        let d = if c >= 48 && c <= 57 { c - 48 } else if (c | 32) >= 97 && (c | 32) <= 122 { (c | 32) - 87 } else { 99 }
+        if d >= base || sum > (most - d) / base { return false }
+        sum = sum * base + d
+        i += 2
+    }
+    n = if minus { (0 - sum).to_i64() } else { sum.to_i64() }
+    true
+}
+
+/// How deep lists in lists are looked into.
+priv const DEEP: u32 = 96
+
+/// Writes a value as `print` shows it.
+@overflow(wrap)
+pub fn write_val(mut out: marrow.Vein, v: Val) needs { marrow.Win, std.Unsafe, Runes } {
+    let k = v.kind()
+    if k == TEXT { out.append(v.text()) } else if k == RUNE { put_letter(mut out, v.of.to_u32()) } else if k == VIEW { write_view(mut out, v) } else if k != NOTHING { write_plain(mut out, v, 0) }
+}
+
+/// A window as text: its title and whose it is.
+@overflow(wrap)
+priv fn write_view(mut out: marrow.Vein, v: Val) needs { marrow.Win, std.Unsafe, Runes } {
+    let r = v.room()
+    let app: u64 = 0
+    let title: u64 = 0
+    let i: u64 = 0
+    while i < r.len {
+        let name = val_at(r, i).text()
+        if marrow.is(name, "app") { app = r.base + i + 16 } else if marrow.is(name, "title") { title = r.base + i + 16 }
+        i += 32
+    }
+    if title != 0 { write_val(mut out, load(title)) }
+    out.write(" (")
+    if app != 0 { write_val(mut out, load(app)) }
+    out.ink(41)
+}
+
+/// Writes a value as it is shown within a list.
+@overflow(wrap)
+pub fn write_plain(mut out: marrow.Vein, v: Val, deep: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    let k = v.kind()
+    if deep > DEEP || out.len > MOST_TEXT {
+        out.write("...")
+        return
+    }
+    if k == NOTHING { out.write("()") } else if k == TRUTH { if v.of != 0 { out.write("true") } else { out.write("false") } } else if k == WHOLE { write_int(mut out, v.int()) } else if k == REAL { write_real(mut out, v.float(), deep == 0) } else if k == RUNE { put_letter(mut out, v.of.to_u32()) } else if k == TEXT { write_quoted(mut out, v.text()) } else if k == LIST {
+        out.ink(91)
+        for i in 0..v.count() {
+            if i > 0 { out.write(", ") }
+            write_plain(mut out, load(v.of + i * 16), deep + 1)
+        }
+        out.ink(93)
+    } else if k == CHART {
+        out.write("#{")
+        let r = v.room()
+        let i: u64 = 0
+        while i < r.len {
+            if i > 0 { out.write(", ") }
+            write_quoted(mut out, val_at(r, i).text())
+            out.write(": ")
+            write_plain(mut out, val_at(r, i + 16), deep + 1)
+            i += 32
+        }
+        out.ink(125)
+    } else if k == RITE {
+        out.write("Fn(")
+        out.append(load(v.of).text())
+        out.ink(41)
+    } else if k == SPAN || k == SPAN_TO {
+        let r = v.room()
+        write_int(mut out, r.get64(0).to_i64())
+        out.write("..")
+        if k == SPAN_TO { out.ink(61) }
+        write_int(mut out, r.get64(8).to_i64())
+    } else { write_kind(mut out, v) }
+}
+
+@overflow(wrap)
+priv fn write_quoted(mut out: marrow.Vein, t: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.ink(34)
+    let i: u64 = 0
+    while i < t.len {
+        let c = t.get16(i)
+        i += 2
+        if c == 34 || c == 92 {
+            out.ink(92)
+            out.ink(c)
+        } else if c == 10 { out.write("\\n") } else if c == 13 { out.write("\\r") } else if c == 9 { out.write("\\t") } else if c == 0 { out.write("\\0") } else if c < 32 || (c >= 127 && c < 160) {
+            out.write("\\u{")
+            if c >= 16 { out.ink(hex(c >> 4)) }
+            out.ink(hex(c & 15))
+            out.ink(125)
+        } else { out.ink(c) }
+    }
+    out.ink(34)
+}
+
+@overflow(wrap)
+pub fn hex(d: u16) -> u16 { if d < 10 { 48 + d } else { 87 + d } }
+
+// Comparing.
+
+/// Whether two numbers are as good as equal.
+@overflow(wrap)
+pub fn close_to(x: f64, y: f64) -> bool {
+    let most = if x * y == 0.0 { 1.0 } else { std.f64.max(std.f64.abs(x), std.f64.abs(y)) }
+    // The same endless number twice has no distance.
+    x == y || std.f64.abs(x - y) / most <= std.f64.EPSILON
+}
+
+@overflow(wrap)
+pub fn alike(a: Val, b: Val, deep: u32) -> bool needs { std.Unsafe } {
+    let k = a.kind()
+    let l = b.kind()
+    if k == l {
+        if k <= WHOLE || k == RUNE || k == MOMENT { return a.of == b.of }
+        if k == REAL { return close_to(a.float(), b.float()) }
+        if k == TEXT { return order_text(a.text(), b.text()) == 0 }
+        if a.of == b.of { return true }
+        if deep > DEEP { return false }
+        if k == LIST || k == CHART {
+            let v = a.room()
+            let w = b.room()
+            if v.len != w.len { return false }
+            let i: u64 = 0
+            while i < v.len {
+                if !alike(val_at(v, i), val_at(w, i), deep + 1) { return false }
+                i += 16
+            }
+            return true
+        }
+        if k >= SPAN && k <= STEPS { return a.room().get64(0) == b.room().get64(0) && a.room().get64(8) == b.room().get64(8) }
+        return false
+    }
+    if (k == WHOLE && l == REAL) || (k == REAL && l == WHOLE) { return close_to(a.float(), b.float()) }
+    if k == RUNE && l == TEXT { return is_letter(b.text(), a.of.to_u32()) }
+    if k == TEXT && l == RUNE { return is_letter(a.text(), b.of.to_u32()) }
+    false
+}
+
+/// Whether a text is just this letter.
+@overflow(wrap)
+priv fn is_letter(t: marrow.Vein, c: u32) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    t.len > 0 && letter(t, mut at) == c && at == t.len
+}

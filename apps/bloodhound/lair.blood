@@ -1,0 +1,291 @@
+/// Where the services live: sets them up to start with Windows, one for each drive, and takes them away again.
+namespace bloodhound
+
+pub extern service Lair {
+    fn copy_file(from: Option<marrow.Addr>, to: Option<marrow.Addr>, only_new: i32) -> i32 = "CopyFileW"
+    fn nap(ms: u32) = "Sleep"
+}
+
+/// The start of a task's name, before the drive's letter.
+priv const TASK: str = "bloodhound-"
+
+/// The folder for the program: only administrators can write there, as what runs with the system's rights needs.
+@overflow(wrap)
+priv fn home() -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = litany.stronghold()
+    if v.len > 0 { v.write("\\Nosferatile") }
+    v
+}
+
+/// Windows' own file for a drive's task. Only administrators can read it.
+@overflow(wrap)
+priv fn task_file(drive: u8) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(1024)
+    v.len = marrow.Win.windows_folder(marrow.addr(v.base), 260).to_u64() * 2
+    v.write("\\System32\\Tasks\\")
+    v.write(TASK)
+    v.ink(drive.to_u16())
+    v
+}
+
+/// Whether somebody turned a drive's task off. It stays off then, also when it is set up anew.
+@overflow(wrap)
+priv fn switched_off(drive: u8) -> bool needs { marrow.Win, std.Unsafe } {
+    let path = task_file(drive)
+    let file = marrow.Win.create_file(path.sealed(), 0x8000_0000, 7, .None, 3, 0, 0)
+    path.close()
+    if file == std.u64.MAX { return false }
+    let v = marrow.Vein.open(131_072)
+    let _ = v.grow(65_536)
+    let got: u32 = 0
+    let _ = marrow.Win.read_some(marrow.addr(file), marrow.addr(v.base), 65_536, mut got, .None)
+    let _ = marrow.Win.close(file)
+    v.len = got.to_u64()
+    // Triggers can be off too; the task's own switch is among its settings, which come after them.
+    let off = off_in(v)
+    v.close()
+    off
+}
+
+@overflow(wrap)
+priv fn off_in(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < v.len && !marrow.starts(v.window(at, v.len - at), "<settings>") { at += 2 }
+    marrow.holds(v.window(at, v.len - at), "<enabled>false<")
+}
+
+/// The task for a drive, as Windows wants it told.
+@overflow(wrap)
+priv fn write_task(mut out: marrow.Vein, drive: u8, program: marrow.Vein, sid: marrow.Vein, on: bool) needs { marrow.Win, std.Unsafe } {
+    out.ink(0xFEFF)
+    out.write("<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n")
+    out.write("<Triggers><BootTrigger/></Triggers>\n<Principals><Principal id=\"A\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\n<Settings>")
+    out.write("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>")
+    out.write("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>")
+    if on { out.write("<Enabled>true</Enabled>") } else { out.write("<Enabled>false</Enabled>") }
+    out.write("</Settings>\n<Actions Context=\"A\"><Exec><Command>\"")
+    for i in 0..program.len / 2 {
+        let c = program.get16(i * 2)
+        // The only one of these a path can hold that means something else in XML.
+        if c == 38 { out.write("&amp;") } else { out.ink(c) }
+    }
+    out.write("\"</Command><Arguments>-d ")
+    out.ink(drive.to_u16())
+    out.write(" --serve --allow ")
+    out.append(sid)
+    out.write("</Arguments></Exec></Actions>\n</Task>\n")
+}
+
+/// Has Windows' own tool do something with a drive's task. Returns its exit code.
+@overflow(wrap)
+priv fn bid(what: str, drive: u8, more: marrow.Vein, dry: bool, mut out: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let line = marrow.Vein.open(131_072)
+    let _ = line.grow(1024)
+    line.len = marrow.Win.windows_folder(marrow.addr(line.base), 260).to_u64() * 2
+    line.write("\\System32\\schtasks.exe /")
+    line.write(what)
+    line.write(" /tn ")
+    line.write(TASK)
+    line.ink(drive.to_u16())
+    line.append(more)
+    let code: u32 = 0
+    if dry {
+        out.append(line)
+        out.ink(10)
+    } else { code = marrow.launch(line, 0x0800_0000, 60_000) }
+    line.close()
+    code
+}
+
+@overflow(wrap)
+priv fn letter(d: u8) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(256)
+    v.ink(d.to_u16())
+    v
+}
+
+/// Whether a service can keep an index of this drive.
+@overflow(wrap)
+priv fn fit(drive: u8) -> bool needs { marrow.Win, std.Unsafe, Pipe } {
+    if !fixed(drive) { return false }
+    let root = letter(drive)
+    root.write(":\\")
+    let kind = marrow.Vein.open(256)
+    let _ = kind.grow(64)
+    let ok = marrow.Win.volume(root.sealed(), .None, 0, .None, .None, .None, marrow.addr(kind.base), 16) != 0 && kind.get16(0) == 78 && kind.get16(2) == 84 && kind.get16(4) == 70 && kind.get16(6) == 83
+    root.close()
+    kind.close()
+    ok
+}
+
+/// Copies the program to where it is safe and has a service started for each drive, now and with Windows. `who` may
+/// ask them: whoever runs this, unless told otherwise.
+@overflow(wrap)
+priv fn settle_in(who: marrow.Vein, dry: bool, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Pipe, Lair, litany.Choir } {
+    let words = litany.Litany.open()
+    let sid = who
+    if sid.len == 0 {
+        sid = marrow.Vein.open(512)
+        marrow.write_own_sid(mut sid)
+    }
+    let folder = home()
+    if sid.len == 0 || folder.len == 0 {
+        words.tell(mut out, "Windows does not say who runs this or where programs belong.")
+        out.ink(10)
+        out.spill(-12)
+        return 1
+    }
+    let to = marrow.Vein.open(65_536)
+    to.append(folder)
+    to.write("\\bloodhound.exe")
+    let me = marrow.Vein.open(65_536)
+    let _ = me.grow(65_000)
+    me.len = marrow.Win.program_path(0, marrow.addr(me.base), 32_500).to_u64() * 2
+    let none = marrow.Vein.over(0, 0)
+    let any = false
+    for d in 65..91u8 {
+        if !fit(d) { continue }
+        any = true
+        // An older one of ours has the program open.
+        if dry || marrow.Win.attributes(task_file(d).sealed()) != std.u32.MAX { let _ = bid("end", d, none, dry, mut out) }
+    }
+    if !any {
+        words.tell(mut out, "no fixed NTFS drives found")
+        out.ink(10)
+        out.spill(-12)
+        return 1
+    }
+    if !dry {
+        let _ = marrow.Win.make_folder(folder.sealed(), .None)
+        let code: u32 = 0
+        if !marrow.same(me, to) {
+            // A service that was just ended takes a moment to let go.
+            for _ in 0..30u32 {
+                if Lair.copy_file(me.sealed(), to.sealed(), 0) != 0 {
+                    code = 0
+                    break
+                }
+                code = marrow.Win.last_error()
+                Lair.nap(100)
+            }
+        }
+        if code != 0 {
+            let n = marrow.Vein.open(64)
+            n.write_u64(code.to_u64())
+            words.chant(mut out, "copy to {0}: (error {1})", to, n)
+            out.ink(10)
+            out.spill(-12)
+            return 1
+        }
+    } else {
+        out.append(me)
+        out.write(" -> ")
+        out.append(to)
+        out.ink(10)
+    }
+    let on = marrow.Vein.open(256)
+    let off = marrow.Vein.open(256)
+    let bad = false
+    let plan = marrow.Vein.open(65_536)
+    plan.append(folder)
+    plan.write("\\task.xml")
+    let more = marrow.Vein.open(65_536)
+    more.write(" /xml \"")
+    more.append(plan)
+    more.write("\" /f")
+    let task = marrow.Vein.open(131_072)
+    for d in 65..91u8 {
+        if !fit(d) { continue }
+        let resting = switched_off(d)
+        task.len = 0
+        write_task(mut task, d, to, sid, !resting)
+        let code: u32 = 0
+        if dry { out.append(task.window(2, task.len - 2)) } else {
+            let file = marrow.Win.create_file(plan.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+            let sent: u32 = 0
+            if file == std.u64.MAX || marrow.Win.write_file(marrow.addr(file), marrow.addr(task.base), task.len.to_u32(), mut sent, .None) == 0 { code = marrow.Win.last_error() }
+            if file != std.u64.MAX { let _ = marrow.Win.close(file) }
+        }
+        if code == 0 { code = bid("create", d, more, dry, mut out) }
+        if code == 0 && !resting { code = bid("run", d, none, dry, mut out) }
+        if code != 0 {
+            let n = marrow.Vein.open(64)
+            n.write_u64(code.to_u64())
+            words.chant(mut out, "could not set up the service for drive {0}: (error {1})", letter(d), n)
+            out.ink(10)
+            bad = true
+            continue
+        }
+        if resting { add_letter(mut off, d) } else { add_letter(mut on, d) }
+    }
+    if !dry { let _ = marrow.Win.remove_file(plan.sealed()) }
+    if !dry && on.len > 0 {
+        words.chant(mut out, "installed to {0} for {1} and started; runs at every boot. Query with: bloodhound <term>", to, on)
+        out.ink(10)
+    }
+    if off.len > 0 {
+        words.chant(mut out, "kept disabled: {0}", off, off)
+        out.ink(10)
+    }
+    out.spill(-11)
+    if bad { 1 } else { 0 }
+}
+
+@overflow(wrap)
+priv fn add_letter(mut v: marrow.Vein, d: u8) needs { marrow.Win, std.Unsafe } {
+    if v.len > 0 { v.ink(32) }
+    v.ink(d.to_u16())
+    v.ink(58)
+}
+
+/// Ends the services and takes away their tasks and the copy of the program. Nothing else is touched.
+@overflow(wrap)
+priv fn move_out(dry: bool, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Pipe, Lair, litany.Choir } {
+    let words = litany.Litany.open()
+    let none = marrow.Vein.over(0, 0)
+    let yes = marrow.Vein.open(64)
+    yes.write(" /f")
+    let bad = false
+    for d in 65..91u8 {
+        // Also for drives that are gone.
+        if marrow.Win.attributes(task_file(d).sealed()) == std.u32.MAX { continue }
+        let _ = bid("end", d, none, dry, mut out)
+        let code = bid("delete", d, yes, dry, mut out)
+        if code != 0 {
+            let n = marrow.Vein.open(64)
+            n.write_u64(code.to_u64())
+            words.chant(mut out, "could not remove the service for drive {0}: (error {1})", letter(d), n)
+            out.ink(10)
+            bad = true
+        }
+    }
+    let folder = home()
+    let to = marrow.Vein.open(65_536)
+    to.append(folder)
+    to.write("\\bloodhound.exe")
+    if dry {
+        out.append(to)
+        out.write(" -> \n")
+    } else if folder.len > 0 && !bad && marrow.Win.attributes(to.sealed()) != std.u32.MAX {
+        let code: u32 = 0
+        for _ in 0..30u32 {
+            code = if marrow.Win.remove_file(to.sealed()) != 0 { 0 } else { marrow.Win.last_error() }
+            if code == 0 { break }
+            Lair.nap(100)
+        }
+        if code != 0 {
+            words.chant(mut out, "could not remove: {0}", to, to)
+            out.ink(10)
+            bad = true
+        }
+        // Only goes if nothing else is in it.
+        let _ = marrow.Win.remove_folder(folder.sealed())
+    }
+    if !dry && !bad {
+        words.tell(mut out, "uninstalled")
+        out.ink(10)
+    }
+    out.spill(-11)
+    if bad { 1 } else { 0 }
+}

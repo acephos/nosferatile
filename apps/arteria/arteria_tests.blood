@@ -1,0 +1,80 @@
+namespace arteria
+
+/// Lays out tiles of these sizes in a room and checks that they fill it exactly once.
+priv fn fills(sizes: [u64], w: u32, h: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let tiles = marrow.Vein.open(65_536)
+    let sum: u64 = 0
+    for i in 0..sizes.len() {
+        let t = tiles.grow(TILE)
+        tiles.put64(t + 16, sizes[i])
+        sum += sizes[i]
+    }
+    squarify(tiles, Room { x: 0.0, y: 0.0, w: w.to_f64(), h: h.to_f64() }, sum)
+    let covered: u64 = 0
+    let t: u64 = 0
+    while t < tiles.len {
+        let x = tiles.get32(t)
+        let y = tiles.get32(t + 4)
+        let r = tiles.get32(t + 8)
+        let d = tiles.get32(t + 12)
+        if r < x || d < y || r > w || d > h { return false }
+        covered += ((r - x) * (d - y)).to_u64()
+        t += TILE
+    }
+    covered == (w * h).to_u64()
+}
+
+test "tiles fill their room without gaps or overlaps" {
+    provide { std.Unsafe, marrow.Win } {
+        assert fills([6u64, 6, 4, 3, 2, 2, 1], 600, 400)
+        assert fills([1u64], 97, 13)
+        assert fills([1000u64, 1, 1, 1], 1264, 678)
+        assert fills([5u64, 5, 5, 5, 5, 5, 5, 5, 5, 5], 333, 777)
+    }
+}
+
+test "the first row matches the published example" {
+    provide { std.Unsafe, marrow.Win } {
+        let tiles = marrow.Vein.open(4096)
+        for x in [6u64, 6, 4, 3, 2, 2, 1] {
+            let t = tiles.grow(TILE)
+            tiles.put64(t + 16, x)
+        }
+        squarify(tiles, Room { x: 0.0, y: 0.0, w: 600.0, h: 400.0 }, 24)
+        assert tiles.get32(8) == 300 && tiles.get32(12) == 200
+        assert tiles.get32(TILE + 4) == 200 && tiles.get32(TILE + 12) == 400
+        assert tiles.get32(TILE * 2) == 300
+    }
+}
+
+test "a point finds its tile" {
+    provide { std.Unsafe, marrow.Win } {
+        let tiles = marrow.Vein.open(4096)
+        for x in [2u64, 1] {
+            let t = tiles.grow(TILE)
+            tiles.put64(t + 16, x)
+        }
+        squarify(tiles, Room { x: 10.0, y: 10.0, w: 300.0, h: 100.0 }, 3)
+        assert tile_at(tiles, 10, 10) == 0
+        assert tile_at(tiles, 209, 109) == 0
+        assert tile_at(tiles, 210, 50) == TILE
+        assert tile_at(tiles, 9, 50) == tiles.len
+        assert tile_at(tiles, 310, 50) == tiles.len
+        assert tile_at(tiles, -5, 50) == tiles.len
+    }
+}
+
+test "colours go by name or ending" {
+    provide { std.Unsafe, marrow.Win } {
+        let a = marrow.Vein.open(256)
+        let b = marrow.Vein.open(256)
+        a.write("One.DLL")
+        b.write("two.dll")
+        assert seed_of(a, true) == seed_of(b, true)
+        assert seed_of(a, false) != seed_of(b, false)
+        for s in 0..1000u32 {
+            let c = hue(s * 7919, false)
+            assert (c & 255) >= 66 && (c & 255) <= 91 && (c >> 8 & 255) >= 66 && (c >> 8 & 255) <= 91 && c >> 16 >= 66 && c >> 16 <= 91
+        }
+    }
+}

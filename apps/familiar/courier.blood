@@ -1,0 +1,105 @@
+/// Fetches something from the web with what Windows has for it, over HTTPS alone.
+namespace familiar
+
+pub extern service Ravens {
+    fn wake(name: Option<marrow.Addr>, how: u32, proxy: u64, around: u64, flags: u32) -> u64 = "WinHttpOpen"
+    fn fly(s: u64, host: Option<marrow.Addr>, port: u16, zero: u32) -> u64 = "WinHttpConnect"
+    fn ask(c: u64, verb: u64, path: Option<marrow.Addr>, version: u64, from: u64, kinds: u64, flags: u32) -> u64 = "WinHttpOpenRequest"
+    fn send(r: u64, heads: u64, len: u32, body: u64, body_len: u32, all: u32, context: u64) -> i32 = "WinHttpSendRequest"
+    fn wait(r: u64, zero: u64) -> i32 = "WinHttpReceiveResponse"
+    fn answer(r: u64, what: u32, name: u64, into: Option<marrow.Addr>, mut len: u32, index: u64) -> i32 = "WinHttpQueryHeaders"
+    fn take(r: u64, into: Option<marrow.Addr>, len: u32, mut got: u32) -> i32 = "WinHttpReadData"
+    fn set(h: u64, what: u32, mut x: u32, len: u32) -> i32 = "WinHttpSetOption"
+    fn patience(h: u64, name: i32, reach: i32, send: i32, get: i32) -> i32 = "WinHttpSetTimeouts"
+    fn sleep(h: u64) -> i32 = "WinHttpCloseHandle"
+    fn way(into: Option<marrow.Addr>) -> i32 = "WinHttpGetIEProxyConfigForCurrentUser"
+}
+
+/// Appends the bytes at a `https://` address. `false` when that didn't work within so many seconds, or gave more than
+/// `most`. `follow` goes where the address sends it, though never to one without encryption.
+@overflow(wrap)
+pub fn fetch(url: marrow.Vein, follow: bool, seconds: u64, most: u64, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Servants, Limbs } {
+    if !marrow.starts(url, "https://") { return false }
+    let rest = url.window(16, url.len - 16)
+    let who = host_in(rest)
+    if who.len == 0 { return false }
+    let end: u64 = 0
+    while end < rest.len && rest.get16(end) != 47 && rest.get16(end) != 63 && rest.get16(end) != 35 { end += 2 }
+    let port: u32 = 0
+    let i = who.len + 2
+    while i < end {
+        port = std.num.min(port * 10 + (rest.get16(i) - 48).to_u32(), 65_536)
+        i += 2
+    }
+    if port > 65_535 { return false }
+    let host = marrow.Vein.open(who.len + 64)
+    host.append(who)
+    let path = marrow.Vein.open(rest.len + 64)
+    if end == rest.len || rest.get16(end) != 47 { path.ink(47) }
+    path.append(rest.window(end, first_of(rest.window(end, rest.len - end), 35)))
+    let until = Servants.clock() + seconds * 1000
+    let s = rouse()
+    let c = if s != 0 { Ravens.fly(s, host.sealed(), if port == 0 { 443 } else { port.to_u16() }, 0) } else { 0 }
+    let r = if c != 0 { Ravens.ask(c, 0, path.sealed(), 0, 0, 0, 0x80_0000) } else { 0 }
+    let ok = false
+    if r != 0 {
+        let ms = (seconds * 1000).to_i32()
+        let _ = Ravens.patience(r, ms, ms, ms, ms)
+        // No cookies, no signing in on its own, and unless asked no other address.
+        let none: u32 = if follow { 5 } else { 7 }
+        let _ = Ravens.set(r, 63, mut none, 4)
+        let code = marrow.Vein.open(64)
+        let _ = code.grow(16)
+        let len: u32 = 4
+        ok = Ravens.send(r, 0, 0, 0, 0, 0, 0) != 0 && Ravens.wait(r, 0) != 0 && Ravens.answer(r, 0x2000_0013, 0, marrow.addr(code.base), mut len, 0) != 0 && code.get32(0) >= 200 && code.get32(0) < 300
+        code.close()
+        let from = out.len
+        while ok {
+            let at = out.grow(65_536)
+            let got: u32 = 0
+            ok = Ravens.take(r, marrow.addr(out.base + at), 65_536, mut got) != 0
+            out.len = at + got.to_u64()
+            if got == 0 { break }
+            if Servants.clock() > until || out.len - from > most { ok = false }
+        }
+    }
+    if r != 0 { let _ = Ravens.sleep(r) }
+    if c != 0 { let _ = Ravens.sleep(c) }
+    if s != 0 { let _ = Ravens.sleep(s) }
+    host.close()
+    path.close()
+    ok
+}
+
+/// Opens a session that goes the way that was set in Windows, or in the variables that `curl` reads.
+@overflow(wrap)
+priv fn rouse() -> u64 needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Limbs } {
+    let name = marrow.Vein.open(128)
+    // Some hosts only answer programs with plain text.
+    name.write("curl/8 (Nosferatile)")
+    let _ = name.sealed()
+    let set = litany.whereabouts("HTTPS_PROXY")
+    if set.len == 0 {
+        set.close()
+        set = litany.whereabouts("ALL_PROXY")
+    }
+    let s: u64 = 0
+    if set.len > 0 && !marrow.starts(set, "socks") {
+        let v = if marrow.starts(set, "http://") { set.window(14, set.len - 14) } else { set }
+        while v.len > 0 && v.get16(v.len - 2) == 47 { v.len -= 2 }
+        v.put16(v.len, 0)
+        s = Ravens.wake(marrow.addr(name.base), 3, v.base, 0, 0)
+    } else {
+        let w = marrow.Vein.open(64)
+        let _ = w.grow(32)
+        for i in 0..4u64 { w.put64(i * 8, 0) }
+        let _ = Ravens.way(marrow.addr(w.base))
+        // A proxy with exceptions, or a script that knows, or straight ahead.
+        s = if w.get64(16) != 0 { Ravens.wake(marrow.addr(name.base), 3, w.get64(16), w.get64(24), 0) } else if w.get64(8) != 0 || w.get32(0) != 0 { Ravens.wake(marrow.addr(name.base), 4, 0, 0, 0) } else { Ravens.wake(marrow.addr(name.base), 1, 0, 0, 0) }
+        for i in 1..4u64 { if w.get64(i * 8) != 0 { let _ = Limbs.unshare(w.get64(i * 8)) } }
+        w.close()
+    }
+    set.close()
+    name.close()
+    s
+}

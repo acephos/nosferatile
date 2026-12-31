@@ -1,0 +1,963 @@
+/// The windows besides the search: the store for mods, the one for apps, and the one for reports. Each lives in a thread
+/// of its own, so that a question in one of them keeps nobody else waiting, and is gone from memory once it is closed.
+/// All sizes here are for a screen without magnification.
+namespace familiar
+
+@derive(Copy)
+pub struct Parlour {
+    home: u64
+    window: u64
+    main: u64
+    master: u32
+    kind: u32
+    dpi: i32
+    words: litany.Litany
+    flesh: visage.Flesh
+    fonts: marrow.Vein
+    looks: u32
+    veil: visage.Veil
+    rect: marrow.Vein
+    scratch: marrow.Vein
+    /// The parcel that the lists came in, or 0, and what is made of it.
+    stock: u64
+    wares: Wares
+    /// Which of them to show, as u64.
+    view: marrow.Vein
+    state: u32
+    tab: u32
+    typed: marrow.Vein
+    half: u16
+    scroll: i32
+    hot: u32
+    /// Where the bar is held, below its upper end, or -1.
+    grab: i32
+    wheel: i32
+    finger: i32
+    /// The file or the app that is being fetched, and what there is to say of the last one.
+    busy: marrow.Vein
+    said: marrow.Vein
+    /// What kind of report it is, and the fields for its title and text.
+    plaint: u32
+    title: u64
+    about: u64
+}
+
+/// A part of the window.
+@derive(Copy)
+pub struct Pane { pub x: i32, pub y: i32, pub r: i32, pub d: i32 }
+
+priv const NO_PANE: Pane = Pane { x: 0, y: 0, r: 0, d: 0 }
+
+@inline(always)
+@overflow(wrap)
+pub fn Pane.holds(p: Pane, x: i32, y: i32) -> bool { x >= p.x && x < p.r && y >= p.y && y < p.d }
+
+// How far the lists are.
+priv const COMING: u32 = 0
+priv const HERE: u32 = 1
+priv const FAILED: u32 = 2
+
+// What can be under the pointer. The lower half says which one.
+priv const ON_NONE: u32 = 0
+priv const ON_CLOSE: u32 = 0x1_0000
+priv const ON_MIN: u32 = 0x2_0000
+priv const ON_SEARCH: u32 = 0x3_0000
+priv const ON_TAB: u32 = 0x4_0000
+priv const ON_RETRY: u32 = 0x5_0000
+priv const ON_FOLDER: u32 = 0x6_0000
+priv const ON_HOWTO: u32 = 0x7_0000
+priv const ON_NEW: u32 = 0x8_0000
+priv const ON_ISSUE: u32 = 0x9_0000
+priv const ON_SUBMIT: u32 = 0xA_0000
+priv const ON_KIND: u32 = 0xB_0000
+priv const ON_CARD: u32 = 0xC_0000
+priv const ON_BUTTON: u32 = 0xD_0000
+priv const ON_LOG: u32 = 0xE_0000
+priv const ON_TUNE: u32 = 0xF_0000
+
+priv const BROW: i32 = 44
+priv const SOLE: i32 = 54
+
+/// A window that is there already is wanted again.
+priv const COME: u32 = 0x8044
+/// The report is done.
+priv const SEND: u32 = 0x8045
+
+/// How long the lists stay good, in milliseconds.
+priv const GOOD_FOR: u64 = 600_000
+
+// What a parlour of each kind measures.
+@overflow(wrap)
+pub fn Parlour.wide(p: Parlour) -> i32 { if p.kind == S_MODS { 940 } else if p.kind == S_APPS { 760 } else { 520 } }
+@overflow(wrap)
+pub fn Parlour.high(p: Parlour) -> i32 { if p.kind == S_MODS { 700 } else if p.kind == S_APPS { 560 } else { 460 } }
+@overflow(wrap)
+pub fn Parlour.side(p: Parlour) -> i32 { if p.kind == S_MODS { 32 } else { 24 } }
+/// Where the cards begin, and where they end.
+@overflow(wrap)
+pub fn Parlour.shelf(p: Parlour) -> i32 { if p.kind == S_MODS { 186 } else { 118 } }
+@overflow(wrap)
+pub fn Parlour.ground(p: Parlour) -> i32 { p.high() - SOLE }
+@overflow(wrap)
+pub fn Parlour.card_high(p: Parlour) -> i32 { if p.kind == S_MODS { 166 } else { 132 } }
+@overflow(wrap)
+pub fn Parlour.gap(p: Parlour) -> i32 { if p.kind == S_MODS { 16 } else { 14 } }
+
+@inline(always)
+@overflow(wrap)
+pub fn Parlour.px(p: Parlour, n: i32) -> i32 { (n * p.dpi + 48) / 96 }
+
+@overflow(wrap)
+pub fn Parlour.save(p: Parlour) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Parlour>(p.home).write(p) }
+@overflow(wrap)
+pub fn Parlour.load(mut p: Parlour) needs { std.Unsafe } { p = std.ffi.Ptr.from_raw<Parlour>(p.home).read() }
+@overflow(wrap)
+pub fn Parlour.spoil(p: Parlour) needs { visage.Gui } { let _ = visage.Gui.spoil(p.window, .None, 0) }
+
+@overflow(wrap)
+pub fn Parlour.shown(p: Parlour) -> u64 { p.view.len / 8 }
+@overflow(wrap)
+pub fn Parlour.ware(p: Parlour, k: u64) -> u64 needs { std.Unsafe } { p.view.get64(k * 8) }
+
+@overflow(wrap)
+pub fn Parlour.card(p: Parlour, k: i32) -> Pane {
+    let w = (p.wide() - 2 * p.side() - p.gap()) / 2
+    let x = p.side() + k % 2 * (w + p.gap())
+    let y = p.shelf() + k / 2 * (p.card_high() + p.gap()) - p.scroll
+    Pane { x, y, r: x + w, d: y + p.card_high() }
+}
+
+/// Where something is, whether it is there or not.
+@overflow(wrap)
+pub fn Parlour.pane(p: Parlour, what: u32) -> Pane {
+    let k = (what & 0xFFFF).to_i32()
+    let h = what & 0xFFFF_0000
+    let w = p.wide()
+    let foot = p.high() - SOLE + 8
+    let side = p.side()
+    if h == ON_CLOSE { return Pane { x: w - 46, y: 0, r: w, d: BROW } }
+    if h == ON_MIN { return Pane { x: w - 92, y: 0, r: w - 46, d: BROW } }
+    if h == ON_SEARCH { return Pane { x: if p.kind == S_MODS { w - side - 280 } else { side }, y: 62, r: w - side, d: 102 } }
+    if h == ON_TAB { return Pane { x: side + k * 178, y: 130, r: side + k * 178 + 168, d: 166 } }
+    if h == ON_RETRY { return Pane { x: w / 2 - 88, y: p.shelf() + 126, r: w / 2 + 88, d: p.shelf() + 162 } }
+    if h == ON_FOLDER { return Pane { x: side - 6, y: foot, r: side + 160, d: foot + 38 } }
+    if h == ON_HOWTO { return Pane { x: side + 172, y: foot, r: side + 380, d: foot + 38 } }
+    if h == ON_NEW { return Pane { x: side + 392, y: foot, r: side + 560, d: foot + 38 } }
+    if h == ON_ISSUE { return if p.kind == S_MODS { Pane { x: side + 572, y: foot, r: side + 760, d: foot + 38 } } else { Pane { x: side - 6, y: foot, r: side + 190, d: foot + 38 } } }
+    if h == ON_SUBMIT { return Pane { x: 24, y: 382, r: 170, d: 416 } }
+    if h == ON_KIND { return Pane { x: 24 + k * 120, y: 62, r: 24 + k * 120 + 110, d: 94 } }
+    if h < ON_CARD { return NO_PANE }
+    let c = p.card(k)
+    if h == ON_CARD { return c }
+    let b = if p.kind == S_MODS { Pane { x: c.r - 146, y: c.d - 52, r: c.r - 18, d: c.d - 18 } } else { Pane { x: c.r - 142, y: c.d - 48, r: c.r - 16, d: c.d - 16 } }
+    if h == ON_BUTTON { return b }
+    let n: i32 = if h == ON_LOG { 0 } else { 1 }
+    Pane { x: b.x - 44 - n * 44, y: b.y, r: b.x - 10 - n * 44, d: b.d }
+}
+
+/// Whether an installed mod is a script: only those have a log and settings.
+@overflow(wrap)
+pub fn Parlour.scripted(p: Parlour, i: u64) -> bool needs { std.Unsafe } { p.kind == S_MODS && (p.wares.flags(i) & (INSTALLED | BY_HAND)) == INSTALLED && marrow.ends(p.wares.text(i, W_FILE), ".rhai") }
+
+/// What is at a place, in pixels.
+@overflow(wrap)
+pub fn Parlour.at(p: Parlour, px: i32, py: i32) -> u32 needs { std.Unsafe } {
+    let x = px * 96 / p.dpi
+    let y = py * 96 / p.dpi
+    for h in [ON_CLOSE, ON_MIN] { if p.pane(h).holds(x, y) { return h } }
+    if p.kind == S_PLAINT {
+        for i in 0..4u32 { if p.pane(ON_KIND | i).holds(x, y) { return ON_KIND | i } }
+        return if p.pane(ON_SUBMIT).holds(x, y) { ON_SUBMIT } else { ON_NONE }
+    }
+    for h in [ON_SEARCH, ON_ISSUE] { if p.pane(h).holds(x, y) { return h } }
+    if p.kind == S_MODS {
+        for h in [ON_TAB, ON_TAB | 1, ON_TAB | 2, ON_FOLDER, ON_HOWTO, ON_NEW] { if p.pane(h).holds(x, y) { return h } }
+    }
+    if p.state == FAILED && p.pane(ON_RETRY).holds(x, y) { return ON_RETRY }
+    if y < p.shelf() || y >= p.ground() { return ON_NONE }
+    for k in 0..p.shown().to_u32() {
+        if !p.pane(ON_CARD | k).holds(x, y) { continue }
+        let i = p.ware(k.to_u64())
+        if (p.wares.flags(i) & BY_HAND) == 0 && p.pane(ON_BUTTON | k).holds(x, y) { return ON_BUTTON | k }
+        if p.scripted(i) {
+            if p.pane(ON_LOG | k).holds(x, y) { return ON_LOG | k }
+            if (p.wares.flags(i) & TUNABLE) != 0 && p.pane(ON_TUNE | k).holds(x, y) { return ON_TUNE | k }
+        }
+        return ON_CARD | k
+    }
+    ON_NONE
+}
+
+// Scrolling.
+
+/// How far down the cards go.
+@overflow(wrap)
+pub fn Parlour.deep(p: Parlour) -> i32 {
+    let rows = ((p.shown() + 1) / 2).to_i32()
+    std.num.max(rows * (p.card_high() + p.gap()) - p.gap() + 8 - (p.ground() - p.shelf()), 0)
+}
+
+/// How much of them is there to see.
+@overflow(wrap)
+pub fn Parlour.span(p: Parlour) -> i32 { p.ground() - 8 - p.shelf() }
+
+/// How long the bar is, of `span`, and how far down.
+@overflow(wrap)
+pub fn bar_length(span: i32, deep: i32) -> i32 { std.num.max(span * span / std.num.max(span + deep, 1), 40) }
+@overflow(wrap)
+pub fn bar_place(span: i32, deep: i32, pos: i32) -> i32 { if deep == 0 { 0 } else { ((span - bar_length(span, deep)) * pos + deep / 2) / deep } }
+
+@overflow(wrap)
+pub fn Parlour.scroll_to(mut p: Parlour, to: i32) needs { std.Unsafe, visage.Gui } {
+    let now = std.num.max(std.num.min(to, p.deep()), 0)
+    if now == p.scroll { return }
+    p.scroll = now
+    // The pointer is on something else now.
+    p.look()
+    p.spoil()
+}
+
+/// Finds out what the pointer is on.
+@overflow(wrap)
+pub fn Parlour.look(mut p: Parlour) needs { std.Unsafe, visage.Gui } {
+    if p.hot == ON_NONE { return }
+    let at = marrow.addr(p.rect.base + FORM)
+    if visage.Gui.pointer(at) == 0 || visage.Gui.to_client(p.window, at) == 0 { return }
+    p.hot = p.at(p.rect.get32(FORM).to_i32(), p.rect.get32(FORM + 4).to_i32())
+}
+
+/// The left button went down. Whether that was about the bar.
+@overflow(wrap)
+pub fn Parlour.seize_bar(mut p: Parlour, x: i32, y: i32) needs { std.Unsafe, visage.Gui } {
+    let deep = p.deep()
+    let at = y * 96 / p.dpi - p.shelf()
+    if deep == 0 || x * 96 / p.dpi < p.wide() - 24 || at < 0 || at >= p.span() { return }
+    let top = bar_place(p.span(), deep, p.scroll)
+    if at < top { p.scroll_to(p.scroll - p.span() + p.step()) } else if at >= top + bar_length(p.span(), deep) { p.scroll_to(p.scroll + p.span() - p.step()) } else {
+        p.grab = at - top
+        p.save()
+        let _ = visage.Gui.capture(p.window)
+        p.load()
+    }
+}
+
+@overflow(wrap)
+pub fn Parlour.pull_bar(mut p: Parlour, y: i32) needs { std.Unsafe, visage.Gui } {
+    let deep = p.deep()
+    let free = std.num.max(p.span() - bar_length(p.span(), deep), 1)
+    p.scroll_to(((y * 96 / p.dpi - p.shelf() - p.grab) * deep + free / 2) / free)
+}
+
+@overflow(wrap)
+pub fn Parlour.step(p: Parlour) -> i32 { if p.kind == S_MODS { 70 } else { 60 } }
+
+// What there is.
+
+/// Chooses anew what to show.
+@overflow(wrap)
+pub fn Parlour.sift(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, Glyphs } {
+    if p.state == HERE { p.wares.choose(p.typed, p.tab, mut p.view) } else { p.view.len = 0 }
+    p.scroll = std.num.max(std.num.min(p.scroll, p.deep()), 0)
+    p.look()
+    p.spoil()
+}
+
+/// Asks for the lists, or takes those that are still good.
+@overflow(wrap)
+pub fn Parlour.stock_up(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands, Servants } {
+    if p.stock != 0 && Servants.clock() - parcel_at(p.stock).get64(TICKET) < GOOD_FOR {
+        p.count_up()
+        return
+    }
+    p.state = COMING
+    p.sift()
+    let none = marrow.Vein.over(0, 0)
+    let _ = send_off(parcel(STOCK_UP, p.kind, 0, none, none), p.window, p.master)
+}
+
+/// Lists all wares, and looks which of them are installed.
+@overflow(wrap)
+pub fn Parlour.count_up(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands } {
+    p.wares.close()
+    p.wares = Wares.new()
+    let box_ = parcel_at(p.stock)
+    p.state = HERE
+    if p.kind == S_APPS {
+        p.wares.read_apps(first_in(box_))
+        for i in 0..p.wares.count() {
+            if !app_name(p.wares.text(i, W_NAME)) { continue }
+            let v = berth(p.wares.text(i, W_NAME), "")
+            v.write("\\winrust.toml")
+            if marrow.Win.attributes(v.sealed()) != std.u32.MAX { p.wares.flag(i, INSTALLED, true) }
+            v.close()
+        }
+        p.sift()
+        return
+    }
+    p.wares.read_mods(first_in(box_))
+    if box_.get32(HOW) == 3 { p.wares.read_signed(second_in(box_)) }
+    let known = p.wares.count()
+    let folder = mods_folder()
+    let files = Flock.new()
+    if folder.len > 0 { read_folder(folder, mut files, false) }
+    let path = marrow.Vein.open(folder.len + 65_536)
+    for k in 0..files.count() {
+        let file = files.name(k)
+        let script = marrow.ends(file, ".rhai")
+        if !script && !marrow.ends(file, ".txt") { continue }
+        let found = false
+        for i in 0..known {
+            if marrow.same(p.wares.text(i, W_FILE), file) {
+                found = true
+                p.wares.flag(i, INSTALLED, true)
+                if script {
+                    let v = own_file_of(folder, file, "settings", "ini")
+                    if marrow.Win.attributes(v.sealed()) != std.u32.MAX { p.wares.flag(i, TUNABLE, true) }
+                    v.close()
+                }
+            }
+        }
+        if found { continue }
+        p.wares.start(BY_HAND | INSTALLED)
+        p.wares.say(W_FILE, file)
+        p.wares.say(W_NAME, file.window(0, file.len - (if script { 10 } else { 8 })))
+        if script {
+            path.len = 0
+            path.append(folder)
+            path.ink(92)
+            path.append(file)
+            let raw = read_hoard(path)
+            if raw.base != 0 {
+                let src = legible(raw)
+                let name = header(src, "name")
+                if name.len > 0 { p.wares.say(W_NAME, name) }
+                src.close()
+                raw.close()
+            }
+        }
+    }
+    path.close()
+    files.close()
+    folder.close()
+    p.sift()
+}
+
+/// A script's log or settings.
+@overflow(wrap)
+priv fn own_file_of(folder: marrow.Vein, file: marrow.Vein, kind: str, ending: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let q = Pact.new(file.window(0, file.len - 10), folder)
+    let v = q.own_file(kind, ending, false)
+    q.close()
+    v
+}
+
+/// The lists have come, or not.
+@overflow(wrap)
+pub fn Parlour.receive(mut p: Parlour, box_: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands, Servants } {
+    if box_.get32(HOW) == 0 {
+        box_.close()
+        p.state = FAILED
+        p.sift()
+        return
+    }
+    if p.stock != 0 { parcel_at(p.stock).close() }
+    p.stock = box_.base
+    box_.put64(TICKET, Servants.clock())
+    p.count_up()
+}
+
+/// Something was installed or removed: whoever keeps the mods should look again.
+@overflow(wrap)
+pub fn Parlour.stir_mods(p: Parlour, new: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } { hand_to(p.master, HAUNT, parcel(0, 0, 0, new, new.window(0, 0))) }
+
+// Questions.
+
+/// Asks, or says something, in front of the window.
+@overflow(wrap)
+pub fn Parlour.speak(mut p: Parlour, text: marrow.Vein, how: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let title = marrow.Vein.open(1024)
+    if p.kind == S_APPS { p.words.tell(mut title, "WinRust app store") } else { p.words.tell(mut title, "WinRust Search") }
+    p.save()
+    let r = visage.Gui.box_up(p.window, text.sealed(), title.sealed(), how | 0x5_0000)
+    p.load()
+    title.close()
+    r
+}
+
+priv const YES: i32 = 6
+
+/// A mod has been fetched: says what is wrong with it, or what it does, and puts it into the folder if that is fine.
+@overflow(wrap)
+pub fn Parlour.land(mut p: Parlour, box_: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands, visage.Brushes, Servants } {
+    p.busy.len = 0
+    p.spoil()
+    let how = box_.get32(HOW)
+    let file = first_in(box_)
+    let raw = second_in(box_)
+    let v = marrow.Vein.open(raw.len * 2 + 262_144)
+    if how == NOT_THERE { p.words.chant(mut v, "Could not download the mod {0}. Check the internet connection.", file, file) } else if how == CHANGED { p.words.chant(mut v, "The mod {0} changed after the moderator checked it and will not be installed.", file, file) } else if how == BROKEN { p.words.chant(mut v, "The mod {0} has an error:\n{1}", file, raw) }
+    if how != WELL {
+        let _ = p.speak(v, 0x10)
+        v.close()
+        box_.close()
+        return
+    }
+    let checked = false
+    for i in 0..p.wares.count() { if equal(p.wares.text(i, W_FILE), file) && (p.wares.flags(i) & CHECKED) != 0 { checked = true } }
+    let lines = marrow.Vein.open(raw.len * 2 + 262_144)
+    let text = !marrow.ends(file, ".rhai")
+    if text { read_lines(raw, mut lines) }
+    p.words.chant(mut v, "Install the mod {0}?", file, file)
+    v.write("\n\n")
+    if checked {
+        p.words.tell(mut v, "✓ Checked by a WinRust moderator")
+    } else {
+        p.words.tell(mut v, "⚠ Not checked by a moderator: install only if you trust the author")
+    }
+    v.write("\n\n")
+    if text { p.write_lines(lines, mut v) } else {
+        let src = legible(raw)
+        p.write_script(src, mut v)
+        src.close()
+    }
+    if p.speak(v, if checked { 0x24 } else { 0x34 }) == YES {
+        v.len = 0
+        if text && lines.len == 0 {
+            v.append(file)
+            v.write(": ")
+            p.words.tell(mut v, "not a mod")
+        } else {
+            let path = open_ground()
+            path.ink(92)
+            path.append(file)
+            if !enshrine(path, raw) { write_error(marrow.Win.last_error(), mut v) } else { p.stir_mods(lines) }
+            path.close()
+        }
+        if v.len > 0 { let _ = p.speak(v, 0x10) }
+        p.recount()
+    }
+    lines.close()
+    v.close()
+    box_.close()
+}
+
+/// The mods' folder, which is there afterwards.
+@overflow(wrap)
+pub fn open_ground() -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.whereabouts("APPDATA")
+    v.write("\\WinRust")
+    let _ = marrow.Win.make_folder(v.sealed(), .None)
+    v.write("\\mods")
+    let _ = marrow.Win.make_folder(v.sealed(), .None)
+    v
+}
+
+@overflow(wrap)
+pub fn Parlour.recount(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands } { if p.stock != 0 && p.state == HERE { p.count_up() } }
+
+/// What a mod that is only text will run.
+@overflow(wrap)
+pub fn Parlour.write_lines(p: Parlour, lines: marrow.Vein, mut v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    p.words.tell(mut v, "It runs, with your normal rights:")
+    let at: u64 = 0
+    let name = lines.window(0, 0)
+    let cmd = name
+    while true {
+        let kind = next_spell(lines, mut at, mut name, mut cmd)
+        if kind == 99 { break }
+        v.ink(10)
+        if kind == 0 { p.words.tell(mut v, "hotkey:") } else if kind == 1 { p.words.tell(mut v, "command:") } else { p.words.tell(mut v, "at logon:") }
+        if kind == 0 { v.write("  ") } else {
+            v.ink(32)
+            v.append(name)
+            v.write("  ")
+            v.ink(0x2192)
+            v.write("  ")
+        }
+        v.append(cmd)
+    }
+}
+
+/// Who made a script, what it does and what it wants.
+@overflow(wrap)
+pub fn Parlour.write_script(p: Parlour, src: marrow.Vein, mut v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    v.append(header(src, "name"))
+    v.ink(10)
+    p.words.tell(mut v, "Author:")
+    v.ink(32)
+    v.append(header(src, "author"))
+    v.ink(10)
+    v.append(header(src, "description"))
+    v.write("\n\n")
+    let q = Pact.new(src.window(0, 0), src.window(0, 0))
+    q.swear(src)
+    let all = marrow.Vein.open(262_144)
+    q.describe(p.words, "* ", mut all)
+    if all.len == 0 { p.words.tell(mut v, "Asks for no permissions: only its own hotkeys, commands and messages.") } else {
+        p.words.tell(mut v, "Asks for:")
+        let at: u64 = 0
+        while at < all.len {
+            let line = all.window(at, all.len - at)
+            line = line.window(0, first_of(line, 10))
+            at += line.len + 2
+            v.ink(10)
+            v.ink(0x2022)
+            v.append(line.window(2, line.len - 2))
+        }
+    }
+    all.close()
+    q.close()
+    v.write("\n\n")
+    p.words.tell(mut v, "Script mods run in the WinRust sandbox: they cannot start programs or touch your files.")
+}
+
+@overflow(wrap)
+pub fn Parlour.remove_mod(mut p: Parlour, i: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands, visage.Brushes, Servants } {
+    let v = marrow.Vein.open(65_536)
+    let file = p.wares.text(i, W_FILE)
+    p.words.chant(mut v, "Remove the mod {0}?", file, file)
+    if p.speak(v, 0x24) == YES {
+        v.len = 0
+        let path = mods_folder()
+        path.ink(92)
+        path.append(file)
+        if marrow.Win.remove_file(path.sealed()) == 0 { write_error(marrow.Win.last_error(), mut v) }
+        path.close()
+        if v.len > 0 { let _ = p.speak(v, 0x10) }
+        p.stir_mods(v.window(0, 0))
+        p.recount()
+    }
+    v.close()
+}
+
+/// An app's line of the list, for the threads that fetch it.
+@overflow(wrap)
+pub fn Parlour.send_app(p: Parlour, i: u64, errand: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.open(65_536)
+    for which in [W_FILE, W_COMMIT, W_SUM, W_NAME, W_ABOUT, W_AUTHOR, W_REPO] {
+        if which != W_FILE { v.ink(124) }
+        v.append(p.wares.text(i, which))
+    }
+    let bytes = marrow.Vein.open(v.len * 2 + 64)
+    narrow(v, mut bytes)
+    let _ = send_off(parcel(errand, 0, 0, bytes, bytes.window(0, 0)), p.window, p.master)
+    bytes.close()
+    v.close()
+}
+
+/// It is known what an app wants to be allowed: asks whether to install it all the same.
+@overflow(wrap)
+pub fn Parlour.weigh_app(mut p: Parlour, box_: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let name = first_in(box_)
+    p.said.len = 0
+    let go = false
+    if box_.get32(HOW) == 0 { p.fail_app("could not fetch manifest") } else {
+        p.save()
+        p.spoil()
+        let v = marrow.Vein.open(262_144)
+        p.words.chant(mut v, "Install {0}?", name, name)
+        v.write("\n\n")
+        p.words.chant(mut v, "Claimed permissions: {0}", second_in(box_), name)
+        v.write("\n\n")
+        p.words.tell(mut v, "\"Reviewed\" is not a safety guarantee; permissions are claims by the author.")
+        // No is the usual answer.
+        if p.speak(v, 0x134) == YES {
+            for i in 0..p.wares.count() {
+                if !go && equal(p.wares.text(i, W_NAME), name) {
+                    go = true
+                    p.send_app(i, SETTLE)
+                }
+            }
+        }
+        v.close()
+    }
+    if go { p.words.tell(mut p.said, "Installing…") } else { p.busy.len = 0 }
+    p.spoil()
+    box_.close()
+}
+
+@overflow(wrap)
+pub fn Parlour.fail_app(mut p: Parlour, why: str) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(1024)
+    v.write(why)
+    p.said.len = 0
+    p.words.chant(mut p.said, "Install failed: {0}", v, v)
+    v.close()
+}
+
+@overflow(wrap)
+pub fn Parlour.remove_app(mut p: Parlour, i: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Hands, visage.Brushes, Servants } {
+    let name = p.wares.text(i, W_NAME)
+    let place = berth(name, "")
+    let v = marrow.Vein.open(262_144)
+    p.words.chant(mut v, "Remove {0}?", name, name)
+    v.write("\n\n")
+    p.words.tell(mut v, "This only deletes the program's folder:")
+    v.ink(10)
+    v.append(bare(place))
+    v.write("\n\n")
+    p.words.tell(mut v, "If the program added anything to Windows (auto-start, menu entries), first close it and run its own uninstaller from that folder: it is deleted too.")
+    if p.speak(v, 0x134) == YES {
+        v.len = 0
+        p.said.len = 0
+        if !raze_folder(place, mut v) { p.words.chant(mut p.said, "Remove failed: {0}", v, v) }
+        p.recount()
+    }
+    v.close()
+    place.close()
+}
+
+// What the user does.
+
+/// A page or a file for another program to show.
+@overflow(wrap)
+pub fn Parlour.visit(p: Parlour, what: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs } {
+    let _ = Limbs.let_front(std.u32.MAX)
+    let _ = send_off(parcel(VISIT, 0, 0, what, what.window(0, 0)), p.window, p.master)
+}
+
+/// Opens a text in Windows' editor. Without the file there is an empty one.
+@overflow(wrap)
+pub fn Parlour.edit(p: Parlour, path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs } {
+    let v = marrow.Vein.open(path.len + 256)
+    if marrow.Win.attributes(path.sealed()) == std.u32.MAX {
+        v.append(path.window(0, last_of(path, 92)))
+        let _ = marrow.Win.make_folder(v.sealed(), .None)
+        let _ = enshrine(path, v.window(0, 0))
+        v.len = 0
+    }
+    v.write("notepad.exe \"")
+    v.append(path)
+    v.ink(34)
+    let _ = Limbs.let_front(std.u32.MAX)
+    let _ = send_off(parcel(RUN, 0, 0, v, v.window(0, 0)), p.window, p.master)
+    v.close()
+}
+
+/// Starts a new mod from the pattern and opens it.
+@overflow(wrap)
+pub fn Parlour.new_mod(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, Glyphs, Hands } {
+    let v = open_ground()
+    v.write("\\my-mod")
+    let len = v.len
+    for i in 1..100u64 {
+        v.len = len
+        if i > 1 {
+            v.ink(45)
+            v.write_u64(i)
+        }
+        v.write(".rhai")
+        if marrow.Win.attributes(v.sealed()) != std.u32.MAX { continue }
+        let raw = marrow.Vein.open(8192)
+        litany.scrawl(mut raw, PATTERN)
+        if enshrine(v, raw) {
+            p.edit(v)
+            p.stir_mods(v.window(0, 0))
+        }
+        raw.close()
+        break
+    }
+    v.close()
+    p.recount()
+}
+
+/// Opens GitHub with a report about this store in it, still to be written.
+@overflow(wrap)
+pub fn Parlour.report(p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, litany.Choir } {
+    let title = marrow.Vein.open(1024)
+    if p.kind == S_MODS { p.words.tell(mut title, "Issue from WinRust store") } else { p.words.tell(mut title, "Issue from WinRust app store") }
+    p.lament("Bug", title, title.window(0, 0))
+    title.close()
+}
+
+@overflow(wrap)
+pub fn Parlour.press(mut p: Parlour, what: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, Glyphs, Hands, visage.Brushes, Servants, Pens } {
+    let h = what & 0xFFFF_0000
+    let k = (what & 0xFFFF).to_u64()
+    if h == ON_CLOSE {
+        p.save()
+        let _ = visage.Gui.destroy(p.window)
+        p.load()
+        return
+    }
+    if h == ON_MIN {
+        p.hot = ON_NONE
+        p.save()
+        let _ = visage.Gui.show(p.window, 6)
+        p.load()
+        return
+    }
+    if h == ON_TAB {
+        p.tab = k.to_u32()
+        p.scroll = 0
+        p.sift()
+    } else if h == ON_RETRY { p.stock_up() } else if h == ON_FOLDER {
+        let v = open_ground()
+        let _ = Limbs.let_front(std.u32.MAX)
+        let _ = send_off(parcel(OPEN, 0, 0, v, v.window(0, 0)), p.window, p.master)
+        v.close()
+    } else if h == ON_HOWTO {
+        let v = marrow.Vein.open(1024)
+        v.write(HOWTO)
+        p.visit(v)
+        v.close()
+    } else if h == ON_NEW { p.new_mod() } else if h == ON_ISSUE { p.report() } else if h == ON_SUBMIT { p.submit() } else if h == ON_KIND {
+        p.plaint = k.to_u32()
+        p.spoil()
+    } else if h >= ON_BUTTON && k < p.shown() {
+        let i = p.ware(k)
+        if h == ON_LOG || h == ON_TUNE {
+            let folder = mods_folder()
+            let v = if h == ON_LOG { own_file_of(folder, p.wares.text(i, W_FILE), "logs", "log") } else { own_file_of(folder, p.wares.text(i, W_FILE), "settings", "ini") }
+            p.edit(v)
+            v.close()
+            folder.close()
+            return
+        }
+        // One at a time.
+        if p.busy.len > 0 { return }
+        if (p.wares.flags(i) & INSTALLED) != 0 {
+            if p.kind == S_MODS { p.remove_mod(i) } else { p.remove_app(i) }
+            return
+        }
+        p.busy.append(p.wares.text(i, W_FILE))
+        if p.kind == S_MODS {
+            let none = p.typed.window(0, 0)
+            let _ = send_off(parcel(BRING, 0, 0, p.busy, if (p.wares.flags(i) & CHECKED) != 0 { p.wares.text(i, W_SUM) } else { none }), p.window, p.master)
+        } else {
+            p.said.len = 0
+            p.words.tell(mut p.said, "Checking…")
+            p.send_app(i, CHART)
+        }
+        p.spoil()
+    }
+}
+
+/// The most characters to search for.
+priv const MOST_TYPED: u64 = 40
+
+/// A letter, or half of one.
+@overflow(wrap)
+pub fn Parlour.type_in(mut p: Parlour, c: u16) needs { marrow.Win, std.Unsafe, visage.Gui, Glyphs } {
+    if p.kind == S_PLAINT { return }
+    if (c & 0xFC00) == 0xD800 {
+        p.half = c
+        return
+    }
+    let half = p.half
+    p.half = 0
+    if c == 8 {
+        if p.typed.len > 0 { p.typed.len -= if (p.typed.get16(p.typed.len - 2) & 0xFC00) == 0xDC00 && p.typed.len >= 4 { 4 } else { 2 } }
+    } else if c == 27 {
+        if p.typed.len == 0 {
+            p.save()
+            let _ = visage.Gui.destroy(p.window)
+            p.load()
+            return
+        }
+        p.typed.len = 0
+    } else {
+        let low = (c & 0xFC00) == 0xDC00
+        if c < 32 || c == 127 || low && half == 0 { return }
+        let n: u64 = 0
+        for i in 0..p.typed.len / 2 { if (p.typed.get16(i * 2) & 0xFC00) != 0xDC00 { n += 1 } }
+        if n >= MOST_TYPED { return }
+        if low { p.typed.ink(half) }
+        p.typed.ink(c)
+    }
+    p.scroll = 0
+    p.sift()
+}
+
+@overflow(wrap)
+pub fn Parlour.key_down(mut p: Parlour, key: u32) -> bool needs { std.Unsafe, visage.Gui } {
+    let page = p.span() - p.step()
+    let to: i32 = if key == 38 { p.scroll - p.step() } else if key == 40 { p.scroll + p.step() } else if key == 33 { p.scroll - page } else if key == 34 { p.scroll + page } else if key == 36 { 0 } else if key == 35 { p.deep() } else { return false }
+    if p.kind == S_PLAINT { return false }
+    p.scroll_to(to)
+    true
+}
+
+/// Everything Windows tells the window.
+@overflow(wrap)
+pub fn Parlour.hear(mut p: Parlour, m: u32, w: u64, l: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Hands, Servants, Pens } {
+    let x = low(l)
+    let y = low(l >> 16)
+    if m == 0x0F { p.paint() } else if m == 0x14 { return 1 } else if m == 0x84 {
+        // By its upper edge the window can be moved.
+        p.rect.put32(FORM, x.to_u32())
+        p.rect.put32(FORM + 4, y.to_u32())
+        let _ = visage.Gui.to_client(p.window, marrow.addr(p.rect.base + FORM))
+        let cy = p.rect.get32(FORM + 4).to_i32()
+        let h = p.at(p.rect.get32(FORM).to_i32(), cy)
+        return if cy < p.px(BROW) && h != ON_CLOSE && h != ON_MIN { 2 } else { 1 }
+    } else if m == 0x200 {
+        if p.grab >= 0 {
+            p.pull_bar(y)
+            return 0
+        }
+        let h = p.at(x, y)
+        if h != p.hot {
+            if p.hot == ON_NONE {
+                // Windows says once when the pointer leaves.
+                let f = marrow.Vein.over(p.rect.base + FORM, 0)
+                f.put32(0, 24)
+                f.put32(4, 2)
+                f.put64(8, p.window)
+                f.put32(16, 0)
+                let _ = visage.Gui.track(marrow.addr(f.base))
+            }
+            p.hot = h
+            p.spoil()
+        }
+    } else if m == 0x2A3 || m == 0xA0 {
+        if p.hot != ON_NONE {
+            p.hot = ON_NONE
+            p.spoil()
+        }
+        if m == 0xA0 { return USUAL }
+    } else if m == 0x20 {
+        if (l & 0xFFFF) != 1 { return USUAL }
+        // The fields for text have their own.
+        if w != p.window { return USUAL }
+        let h = p.hot & 0xFFFF_0000
+        let _ = visage.Gui.use_cursor(visage.Gui.cursor(0, if h != ON_NONE && h != ON_CARD && h != ON_SEARCH { 32_649 } else { 32_512 }))
+        return 1
+    } else if m == 0x201 { if p.kind != S_PLAINT { p.seize_bar(x, y) } } else if m == 0x202 {
+        if p.grab >= 0 {
+            p.grab = -1
+            p.save()
+            let _ = visage.Gui.release()
+            p.load()
+        } else { p.press(p.at(x, y)) }
+    } else if m == 0x215 { p.grab = -1 } else if m == 0x20A {
+        if p.kind == S_PLAINT { return USUAL }
+        let by = low(w >> 16)
+        if (p.wheel > 0 && by < 0) || (p.wheel < 0 && by > 0) { p.wheel = 0 }
+        p.wheel += by
+        let n = p.wheel / 120
+        p.wheel -= n * 120
+        if n != 0 { p.scroll_to(p.scroll - n * p.step()) }
+    } else if m == 0x100 { if !p.key_down(w.to_u32()) { return USUAL } } else if m == 0x102 { p.type_in((w & 0xFFFF).to_u16()) } else if m == 0x08 {
+        p.half = 0
+        return USUAL
+    } else if m == 0x07 { p.enter_field() } else if m == 0x11A {
+        let f = marrow.Vein.over(p.rect.base + FORM, 0)
+        f.put32(0, 4)
+        f.put32(4, 0x1B)
+        f.put32(8, 4)
+        let _ = Limbs.gestures(p.window, 0, 1, marrow.addr(f.base), 12)
+        return USUAL
+    } else if m == 0x119 {
+        let f = marrow.Vein.over(p.rect.base + FORM, 0)
+        f.put32(0, 56)
+        if p.kind == S_PLAINT || Limbs.gesture(l, marrow.addr(f.base)) == 0 || f.get32(8) != 4 { return USUAL }
+        let _ = Limbs.gesture_done(l)
+        let at = f.get16(26).to_i16().to_i32()
+        if (f.get32(4) & 1) != 0 { p.finger = at }
+        // What is too little for a step stays for the next time.
+        let n = (p.finger - at) * 96 / p.dpi
+        p.finger -= n * p.dpi / 96
+        if n != 0 { p.scroll_to(p.scroll + n) }
+    } else if m == 0x133 {
+        let _ = visage.Gui.text_colour(w, p.flesh.text)
+        let _ = Pens.behind(w, p.flesh.hover)
+        let _ = visage.Gui.brush_colour(w, p.flesh.hover)
+        return visage.Gui.stock(18)
+    } else if m == 0x2E0 {
+        p.dpi = (w & 0xFFFF).to_i32()
+        let r = marrow.Vein.over(l, 0)
+        let to_x = r.get32(0).to_i32()
+        let to_y = r.get32(4).to_i32()
+        p.dress()
+        p.save()
+        let _ = visage.Gui.set_pos(p.window, 0, to_x, to_y, p.px(p.wide()), p.px(p.high()), 0x14)
+        p.load()
+        p.place_fields()
+    } else if m == COME { if p.state != COMING && p.busy.len == 0 && p.kind != S_PLAINT { p.stock_up() } } else if m == SEND { p.submit() } else if m == STOCK { p.receive(parcel_at(l)) } else if m == LANDED { p.land(parcel_at(l)) } else if m == CHARTED { p.weigh_app(parcel_at(l)) } else if m == SETTLED {
+        let box_ = parcel_at(l)
+        p.busy.len = 0
+        p.said.len = 0
+        if box_.get32(HOW) == 0 { p.words.chant(mut p.said, "Install failed: {0}", second_in(box_), first_in(box_)) }
+        box_.close()
+        p.recount()
+        p.spoil()
+    } else if m == 0x02 { visage.Gui.quit(0) } else if m == p.looks && m != 0 { p.dress() } else { return USUAL }
+    0
+}
+
+/// Shows one of the windows, or brings it back to the front. This is all its thread does.
+@overflow(wrap)
+priv fn keep_parlour(box_: marrow.Vein, main: u64, master: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Hands, Servants, Pens } {
+    let kind = box_.get32(HOW)
+    let class = marrow.Vein.open(128)
+    class.write("familiar_")
+    if kind == S_MODS { class.write("store") } else if kind == S_APPS { class.write("apps") } else { class.write("issue") }
+    defer class.close()
+    let old = Limbs.find_window(class.sealed(), .None)
+    if old != 0 {
+        let _ = visage.Gui.show(old, 9)
+        let _ = Limbs.to_front(old)
+        let _ = visage.Gui.post(old, COME, 0, 0)
+        return
+    }
+    let module = visage.Gui.module(.None)
+    let _ = visage.Gui.register(visage.Class { style: 0, proc: visage.Gui.proc_at(), extra: 0, window_extra: 0, module, icon: visage.Gui.icon(module, 1), cursor: visage.Gui.cursor(0, 32_512), brush: 0, menu: 0, name: class.base })
+    let none = marrow.Vein.over(0, 0)
+    let home = marrow.Vein.open(8192)
+    let _ = home.grow(4096)
+    let rect = marrow.Vein.open(4096)
+    let _ = rect.grow(1024)
+    let fonts = marrow.Vein.open(128)
+    let _ = fonts.grow(64)
+    // On the screen where the pointer is, in the middle, and never larger than there is room.
+    let _ = visage.Gui.pointer(marrow.addr(rect.base))
+    rect.put32(MONITOR, 40)
+    let _ = visage.Gui.monitor_facts(Limbs.monitor_at(rect.get64(0), 1), marrow.addr(rect.base + MONITOR))
+    let x = rect.get32(MONITOR + 20).to_i32()
+    let y = rect.get32(MONITOR + 24).to_i32()
+    let w = rect.get32(MONITOR + 28).to_i32() - x
+    let h = rect.get32(MONITOR + 32).to_i32() - y
+    // Clipped around its fields, with a button in the task bar.
+    let window = visage.Gui.create(0x4_0000, class.sealed(), .None, 0x820A_0000, x + w / 2, y + h / 2, 10, 10, 0, 0, module, 0)
+    if window == 0 { return }
+    let p = Parlour {
+        home: home.base, window, main, master, kind, dpi: visage.Gui.dpi(window).to_i32(), words: litany.mute(), flesh: visage.Flesh.bare(), fonts, looks: visage.omen(window, "WinRustStyleChanged"),
+        veil: visage.Veil.none(), rect, scratch: marrow.Vein.open(262_144), stock: 0, wares: Wares.new(), view: marrow.Vein.open(8_388_608), state: COMING, tab: ALL_WARES, typed: marrow.Vein.open(4096), half: 0, scroll: 0,
+        hot: ON_NONE, grab: -1, wheel: 0, finger: 0, busy: marrow.Vein.open(65_536), said: marrow.Vein.open(1_048_576), plaint: 0, title: 0, about: 0,
+    }
+    if w > 0 && h > 0 { p.dpi = std.num.max(std.num.min(p.dpi, std.num.min(w * 96 / p.wide(), h * 96 / p.high())), 48) }
+    // The lists of the last time, if there was one.
+    if kind != S_PLAINT { p.stock = visage.Gui.set_long(main, kind.to_i32() * 8, 0) }
+    p.save()
+    let _ = visage.Gui.set_long(window, -21, home.base | 1)
+    p.dress()
+    if kind == S_PLAINT { p.make_fields(module) } else { p.stock_up() }
+    p.save()
+    let _ = visage.Gui.set_pos(window, 0, x + (w - p.px(p.wide())) / 2, y + (h - p.px(p.high())) / 2, p.px(p.wide()), p.px(p.high()), 0x14)
+    let _ = visage.Gui.show(window, 5)
+    let _ = Limbs.to_front(window)
+    let msg = marrow.Vein.open(64)
+    let _ = msg.grow(64)
+    let at = marrow.addr(msg.base)
+    while visage.Gui.next_message(at, 0, 0, 0) > 0 {
+        if kind == S_PLAINT && msg.get32(8) == 0x100 && take_key(std.ffi.Ptr.from_raw<Parlour>(home.base).read(), msg.get32(16)) { continue }
+        let _ = Limbs.translate(at)
+        let _ = visage.Gui.dispatch(at)
+    }
+    msg.close()
+    p.load()
+    p.no_fonts()
+    p.veil.drop()
+    // They may still be good when the window comes back.
+    if p.stock != 0 {
+        let was = visage.Gui.set_long(main, kind.to_i32() * 8, p.stock)
+        if was != 0 { parcel_at(was).close() }
+    }
+    p.words.close()
+    p.wares.close()
+    for v in [none, p.scratch, p.view, p.typed, p.busy, p.said, fonts, rect, home] { litany.furl(v) }
+}
+
+/// What a new mod starts as.
+priv const PATTERN: str = "// name: My mod\n// author: your-github-name\n// description: what it does, in one short line\n// permissions: clipboard\n//\n// Permissions you can add: clipboard, windows, system, keyboard, net:api.example.com\n// Docs: https://github.com/HuhDept/WinRust/blob/main/mods/README.md\n// Save the file and open the search card (Alt+Space): the mod reloads. print(...) goes to the mod's log.\n\nhotkey \"Win+Shift+D\" {\n    copy(now())\n    say(`Copied $${now()}`)\n}\n\ncommand \"Hello from my mod\" {\n    say(\"It works!\")\n}\n\n// every 30.min {\n//     say(\"Time to stretch\")\n// }\n\n// at \"09:00\" { open(\"https://calendar.google.com\") }\n\n// widget \"Clock\" 1.min { time() }\n\n// search q {\n//     if q.starts_with(\"hi \") { [`Hello, $${q.sub_string(3)}!`] }\n// }\n\n// on window_opened(w) {          // needs: windows\n//     if w.app == \"Telegram\" { w.snap(\"right\") }\n// }\n\n// expand \";mail\" { \"me@example.com\" }   // needs: keyboard\n"

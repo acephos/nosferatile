@@ -1,0 +1,260 @@
+/// The field one types in. Places in it are counted in UTF-16 units, as Windows sends them.
+namespace familiar
+
+pub const NOWHERE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+@derive(Copy)
+pub struct Quill {
+    pub text: marrow.Vein
+    pub at: u64
+    /// Where the selection began, or `NOWHERE`.
+    pub from: u64
+    /// Everything is selected, whatever else is said.
+    pub all: bool
+    /// The most units that fit.
+    pub most: u64
+    /// What stood here before the input method's unfinished text, which lies between `raw_from` and `raw_to`.
+    priv kept: marrow.Vein
+    priv kept_at: u64
+    priv kept_from: u64
+    priv kept_all: bool
+    pub raw: bool
+    pub raw_from: u64
+    pub raw_to: u64
+}
+
+@overflow(wrap)
+pub fn Quill.new(most: u64) -> Quill needs { marrow.Win } {
+    Quill { text: marrow.Vein.open(8192), at: 0, from: NOWHERE, all: false, most, kept: marrow.Vein.open(8192), kept_at: 0, kept_from: NOWHERE, kept_all: false, raw: false, raw_from: 0, raw_to: 0 }
+}
+
+@overflow(wrap)
+pub fn Quill.units(q: Quill) -> u64 { q.text.len / 2 }
+
+@overflow(wrap)
+pub fn Quill.left(q: Quill) -> u64 { if q.all { 0 } else if q.from == NOWHERE { q.at } else { std.num.min(q.from, q.at) } }
+
+@overflow(wrap)
+pub fn Quill.right(q: Quill) -> u64 { if q.all { q.units() } else if q.from == NOWHERE { q.at } else { std.num.max(q.from, q.at) } }
+
+/// What is selected.
+@overflow(wrap)
+pub fn Quill.chosen(q: Quill) -> marrow.Vein { q.text.window(q.left() * 2, (q.right() - q.left()) * 2) }
+
+/// Moves the caret; `select` takes everything on the way.
+@overflow(wrap)
+pub fn Quill.place(mut q: Quill, at: u64, select: bool) {
+    if !select { q.from = NOWHERE } else if q.all { q.from = 0 } else if q.from == NOWHERE { q.from = q.at }
+    q.at = std.num.min(at, q.units())
+    q.all = false
+    // Whatever else is done keeps the unfinished text as it stands.
+    q.raw = false
+}
+
+/// Puts the caret at the end.
+@overflow(wrap)
+pub fn Quill.rest(mut q: Quill, all: bool) {
+    q.place(NOWHERE, false)
+    q.all = all && q.text.len > 0
+}
+
+/// Starts over with another text.
+@overflow(wrap)
+pub fn Quill.load(mut q: Quill, text: marrow.Vein, all: bool) needs { marrow.Win, std.Unsafe } {
+    q.text.len = 0
+    q.text.append(text.window(0, std.num.min(text.len, q.most * 2)))
+    q.rest(all)
+}
+
+/// Puts `new` in place of what is selected. `false` when that doesn't fit.
+@overflow(wrap)
+pub fn Quill.swap(mut q: Quill, new: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let a = q.left() * 2
+    let b = q.right() * 2
+    if new.len > 0 && q.text.len - (b - a) + new.len > q.most * 2 { return false }
+    let tail = q.text.len - b
+    if new.len > b - a {
+        let more = new.len - (b - a)
+        let _ = q.text.grow(more)
+        let i = tail
+        while i > 0 {
+            i -= 2
+            q.text.put16(b + more + i, q.text.get16(b + i))
+        }
+    } else {
+        let i: u64 = 0
+        while i < tail {
+            q.text.put16(a + new.len + i, q.text.get16(b + i))
+            i += 2
+        }
+        q.text.len = a + new.len + tail
+    }
+    let i: u64 = 0
+    while i < new.len {
+        q.text.put16(a + i, new.get16(i))
+        i += 2
+    }
+    q.place((a + new.len) / 2, false)
+    true
+}
+
+/// Puts in as much of `new` as fits, but never half a letter.
+@overflow(wrap)
+pub fn Quill.pour(mut q: Quill, new: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let room = q.most * 2 - (q.text.len - q.chosen().len)
+    let some = new.window(0, std.num.min(new.len, room))
+    if some.len > 0 && (some.get16(some.len - 2) & 0xFC00) == 0xD800 { some.len -= 2 }
+    some.len > 0 && q.swap(some)
+}
+
+/// Puts in the first line that has something on it. What can't be shown, such as a tab, becomes a blank.
+@overflow(wrap)
+pub fn Quill.paste(mut q: Quill, text: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < text.len {
+        let end = i
+        let any = false
+        while end < text.len && text.get16(end) != 10 {
+            if !blank(text.get16(end)) { any = true }
+            end += 2
+        }
+        if any {
+            if text.get16(end - 2) == 13 { end -= 2 }
+            let line = marrow.Vein.open(8192)
+            while i < end && line.len < 8000 {
+                let c = text.get16(i)
+                line.ink(if c < 32 { 32 } else { c })
+                i += 2
+            }
+            let ok = q.pour(line)
+            line.close()
+            return ok
+        }
+        i = end + 2
+    }
+    false
+}
+
+/// The place one letter further, or one word.
+@overflow(wrap)
+priv fn Quill.beyond(q: Quill, onward: bool, word: bool) -> u64 needs { std.Unsafe } {
+    let end = q.units()
+    let i = q.at
+    if onward {
+        if i == end { return end }
+        i += 1
+        if i < end && (q.text.get16(i * 2) & 0xFC00) == 0xDC00 { i += 1 }
+        while word && i < end && q.text.get16(i * 2) != 32 { i += 1 }
+    } else if i > 0 {
+        i -= 1
+        if i > 0 && (q.text.get16(i * 2) & 0xFC00) == 0xDC00 { i -= 1 }
+        while word && i > 0 && q.text.get16(i * 2 - 2) != 32 { i -= 1 }
+    }
+    i
+}
+
+/// Left, Right, Home and End.
+@overflow(wrap)
+pub fn Quill.go(mut q: Quill, key: u32, select: bool, word: bool) needs { std.Unsafe } {
+    let some = q.right() > q.left() && !select
+    let to = if key == 0x24 { 0 } else if key == 0x23 { q.units() } else if key == 0x27 && some { q.right() } else if key == 0x25 && some { q.left() } else { q.beyond(key == 0x27, word) }
+    q.place(to, select)
+}
+
+@overflow(wrap)
+pub fn Quill.erase(mut q: Quill, onward: bool, word: bool) needs { marrow.Win, std.Unsafe } {
+    if q.right() == q.left() { q.place(q.beyond(onward, word), true) }
+    let _ = q.swap(marrow.Vein.over(q.text.base, 0))
+}
+
+/// 0 for a blank, 1 for a sign, 2 for a letter or a digit.
+@overflow(wrap)
+priv fn kin(sorts: marrow.Vein, text: marrow.Vein, i: u64) -> u32 needs { std.Unsafe } {
+    let c = text.get16(i * 2)
+    let s = sorts.get16(i * 2)
+    if (s & 8) != 0 { 0 } else if (s & 0x104) == 0 && c != 95 && (c & 0xF800) != 0xD800 { 1 } else { 2 }
+}
+
+/// Selects the word at the caret, or the blanks or signs there.
+@overflow(wrap)
+pub fn Quill.word(mut q: Quill) needs { marrow.Win, std.Unsafe, Glyphs } {
+    let n = q.units()
+    if n == 0 { return }
+    let sorts = marrow.Vein.open(8192)
+    let _ = sorts.grow(n * 2)
+    let _ = Glyphs.sort(1, marrow.addr(q.text.base), n.to_i32(), marrow.addr(sorts.base))
+    let i = std.num.min(q.at, n - 1)
+    // Right of the middle of a word's last letter, the caret already stands after it.
+    if i > 0 && kin(sorts, q.text, i) != 2 && kin(sorts, q.text, i - 1) == 2 { i -= 1 }
+    let a = i
+    let b = i + 1
+    let k = kin(sorts, q.text, i)
+    while a > 0 && kin(sorts, q.text, a - 1) == k { a -= 1 }
+    while b < n && kin(sorts, q.text, b) == k { b += 1 }
+    sorts.close()
+    q.place(b, false)
+    q.from = a
+}
+
+/// One step of the input method: `sure` stays, `unsure` takes the place of the unfinished text before it, with the
+/// caret at `caret` in it. Returns whether the text is another one now.
+@overflow(wrap)
+pub fn Quill.murmur(mut q: Quill, sure: marrow.Vein, unsure: marrow.Vein, caret: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let before = marrow.Vein.open(8192)
+    before.append(q.text)
+    if q.raw {
+        let kept = q.kept
+        q.text.len = 0
+        q.text.append(kept)
+        q.at = q.kept_at
+        q.from = q.kept_from
+        q.all = q.kept_all
+        q.raw = false
+    }
+    let _ = q.pour(sure)
+    q.kept.len = 0
+    let now = q.text
+    q.kept.append(now)
+    q.kept_at = q.at
+    q.kept_from = q.from
+    q.kept_all = q.all
+    let start = q.left()
+    if q.pour(unsure) {
+        let end = q.at
+        q.at = std.num.min(start + caret, end)
+        q.raw_from = start
+        q.raw_to = end
+        q.raw = true
+    }
+    let changed = !equal(before, q.text)
+    before.close()
+    changed
+}
+
+/// Whether two texts are the same to the letter.
+@overflow(wrap)
+pub fn equal(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    let i: u64 = 0
+    while i < a.len {
+        if a.get16(i) != b.get16(i) { return false }
+        i += 2
+    }
+    true
+}
+
+/// A closed bracket for each one that is missing at the end of a sum, or nothing.
+@overflow(wrap)
+pub fn Quill.close_sum(mut q: Quill, comma: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(8192)
+    let n = plain_sum(q.text, comma, mut v)
+    let ok = false
+    if n > 0 && !std.f64.is_nan(reckon(q.text, comma)) {
+        v.len = 0
+        for _ in 0..n { v.ink(41) }
+        q.rest(false)
+        ok = q.swap(v)
+    }
+    v.close()
+    ok
+}

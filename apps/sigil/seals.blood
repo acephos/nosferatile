@@ -1,0 +1,330 @@
+/// Every shortcut that can be chosen, and the file that keeps the choices.
+namespace sigil
+
+/// What Windows does for this program besides showing windows.
+pub extern service Seals {
+    fn find_window(class: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn send(h: u64, m: u32, w: u64, l: u64) -> u64 = "SendMessageW"
+    fn to_front(h: u64) -> i32 = "SetForegroundWindow"
+    fn is_small(h: u64) -> i32 = "IsIconic"
+    fn lock(sec: Option<marrow.Addr>, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn unlock(x: u64) -> i32 = "ReleaseMutex"
+    fn key_at(scan: u32, how: u32) -> u32 = "MapVirtualKeyW"
+    fn bar(h: u64, which: i32, info: Option<marrow.Addr>, redraw: i32) -> i32 = "SetScrollInfo"
+    fn attire(h: u64, app: Option<marrow.Addr>, ids: Option<marrow.Addr>) -> i32 = "SetWindowTheme"
+    fn open_clipboard(h: u64) -> i32 = "OpenClipboard"
+    fn clipboard(kind: u32) -> u64 = "GetClipboardData"
+    fn close_clipboard() -> i32 = "CloseClipboard"
+    fn grasp(x: u64) -> u64 = "GlobalLock"
+    fn let_go(x: u64) -> i32 = "GlobalUnlock"
+    fn lower(text: Option<marrow.Addr>, units: u32) -> u32 = "CharLowerBuffW"
+    fn to_screen(h: u64, p: Option<marrow.Addr>) -> i32 = "ClientToScreen"
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn snapshot(what: u32, process: u32) -> u64 = "CreateToolhelp32Snapshot"
+    fn first(snapshot: u64, into: Option<marrow.Addr>) -> i32 = "Process32FirstW"
+    fn next(snapshot: u64, into: Option<marrow.Addr>) -> i32 = "Process32NextW"
+}
+
+/// Each deed's name in the file, and what people read. In the order of the programs they belong to.
+// Tells every second of these.
+priv const DEEDS: str = "search.open|Open search|search.win_s|Open search (alternative)|search.run|Open Run|search.up|Move up|search.down|Move down|search.menu|Context menu|search.copy_path|Copy path|search.index|Index a drive|shell.open_files|Open the file manager|shell.show_desktop|Show the desktop|shell.open_settings|Open settings|shell.open_terminal|Open terminal|topbar.screenshot|Screenshot|topbar.snip|Screen region snip|topbar.pinclip|Pin clipboard|topbar.pinsvisible|Show or hide pins|topbar.pinspass|Toggle pin click-through|topbar.record|Screen recording|topbar.clipboard|Clipboard history|topbar.emoji|Emoji picker|topbar.power_menu|Power-user menu|topbar.toggle|Show or hide the taskbar|topbar.tile|Tile the open windows|topbar.always_on_top|Always on top|topbar.close_window|Close the active window|topbar.snap_left|Snap window left|topbar.snap_right|Snap window right|topbar.snap_up|Snap window up / maximize|topbar.snap_down|Snap window down / minimize|topbar.move_monitor_left|Move window to left monitor|topbar.move_monitor_right|Move window to right monitor|topbar.minimize_all|Minimize all windows|topbar.restore_all|Restore minimized windows|topbar.minimize_others|Minimize all other windows|topbar.hdr|Turn HDR on or off|shell.desktop_1|Switch to desktop 1|shell.desktop_2|Switch to desktop 2|shell.desktop_3|Switch to desktop 3|shell.desktop_prev|Previous desktop|tiler.toggle|Tiler: on or off|tiler.layout|Tiler: next layout|tiler.float|Tiler: float the window|tiler.focus_left|Tiler: focus left|tiler.focus_right|Tiler: focus right|tiler.focus_up|Tiler: focus up|tiler.focus_down|Tiler: focus down|tiler.move_left|Tiler: move window left|tiler.move_right|Tiler: move window right|tiler.move_up|Tiler: move window up|tiler.move_down|Tiler: move window down|tiler.gap_more|Tiler: wider gaps|tiler.gap_less|Tiler: narrower gaps|tiler.promote|Tiler: make it the main window|tiler.wider|Tiler: larger main window|tiler.narrower|Tiler: smaller main window|explorer.new_tab|New tab|explorer.close_tab|Close tab|explorer.reopen_tab|Reopen closed tab|explorer.next_tab|Next tab|explorer.new_folder|New folder|explorer.search|Search|explorer.address|Address bar|explorer.toggle_hidden|Hidden files|explorer.toggle_view|List / thumbnails|explorer.rename|Rename|explorer.delete|Delete|explorer.undo|Undo|explorer.redo|Redo|explorer.copy_path|Copy path|explorer.paste_shortcut|Paste shortcut|explorer.refresh|Refresh|explorer.quick_look|Quick look|explorer.parent|Up one folder|explorer.back|Back|explorer.forward|Forward|explorer.properties|Properties|explorer.fullscreen|Fullscreen|taskmgr.toggle|Show the task manager|taskmgr.search|Search processes|taskmgr.end_task|End task|taskmgr.refresh|Refresh|photoview.next|Next picture|photoview.prev|Previous picture|photoview.first|First picture|photoview.last|Last picture|photoview.actual_size|Actual size|photoview.fit|Fit to window|photoview.rotate_cw|Rotate clockwise|photoview.rotate_ccw|Rotate counter-clockwise|photoview.print|Print|photoview.delete|Delete the picture|wiztree.up|Up one level|wiztree.refresh|Rescan|wiztree.next_drive|Next drive"
+/// The usual grip of each: what is held, and the key.
+priv const USUAL: str = "10020 80053 80052 2004B 2004A 4000D 60043 60049 80045 80044 80049 80054 0002C C0053 00000 00000 00000 C0052 80056 800BE 80058 00000 90054 A0054 80051 80025 80027 80026 80028 C0025 C0027 8004D C004D 80024 90042 A0031 A0032 A0033 800C0 90059 90020 90046 90025 90027 90026 90028 D0025 D0027 D0026 D0028 900BB 900BD 9000D 900DD 900DB 20054 20057 60054 20009 6004E 20046 2004C 20048 2004D 00071 0002E 2005A 20059 60043 60056 00074 00020 00008 10025 10027 1000D 0007A 30054 20046 0002E 00074 00027 00025 00024 00023 00031 00046 00052 40052 20050 0002E 00008 00074 00009"
+pub const DEED_COUNT: u32 = 94
+
+/// The programs: what they are called when this one is started, and what people read.
+// Tells every second of these.
+priv const KINS: str = "rust-search|Search (rust-search)|topbar|Bar and desktop (topbar)|rust-explorer|File manager (rust-explorer)|rtaskmgr-win32|Task manager (rtaskmgr)|photoview|Photo viewer (photoview)|wiztree|Disk analysis (wiztree)"
+/// Where each is installed. A tilde stands for the user's own programs.
+priv const HOMES: str = "Nosferatile\\familiar.exe rs-search\\rs.exe rs-search\\rs-launcher.exe|Nosferatile\\diadem.exe topbar\\topbar.exe ~topbar.exe|Nosferatile\\vena.exe rust-explorer\\rust-explorer.exe winrust-files\\rs-files.exe ~rust-explorer.exe|Nosferatile\\pulse.exe rtaskmgr\\rtaskmgr-win32.exe|Nosferatile\\bloodmoon.exe photoview\\photoview.exe|Nosferatile\\arteria.exe winrust-disk\\wiztree.exe"
+pub const KIN_COUNT: u32 = 6
+/// In place of one program: all of them.
+pub const EVERY: u32 = 99
+/// In place of a deed: none.
+pub const NOBODY: u32 = 999
+
+/// The first deed of a program, or the one after the last.
+@overflow(wrap)
+pub fn first_of(kin: u32) -> u32 { if kin == 0 { 0 } else if kin == 1 { 8 } else if kin == 2 { 55 } else if kin == 3 { 77 } else if kin == 4 { 81 } else if kin == 5 { 91 } else { DEED_COUNT } }
+
+@overflow(wrap)
+pub fn kin_of(deed: u32) -> u32 {
+    let k: u32 = 0
+    while deed >= first_of(k + 1) { k += 1 }
+    k
+}
+
+/// Whether it works in every program, not only in its own window.
+@overflow(wrap)
+pub fn all_over(deed: u32) -> bool { deed < 3 || (deed >= 8 && deed < 55) || deed == 77 }
+
+/// The usual grip of a deed.
+@overflow(wrap)
+pub fn usual(deed: u32) -> u32 {
+    let g: u32 = 0
+    for i in 0..5u64 {
+        let c = USUAL.byte(deed.to_u64() * 6 + i).to_u32()
+        g = g << 4 | (if c < 58 { c - 48 } else { c - 55 })
+    }
+    g
+}
+
+/// Where the `n`th part of a list between bars stands.
+@overflow(wrap)
+pub fn spot(list: str, n: u64, mut from: u64, mut to: u64) {
+    from = 0
+    let left = n
+    while true {
+        to = marrow.until(list, from, 124)
+        if left == 0 { return }
+        left -= 1
+        from = to + 1
+    }
+}
+
+/// Appends what people call a deed.
+@overflow(wrap)
+pub fn write_deed(words: litany.Litany, deed: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { write_told(words, DEEDS, deed.to_u64() * 2 + 1, mut out) }
+
+@overflow(wrap)
+pub fn write_kin(words: litany.Litany, kin: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { write_told(words, KINS, kin.to_u64() * 2 + 1, mut out) }
+
+@overflow(wrap)
+priv fn write_told(words: litany.Litany, list: str, n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let from: u64 = 0
+    let to: u64 = 0
+    spot(list, n, mut from, mut to)
+    let none = marrow.Vein.over(0, 0)
+    words.recite(mut out, list, from, to, none, none)
+}
+
+/// Appends the name a program is started with.
+@overflow(wrap)
+pub fn write_kin_name(kin: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let from: u64 = 0
+    let to: u64 = 0
+    spot(KINS, kin.to_u64() * 2, mut from, mut to)
+    for i in from..to { out.ink(KINS.byte(i).to_u16()) }
+}
+
+/// Which deed or program goes by this name, or a number past the last. `v` holds bytes.
+@overflow(wrap)
+priv fn known(list: str, v: marrow.Vein, any_case: bool) -> u32 needs { std.Unsafe } {
+    let n: u32 = 0
+    let at: u64 = 0
+    while at < list.len() {
+        let to = marrow.until(list, at, 124)
+        let same = to - at == v.len
+        let i: u64 = 0
+        while same && i < v.len {
+            let c = v.get8(i)
+            if any_case { c = litany.low(c) }
+            same = c == list.byte(at + i)
+            i += 1
+        }
+        if same { return n }
+        n += 1
+        at = marrow.until(list, to + 1, 124) + 1
+    }
+    NOBODY
+}
+
+/// What the program was asked for: one of the others by its name, or `--all`.
+@overflow(wrap)
+pub fn heed(word: marrow.Vein, mut all: bool) -> u32 needs { std.Unsafe } {
+    let v = litany.trim(word)
+    if litany.reads(v, "--all") { all = true }
+    let k = known(KINS, v, true)
+    if k < KIN_COUNT { k } else { EVERY }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn grip_in(table: marrow.Vein, deed: u32) -> u32 needs { std.Unsafe } { table.get32(deed.to_u64() * 4) }
+
+@inline(always)
+@overflow(wrap)
+pub fn set_grip(table: marrow.Vein, deed: u32, g: u32) needs { std.Unsafe } { table.put32(deed.to_u64() * 4, g) }
+
+/// Lays the lines of a file over the usual grips. What makes no sense is skipped.
+@overflow(wrap)
+pub fn read_table(own: marrow.Vein, table: marrow.Vein) needs { std.Unsafe } {
+    for d in 0..DEED_COUNT { set_grip(table, d, usual(d)) }
+    let at: u64 = 0
+    while at < own.len {
+        let name = own
+        let value = own
+        if !visage.next_choice(own, mut at, mut name, mut value) { continue }
+        let d = known(DEEDS, name, false)
+        if d < DEED_COUNT { set_grip(table, d, visage.grip_for(value, all_over(d), grip_in(table, d))) }
+    }
+}
+
+/// Appends the lines for whatever is not as usual.
+@overflow(wrap)
+pub fn write_table(table: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for d in 0..DEED_COUNT {
+        let g = grip_in(table, d)
+        if g == usual(d) { continue }
+        let from: u64 = 0
+        let to: u64 = 0
+        spot(DEEDS, d.to_u64() * 2, mut from, mut to)
+        for i in from..to {
+            let at = out.grow(1)
+            out.put8(at, DEEDS.byte(i))
+        }
+        litany.scrawl(mut out, " = ")
+        visage.scrawl_grip(mut out, g)
+        litany.scrawl(mut out, "\n")
+    }
+}
+
+/// How many are not as usual, of one program or of all.
+@overflow(wrap)
+pub fn count_changed(table: marrow.Vein, kin: u32) -> u32 needs { std.Unsafe } {
+    let n: u32 = 0
+    for d in 0..DEED_COUNT { if (kin == EVERY || kin_of(d) == kin) && grip_in(table, d) != usual(d) { n += 1 } }
+    n
+}
+
+/// The deed that a grip would clash with: one that can be meant at the same time, as it works everywhere or in the same
+/// program. Only programs in `there` count.
+@overflow(wrap)
+pub fn clash(table: marrow.Vein, deed: u32, g: u32, there: u32) -> u32 needs { std.Unsafe } {
+    if g == 0 { return NOBODY }
+    let mine = kin_of(deed)
+    for d in 0..DEED_COUNT {
+        if d == deed || grip_in(table, d) != g { continue }
+        let k = kin_of(d)
+        if (there >> k & 1) != 0 && (k == mine || all_over(d) || all_over(deed)) { return d }
+    }
+    NOBODY
+}
+
+/// Which of the programs are installed, a bit for each.
+@overflow(wrap)
+pub fn look_around() -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, Seals } {
+    let hold = litany.stronghold()
+    let own = litany.whereabouts("LOCALAPPDATA")
+    own.write("\\plugin-launcher\\bin\\")
+    let path = marrow.Vein.open(131_072)
+    let there: u32 = 0
+    for k in 0..KIN_COUNT {
+        let at: u64 = 0
+        let end: u64 = 0
+        spot(HOMES, k.to_u64(), mut at, mut end)
+        while at < end && (there >> k & 1) == 0 {
+            let stop = std.num.min(marrow.until(HOMES, at, 32), end)
+            path.len = 0
+            if HOMES.byte(at) == 126 {
+                path.append(own)
+                at += 1
+            } else {
+                path.append(hold)
+                path.ink(92)
+            }
+            for i in at..stop { path.ink(HOMES.byte(i).to_u16()) }
+            let facts = marrow.Win.attributes(path.sealed())
+            if facts != std.u32.MAX && (facts & 16) == 0 { there |= 1u32 << k }
+            at = stop + 1
+        }
+    }
+    // A bar that was built by hand can be anywhere.
+    if (there & 2) == 0 && runs("topbar.exe") { there |= 2 }
+    if (there & 32) == 0 {
+        // Another program goes by the same name.
+        path.len = 0
+        path.append(hold)
+        path.write("\\wiztree\\wiztree.exe")
+        let v = litany.read_first(path, 67_108_864)
+        if v.base != 0 {
+            if is_in("WinRust Disk", v) { there |= 32 }
+            v.close()
+        }
+    }
+    for v in [hold, own, path] { v.close() }
+    there
+}
+
+/// Whether a file's bytes hold this text.
+@overflow(wrap)
+pub fn is_in(s: str, v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at + s.len() <= v.len {
+        let i: u64 = 0
+        while i < s.len() && v.get8(at + i) == s.byte(i) { i += 1 }
+        if i == s.len() { return true }
+        at += 1
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn runs(name: str) -> bool needs { marrow.Win, std.Unsafe, Seals } {
+    let all = Seals.snapshot(2, 0)
+    if all == std.u64.MAX { return false }
+    let e = marrow.Vein.open(1024)
+    let _ = e.grow(568)
+    e.put32(0, 568)
+    let found = false
+    let more = Seals.first(all, marrow.addr(e.base)) != 0
+    while more && !found {
+        let v = e.window(44, 0)
+        while v.len < 520 && v.get16(v.len) != 0 { v.len += 2 }
+        found = marrow.one_of(v, name)
+        more = Seals.next(all, marrow.addr(e.base)) != 0
+    }
+    e.close()
+    let _ = marrow.Win.close(all)
+    found
+}
+
+/// Windows' number for letters that are none.
+priv const NOT_TEXT: u32 = 1113
+
+/// The choices as they stand in the file. Returns 0 or why they can't be read, and then `table` stays as it is. Without a
+/// file everything is as usual.
+@overflow(wrap)
+pub fn read_choices(path: marrow.Vein, table: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let own = litany.read_whole(path)
+    let code: u32 = 0
+    if own.base == 0 { code = marrow.Win.last_error() } else if !litany.sound(own) { code = NOT_TEXT }
+    if code == 2 || code == 3 { code = 0 }
+    if code == 0 { read_table(own, table) }
+    litany.furl(own)
+    code
+}
+
+/// Changes one deed, or puts a whole program's back to the usual, or everybody's, in what the file says right now: another
+/// program may have changed it since. `table` holds what came of it. Returns 0 or why it didn't work.
+@overflow(wrap)
+pub fn change(path: marrow.Vein, table: marrow.Vein, deed: u32, g: u32, kin: u32) -> u32 needs { marrow.Win, std.Unsafe, Seals } {
+    let name = marrow.Vein.open(128)
+    name.write("Local\\WinRust-ShortcutsSave")
+    let lock = Seals.lock(.None, 0, name.sealed())
+    let code = marrow.Win.last_error()
+    name.close()
+    if lock == 0 { return code }
+    code = marrow.Win.wait_for(lock, 10_000)
+    // 0x80: whoever had it is gone.
+    if code == 0 || code == 0x80 {
+        let new = marrow.Vein.open(1024)
+        let _ = new.grow(DEED_COUNT.to_u64() * 4)
+        code = read_choices(path, new)
+        if code == 0 {
+            for d in 0..DEED_COUNT { if d == deed { set_grip(new, d, g) } else if kin == EVERY || kin_of(d) == kin { set_grip(new, d, usual(d)) } }
+            let all = marrow.Vein.open(65_536)
+            write_table(new, mut all)
+            if all.len > 0 { code = litany.inscribe(path, all) } else if marrow.Win.remove_file(path.sealed()) == 0 {
+                code = marrow.Win.last_error()
+                if code == 2 || code == 3 { code = 0 }
+            }
+            all.close()
+        }
+        if code == 0 { for d in 0..DEED_COUNT { set_grip(table, d, grip_in(new, d)) } }
+        new.close()
+        let _ = Seals.unlock(lock)
+    }
+    let _ = marrow.Win.close(lock)
+    code
+}

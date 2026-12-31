@@ -1,0 +1,129 @@
+/// Older kinds of document: RTF, and Office files from before 2007.
+namespace ichor
+
+/// The code page that goes with a font's character set.
+@overflow(wrap)
+priv fn page_of(set: i32, else_page: u32) -> u32 {
+    if set == 204 { 1251 } else if set == 238 { 1250 } else if set == 161 { 1253 } else if set == 162 { 1254 } else if set == 177 { 1255 } else if set == 178 { 1256 } else if set == 186 { 1257 } else if set == 0 { 1252 } else { else_page }
+}
+
+/// Appends the text of an RTF file as UTF-16.
+@overflow(wrap)
+pub fn unfold(raw: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    // For each open group: whether it is left out, how many letters stand in for one from Unicode, its code page.
+    let groups = marrow.Vein.open(1_048_576)
+    // The code page of each font by its number, up to 16384.
+    let fonts = marrow.Vein.open(65_536)
+    let _ = fonts.grow(65_536)
+    let hidden = false
+    let in_fonts = false
+    let stand_in: i64 = 1
+    let base: u32 = 1252
+    let page: u32 = 1252
+    let font: u64 = 0
+    let left: i64 = 0
+    let i: u64 = 0
+    let one = marrow.Vein.open(64)
+    let _ = one.grow(64)
+    while i < raw.len {
+        let c = raw.get8(i)
+        i += 1
+        if c == 123 {
+            let g = groups.grow(16)
+            groups.put32(g, if hidden { 1 } else { 0 })
+            groups.put32(g + 4, stand_in.to_u32())
+            groups.put32(g + 8, page)
+            groups.put32(g + 12, if in_fonts { 1 } else { 0 })
+            if groups.len >= 1_000_000 { break }
+            continue
+        }
+        if c == 125 {
+            if groups.len < 16 { break }
+            groups.len -= 16
+            hidden = groups.get32(groups.len) == 1
+            stand_in = groups.get32(groups.len + 4).to_i64()
+            page = groups.get32(groups.len + 8)
+            in_fonts = groups.get32(groups.len + 12) == 1
+            left = 0
+            continue
+        }
+        if c == 10 || c == 13 { continue }
+        let byte: u32 = c.to_u32()
+        if c == 92 {
+            if i >= raw.len { break }
+            let d = raw.get8(i)
+            if d == 39 && i + 2 < raw.len {
+                byte = (digit(raw.get8(i + 1)) << 4 | digit(raw.get8(i + 2)) & 15).to_u32() & 255
+                i += 3
+            } else if (d | 32) >= 97 && (d | 32) <= 122 {
+                let from = i
+                while i < raw.len && (raw.get8(i) | 32) >= 97 && (raw.get8(i) | 32) <= 122 { i += 1 }
+                let word = raw.window(from, i - from)
+                let minus = i < raw.len && raw.get8(i) == 45
+                if minus { i += 1 }
+                let n: i64 = 0
+                while i < raw.len && figure(raw.get8(i)) {
+                    n = std.num.min(n * 10 + raw.get8(i).to_i64() - 48, 1_000_000_000)
+                    i += 1
+                }
+                if minus { n = 0 - n }
+                if i < raw.len && raw.get8(i) == 32 { i += 1 }
+                if whole(word, "u") {
+                    if !hidden { out.ink(((n + 65_536) & 0xFFFF).to_u16()) }
+                    left = stand_in
+                } else if whole(word, "uc") { stand_in = std.num.min(std.num.max(n, 0), 16) } else if whole(word, "bin") { i += std.num.max(n, 0).to_u64() } else if whole(word, "ansicpg") {
+                    base = std.num.max(n, 0).to_u32()
+                    page = base
+                } else if whole(word, "f") {
+                    font = std.num.max(n, 0).to_u64() & 16_383
+                    let p = fonts.get32(font * 4)
+                    if !in_fonts { page = if p != 0 { p } else { base } }
+                } else if whole(word, "fcharset") { if in_fonts { fonts.put32(font * 4, page_of(n.to_i32(), base)) } } else if whole(word, "fonttbl") {
+                    in_fonts = true
+                    hidden = true
+                } else if whole(word, "colortbl") || whole(word, "stylesheet") || whole(word, "info") || whole(word, "pict") || whole(word, "objdata") || whole(word, "themedata") { hidden = true } else if !hidden {
+                    if whole(word, "par") || whole(word, "line") || whole(word, "cell") || whole(word, "row") || whole(word, "sect") || whole(word, "page") { out.ink(10) } else if whole(word, "tab") { out.ink(9) } else if whole(word, "emdash") { out.ink(0x2014) } else if whole(word, "endash") { out.ink(0x2013) } else if whole(word, "lquote") { out.ink(0x2018) } else if whole(word, "rquote") { out.ink(0x2019) } else if whole(word, "ldblquote") { out.ink(0x201C) } else if whole(word, "rdblquote") { out.ink(0x201D) } else if whole(word, "bullet") { out.ink(0x2022) }
+                }
+                continue
+            } else {
+                i += 1
+                // Something only newer programs know, and they would leave it out as well.
+                if d == 42 { hidden = true }
+                if d == 126 { byte = 32 } else if d == 92 || d == 123 || d == 125 { byte = d.to_u32() } else if d == 95 { byte = 45 } else {
+                    if (d == 10 || d == 13) && !hidden { out.ink(10) }
+                    continue
+                }
+            }
+        }
+        if left > 0 {
+            left -= 1
+            continue
+        }
+        if hidden { continue }
+        if byte < 0x80 { out.ink(byte.to_u16()) } else {
+            one.put8(0, byte.to_u8())
+            one.put16(8, 0xFFFD)
+            let _ = Depths.from_page(page, 0, marrow.addr(one.base), 1, marrow.addr(one.base + 8), 4)
+            out.ink(one.get16(8))
+        }
+    }
+    groups.close()
+    fonts.close()
+    one.close()
+}
+
+/// Whether this is an Office file from before 2007.
+@overflow(wrap)
+pub fn old_office(raw: marrow.Vein) -> bool needs { std.Unsafe } { raw.len > 8 && raw.get64(0) == 0xE11A_B1A1_E011_CFD0 }
+
+/// Appends whatever could be text in one of those, in lower case. They keep it in long runs, of one or two bytes a
+/// letter, starting anywhere; so all three ways to read it are tried, and what isn't text does no harm.
+@overflow(wrap)
+pub fn dig(raw: marrow.Vein, low: marrow.Vein, mut wide: marrow.Vein, page: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    fold_wide(raw, false, low, mut out)
+    fold_wide(raw.window(1, raw.len - 1), false, low, mut out)
+    wide.len = 0
+    let _ = wide.grow(raw.len * 2)
+    let n = Depths.from_page(page, 0, marrow.addr(raw.base), raw.len.to_i32(), marrow.addr(wide.base), raw.len.to_i32())
+    fold_wide(wide.window(0, std.num.max(n, 0).to_u64() * 2), false, low, mut out)
+}

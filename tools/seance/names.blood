@@ -1,0 +1,12 @@
+/// Made-up names and short waits, so that revenant can be tried without touching the real bar.
+namespace revenant
+
+pub const BAR: str = "nf-bar.exe"
+pub const TASK: str = "nf-no-such-task"
+pub const TASKBAR: str = "NfTaskbar"
+pub const LOCK: str = "Local\\nf-revenant-seance"
+pub const LOOK: u32 = 200
+pub const GRACE: u32 = 400
+pub const LAUNCHERS: str = "nf-steam.exe|nf-riot.exe"
+pub const RIOT: str = "nf-riot.exe"
+pub const GAMES: str = "nf-game.exe"

@@ -1,0 +1,20 @@
+/// `arteria`: a drive drawn as a map, one folder at a time.
+Package {
+    name: "arteria"
+    version: "0.1.0"
+    entry: "arteria.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "GetLogicalDrives",
+        "GetDriveTypeW",
+        "nf_proc",
+        "nf_errand",
+    ], windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "shell32", "ole32", "advapi32"],
+        ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS", "-Wl,/DELAYLOAD:shell32.dll", "-Wl,/DELAYLOAD:ole32.dll", "-Wl,/DELAYLOAD:dwmapi.dll", "-Wl,/DELAYLOAD:advapi32.dll"],
+    } }
+}

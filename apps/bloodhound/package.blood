@@ -1,0 +1,24 @@
+/// `bloodhound`: finds files on whole drives, by name or by what is in them.
+Package {
+    name: "bloodhound"
+    version: "0.1.0"
+    entry: "bloodhound.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+        Dep { name: "ichor", source: .Path { path: "../../lib/ichor" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "FindStringOrdinal",
+        "CreateNamedPipeW",
+        "ConnectNamedPipe",
+        "DisconnectNamedPipe",
+        "WaitForMultipleObjects",
+        "CancelIoEx",
+        "GetLogicalDrives",
+        "GetDriveTypeW",
+        "CopyFileW",
+        "Sleep",
+        "ConvertStringSecurityDescriptorToSecurityDescriptorW",
+    ], windows: Link { libs: ["advapi32"], ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll"] } }
+}

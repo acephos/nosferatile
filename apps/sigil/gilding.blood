@@ -1,0 +1,471 @@
+/// How the window looks.
+namespace sigil
+
+// Letters: texts, the title, signs, small print, and that in bold; and the caps of keys.
+priv const INK_BODY: u64 = 0
+priv const INK_GREAT: u64 = 1
+priv const INK_SIGN: u64 = 2
+priv const INK_SMALL: u64 = 3
+priv const INK_BOLD: u64 = 4
+priv const INK_CAP: u64 = 5
+priv const INKS: u64 = 6
+
+// One line in the middle of its height, and nothing means an underline.
+priv const LEFT: u32 = 0x8824
+priv const CENTRE: u32 = 0x0825
+priv const RIGHT: u32 = 0x0826
+
+/// The parts of `rect`: where the caret is and what is behind it, and what Windows says about painting.
+priv const CARET: u64 = 40
+priv const PAINT: u64 = 128
+
+@overflow(wrap)
+pub fn Codex.no_fonts(b: Codex) needs { std.Unsafe, visage.Gui } {
+    for i in 0..INKS {
+        if b.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(b.fonts.get64(i * 8)) }
+        b.fonts.put64(i * 8, 0)
+    }
+}
+
+/// Makes the letters for the window's scale.
+@overflow(wrap)
+pub fn Codex.cut_letters(b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    b.no_fonts()
+    for i in 0..INKS {
+        let face = b.scratch
+        face.len = 0
+        if i == INK_SIGN { visage.write_sign_face(mut face) } else { b.flesh.write_voice(mut face) }
+        // In halves of a pixel.
+        let size: i32 = if i == INK_BODY { 28 } else if i == INK_GREAT { 44 } else if i == INK_SIGN { 30 } else if i == INK_SMALL { 23 } else if i == INK_BOLD { 24 } else { 25 }
+        b.fonts.put64(i * 8, visage.Gui.font(0 - (size * b.dpi + 96) / 192, 0, 0, 0, if i == INK_GREAT || i >= INK_BOLD { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+}
+
+/// Puts on what is chosen in WinRust.
+@overflow(wrap)
+pub fn Codex.dress(mut b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Seals } {
+    b.words.close()
+    b.words = litany.Litany.open()
+    b.flesh = visage.Flesh.wear()
+    b.cut_letters()
+    // Windows asks the window about some of this.
+    b.save()
+    let v = b.scratch
+    v.len = 0
+    b.words.tell(mut v, "WinRust Shortcuts")
+    let _ = visage.Gui.title(b.window, v.sealed())
+    // The scroll bar is Windows' own.
+    v.len = 0
+    if !b.flesh.light { v.write("DarkMode_") }
+    v.write("Explorer")
+    let _ = Seals.attire(b.window, v.sealed(), .None)
+    let f = b.flesh
+    f.back = visage.mix(f.back, f.text, 3)
+    f.frame(b.window)
+    let line = visage.mix(b.flesh.back, f.text, 10)
+    let corner: u32 = if f.square { 1 } else { 2 }
+    let _ = visage.Gui.dwm(b.window, 34, mut line, 4)
+    let _ = visage.Gui.dwm(b.window, 33, mut corner, 4)
+    b.load()
+    b.gather()
+    b.spoil()
+}
+
+/// A shape in pixels, `round` across its corners at 96 dots per inch.
+@overflow(wrap)
+priv fn Codex.shape(b: Codex, at: Pane, round: i32, colour: u32) needs { std.Unsafe } {
+    if b.flesh.square || round == 0 { b.veil.block(at.x, at.y, at.r, at.d, colour) } else { b.veil.round(at.x.to_f64(), at.y.to_f64(), (at.r - at.x).to_f64(), (at.d - at.y).to_f64(), b.px(round).to_f64() / 2.0, colour) }
+}
+
+/// The same with an edge one pixel wide.
+@overflow(wrap)
+priv fn Codex.framed(b: Codex, at: Pane, round: i32, edge: u32, inside: u32) needs { std.Unsafe } {
+    b.shape(at, round, edge)
+    let in_ = Pane { x: at.x + 1, y: at.y + 1, r: at.r - 1, d: at.d - 1 }
+    if b.flesh.square { b.shape(in_, 0, inside) } else { b.veil.round(in_.x.to_f64(), in_.y.to_f64(), (in_.r - in_.x).to_f64(), (in_.d - in_.y).to_f64(), b.px(round).to_f64() / 2.0 - 1.0, inside) }
+}
+
+@overflow(wrap)
+priv fn Codex.say(b: Codex, font: u64, colour: u32, at: Pane, how: u32, text: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.select(b.veil.dc, b.fonts.get64(font * 8))
+    let _ = visage.Gui.text_colour(b.veil.dc, colour)
+    b.rect.put32(0, at.x.to_u32())
+    b.rect.put32(4, at.y.to_u32())
+    b.rect.put32(8, at.r.to_u32())
+    b.rect.put32(12, at.d.to_u32())
+    let _ = visage.Gui.draw_text(b.veil.dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(b.rect.base), how)
+}
+
+@overflow(wrap)
+priv fn Codex.sign(b: Codex, colour: u32, at: Pane, c: u16) needs { std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.over(b.rect.base + 32, 2)
+    v.put16(0, c)
+    b.say(INK_SIGN, colour, at, CENTRE, v)
+}
+
+/// What the window says itself.
+// Tells: label 0
+@overflow(wrap)
+priv fn Codex.label(b: Codex, font: u64, colour: u32, at: Pane, how: u32, text: str) needs { marrow.Win, std.Unsafe, visage.Gui } { b.say(font, colour, at, how, b.told_as(text)) }
+
+// Tells: told_as 0
+@overflow(wrap)
+priv fn Codex.told_as(b: Codex, text: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = b.scratch
+    v.len = 0
+    b.words.tell(mut v, text)
+    v
+}
+
+/// How wide a text is, in pixels.
+@overflow(wrap)
+priv fn Codex.width(b: Codex, font: u64, text: marrow.Vein) -> i32 needs { std.Unsafe, visage.Gui } {
+    b.rect.put64(0, 0)
+    b.rect.put64(8, 0)
+    let _ = visage.Gui.select(b.veil.dc, b.fonts.get64(font * 8))
+    let _ = visage.Gui.draw_text(b.veil.dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(b.rect.base), 0xC20)
+    b.rect.get32(8).to_i32()
+}
+
+@overflow(wrap)
+priv fn Codex.pixels(b: Codex, p: Pane) -> Pane { Pane { x: b.px(p.x), y: b.px(p.y), r: b.px(p.r), d: b.px(p.d) } }
+
+/// Letters on a coloured ground.
+@overflow(wrap)
+pub fn ink_on(c: u32) -> u32 { if visage.pale(c) { 0x10_1010 } else { visage.WHITE } }
+
+/// For what clashes. On light ground the usual yellow can't be read.
+@overflow(wrap)
+pub fn alarm(card: u32) -> u32 { if visage.pale(card) { 0x00_5D9D } else { 0x0A_D6FF } }
+priv const BLAZE: u32 = 0x3A_45FF
+
+/// A program's sign and its colour.
+@overflow(wrap)
+priv fn sign_of(k: u32) -> u16 { if k == 0 { 0xE721 } else if k == 1 { 0xE700 } else if k == 2 { 0xE8B7 } else if k == 3 { 0xE9D9 } else if k == 4 { 0xE91B } else { 0xEDA2 } }
+@overflow(wrap)
+priv fn colour_of(k: u32) -> u32 { if k == 0 { 0xFF_840A } else if k == 1 { 0xE6_5C5E } else if k == 2 { 0x0A_9FFF } else if k == 3 { 0x58_D130 } else if k == 4 { 0x5F_37FF } else { 0xF2_5ABF } }
+
+/// Tells Windows' scroll bar how things stand. It may come or go, which changes the window's inside.
+@overflow(wrap)
+priv fn Codex.tell_bar(mut b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    b.scroll_to(b.scroll)
+    let span = b.span()
+    let most = b.deep() + span - 1
+    let now = span.to_u64() | most.to_u64() << 20 | b.scroll.to_u64() << 40
+    if now == b.told { return }
+    b.told = now
+    let v = b.rect.window(64, 28)
+    v.put32(0, 28)
+    v.put32(4, 7)
+    v.put32(8, 0)
+    v.put32(12, most.to_u32())
+    v.put32(16, span.to_u32())
+    v.put32(20, b.scroll.to_u32())
+    b.save()
+    let _ = Seals.bar(b.window, 1, marrow.addr(v.base), 1)
+    b.load()
+    b.measure()
+}
+
+/// Asks Windows how large the inside is.
+@overflow(wrap)
+pub fn Codex.measure(mut b: Codex) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.client(b.window, marrow.addr(b.rect.base))
+    b.w = b.rect.get32(8).to_i32()
+    b.h = b.rect.get32(12).to_i32()
+}
+
+@overflow(wrap)
+pub fn Codex.paint(mut b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, Seals } {
+    b.measure()
+    if b.h > 0 { b.tell_bar() }
+    let ps = marrow.addr(b.rect.base + PAINT)
+    let dc = visage.Gui.begin_paint(b.window, ps)
+    if b.w > 0 && b.h > 0 && b.veil.fit(dc, b.w, b.h) {
+        let _ = visage.Brushes.finish()
+        let _ = visage.Gui.see_through(b.veil.dc, 1)
+        b.draw()
+        let _ = visage.Brushes.copy_over(dc, 0, 0, b.w, b.h, b.veil.dc, 0, 0, 0x00CC_0020)
+        let _ = visage.Brushes.finish()
+    }
+    let _ = visage.Gui.end_paint(b.window, ps)
+}
+
+@overflow(wrap)
+priv fn Codex.draw(b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let f = b.flesh
+    let left = b.px(SIDE)
+    let top = b.px(BROW)
+    let low = b.h - b.px(FOOT)
+    b.veil.block(left, top, b.w, low, f.back)
+    // Letters stay inside the list by themselves, and shapes are painted over after it.
+    let was = visage.Brushes.keep(b.veil.dc)
+    let _ = visage.Brushes.only(b.veil.dc, left, top, b.w, low)
+    b.draw_list(top, low)
+    let _ = visage.Brushes.back(b.veil.dc, was)
+    b.veil.block(left, 0, b.w, top, f.back)
+    b.veil.block(left, low, b.w, b.h, f.back)
+    b.draw_brow()
+    let line = visage.mix(f.back, f.text, 10)
+    b.veil.block(left, low, b.w, low + 1, line)
+    let foot = Pane { x: b.px(SIDE + 24), y: low, r: b.w - b.px(24), d: b.h }
+    if b.said.len > 0 { b.say(INK_SMALL, if b.bad { BLAZE } else { f.text }, foot, LEFT, b.said) } else { b.label(INK_SMALL, f.quiet, foot, LEFT, "Changes apply immediately · Right-click for menu · Esc clears search") }
+    b.draw_side(line)
+}
+
+/// Shows the caret or hides it, without painting anything else.
+@overflow(wrap)
+pub fn Codex.blink(b: Codex) needs { std.Unsafe, visage.Gui } {
+    let dc = visage.Gui.screen(b.window)
+    let s = b.pixels(SEARCH_AT)
+    let x = b.rect.get32(CARET).to_i32()
+    b.rect.put32(0, x.to_u32())
+    b.rect.put32(4, (s.y + b.px(7)).to_u32())
+    b.rect.put32(8, (x + std.num.max(b.px(1), 1)).to_u32())
+    b.rect.put32(12, (s.d - b.px(7)).to_u32())
+    let _ = visage.Gui.brush_colour(dc, if b.caret { b.flesh.accent } else { b.rect.get32(CARET + 4) })
+    let _ = visage.Gui.fill(dc, marrow.addr(b.rect.base), visage.Gui.stock(18))
+    let _ = visage.Gui.leave_screen(b.window, dc)
+}
+
+@overflow(wrap)
+priv fn Codex.draw_side(b: Codex, line: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = b.flesh
+    let card = f.card()
+    let raised = visage.mix(card, f.text, 5)
+    let on = ink_on(f.accent)
+    b.veil.block(0, 0, b.px(SIDE), b.h, visage.mix(f.back, f.text, 3))
+    b.veil.block(b.px(SIDE) - 1, 0, b.px(SIDE), b.h, line)
+    // The search.
+    let s = b.pixels(SEARCH_AT)
+    let glow = eased(b.glow)
+    let hot = b.hot == ON_SEARCH
+    let edge = if hot { visage.mix(line, f.text, 18) } else { line }
+    let inside = if hot { raised } else { card }
+    let sign = if hot { visage.mix(f.quiet, f.text, 35) } else { f.quiet }
+    let ground = visage.mix(inside, visage.mix(card, f.accent, 8), glow)
+    b.framed(s, 12, visage.mix(edge, f.accent, glow), ground)
+    if glow > 1 {
+        let half = (s.r - s.x - b.px(if f.square { 4 } else { 12 })) * glow.to_i32() / 200
+        let mid = (s.x + s.r) / 2
+        b.shape(Pane { x: mid - half, y: s.d - std.num.max(b.px(2), 2), r: mid + half, d: s.d }, 2, f.accent)
+    }
+    b.sign(visage.mix(sign, f.accent, glow), Pane { x: s.x + b.px(10), y: s.y, r: s.x + b.px(28), d: s.d }, 0xE721)
+    let at = Pane { x: s.x + b.px(32), y: s.y, r: s.r - b.px(10), d: s.d }
+    let caret = at.x
+    if b.query.len == 0 { b.label(INK_SMALL, f.quiet, at, LEFT, "Search shortcuts…") } else {
+        b.say(INK_SMALL, f.text, at, LEFT, b.query)
+        caret = std.num.min(at.x + b.width(INK_SMALL, b.query) + b.px(1), at.r)
+    }
+    b.rect.put32(CARET, caret.to_u32())
+    b.rect.put32(CARET + 4, ground)
+    if b.keen && b.caret { b.veil.block(caret, s.y + b.px(7), caret + std.num.max(b.px(1), 1), s.d - b.px(7), f.accent) }
+    // The programs.
+    let open = b.page()
+    for i in 0..b.pages() {
+        let r = b.pixels(kin_at(i.to_i32()))
+        if open == i || b.hot == (ON_KIN | i) { b.shape(r, 12, if open == i { line } else { raised }) }
+        if open == i { b.shape(Pane { x: r.x + b.px(2), y: r.y + b.px(7), r: r.x + b.px(5), d: r.d - b.px(7) }, 4, f.accent) }
+        let k = if i == 0 { EVERY } else { b.shelf(i - 1) }
+        let colour = if i == 0 { f.accent } else { colour_of(k) }
+        let tile = Pane { x: r.x + b.px(10), y: r.y + b.px(6), r: r.x + b.px(32), d: r.y + b.px(28) }
+        b.shape(tile, 8, colour)
+        b.sign(ink_on(colour), tile, if i == 0 { 0xE765 } else { sign_of(k) })
+        let end = r.r - b.px(8)
+        let changed = count_changed(b.table, k)
+        if changed > 0 {
+            let v = b.scratch
+            v.len = 0
+            v.write_u64(changed.to_u64())
+            let badge = Pane { x: end - b.width(INK_SMALL, v) - b.px(12), y: r.y + b.px(8), r: end, d: r.d - b.px(8) }
+            b.shape(badge, 12, f.accent)
+            b.say(INK_BOLD, on, badge, CENTRE, v)
+            end = badge.x - b.px(6)
+        } else if i > 0 && (b.there >> k & 1) == 0 {
+            let v = b.told_as("off")
+            let from = end - b.width(INK_SMALL, v)
+            b.say(INK_SMALL, f.quiet, Pane { x: from, y: r.y, r: end, d: r.d }, RIGHT, v)
+            end = from - b.px(6)
+        }
+        let name = Pane { x: tile.r + b.px(10), y: r.y, r: end, d: r.d }
+        let ink = if open == i { f.text } else { f.quiet }
+        if i == 0 { b.label(INK_BODY, ink, name, LEFT, "All installed") } else {
+            let v = b.scratch
+            v.len = 0
+            write_kin(b.words, k, mut v)
+            b.say(INK_BODY, ink, name, LEFT, v)
+        }
+    }
+    // Those that aren't installed.
+    let r = b.pixels(all_at(b.plain(b.h)))
+    if b.hot == ON_ALL { b.shape(r, 10, raised) }
+    let tick = Pane { x: r.x + b.px(8), y: r.y + b.px(7), r: r.x + b.px(24), d: r.y + b.px(23) }
+    b.framed(tick, 4, if b.all { f.accent } else { line }, if b.all { f.accent } else { card })
+    if b.all { b.sign(on, tick, 0xE73E) }
+    b.label(INK_SMALL, f.quiet, Pane { x: tick.r + b.px(8), y: r.y, r: r.r - b.px(4), d: r.d }, LEFT, "Show uninstalled")
+}
+
+@overflow(wrap)
+priv fn Codex.draw_brow(b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = b.flesh
+    let r = b.pixels(reset_at(b.plain(b.w)))
+    let at = Pane { x: b.px(SIDE + 24), y: b.px(10), r: r.x - b.px(12), d: b.px(40) }
+    if b.kin == EVERY { b.label(INK_GREAT, f.text, at, LEFT, "Keyboard shortcuts") } else {
+        let v = b.scratch
+        v.len = 0
+        write_kin(b.words, b.kin, mut v)
+        b.say(INK_GREAT, f.text, at, LEFT, v)
+    }
+    let n: u64 = 0
+    for i in 0..b.rows() { if b.row_at(i) < HEAD { n += 1 } }
+    let number = b.one
+    number.len = 0
+    number.write_u64(n)
+    let v = b.scratch
+    v.len = 0
+    b.words.chant(mut v, "{0} shortcuts · click a row to bind a key", number, number)
+    b.say(INK_SMALL, f.quiet, Pane { x: at.x, y: b.px(40), r: at.r, d: b.px(58) }, LEFT, v)
+    if b.armed {
+        b.shape(r, 10, BLAZE)
+        b.label(INK_BOLD, visage.WHITE, r, CENTRE, "Click again")
+    } else {
+        let card = f.card()
+        b.framed(r, 10, visage.mix(f.back, f.text, 10), if b.hot == ON_RESET { visage.mix(card, f.text, 5) } else { card })
+        b.label(INK_BOLD, f.text, r, CENTRE, "Reset defaults")
+    }
+}
+
+@overflow(wrap)
+priv fn Codex.draw_list(b: Codex, from: i32, to: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let left = b.px(SIDE + 24)
+    let right = b.plain(b.w) - 24
+    let y = BROW + 8 - b.scroll
+    if b.rows() == 0 { b.label(INK_BODY, b.flesh.quiet, Pane { x: left, y: b.px(y + 20), r: b.px(right), d: b.px(y + 60) }, LEFT, "Nothing matches. Install tools or clear the search.") }
+    for i in 0..b.rows() {
+        let r = b.row_at(i)
+        let top = y
+        y += height_of(r)
+        let at = Pane { x: left, y: b.px(top), r: b.px(right), d: b.px(y) }
+        if at.d < from || at.y > to { continue }
+        if r < HEAD {
+            b.draw_row(r, at, right, top)
+            continue
+        }
+        let dot = Pane { x: left, y: at.y + b.px(11), r: b.px(SIDE + 36), d: at.y + b.px(23) }
+        b.shape(dot, 6, colour_of(r - HEAD))
+        let v = b.scratch
+        v.len = 0
+        write_kin(b.words, r - HEAD, mut v)
+        b.say(INK_BOLD, b.flesh.quiet, Pane { x: dot.r + b.px(8), y: at.y, r: at.r, d: at.d }, LEFT, v)
+    }
+}
+
+@overflow(wrap)
+priv fn Codex.draw_row(b: Codex, d: u32, at: Pane, right: i32, top: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = b.flesh
+    let card = f.card()
+    let line = visage.mix(f.back, f.text, 10)
+    let waits = b.rec == d
+    let hot = b.hot == (ON_ROW | d) || b.hot == (ON_UNDO | d)
+    let r = Pane { x: at.x, y: at.y + b.px(3), r: at.r, d: at.d - b.px(3) }
+    b.framed(r, 12, if waits { f.accent } else if b.row == d { f.text } else { line }, if waits { visage.mix(card, f.accent, 14) } else if hot { visage.mix(card, f.text, 5) } else { card })
+    let g = grip_in(b.table, d)
+    let other = clash(b.table, d, g, b.there)
+    let warn = alarm(card)
+    let end = if waits { b.draw_wait(r, right, top, line, card) } else { b.draw_grip(d, g, r, right, top, line, if other != NOBODY { warn } else if g != usual(d) { f.accent } else { line }) }
+    let v = b.scratch
+    v.len = 0
+    write_deed(b.words, d, mut v)
+    b.say(INK_BODY, f.text, Pane { x: r.x + b.px(14), y: r.y + b.px(6), r: end, d: r.y + b.px(27) }, LEFT, v)
+    v.len = 0
+    if all_over(d) { b.words.tell(mut v, "Global") } else { b.words.tell(mut v, "In window") }
+    if other != NOBODY {
+        let who = b.one
+        let what = b.two
+        who.len = 0
+        what.len = 0
+        write_kin(b.words, kin_of(other), mut who)
+        write_deed(b.words, other, mut what)
+        v.ink(32)
+        v.ink(0xB7)
+        v.ink(32)
+        b.words.chant(mut v, "⚠ conflicts with {0} ({1})", who, what)
+    }
+    b.say(INK_SMALL, if other != NOBODY { warn } else { f.quiet }, Pane { x: r.x + b.px(14), y: r.y + b.px(26), r: end, d: r.d - b.px(4) }, LEFT, v)
+}
+
+/// The buttons of a row that waits for its keys, and those held so far. Returns where the room for its name ends.
+@overflow(wrap)
+priv fn Codex.draw_wait(b: Codex, r: Pane, right: i32, top: i32, line: u32, card: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = b.flesh
+    let win = b.pixels(button_at(ON_WIN, right, top))
+    let off = b.pixels(button_at(ON_OFF, right, top))
+    let cancel = b.pixels(button_at(ON_CANCEL, right, top))
+    b.framed(win, 8, if b.win || b.hot == ON_WIN { f.accent } else { line }, if b.win { f.accent } else { card })
+    let v = b.scratch
+    v.len = 0
+    v.write("+Win")
+    b.say(INK_SMALL, if b.win { ink_on(f.accent) } else { f.text }, win, CENTRE, v)
+    b.framed(off, 8, if b.hot == ON_OFF { BLAZE } else { line }, card)
+    b.label(INK_SMALL, f.text, off, CENTRE, "Disable")
+    b.framed(cancel, 8, if b.hot == ON_CANCEL { f.accent } else { line }, card)
+    b.label(INK_SMALL, f.quiet, cancel, CENTRE, "Cancel")
+    v.len = 0
+    let held = b.held
+    if b.win { held |= 8 }
+    if held == 0 { b.words.tell(mut v, "Press shortcut…") } else {
+        for bit in [8u32, 2, 1, 4] {
+            if (held & bit) == 0 { continue }
+            write_held(bit, mut v)
+            v.write(" + ")
+        }
+        v.ink(0x2026)
+    }
+    let to = win.x - b.px(10)
+    let from = to - std.num.max(b.width(INK_BOLD, v) + b.px(12), b.px(140))
+    b.say(INK_BOLD, f.accent, Pane { x: from, y: r.y, r: to, d: r.d }, RIGHT, v)
+    from
+}
+
+@overflow(wrap)
+priv fn write_held(bit: u32, mut v: marrow.Vein) needs { marrow.Win, std.Unsafe } { if bit == 8 { v.write("Win") } else if bit == 2 { v.write("Ctrl") } else if bit == 1 { v.write("Alt") } else { v.write("Shift") } }
+
+/// The caps of a grip's keys, from the right. Returns where the room for the row's name ends.
+@overflow(wrap)
+priv fn Codex.draw_grip(b: Codex, d: u32, g: u32, r: Pane, right: i32, top: i32, line: u32, edge: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = b.flesh
+    let side = visage.mix(f.back, f.text, 3)
+    let x = r.r - b.px(10)
+    if g != usual(d) {
+        let undo = b.pixels(button_at(ON_UNDO, right, top))
+        if b.hot == (ON_UNDO | d) { b.shape(undo, 8, line) }
+        b.sign(f.quiet, undo, 0xE777)
+        x = undo.x - b.px(6)
+    }
+    let up = r.y + b.px(11)
+    let down = r.d - b.px(11)
+    if g == 0 {
+        let v = b.told_as("Disabled")
+        let pill = Pane { x: x - b.width(INK_SMALL, v) - b.px(16), y: up, r: x, d: down }
+        b.framed(pill, 8, line, side)
+        b.say(INK_SMALL, f.quiet, pill, CENTRE, v)
+        return pill.x - b.px(12)
+    }
+    for bit in [0u32, 4, 1, 2, 8] {
+        if bit != 0 && (g >> 16 & bit) == 0 { continue }
+        let v = b.scratch
+        v.len = 0
+        if bit == 0 { visage.write_grip(mut v, g & 0xFFFF) } else {
+            v.ink(43)
+            b.say(INK_SMALL, f.quiet, Pane { x: x - b.px(10), y: r.y, r: x, d: r.d }, CENTRE, v)
+            x -= b.px(10) + b.px(2)
+            v.len = 0
+            write_held(bit, mut v)
+        }
+        let cap = Pane { x: x - std.num.max(b.width(INK_CAP, v), b.px(18)) - b.px(14), y: up, r: x, d: down }
+        b.framed(cap, 8, edge, side)
+        b.say(INK_CAP, f.text, cap, CENTRE, v)
+        x = cap.x - b.px(4)
+    }
+    x - b.px(10)
+}

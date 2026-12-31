@@ -1,0 +1,60 @@
+/// `bloodmoon`: looks at pictures.
+Package {
+    name: "bloodmoon"
+    version: "0.1.0"
+    entry: "bloodmoon.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "WICCreateImagingFactory_Proxy",
+        "IWICImagingFactory_CreateDecoderFromFilename_Proxy",
+        "IWICImagingFactory_CreateBitmapScaler_Proxy",
+        "IWICImagingFactory_CreateFormatConverter_Proxy",
+        "IWICBitmapDecoder_GetFrameCount_Proxy",
+        "IWICBitmapDecoder_GetFrame_Proxy",
+        "IWICBitmapDecoder_GetMetadataQueryReader_Proxy",
+        "IWICBitmapFrameDecode_GetMetadataQueryReader_Proxy",
+        "IWICMetadataQueryReader_GetMetadataByName_Proxy",
+        "IWICBitmapSource_GetSize_Proxy",
+        "IWICBitmapSource_GetPixelFormat_Proxy",
+        "IWICBitmapSource_CopyPixels_Proxy",
+        "IWICBitmapScaler_Initialize_Proxy",
+        "IWICFormatConverter_Initialize_Proxy",
+        "IUnknown_AtomicRelease",
+        "StrCmpLogicalW",
+        "FindFirstFileExW",
+        "FindNextFileW",
+        "FindClose",
+        "GetFullPathNameW",
+        "DragAcceptFiles",
+        "DragQueryFileW",
+        "DragFinish",
+        "SHFileOperationW",
+        "OpenClipboard",
+        "EmptyClipboard",
+        "SetClipboardData",
+        "CloseClipboard",
+        "GlobalAlloc",
+        "GlobalLock",
+        "GlobalUnlock",
+        "PrintDlgW",
+        "GetDeviceCaps",
+        "StartDocW",
+        "StartPage",
+        "EndPage",
+        "EndDoc",
+        "DeleteDC",
+        "CreateDCW",
+        "SystemParametersInfoW",
+        "SetThreadExecutionState",
+        "GetEnvironmentVariableW",
+        "nf_proc",
+        "nf_errand",
+    ], windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "shell32", "ole32", "advapi32", "windowscodecs", "shlwapi", "comdlg32"],
+        ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS", "-Wl,/DELAYLOAD:shell32.dll", "-Wl,/DELAYLOAD:dwmapi.dll", "-Wl,/DELAYLOAD:advapi32.dll", "-Wl,/DELAYLOAD:comdlg32.dll", "-Wl,/DELAYLOAD:windowscodecs.dll", "-Wl,/DELAYLOAD:ole32.dll"],
+    } }
+}

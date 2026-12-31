@@ -1,0 +1,190 @@
+/// Divides a rectangle among the things in a folder, each getting its share of the area.
+namespace arteria
+
+/// Tile: left, top, right, bottom as i32 (Windows' RECT), bytes u64, folder u32 (0 for a file), name u32
+/// (0 for all the small things together), how many things it stands for u32.
+pub const TILE: u64 = 40
+/// Anything that would get fewer square pixels than this goes into one tile with the rest.
+priv const SPECK: f64 = 36.0
+
+@derive(Copy)
+pub struct Room { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
+
+/// What a map shows: how much, in how many things, and the size up to which they went into one tile.
+@derive(Copy)
+pub struct Page { pub sum: u64, pub count: u32, pub least: u64 }
+
+/// Fills `tiles` with what is right inside folder `here` and no larger than `cut`, largest first.
+@overflow(wrap)
+pub fn arrange(c: marrow.Clot, here: u32, cut: u64, room: Room, mut order: marrow.Podium, mut tiles: marrow.Vein) -> Page needs { marrow.Win, std.Unsafe } {
+    tiles.len = 0
+    order.clear()
+    let p = Page { sum: 0, count: 0, least: 0 }
+    if room.w < 8.0 || room.h < 8.0 { return p }
+    let most: u64 = 0
+    for id in 1..c.count() {
+        if c.up(id) != here || id == here || !c.seen(id) { continue }
+        let bytes = c.weight(id)
+        if bytes == 0 || bytes > cut { continue }
+        p.sum += bytes
+        p.count += 1
+        most = std.num.max(most, bytes)
+    }
+    let at: u64 = 0
+    while at < c.hoard.len {
+        let bytes = c.hoard.get64(at + 8)
+        if c.hoard.get32(at) == here && bytes > 0 && bytes <= cut {
+            p.sum += bytes
+            p.count += 1
+            most = std.num.max(most, bytes)
+        }
+        at += 16
+    }
+    if p.count == 0 { return p }
+    // The largest always gets a tile, so that each page of small things leaves fewer for the next.
+    p.least = std.num.min((p.sum.to_f64() * SPECK / (room.w * room.h)).to_u64(), most - 1)
+    let least = p.least
+    let rest: u64 = 0
+    let specks: u32 = 0
+    for id in 1..c.count() {
+        if c.up(id) != here || id == here || !c.seen(id) { continue }
+        let bytes = c.weight(id)
+        if bytes == 0 || bytes > cut { continue }
+        if bytes > least { order.offer(marrow.Ranked { bytes, slot: id, name: c.name_of(id) }) } else {
+            rest += bytes
+            specks += 1
+        }
+    }
+    at = 0
+    while at < c.hoard.len {
+        let bytes = c.hoard.get64(at + 8)
+        if c.hoard.get32(at) == here && bytes > 0 && bytes <= cut {
+            // Files come after folders of the same size, in the order they were found.
+            if bytes > least { order.offer(marrow.Ranked { bytes, slot: 0x8000_0000 + (at / 16).to_u32(), name: c.hoard.get32(at + 4) }) } else {
+                rest += bytes
+                specks += 1
+            }
+        }
+        at += 16
+    }
+    if specks > 0 { order.offer(marrow.Ranked { bytes: rest, slot: 0xFFFF_FFFF }) }
+    order.settle()
+    for i in 0..order.len() {
+        let x = order.at(i)
+        let t = tiles.grow(TILE)
+        tiles.put64(t + 16, x.bytes)
+        tiles.put32(t + 24, if x.slot >= 0x8000_0000 { 0 } else { x.slot })
+        tiles.put32(t + 28, x.name)
+        tiles.put32(t + 32, if x.name == 0 { specks } else { 1 })
+    }
+    squarify(tiles, room, p.sum)
+    p
+}
+
+/// Lays the tiles out in rows along the shorter side of what is left. A row takes on tiles for as long as
+/// that brings them closer to squares (Bruls, Huizing and van Wijk, 2000).
+@overflow(wrap)
+pub fn squarify(tiles: marrow.Vein, room: Room, sum: u64) needs { std.Unsafe } {
+    let r = room
+    let scale = r.w * r.h / sum.to_f64()
+    let n = tiles.len / TILE
+    let i: u64 = 0
+    while i < n {
+        let upright = r.w >= r.h
+        let side = if upright { r.h } else { r.w }
+        let first = tiles.get64(i * TILE + 16).to_f64() * scale
+        let area = first
+        let worst = ratio(first, first, area, side)
+        let end = i + 1
+        while end < n {
+            let next = tiles.get64(end * TILE + 16).to_f64() * scale
+            let then = ratio(first, next, area + next, side)
+            if then > worst { break }
+            worst = then
+            area += next
+            end += 1
+        }
+        let thick = area / side
+        let along: f64 = 0.0
+        for k in i..end {
+            let long = tiles.get64(k * TILE + 16).to_f64() * scale / thick
+            if upright { place(tiles, k, r.x, r.y + along, thick, long) } else { place(tiles, k, r.x + along, r.y, long, thick) }
+            along += long
+        }
+        if upright {
+            r.x += thick
+            r.w -= thick
+        } else {
+            r.y += thick
+            r.h -= thick
+        }
+        i = end
+    }
+}
+
+/// How far from square the worst tile of a row is; its largest or its smallest.
+@overflow(wrap)
+priv fn ratio(most: f64, least: f64, area: f64, side: f64) -> f64 {
+    let s = side * side
+    let a = area * area
+    let long = s * most / a
+    let short = a / (s * least)
+    if long > short { long } else { short }
+}
+
+/// Neighbours round the same edge to the same pixel, so nothing overlaps and no gaps open.
+@overflow(wrap)
+priv fn place(tiles: marrow.Vein, k: u64, x: f64, y: f64, w: f64, h: f64) needs { std.Unsafe } {
+    let t = k * TILE
+    tiles.put32(t, (x + 0.5).to_u32())
+    tiles.put32(t + 4, (y + 0.5).to_u32())
+    tiles.put32(t + 8, (x + w + 0.5).to_u32())
+    tiles.put32(t + 12, (y + h + 0.5).to_u32())
+}
+
+/// The tile at a point, or `tiles.len`.
+@overflow(wrap)
+pub fn tile_at(tiles: marrow.Vein, x: i32, y: i32) -> u64 needs { std.Unsafe } {
+    let t: u64 = 0
+    while t < tiles.len {
+        if x >= tiles.get32(t).to_i32() && y >= tiles.get32(t + 4).to_i32() && x < tiles.get32(t + 8).to_i32() && y < tiles.get32(t + 12).to_i32() { return t }
+        t += TILE
+    }
+    t
+}
+
+/// A muted colour for a folder, a brighter one for a file, as Windows' 0x00BBGGRR. The hue comes from
+/// `seed`, so the same name always looks the same.
+@overflow(wrap)
+pub fn hue(seed: u32, bright: bool) -> u32 {
+    let low: u32 = if bright { 97 } else { 66 }
+    let high: u32 = if bright { 168 } else { 91 }
+    let h = (seed * 2_654_435_769 >> 16 & 0x3FF) * 6
+    let up = low + (high - low) * (h & 0x3FF) / 1024
+    let down = low + high - up
+    let six = h >> 10
+    if six == 0 { return high | up << 8 | low << 16 }
+    if six == 1 { return down | high << 8 | low << 16 }
+    if six == 2 { return low | high << 8 | up << 16 }
+    if six == 3 { return low | down << 8 | high << 16 }
+    if six == 4 { return up | low << 8 | high << 16 }
+    high | low << 8 | down << 16
+}
+
+/// A number for the text, or for what follows its last dot. Case doesn't matter.
+@overflow(wrap)
+pub fn seed_of(name: marrow.Vein, ending: bool) -> u32 needs { std.Unsafe } {
+    let from: u64 = 0
+    if ending {
+        from = name.len
+        while from > 0 && name.get16(from - 2) != 46 { from -= 2 }
+    }
+    let n: u32 = 2_166_136_261
+    while from < name.len {
+        let unit = name.get16(from).to_u32()
+        if unit >= 65 && unit <= 90 { unit += 32 }
+        n = (n ^ unit) * 16_777_619
+        from += 2
+    }
+    n
+}

@@ -1,0 +1,235 @@
+/// Settings files: `name=value` lines in UTF-8. A `Vein` here holds bytes, not UTF-16.
+namespace litany
+
+/// The bytes of `WinRust\name` in the folder an environment variable names, such as `ProgramData`. Without
+/// such a file its `base` is 0; otherwise the caller closes it. Nothing past the first megabyte is read.
+@overflow(wrap)
+pub fn unroll(place: str, name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Choir } {
+    let path = whereabouts(place)
+    let none = marrow.Vein.over(0, 0)
+    if path.len == 0 {
+        path.close()
+        return none
+    }
+    path.write("\\WinRust\\")
+    path.write(name)
+    let v = read_whole(path)
+    path.close()
+    v
+}
+
+/// What an environment variable says, with room to add to it. Empty without one.
+@overflow(wrap)
+pub fn whereabouts(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Choir } {
+    let which = marrow.Vein.open(128)
+    which.write(name)
+    let v = marrow.Vein.open(8192)
+    let _ = v.grow(4096)
+    let n = Choir.env(which.sealed(), marrow.addr(v.base), 2048).to_u64()
+    v.len = if n < 2048 { n * 2 } else { 0 }
+    which.close()
+    v
+}
+
+/// The folder that programs are installed in. From the registry, where only administrators can change it: any program
+/// can change what the environment says, and what is found here may run with more rights than that program has.
+@overflow(wrap)
+pub fn stronghold() -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    let _ = v.grow(4096)
+    let key = marrow.Vein.open(256)
+    key.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion")
+    let name = marrow.Vein.open(64)
+    name.write("ProgramFilesDir")
+    let len: u32 = 4096
+    let code = marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, key.sealed(), name.sealed(), 2, .None, marrow.addr(v.base), mut len)
+    v.len = if code == 0 && len > 2 { len.to_u64() - 2 } else { 0 }
+    key.close()
+    name.close()
+    v
+}
+
+@overflow(wrap)
+pub fn read_whole(path: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } { read_first(path, MOST) }
+
+/// The same with another limit.
+@overflow(wrap)
+pub fn read_first(path: marrow.Vein, most: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let file = marrow.Win.create_file(path.sealed(), 0x8000_0000, 7, .None, 3, 0x80, 0)
+    if file == std.u64.MAX { return marrow.Vein.over(0, 0) }
+    let v = marrow.Vein.open(most)
+    while v.len < most {
+        let at = v.grow(PIECE)
+        let got: u32 = 0
+        let ok = marrow.Win.read_some(marrow.addr(file), marrow.addr(v.base + at), PIECE.to_u32(), mut got, .None)
+        v.len = at + got.to_u64()
+        if ok == 0 || got == 0 { break }
+    }
+    let _ = marrow.Win.close(file)
+    v
+}
+
+priv const PIECE: u64 = 16_384
+pub const MOST: u64 = 1_048_576
+
+/// Hands a scroll back, if there was one.
+@overflow(wrap)
+pub fn furl(v: marrow.Vein) needs { marrow.Win } { if v.base != 0 { v.close() } }
+
+/// Cuts blanks, and a byte order mark in front, off both ends.
+@overflow(wrap)
+pub fn trim(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let from: u64 = 0
+    let end = v.len
+    if end >= 3 && v.get8(0) == 0xEF && v.get8(1) == 0xBB && v.get8(2) == 0xBF { from = 3 }
+    while from < end && v.get8(from) <= 32 { from += 1 }
+    while end > from && v.get8(end - 1) <= 32 { end -= 1 }
+    v.window(from, end - from)
+}
+
+/// The next piece of `v` from `at` on up to `stop`, or up to `also`, without either.
+@overflow(wrap)
+pub fn piece(v: marrow.Vein, mut at: u64, stop: u8, also: u8) -> marrow.Vein needs { std.Unsafe } {
+    let from = at
+    while at < v.len && v.get8(at) != stop && v.get8(at) != also { at += 1 }
+    let got = v.window(from, at - from)
+    at += 1
+    got
+}
+
+/// Whether a scroll's bytes are this ASCII text, in any case.
+@overflow(wrap)
+pub fn reads(v: marrow.Vein, s: str) -> bool needs { std.Unsafe } {
+    if v.len != s.len() { return false }
+    for i in 0..s.len() { if low(v.get8(i)) != low(s.byte(i)) { return false } }
+    true
+}
+
+@overflow(wrap)
+pub fn low(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
+
+/// Whether two scrolls hold the same bytes, but for the case of ASCII letters.
+@overflow(wrap)
+pub fn alike(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if low(a.get8(i)) != low(b.get8(i)) { return false } }
+    true
+}
+
+/// Appends bytes.
+@overflow(wrap)
+pub fn engrave(mut out: marrow.Vein, from: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = out.grow(from.len)
+    for i in 0..from.len { out.put8(at + i, from.get8(i)) }
+}
+
+/// Appends a text's bytes.
+@overflow(wrap)
+pub fn scrawl(mut out: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe } {
+    let at = out.grow(s.len())
+    for i in 0..s.len() { out.put8(at + i, s.byte(i)) }
+}
+
+/// Appends a scroll's bytes as UTF-16.
+@overflow(wrap)
+pub fn widen(from: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < from.len {
+        let c = from.get8(i)
+        let long: u64 = if c < 0xC0 { 1 } else if c < 0xE0 { 2 } else if c < 0xF0 { 3 } else { 4 }
+        if i + long > from.len { return }
+        if long == 1 { out.ink(c.to_u16()) } else if long < 4 { let _ = rune(from, i, mut out) } else {
+            let x = (c & 7).to_u32() << 18 | (from.get8(i + 1) & 63).to_u32() << 12 | (from.get8(i + 2) & 63).to_u32() << 6 | (from.get8(i + 3) & 63).to_u32()
+            out.ink((0xD7C0 + (x >> 10)).to_u16())
+            out.ink((0xDC00 + (x & 1023)).to_u16())
+        }
+        i += long
+    }
+}
+
+/// What stands after `name=` in the last line that has it, trimmed. `base` 0 when none has.
+@overflow(wrap)
+pub fn entry(v: marrow.Vein, name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(256)
+    scrawl(mut key, name)
+    let found = entry_of(v, key)
+    key.close()
+    found
+}
+
+/// The same for a name that is a scroll itself.
+@overflow(wrap)
+pub fn entry_of(v: marrow.Vein, name: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let found = marrow.Vein.over(0, 0)
+    let at: u64 = 0
+    while at < v.len {
+        let line = trim(piece(v, mut at, 10, 10))
+        if line.len == 0 || line.get8(0) == 35 { continue }
+        let i: u64 = 0
+        let key = trim(piece(line, mut i, 61, 61))
+        if i <= line.len && alike(key, name) { found = trim(line.window(i, line.len - i)) }
+    }
+    found
+}
+
+/// A whole number, or `none` when it is anything else.
+@overflow(wrap)
+pub fn number(v: marrow.Vein, none: u32) -> u32 needs { std.Unsafe } {
+    if v.len == 0 || v.len > 9 { return none }
+    let n: u32 = 0
+    for i in 0..v.len {
+        let b = v.get8(i)
+        if b < 48 || b > 57 { return none }
+        n = n * 10 + (b - 48).to_u32()
+    }
+    n
+}
+
+/// Writes a whole file: the new one or the old one is there at any time, never half of one. Makes its folder when
+/// there is none. Returns 0 or Windows' number for what went wrong.
+@overflow(wrap)
+pub fn inscribe(path: marrow.Vein, bytes: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let beside = marrow.Vein.open(131_072)
+    beside.append(path)
+    beside.write(".new")
+    let slash = beside.len
+    while slash > 0 && beside.get16(slash) != 92 { slash -= 2 }
+    let file = marrow.Win.create_file(beside.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    if file == std.u64.MAX && marrow.Win.last_error() == 3 {
+        let folder = marrow.Vein.open(131_072)
+        folder.append(beside.window(0, slash))
+        let _ = marrow.Win.make_folder(folder.sealed(), .None)
+        folder.close()
+        file = marrow.Win.create_file(beside.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    }
+    let code: u32 = 0
+    if file == std.u64.MAX { code = marrow.Win.last_error() } else {
+        let got: u32 = 0
+        if bytes.len > 0 && marrow.Win.write_file(marrow.addr(file), marrow.addr(bytes.base), bytes.len.to_u32(), mut got, .None) == 0 { code = marrow.Win.last_error() }
+        let _ = marrow.Win.close(file)
+        // 1: in place of the old one. 8: not before it is on the disk.
+        if code == 0 && marrow.Win.move_file(beside.sealed(), path.sealed(), 9) == 0 { code = marrow.Win.last_error() }
+        if code != 0 { let _ = marrow.Win.remove_file(beside.sealed()) }
+    }
+    beside.close()
+    code
+}
+
+/// Whether these bytes are UTF-8.
+@overflow(wrap)
+pub fn sound(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len {
+        let c = v.get8(i)
+        let more: u64 = if c < 128 { 0 } else if c >= 0xC2 && c < 0xE0 { 1 } else if c >= 0xE0 && c < 0xF0 { 2 } else if c >= 0xF0 && c < 0xF5 { 3 } else { 9 }
+        if i + more >= v.len { return false }
+        for k in 1..more + 1 { if (v.get8(i + k) & 0xC0) != 0x80 { return false } }
+        if more > 1 {
+            // Longer than it needs to be, half of a pair, or past the last letter.
+            let d = v.get8(i + 1)
+            if (c == 0xE0 && d < 0xA0) || (c == 0xED && d >= 0xA0) || (c == 0xF0 && d < 0x90) || (c == 0xF4 && d >= 0x90) { return false }
+        }
+        i += more + 1
+    }
+    true
+}

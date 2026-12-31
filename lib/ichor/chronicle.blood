@@ -1,0 +1,223 @@
+/// What earlier searches learned: a sieve for each file, so that one that can't have the text isn't opened again. One
+/// book for each drive, which every search adds a chapter to. It is mapped, so only the pages needed are read.
+namespace ichor
+
+// A chapter: this mark, its length, how many entries; then the entries, each followed by its sieve.
+priv const MARK: u64 = 0x3352_4F48_4349_464E
+priv const HEAD: u64 = 32
+/// An entry: the file's number, last change, last change of anything about it, size, how long its sieve is, and a seal
+/// over all of this.
+pub const ENTRY: u64 = 40
+/// Starts a new book when one gets larger than this.
+priv const THICK: u64 = 268_435_456
+
+@derive(Copy)
+pub struct Chronicle {
+    priv path: marrow.Vein
+    priv base: u64
+    /// Up to where it is whole.
+    priv end: u64
+    /// The file's length when it was opened.
+    priv len: u64
+    /// Where each entry is, by its file's number.
+    priv slots: marrow.Vein
+    priv mask: u64
+    pub count: u64
+    priv known: u64
+    priv chapters: u64
+}
+
+/// Appends an environment variable. `false` if there is none.
+@overflow(wrap)
+pub fn env(name: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Depths } {
+    let n = marrow.Vein.open(256)
+    n.write(name)
+    let was = out.len
+    let _ = out.grow(65_536)
+    let units = Depths.env(n.sealed(), marrow.addr(out.base + was), 32_767)
+    n.close()
+    out.len = was + units.to_u64() * 2
+    units > 0
+}
+
+@overflow(wrap)
+priv fn write_all(file: u64, from: u64, len: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let wrote: u32 = 0
+    marrow.Win.write_file(marrow.addr(file), marrow.addr(from), len.to_u32(), mut wrote, .None) != 0 && wrote.to_u64() == len
+}
+
+@overflow(wrap)
+priv fn slot(id: u64, mask: u64) -> u64 { (id * 0x9E37_79B9_7F4A_7C15 >> 32) & mask }
+
+/// Opens the book of a drive, made for the disk with this number.
+@overflow(wrap)
+pub fn Chronicle.open(drive: u8) -> Chronicle needs { marrow.Win, std.Unsafe, Depths } {
+    let c = Chronicle { path: marrow.Vein.open(131_072), base: 0, end: 0, len: 0, slots: marrow.Vein.over(0, 0), mask: 0, count: 0, known: 0, chapters: 0 }
+    if !env("LOCALAPPDATA", mut c.path) { return c }
+    c.path.write("\\Nosferatile")
+    let _ = marrow.Win.make_folder(c.path.sealed(), .None)
+    c.path.write("\\ichor-")
+    c.path.ink(drive.to_u16())
+    // A disk that was formatted or swapped is another one.
+    let root = marrow.Vein.open(64)
+    root.ink(drive.to_u16())
+    root.write(":\\")
+    let serial = marrow.Vein.open(16)
+    let _ = serial.grow(8)
+    let _ = marrow.Win.volume(root.sealed(), .None, 0, marrow.addr(serial.base), .None, .None, .None, 0)
+    c.path.ink(45)
+    c.path.write_u64(serial.get32(0).to_u64())
+    c.path.write(".bin")
+    root.close()
+    serial.close()
+    let file = marrow.Win.create_file(c.path.sealed(), 0x8000_0000, 7, .None, 3, 0, 0)
+    if file == std.u64.MAX { return c }
+    let m = Depths.mapping(file, 0, 2, 0, 0, 0)
+    if m != 0 {
+        c.base = Depths.view(m, 4, 0, 0, 0)
+        let _ = marrow.Win.close(m)
+    }
+    let facts = marrow.Vein.open(64)
+    let _ = facts.grow(24)
+    let _ = marrow.Win.query(file, 1, marrow.addr(facts.base), 24)
+    c.len = facts.get64(8)
+    facts.close()
+    let _ = marrow.Win.close(file)
+    if c.base == 0 || c.len > THICK { return c }
+    // How many first, for the size of the table.
+    let v = marrow.Vein.over(c.base, c.len)
+    while c.end + HEAD <= c.len && v.get64(c.end) == MARK {
+        let long = v.get64(c.end + 8)
+        let n = v.get64(c.end + 16)
+        if long > c.len - c.end || long % 8 != 0 || n > long / ENTRY || HEAD + n * ENTRY > long { break }
+        c.count += n
+        c.chapters += 1
+        c.end += long
+    }
+    let size: u64 = 1024
+    while size < c.count * 2 { size *= 2 }
+    c.mask = size - 1
+    c.slots = marrow.Vein.open(size * 4)
+    let _ = c.slots.grow(size * 4)
+    let at: u64 = 0
+    while at < c.end {
+        let e = at + HEAD
+        let end = at + v.get64(at + 8)
+        for _ in 0..v.get64(at + 16) {
+            // From where one is broken nobody knows where the next begins.
+            if !c.fits(e, end) { break }
+            let s = slot(v.get64(e), c.mask)
+            while c.slots.get32(s * 4) != 0 && v.get64(c.slots.get32(s * 4).to_u64() * 8) != v.get64(e) { s = (s + 1) & c.mask }
+            // A later chapter knows better.
+            if c.slots.get32(s * 4) == 0 { c.known += 1 }
+            c.slots.put32(s * 4, (e / 8).to_u32())
+            e += ENTRY + v.get32(e + 32).to_u64()
+        }
+        at = end
+    }
+    c
+}
+
+/// The entry of a file as it is now, or 0.
+@overflow(wrap)
+pub fn Chronicle.recall(c: Chronicle, id: u64, write: u64, change: u64, size: u64) -> u64 needs { std.Unsafe } {
+    if c.count == 0 { return 0 }
+    let v = marrow.Vein.over(c.base, c.len)
+    let s = slot(id, c.mask)
+    while c.slots.get32(s * 4) != 0 {
+        let e = c.slots.get32(s * 4).to_u64() * 8
+        if v.get64(e) == id {
+            let good = v.get64(e + 8) == write && v.get64(e + 16) == change && v.get64(e + 24) == size
+            return if good { e } else { 0 }
+        }
+        s = (s + 1) & c.mask
+    }
+    0
+}
+
+/// Whether an entry and its sieve are before `end`, and the sieve of a possible size.
+@overflow(wrap)
+priv fn Chronicle.fits(c: Chronicle, e: u64, end: u64) -> bool needs { std.Unsafe } {
+    if e + ENTRY > end { return false }
+    let long = marrow.Vein.over(c.base, c.len).get32(e + 32).to_u64()
+    long <= end - e - ENTRY && long <= SIEVE && (long == 0 || (long >= 16 && long.popcount() == 1))
+}
+/// The seal of an entry. Whatever a crash, a full disk or a fault left half written doesn't match its own.
+@overflow(wrap)
+pub fn seal(e: marrow.Vein, sieve: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let h: u64 = 0x9E37_79B9_7F4A_7C15 + sieve.len
+    for i in 0..4u64 { h = (h ^ e.get64(i * 8)) * 0xFF51_AFD7_ED55_8CCD ^ h >> 29 }
+    for i in 0..sieve.len / 8 { h = (h ^ sieve.get64(i * 8)) * 0xFF51_AFD7_ED55_8CCD ^ h >> 29 }
+    (h >> 32).to_u32()
+}
+
+/// Whether an entry is as it was written. Asked before a file is passed over because of it.
+@overflow(wrap)
+pub fn Chronicle.sound(c: Chronicle, e: u64) -> bool needs { std.Unsafe } {
+    let v = marrow.Vein.over(c.base, c.len)
+    v.get32(e + 36) == seal(v.window(e, ENTRY), c.sieve(e))
+}
+
+@overflow(wrap)
+pub fn Chronicle.sieve(c: Chronicle, e: u64) -> marrow.Vein needs { std.Unsafe } {
+    let v = marrow.Vein.over(c.base, c.len)
+    v.window(e + ENTRY, v.get32(e + 32).to_u64())
+}
+
+/// Adds what was learned: from each thread one piece of memory with whole entries, how long it is, and how many are in
+/// it. Then closes the book. If somebody else is writing, or wrote in the meantime, it is let go: the next search learns
+/// it again.
+@overflow(wrap)
+pub fn Chronicle.close(c: Chronicle, fresh: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    let n: u64 = 0
+    let bytes = HEAD
+    for i in 0..fresh.len / 24 {
+        bytes += fresh.get64(i * 24 + 8)
+        n += fresh.get64(i * 24 + 16)
+    }
+    if n > 0 && c.path.len > 0 {
+        let head = marrow.Vein.open(HEAD)
+        let _ = head.grow(HEAD)
+        // Written anew when many chapters, or many old entries, have gathered.
+        let anew = c.end == 0 || c.chapters >= 64 || c.count - c.known > c.known
+        let old = marrow.Vein.open(c.len)
+        if anew {
+            let v = marrow.Vein.over(c.base, c.len)
+            for s in 0..c.slots.len / 4 {
+                let e = c.slots.get32(s * 4).to_u64() * 8
+                // What is broken isn't taken along.
+                if e == 0 || !c.sound(e) { continue }
+                let from = v.window(e, ENTRY + v.get32(e + 32).to_u64())
+                let to = old.grow(from.len)
+                for i in 0..from.len / 8 { old.put64(to + i * 8, from.get64(i * 8)) }
+                n += 1
+            }
+        }
+        bytes += old.len
+        head.put64(0, MARK)
+        head.put64(8, bytes)
+        head.put64(16, n)
+        if c.base != 0 { let _ = Depths.unview(c.base) }
+        let to = marrow.Vein.open(c.path.len + 64)
+        to.append(c.path)
+        if anew { to.write(".new") }
+        let file = marrow.Win.create_file(to.sealed(), 0xC000_0000, 1, .None, if anew { 2 } else { 3 }, 0, 0)
+        if file != std.u64.MAX {
+            let facts = marrow.Vein.open(64)
+            let _ = facts.grow(24)
+            let _ = marrow.Win.query(file, 1, marrow.addr(facts.base), 24)
+            if anew || facts.get64(8) == c.len {
+                let _ = Depths.seek(file, (if anew { 0 } else { c.end }).to_i64(), 0, 0)
+                // Not waiting for the disk: the seals tell if it never got there.
+                let ok = write_all(file, head.base, HEAD) && (old.len == 0 || write_all(file, old.base, old.len))
+                for i in 0..fresh.len / 24 { ok = ok && write_all(file, fresh.get64(i * 24), fresh.get64(i * 24 + 8)) }
+            }
+            facts.close()
+            let _ = marrow.Win.close(file)
+            if anew && marrow.Win.move_file(to.sealed(), c.path.sealed(), 1) == 0 { let _ = marrow.Win.remove_file(to.sealed()) }
+        }
+        for v in [head, old, to] { v.close() }
+    } else if c.base != 0 { let _ = Depths.unview(c.base) }
+    c.path.close()
+    if c.slots.base != 0 { c.slots.close() }
+}

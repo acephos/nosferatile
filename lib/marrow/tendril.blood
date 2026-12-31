@@ -1,0 +1,293 @@
+/// Walks folders, for drives without an NTFS file table and for the cleaner.
+///
+/// Every folder stays open until the walk leaves it. A walk that deletes also refuses to share it for
+/// renaming, so nobody can swap a folder for a link to somewhere else halfway through.
+namespace marrow
+
+@derive(Copy, Eq, Show)
+pub enum Step { File, Enter, Leave, Denied { code: u32 }, Done }
+
+pub const LIST: u64 = 65_536
+priv const NONE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+/// Open folder: its handle, the length of its path, where its waiting subfolders start in `names`, and a
+/// number of the caller's choosing. All u64.
+priv const FRAME: u64 = 32
+
+priv const FOLDER: u32 = 0x10
+priv const LINK: u32 = 0x400
+
+/// Where a directory entry (Windows' FILE_FULL_DIR_INFO) keeps things.
+pub const ENTRY_MADE: u64 = 8
+pub const ENTRY_READ: u64 = 16
+pub const ENTRY_WRITTEN: u64 = 24
+pub const ENTRY_SIZE: u64 = 40
+pub const ENTRY_ON_DISK: u64 = 48
+pub const ENTRY_KIND: u64 = 56
+pub const ENTRY_NAME: u64 = 68
+
+@derive(Copy)
+pub struct Tendril {
+    /// The current folder, ending in a backslash.
+    pub path: Vein
+    /// The file last returned.
+    pub entry: Vein
+    priv frames: Vein
+    priv names: Vein
+    priv list: Vein
+    priv at: u64
+    priv cut: u64
+    priv listing: bool
+    priv leaving: bool
+    /// Opens folders so that they can be deleted, and accepts no links on the way to the first.
+    priv sharp: bool
+}
+
+@overflow(wrap)
+pub fn Tendril.new(sharp: bool) -> Tendril needs { Win, std.Unsafe } {
+    let list = Vein.open(LIST)
+    let _ = list.grow(LIST)
+    Tendril {
+        path: Vein.open(131_072), entry: list, frames: Vein.open(1_048_576), names: Vein.open(1_073_741_824), list,
+        at: NONE, cut: NONE, listing: false, leaving: false, sharp,
+    }
+}
+
+/// Starts at the folder `from`. Returns Windows' error code, or 0.
+@overflow(wrap)
+pub fn Tendril.go(mut t: Tendril, from: Vein) -> u32 needs { Win, std.Unsafe } {
+    t.path.len = 0
+    t.frames.len = 0
+    t.names.len = 0
+    t.cut = NONE
+    t.leaving = false
+    t.path.append(from)
+    t.path.ink(92)
+    t.descend()
+}
+
+/// Opens the folder `path` names.
+@overflow(wrap)
+priv fn Tendril.descend(mut t: Tendril) -> u32 needs { Win, std.Unsafe } {
+    let path = t.path.sealed()
+    // Listing and attributes, plus deleting when sharp. Links are opened themselves, never followed.
+    let file = Win.create_file(path, if t.sharp { 0x11_0081 } else { 0x10_0081 }, if t.sharp { 3 } else { 7 }, .None, 3, 0x0220_0000, 0)
+    if file == NONE && t.sharp { file = Win.create_file(path, 0x10_0081, 3, .None, 3, 0x0220_0000, 0) }
+    if file == NONE { return Win.last_error() }
+    if t.sharp && (is_link(file) || (t.frames.len == 0 && !straight(file, t.path.window(0, t.path.len - 2)))) {
+        let _ = Win.close(file)
+        return 4390
+    }
+    let at = t.frames.grow(FRAME)
+    t.frames.put64(at, file)
+    t.frames.put64(at + 8, t.path.len)
+    t.frames.put64(at + 16, t.names.len)
+    t.frames.put64(at + 24, 0)
+    t.listing = true
+    t.at = NONE
+    0
+}
+
+@overflow(wrap)
+priv fn is_link(file: u64) -> bool needs { Win, std.Unsafe } {
+    let tag: u64 = 0
+    // Attributes in the low half, the kind of link in the high half.
+    Win.query_u64(file, 9, mut tag, 8) == 0 || (tag & 0x400) != 0
+}
+
+/// Whether the open `file` really lies at `path`, with no link anywhere on the way.
+@overflow(wrap)
+pub fn straight(file: u64, path: Vein) -> bool needs { Win, std.Unsafe } {
+    let real = Vein.open(65_536)
+    let _ = real.grow(65_536)
+    let n = Win.final_path(file, addr(real.base), 32_768, 0)
+    let same = n < 32_768 && Win.compare(addr(real.base), n.to_i32(), addr(path.base), (path.len / 2).to_i32(), 1) == 2
+    real.close()
+    same
+}
+
+/// The next entry of the folder `file`, but not `.` and `..`. An empty one at the end, or when Windows
+/// refuses with `code`. `at` starts out as `NONE`.
+@overflow(wrap)
+pub fn next_entry(file: u64, list: Vein, mut at: u64, mut code: u32) -> Vein needs { Win, std.Unsafe } {
+    while true {
+        if at == NONE {
+            if Win.query(file, 14, addr(list.base), LIST.to_u32()) == 0 {
+                code = Win.last_error()
+                if code == 18 { code = 0 }
+                return Vein.over(list.base, 0)
+            }
+            at = 0
+        }
+        let e = list.window(at, LIST - at)
+        at = if e.get32(0) == 0 { NONE } else { at + e.get32(0).to_u64() }
+        let len = e.get32(60)
+        let dots = e.get16(68) == 46 && (len == 2 || (len == 4 && e.get16(70) == 46))
+        if !dots { return e }
+    }
+    list
+}
+
+/// Whether an entry stands for something stored elsewhere: a junction or a symbolic link. Files Windows
+/// compressed and folders kept in the cloud are links too, but their contents are right here.
+@overflow(wrap)
+priv fn elsewhere(e: Vein) -> bool needs { std.Unsafe } { (e.get32(ENTRY_KIND) & LINK) != 0 && (e.get32(64) & 0x2000_0000) != 0 }
+
+/// Moves on. The folder just left, or refused, stays in `path` until the next call.
+@overflow(wrap)
+pub fn Tendril.next(mut t: Tendril) -> Step needs { Win, std.Unsafe } {
+    if t.cut != NONE {
+        t.path.len = t.cut
+        t.cut = NONE
+    }
+    if t.leaving {
+        t.leaving = false
+        let _ = Win.close(t.folder())
+        t.frames.len -= FRAME
+        if t.frames.len > 0 { t.path.len = t.frames.get64(t.frames.len - FRAME + 8) }
+    }
+    while t.frames.len > 0 {
+        if t.listing {
+            let code: u32 = 0
+            t.entry = next_entry(t.folder(), t.list, mut t.at, mut code)
+            if t.entry.len == 0 {
+                t.listing = false
+                if code != 0 { return .Denied { code } }
+                continue
+            }
+            if (t.entry.get32(ENTRY_KIND) & FOLDER) == 0 || elsewhere(t.entry) || (t.sharp && (t.entry.get32(ENTRY_KIND) & LINK) != 0) { return .File }
+            let len = t.entry.get32(60).to_u64()
+            t.names.append(t.entry.window(ENTRY_NAME, len))
+            t.names.ink(len.to_u16())
+            continue
+        }
+        if t.names.len > t.frames.get64(t.frames.len - FRAME + 16) {
+            let len = t.names.get16(t.names.len - 2).to_u64()
+            t.names.len -= 2 + len
+            let before = t.path.len
+            t.path.append(t.names.window(t.names.len, len))
+            t.path.ink(92)
+            // The longest path Windows can take.
+            let code = if t.path.len > 65_000 { 206 } else { t.descend() }
+            if code == 0 { return .Enter }
+            t.cut = before
+            return .Denied { code }
+        }
+        t.leaving = true
+        return .Leave
+    }
+    .Done
+}
+
+/// Leaves out everything below the folder just entered.
+@overflow(wrap)
+pub fn Tendril.skip(mut t: Tendril) { t.listing = false }
+
+/// Leaves out everything there still is. What is open gets closed on the way out.
+@overflow(wrap)
+pub fn Tendril.skip_all(mut t: Tendril) needs { std.Unsafe } {
+    t.listing = false
+    if t.frames.len > 0 { t.names.len = t.frames.get64(16) }
+}
+
+/// When the current folder was made or last had something added or taken away.
+@overflow(wrap)
+pub fn Tendril.changed(t: Tendril) -> u64 needs { Win, std.Unsafe } {
+    let v = Vein.open(64)
+    let _ = v.grow(40)
+    let when = if Win.query(t.folder(), 0, addr(v.base), 40) != 0 { std.num.max(v.get64(0), v.get64(16)) } else { NONE / 2 }
+    v.close()
+    when
+}
+
+@overflow(wrap)
+priv fn Tendril.folder(t: Tendril) -> u64 needs { std.Unsafe } { t.frames.get64(t.frames.len - FRAME) }
+
+/// Puts the walk away, wherever it is.
+@overflow(wrap)
+pub fn Tendril.close(mut t: Tendril) needs { Win, std.Unsafe } {
+    while t.frames.len > 0 {
+        let _ = Win.close(t.folder())
+        t.frames.len -= FRAME
+    }
+    t.path.close()
+    t.frames.close()
+    t.names.close()
+    t.list.close()
+}
+
+/// How many folders are open; 1 in the first.
+@overflow(wrap)
+pub fn Tendril.depth(t: Tendril) -> u64 { t.frames.len / FRAME }
+
+/// The caller's number for the folder `up` levels above the current one.
+@overflow(wrap)
+pub fn Tendril.tag(t: Tendril, up: u64) -> u64 needs { std.Unsafe } { t.frames.get64(t.frames.len - FRAME * up - 8) }
+@overflow(wrap)
+pub fn Tendril.set_tag(t: Tendril, tag: u64) needs { std.Unsafe } { t.frames.put64(t.frames.len - 8, tag) }
+
+/// Gives the folder above the current one a number.
+@overflow(wrap)
+pub fn Tendril.pass_on(t: Tendril, tag: u64) needs { std.Unsafe } { if t.frames.len > FRAME { t.frames.put64(t.frames.len - FRAME - 8, tag) } }
+
+/// Deletes the current folder if nothing is left in it. Only right after `Leave`.
+@overflow(wrap)
+pub fn Tendril.prune(t: Tendril) -> bool needs { Win, std.Unsafe } { burn(t.folder()) }
+
+/// Deletes an open file or an empty open folder, read-only or not.
+@overflow(wrap)
+pub fn burn(file: u64) -> bool needs { Win } {
+    let how: u64 = 0x13
+    if Win.set_u64(file, 21, mut how, 4) != 0 { return true }
+    // Drives without Unix-style deleting, such as FAT.
+    let yes: u64 = 1
+    Win.set_u64(file, 4, mut yes, 1) != 0
+}
+
+/// Opens a file for deleting or moving, unless anything else has it open. Links are never followed.
+@overflow(wrap)
+pub fn seize(path: Vein) -> u64 needs { Win, std.Unsafe } {
+    Win.create_file(path.sealed(), 0x1_0080, 0, .None, 3, 0x0220_0000, 0)
+}
+
+/// Fills `c` by walking all of `base` instead of reading a file table. Folders that can't be opened are
+/// put on the list `lost`: a code, a tab, the path, a line feed. Returns Windows' error code when not even `base` opens.
+@overflow(wrap)
+pub fn roam(base: Vein, mut c: Clot, logical: bool, mut lost: Vein) -> u32 needs { Win, std.Unsafe } {
+    let t = Tendril.new(false)
+    defer t.close()
+    let code = t.go(base)
+    if code != 0 { return code }
+    // Made-up slots: 5 is the root's on NTFS, and 8 is special there.
+    t.set_tag(5)
+    let dirs: u64 = 16
+    let files: u64 = 16
+    while true {
+        match t.next() {
+            .Done => { return 0 }
+            .Leave => {}
+            .Enter => {
+                let from = t.frames.get64(t.frames.len - FRAME * 2 + 8)
+                c.add(dirs, Cell { is_dir: true, parent: t.tag(1), name_at: from, name_len: (t.path.len - 2 - from) / 2, name_rank: 2 }, t.path)
+                t.set_tag(dirs)
+                dirs += 1
+                if dirs >= ROAM_SLOTS { return 1130 }
+            }
+            .File => {
+                let e = t.entry
+                let bytes = if elsewhere(e) { 0 } else { e.get64(if logical { ENTRY_SIZE } else { ENTRY_ON_DISK }) }
+                c.add(files, Cell { bytes, parent: t.tag(0), name_at: ENTRY_NAME, name_len: (e.get32(60) / 2).to_u64(), name_rank: 2 }, e)
+                files += 1
+            }
+            .Denied { code } => {
+                lost.write_u64(code.to_u64())
+                lost.ink(9)
+                lost.append(t.path)
+                lost.ink(10)
+            }
+        }
+    }
+    0
+}
+
+/// The most folders a walk can take in.
+pub const ROAM_SLOTS: u64 = 67_108_864

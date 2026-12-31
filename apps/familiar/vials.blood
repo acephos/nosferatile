@@ -1,0 +1,476 @@
+/// What the stores have on their shelves, and who may put it there: the lists of mods and apps, what a moderator signed,
+/// what is not to be sold any more, and what an app says about itself. None of it is trusted: every name in here was
+/// written by somebody else.
+namespace familiar
+
+// What is known of a ware, each of it a text. What an app has instead, or its charter, is in brackets.
+pub const W_FILE: u64 = 0
+pub const W_NAME: u64 = 1
+/// (Its category.)
+pub const W_ABOUT: u64 = 2
+pub const W_AUTHOR: u64 = 3
+/// What its bytes add up to, as 64 digits.
+pub const W_SUM: u64 = 4
+pub const W_COMMIT: u64 = 5
+pub const W_REPO: u64 = 6
+priv const W_FLAGS: u64 = 56
+priv const WARE: u64 = 64
+
+/// A moderator looked at it.
+pub const CHECKED: u32 = 1
+pub const INSTALLED: u32 = 2
+/// Somebody put it into the folder by hand.
+pub const BY_HAND: u32 = 4
+/// It has settings to change.
+pub const TUNABLE: u32 = 8
+
+// Which of them to show.
+pub const ALL_WARES: u32 = 0
+pub const ONLY_CHECKED: u32 = 1
+pub const ONLY_INSTALLED: u32 = 2
+
+@derive(Copy)
+pub struct Wares {
+    priv ink: marrow.Vein
+    /// Where each of a ware's texts starts and how long it is, as u32, and what else there is to say.
+    priv marks: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Wares.new() -> Wares needs { marrow.Win } { Wares { ink: marrow.Vein.open(67_108_864), marks: marrow.Vein.open(8_388_608) } }
+@overflow(wrap)
+pub fn Wares.close(w: Wares) needs { marrow.Win } {
+    w.ink.close()
+    w.marks.close()
+}
+@overflow(wrap)
+pub fn Wares.count(w: Wares) -> u64 { w.marks.len / WARE }
+@overflow(wrap)
+pub fn Wares.text(w: Wares, i: u64, which: u64) -> marrow.Vein needs { std.Unsafe } { w.ink.window(w.marks.get32(i * WARE + which * 8).to_u64(), w.marks.get32(i * WARE + which * 8 + 4).to_u64()) }
+@overflow(wrap)
+pub fn Wares.flags(w: Wares, i: u64) -> u32 needs { std.Unsafe } { w.marks.get32(i * WARE + W_FLAGS) }
+@overflow(wrap)
+pub fn Wares.flag(w: Wares, i: u64, which: u32, on: bool) needs { std.Unsafe } { w.marks.put32(i * WARE + W_FLAGS, if on { w.flags(i) | which } else { w.flags(i) & (std.u32.MAX ^ which) }) }
+
+/// Another ware, with nothing said of it yet.
+@overflow(wrap)
+pub fn Wares.start(mut w: Wares, flags: u32) needs { marrow.Win, std.Unsafe } {
+    let at = w.marks.grow(WARE)
+    for i in 0..WARE / 8 { w.marks.put64(at + i * 8, 0) }
+    w.marks.put32(at + W_FLAGS, flags)
+}
+
+/// Says something of the last ware.
+@overflow(wrap)
+pub fn Wares.say(mut w: Wares, which: u64, text: marrow.Vein) needs { marrow.Win, std.Unsafe } { w.set(w.count() - 1, which, text) }
+
+@overflow(wrap)
+pub fn Wares.set(mut w: Wares, i: u64, which: u64, text: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    w.marks.put32(i * WARE + which * 8, w.ink.len.to_u32())
+    w.marks.put32(i * WARE + which * 8 + 4, text.len.to_u32())
+    w.ink.append(text)
+}
+
+/// The next line, without blanks around it.
+@overflow(wrap)
+priv fn next_row(all: marrow.Vein, mut at: u64) -> marrow.Vein needs { std.Unsafe } {
+    let rest = all.window(at, all.len - at)
+    let line = rest.window(0, first_of(rest, 10))
+    at = std.num.min(at + line.len + 2, all.len)
+    pared(line)
+}
+
+/// The next piece of a line up to `|`, without blanks around it.
+@overflow(wrap)
+priv fn next_cell(line: marrow.Vein, mut at: u64) -> marrow.Vein needs { std.Unsafe } {
+    let rest = line.window(at, line.len - at)
+    let cell = rest.window(0, first_of(rest, 124))
+    at = std.num.min(at + cell.len + 2, line.len)
+    pared(cell)
+}
+
+/// Bytes from the web as a text.
+@overflow(wrap)
+priv fn legible(raw: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(raw.len * 2 + 64)
+    litany.widen(litany.trim(raw), mut v)
+    v
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn idle(line: marrow.Vein) -> bool needs { std.Unsafe } { line.len == 0 || line.get16(0) == 35 }
+
+/// Whether every letter is an ASCII letter, a digit or one of these.
+@overflow(wrap)
+priv fn made_of(v: marrow.Vein, others: str) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len {
+        let c = v.get16(i)
+        let ok = (lowly(c) >= 97 && lowly(c) <= 122) || (c >= 48 && c <= 57)
+        for k in 0..others.len() { if others.byte(k).to_u16() == c { ok = true } }
+        if !ok { return false }
+        i += 2
+    }
+    v.len > 0
+}
+
+/// Whether a mod may have this name: it goes into an address and a path.
+@overflow(wrap)
+pub fn mod_name(file: marrow.Vein) -> bool needs { std.Unsafe } {
+    let script = marrow.ends(file, ".rhai")
+    (script || marrow.ends(file, ".txt")) && made_of(file.window(0, file.len - (if script { 10 } else { 8 })), "_-")
+}
+
+/// Whether an app may have a folder of this name. Windows drops a point at the end, and some names are devices.
+@overflow(wrap)
+pub fn app_name(name: marrow.Vein) -> bool needs { std.Unsafe } { made_of(name, " ._-") && name.get16(name.len - 2) != 46 && !device(name) }
+
+@overflow(wrap)
+priv fn device(name: marrow.Vein) -> bool needs { std.Unsafe } { marrow.one_of(pared(name.window(0, first_of(name, 46))), "con|prn|aux|nul|com0|com1|com2|com3|com4|com5|com6|com7|com8|com9|lpt0|lpt1|lpt2|lpt3|lpt4|lpt5|lpt6|lpt7|lpt8|lpt9|conin$$|conout$$") }
+
+/// Reads the list of mods: `file | name | what it does | author`.
+@overflow(wrap)
+pub fn Wares.read_mods(mut w: Wares, raw: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let all = legible(raw)
+    let at: u64 = 0
+    while at < all.len {
+        let line = next_row(all, mut at)
+        if idle(line) { continue }
+        let i: u64 = 0
+        let file = next_cell(line, mut i)
+        let name = next_cell(line, mut i)
+        if !mod_name(file) || name.len == 0 { continue }
+        w.start(0)
+        w.say(W_FILE, file)
+        w.say(W_NAME, name)
+        w.say(W_ABOUT, next_cell(line, mut i))
+        w.say(W_AUTHOR, pared(line.window(i, line.len - i)))
+    }
+    all.close()
+}
+
+/// Reads what the moderators signed, `sum file`, once it is certain that they did.
+@overflow(wrap)
+pub fn Wares.read_signed(mut w: Wares, raw: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let all = legible(raw)
+    let at: u64 = 0
+    if marrow.is(next_row(all, mut at), "winrust-mods 1") {
+        while at < all.len {
+            let line = next_row(all, mut at)
+            let cut = first_of(line, 32)
+            let sum = line.window(0, cut)
+            if !is_sum(sum) || cut == line.len { continue }
+            let file = pared(line.window(cut, line.len - cut))
+            for i in 0..w.count() {
+                if equal(w.text(i, W_FILE), file) {
+                    w.set(i, W_SUM, sum)
+                    w.flag(i, CHECKED, true)
+                }
+            }
+        }
+    }
+    all.close()
+}
+
+/// Whether these are 64 digits to the base 16.
+@overflow(wrap)
+priv fn is_sum(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len {
+        let c = lowly(v.get16(i))
+        if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return false }
+        i += 2
+    }
+    v.len == 128
+}
+
+/// Reads the list of apps: `file | commit | sum | name | category | author | repository`.
+@overflow(wrap)
+pub fn Wares.read_apps(mut w: Wares, raw: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let all = legible(raw)
+    let at: u64 = 0
+    let order_: u64 = W_FILE | W_COMMIT << 4 | W_SUM << 8 | W_NAME << 12 | W_ABOUT << 16 | W_AUTHOR << 20 | W_REPO << 24
+    while at < all.len {
+        let line = next_row(all, mut at)
+        if idle(line) { continue }
+        let cells: u32 = 1
+        let i: u64 = 0
+        while i < line.len {
+            if line.get16(i) == 124 { cells += 1 }
+            i += 2
+        }
+        if cells < 6 { continue }
+        w.start(CHECKED)
+        i = 0
+        for k in 0..7u64 { w.say(order_ >> k * 4 & 15, next_cell(line, mut i)) }
+    }
+    all.close()
+}
+
+/// Which wares to show, as u64: those with the text in what is said of them, checked ones first; installed ones by name.
+@overflow(wrap)
+pub fn Wares.choose(w: Wares, text: marrow.Vein, which: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Glyphs } {
+    out.len = 0
+    let q = pared(text)
+    for checked in 0..2u32 {
+        for i in 0..w.count() {
+            let f = w.flags(i)
+            if ((f & CHECKED) != 0) != (checked == 0) || (which == ONLY_CHECKED && checked != 0) || (which == ONLY_INSTALLED && (f & INSTALLED) == 0) || (which != ONLY_INSTALLED && (f & BY_HAND) != 0) { continue }
+            if q.len > 0 && !has(w.text(i, W_NAME), q) && !has(w.text(i, W_ABOUT), q) && !has(w.text(i, W_AUTHOR), q) && !((f & BY_HAND) != 0 && has(w.text(i, W_FILE), q)) { continue }
+            let at = out.grow(8)
+            if which == ONLY_INSTALLED {
+                while at > 0 {
+                    let before = out.get64(at - 8)
+                    let c = order(w.text(before, W_NAME), w.text(i, W_NAME))
+                    if c < 0 || (c == 0 && order(w.text(before, W_FILE), w.text(i, W_FILE)) <= 0) { break }
+                    out.put64(at, before)
+                    at -= 8
+                }
+            }
+            out.put64(at, i)
+        }
+    }
+}
+
+// What an app says about itself: `winrust.toml` in its repository, `key = "text"` or `key = ["text", "text"]`.
+
+/// Appends a text that is written between quotes. `false` when it isn't.
+@overflow(wrap)
+priv fn unquote(v: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if v.len < 4 || v.get16(0) != 34 || v.get16(v.len - 2) != 34 { return false }
+    let end = v.len - 2
+    let i: u64 = 2
+    while i < end {
+        let c = v.get16(i)
+        i += 2
+        if c == 92 && i < end {
+            let d = v.get16(i)
+            i += 2
+            if d != 110 && d != 116 && d != 34 && d != 92 { out.ink(92) }
+            c = if d == 110 { 10 } else if d == 116 { 9 } else { d }
+        }
+        out.ink(c)
+    }
+    true
+}
+
+/// Reads a list of them. `false` when it isn't one, or when one of them says nothing.
+@overflow(wrap)
+priv fn unlist(v: marrow.Vein, mut out: Flock) -> bool needs { marrow.Win, std.Unsafe } {
+    if v.len < 4 || v.get16(0) != 91 || v.get16(v.len - 2) != 93 { return false }
+    let one = marrow.Vein.open(v.len + 64)
+    let from: u64 = 2
+    let i: u64 = 2
+    let quoted = false
+    let ok = true
+    while i < v.len {
+        let c = v.get16(i)
+        if c == 92 { i += 2 } else if c == 34 { quoted = !quoted } else if (c == 44 && !quoted) || i == v.len - 2 {
+            let item = pared(v.window(from, i - from))
+            one.len = 0
+            if item.len > 0 {
+                ok = ok && unquote(item, mut one) && pared(one).len > 0
+                out.join(one, 0)
+            }
+            from = i + 2
+        }
+        i += 2
+    }
+    one.close()
+    ok
+}
+
+/// Reads such a file into the last of `w`, where `W_FILE` is the address to fetch the app from, and what it wants to be
+/// allowed into `claims`. `false` when anything about it is wrong.
+@overflow(wrap)
+pub fn read_charter(raw: marrow.Vein, mut w: Wares, mut claims: Flock) -> bool needs { marrow.Win, std.Unsafe } {
+    let all = legible(raw)
+    defer all.close()
+    let one = marrow.Vein.open(all.len + 64)
+    defer one.close()
+    let pictures = Flock.new()
+    defer pictures.close()
+    w.start(0)
+    let me = w.count() - 1
+    let about_right = false
+    let version = false
+    let icon = false
+    let film = true
+    let at: u64 = 0
+    while at < all.len {
+        let line = next_row(all, mut at)
+        if idle(line) { continue }
+        let cut = first_of(line, 61)
+        if cut == line.len { return false }
+        let key = pared(line.window(0, cut))
+        let value = pared(line.window(cut + 2, line.len - cut - 2))
+        if marrow.is(key, "screenshots") {
+            if !unlist(value, mut pictures) { return false }
+            continue
+        }
+        if marrow.is(key, "permissions") {
+            if !unlist(value, mut claims) { return false }
+            continue
+        }
+        let which: u64 = if marrow.is(key, "name") { W_NAME } else if marrow.is(key, "category") { W_ABOUT } else if marrow.is(key, "download") { W_FILE } else if marrow.is(key, "sha256") { W_SUM } else { 99 }
+        let about = marrow.is(key, "description")
+        let v = marrow.is(key, "version")
+        let i = marrow.is(key, "icon")
+        let f = marrow.is(key, "video")
+        if which == 99 && !about && !v && !i && !f { continue }
+        one.len = 0
+        if !unquote(value, mut one) { return false }
+        let some = pared(one).len > 0
+        if which != 99 { w.set(me, which, one) }
+        if about { about_right = some && letters(one) <= 280 }
+        if v { version = some }
+        if i { icon = some }
+        if f { film = begins_secure(one) }
+    }
+    let name = w.text(me, W_NAME)
+    pared(name).len > 0 && letters(name) <= 64 && about_right && version && icon && film && marrow.one_of(w.text(me, W_ABOUT), "apps|themes|wallpapers|mods|tools|games|fun|productivity") && begins_secure(w.text(me, W_FILE)) && is_sum(w.text(me, W_SUM))
+}
+
+@overflow(wrap)
+priv fn begins_secure(v: marrow.Vein) -> bool needs { std.Unsafe } { marrow.starts(v, "https://") }
+
+/// Whether an app must not be installed: `commit sum` or `commit | sum` in a list.
+@overflow(wrap)
+pub fn denied(raw: marrow.Vein, commit: marrow.Vein, sum: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let all = legible(raw)
+    defer all.close()
+    let at: u64 = 0
+    while at < all.len {
+        let line = next_row(all, mut at)
+        if idle(line) { continue }
+        let i: u64 = 0
+        let first = line
+        let second = line
+        if first_of(line, 124) < line.len {
+            first = next_cell(line, mut i)
+            second = next_cell(line, mut i)
+        } else {
+            while i < line.len && line.get16(i) != 32 && line.get16(i) != 9 { i += 2 }
+            first = line.window(0, i)
+            second = pared(line.window(i, line.len - i))
+            i = 0
+            while i < second.len && second.get16(i) != 32 && second.get16(i) != 9 { i += 2 }
+            second = second.window(0, i)
+        }
+        if second.len > 0 && equal(first, commit) && marrow.same(second, sum) { return true }
+    }
+    false
+}
+
+/// The last part of an address, as the name of a file; `app.bin` when it can't be one.
+@overflow(wrap)
+pub fn write_last_part(url: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let name = last_part(url)
+    if name.len == 0 || !harmless(name) { out.write("app.bin") } else { out.append(name) }
+}
+
+@overflow(wrap)
+pub fn last_part(url: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let cut = last_of(url, 47)
+    if cut == url.len { url } else { url.window(cut + 2, url.len - cut - 2) }
+}
+
+/// Whether this can be the name of a file or folder, and only that.
+@overflow(wrap)
+priv fn harmless(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < name.len {
+        let c = name.get16(i)
+        if c < 32 || c == 92 || c == 47 || c == 58 || c == 42 || c == 63 || c == 34 || c == 60 || c == 62 || c == 124 { return false }
+        i += 2
+    }
+    // `.`, `..`, and names that Windows would shorten.
+    name.len > 0 && name.get16(name.len - 2) != 46 && name.get16(name.len - 2) != 32 && !device(name)
+}
+
+/// Appends the path of something in an archive, with backslashes. `false` when it would lead out of the folder.
+@overflow(wrap)
+pub fn write_inner_path(name: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    let first = true
+    while at < name.len {
+        let end = at
+        while end < name.len && name.get16(end) != 47 && name.get16(end) != 92 { end += 2 }
+        let part = name.window(at, end - at)
+        at = end + 2
+        if marrow.is(part, ".") { continue }
+        if !harmless(part) { return false }
+        if !first { out.ink(92) }
+        first = false
+        out.append(part)
+    }
+    !first
+}
+
+/// Whether a letter shows as nothing, or turns the text around it: somebody could hide something with it.
+@overflow(wrap)
+priv fn sly(c: u16) -> bool { c < 32 || (c >= 127 && c < 160) || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069) }
+
+priv const MOST_CLAIMS: u64 = 12
+priv const CLAIM: u64 = 40
+
+/// Says what an app wants to be allowed, as it says so itself.
+@overflow(wrap)
+pub fn write_claims(words: litany.Litany, claims: Flock, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let n = claims.count()
+    if n == 0 { words.tell(mut out, "none declared") }
+    for i in 0..std.num.min(n, MOST_CLAIMS) {
+        if i > 0 { out.write(", ") }
+        let one = claims.name(i)
+        let short = head_of(one, CLAIM)
+        let k: u64 = 0
+        while k < short.len {
+            out.ink(if sly(short.get16(k)) { 32 } else { short.get16(k) })
+            k += 2
+        }
+        if short.len < one.len { out.ink(0x2026) }
+    }
+    if n > MOST_CLAIMS {
+        out.write(", ")
+        out.ink(0x2026)
+        out.write(" (+")
+        out.write_u64(n - MOST_CLAIMS)
+        out.ink(41)
+    }
+}
+
+/// Appends a text as it has to look in an address.
+@overflow(wrap)
+pub fn write_encoded(text: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(text.len * 2 + 64)
+    narrow(text, mut v)
+    for i in 0..v.len {
+        let c = v.get8(i).to_u16()
+        if (lowly(c) >= 97 && lowly(c) <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 46 || c == 126 { out.ink(c) } else if c == 32 { out.ink(43) } else {
+            out.ink(37)
+            for half in [c >> 4, c & 15] { out.ink(if half < 10 { 48 + half } else { 55 + half }) }
+        }
+    }
+    v.close()
+}
+
+/// The address of a page on GitHub where a report is written already, and only has to be sent.
+@overflow(wrap)
+pub fn write_report(kind: str, title: marrow.Vein, about: marrow.Vein, version: marrow.Vein, build: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.write("https://github.com/HuhDept/WinRust/issues/new?title=")
+    write_encoded(title, mut out)
+    out.write("&body=")
+    let v = marrow.Vein.open(about.len + 4096)
+    v.write("Type: ")
+    v.write(kind)
+    v.write("\n\n")
+    v.append(about)
+    v.write("\n\n---\nWinRust: ")
+    if version.len > 0 { v.append(version) } else { v.write("unknown") }
+    v.write("\nWindows build: ")
+    v.write_u64(build.to_u64())
+    v.ink(10)
+    write_encoded(v, mut out)
+    v.close()
+}

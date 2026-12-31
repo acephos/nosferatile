@@ -1,0 +1,675 @@
+/// Deleting something forever, along with what points at it in the registry. First all of it is counted, which only reads;
+/// then the window shows it and asks; and only once every file is gone does the registry get changed, after a copy of
+/// what will go was written.
+namespace familiar
+
+// How far it is.
+pub const NO_DOOM: u32 = 0
+pub const WEIGHING: u32 = 1
+pub const ASKING: u32 = 2
+pub const DOOMING: u32 = 3
+pub const DONE_WELL: u32 = 4
+pub const DONE_BADLY: u32 = 5
+
+/// How many threads look through the registry.
+priv const SWEEPERS: u32 = 4
+/// Where a sweeper's parcel says what it found.
+priv const CATCH: u64 = 56
+/// How many traces, or files that stayed, are shown.
+priv const MOST_TRACES: u64 = 4
+priv const MOST_LEFT: u64 = 3
+
+// The panel's text is a line for each thing on it. How it looks is said by its first letter: the title, a line, a quiet
+// one, a small one, and the remark above the buttons.
+pub const L_TITLE: u16 = 84
+pub const L_LOUD: u16 = 65
+pub const L_QUIET: u16 = 66
+pub const L_SMALL: u16 = 67
+pub const L_NOTE: u16 = 78
+
+@overflow(wrap)
+priv fn line(mut out: marrow.Vein, how: u16) needs { marrow.Win, std.Unsafe } {
+    if out.len > 0 { out.ink(10) }
+    out.ink(how)
+}
+
+/// `3 files`, in the forms the reader's language has for them. `forms` has all of them with a slash between.
+@overflow(wrap)
+pub fn write_count(mut v: marrow.Vein, forms: marrow.Vein, tongue: u32, n: u64) needs { marrow.Win, std.Unsafe } {
+    // Arabic has a word for one and one for two.
+    if tongue != T_ARABIC || n > 2 || n == 0 {
+        v.write_u64(n)
+        if tongue != T_KOREAN { v.ink(32) }
+    }
+    v.append(form_of(forms, tongue, n))
+}
+
+@overflow(wrap)
+priv fn write_entries(words: litany.Litany, mut v: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let forms = marrow.Vein.open(1024)
+    words.tell(mut forms, "registry entry/registry entries")
+    write_count(mut v, forms, litany.tongue(), n)
+    forms.close()
+}
+
+@overflow(wrap)
+priv fn write_files(words: litany.Litany, mut v: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let forms = marrow.Vein.open(1024)
+    words.tell(mut forms, "file/files")
+    write_count(mut v, forms, litany.tongue(), n)
+    forms.close()
+}
+
+@overflow(wrap)
+priv fn write_bytes(mut v: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe } {
+    if n < 1024 {
+        v.write_u64(n)
+        v.write(" B")
+    } else { marrow.write_size(mut v, n, 0) }
+}
+
+/// Where a file or folder really is, as `\\?\C:\...`, with no links on the way; one at its end stays. Empty when it is
+/// not there, or `code` tells why not.
+@overflow(wrap)
+priv fn true_place(path: marrow.Vein, mut code: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(131_072)
+    v.append(path)
+    let file = marrow.Win.create_file(v.sealed(), 0x80, 7, .None, 3, 0x0220_0000, 0)
+    v.len = 0
+    if file == std.u64.MAX {
+        code = marrow.Win.last_error()
+        return v
+    }
+    let _ = v.grow(65_536)
+    let n = marrow.Win.final_path(file, marrow.addr(v.base), 32_768, 0).to_u64()
+    code = if n == 0 || n >= 32_768 { std.num.max(marrow.Win.last_error(), 1) } else { 0 }
+    v.len = if code == 0 { n * 2 } else { 0 }
+    let _ = marrow.Win.close(file)
+    v
+}
+
+/// Without the `\\?\` in front.
+@overflow(wrap)
+priv fn bare(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { if v.len > 8 && v.get16(0) == 92 && v.get16(2) == 92 && v.get16(4) == 63 && v.get16(6) == 92 { v.window(8, v.len - 8) } else { v } }
+
+/// Adds up a file, or the files in a folder. Links count, but not what they lead to.
+@overflow(wrap)
+pub fn weigh(place: marrow.Vein, mut files: u64, mut bytes: u64) needs { marrow.Win, std.Unsafe } {
+    let facts = marrow.Vein.open(64)
+    let _ = facts.grow(40)
+    let ok = marrow.Win.stat(place.sealed(), 0, marrow.addr(facts.base)) != 0
+    let kind = facts.get32(0)
+    let size = facts.get32(28).to_u64() << 32 | facts.get32(32).to_u64()
+    facts.close()
+    if !ok { return }
+    if (kind & 16) == 0 || (kind & 0x400) != 0 {
+        files += 1
+        bytes += size
+        return
+    }
+    let t = marrow.Tendril.new(false)
+    if t.go(place) == 0 {
+        while true {
+            match t.next() {
+                .Done => { break }
+                .File => {
+                    files += 1
+                    bytes += t.entry.get64(marrow.ENTRY_SIZE)
+                }
+                _ => {}
+            }
+        }
+    }
+    t.close()
+}
+
+/// What stayed: how many, and a line for the first of them.
+@derive(Copy)
+pub struct Remains { pub count: u64, pub lines: marrow.Vein, pub files: u64, pub bytes: u64 }
+
+@overflow(wrap)
+priv fn Remains.add(mut r: Remains, path: marrow.Vein, code: u32) needs { marrow.Win, std.Unsafe, Servants } {
+    r.count += 1
+    if r.count > MOST_LEFT { return }
+    line(mut r.lines, L_QUIET)
+    let v = bare(path)
+    if v.len > 0 && v.get16(v.len - 2) == 92 { v.len -= 2 }
+    r.lines.append(v)
+    r.lines.write("  (")
+    write_error(code, mut r.lines)
+    r.lines.ink(41)
+}
+
+/// Deletes one file, link or empty folder. Returns Windows' error, 0 for none.
+@overflow(wrap)
+priv fn erase(path: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let at = path.sealed()
+    let file = marrow.Win.create_file(at, 0x1_0180, 7, .None, 3, 0x0220_0000, 0)
+    if file == std.u64.MAX { file = marrow.Win.create_file(at, 0x1_0080, 7, .None, 3, 0x0220_0000, 0) }
+    if file == std.u64.MAX {
+        let code = marrow.Win.last_error()
+        // Somebody else was faster.
+        return if code == 2 || code == 3 { 0 } else { code }
+    }
+    let code: u32 = 0
+    if !marrow.burn(file) {
+        // Drives with FAT don't delete what is read-only.
+        let v = marrow.Vein.open(64)
+        let _ = v.grow(40)
+        v.put32(32, 0x80)
+        let _ = marrow.Win.set(file, 0, marrow.addr(v.base), 40)
+        v.close()
+        if !marrow.burn(file) { code = std.num.max(marrow.Win.last_error(), 1) }
+    }
+    let _ = marrow.Win.close(file)
+    code
+}
+
+/// Deletes a file, or a folder from the bottom up, and carries on past what can't be deleted. Links go themselves, never
+/// what they lead to. `place` is one that `true_place` gave.
+@overflow(wrap)
+pub fn doom(place: marrow.Vein, mut r: Remains) needs { marrow.Win, std.Unsafe, Servants } {
+    let kind = marrow.Win.attributes(place.sealed())
+    if kind == std.u32.MAX {
+        let code = marrow.Win.last_error()
+        if code != 2 && code != 3 { r.add(place, code) }
+        return
+    }
+    if (kind & 16) == 0 || (kind & 0x400) != 0 {
+        let none: u64 = 0
+        let size: u64 = 0
+        weigh(place, mut none, mut size)
+        let code = erase(place)
+        if code != 0 { r.add(place, code) } else {
+            r.files += 1
+            r.bytes += size
+        }
+        return
+    }
+    let t = marrow.Tendril.new(true)
+    let start = t.go(place)
+    if start != 0 { r.add(place, start) } else {
+        while true {
+            match t.next() {
+                .Done => { break }
+                .Enter => {}
+                .File => {
+                    let was = t.path.len
+                    let size = t.entry.get64(marrow.ENTRY_SIZE)
+                    t.path.append(t.entry.window(marrow.ENTRY_NAME, t.entry.get32(60).to_u64()))
+                    let code = erase(t.path)
+                    if code != 0 {
+                        r.add(t.path, code)
+                        t.set_tag(1)
+                    } else {
+                        r.files += 1
+                        r.bytes += size
+                    }
+                    t.path.len = was
+                }
+                .Denied { code } => {
+                    r.add(t.path, code)
+                    t.set_tag(1)
+                }
+                .Leave => {
+                    // With something still in it, it can't go either; that was said already.
+                    if t.tag(0) != 0 { t.pass_on(1) } else if !t.prune() {
+                        r.add(t.path, std.num.max(marrow.Win.last_error(), 1))
+                        t.pass_on(1)
+                    }
+                }
+            }
+        }
+    }
+    t.close()
+}
+
+/// Looks through the registry with several threads, each with a parcel of its own.
+@overflow(wrap)
+priv fn sweep_all(needle: marrow.Vein, mut parcels: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let _ = parcels.grow(SWEEPERS.to_u64() * 16)
+    for i in 0..SWEEPERS {
+        let p = parcel(SWEEP, i, 0, needle, needle.window(0, 0))
+        let at = i.to_u64() * 16
+        parcels.put64(at, p.base)
+        parcels.put64(at + 8, visage.Gui.thread(0, 0, visage.Gui.errand_at(), p.base, 0, .None))
+    }
+}
+
+/// Waits for them and puts what they found together. `false` when one of them never ran.
+@overflow(wrap)
+priv fn gather_traces(parcels: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let ok = true
+    for i in 0..SWEEPERS.to_u64() {
+        let p = parcel_at(parcels.get64(i * 16))
+        let thread = parcels.get64(i * 16 + 8)
+        if thread == 0 { ok = false } else {
+            let _ = marrow.Win.wait_for(thread, std.u32.MAX)
+            let _ = marrow.Win.close(thread)
+            let found = marrow.Vein.over(p.get64(CATCH), 0)
+            if found.base != 0 {
+                out.append(found.window(8, found.get64(0) - 8))
+                found.close()
+            }
+        }
+        p.close()
+    }
+    ok
+}
+
+/// One thread's share.
+@overflow(wrap)
+priv fn sweep(p: marrow.Vein) needs { marrow.Win, std.Unsafe, Rites, Glyphs, Crypts } {
+    let s = Sweep.new(first_in(p), p.get32(HOW), SWEEPERS)
+    for root in OWN..ALL + 1 {
+        let key = crypt(root)
+        s.go(root, key)
+        if key != 0 { let _ = Rites.close_key(key) }
+    }
+    s.hits.put64(0, s.hits.len)
+    p.put64(CATCH, s.hits.base)
+    s.close()
+}
+
+/// Sends the panel its text, and what belongs to it: the traces, or where the copy is.
+@overflow(wrap)
+priv fn pronounce(p: marrow.Vein, window: u64, stage: u32, text: marrow.Vein, more: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let q = parcel(0, stage, p.get64(TICKET), text, more)
+    if visage.Gui.post(window, DOOM, p.get64(TICKET), q.base) == 0 { q.close() }
+    text.close()
+    more.close()
+}
+
+/// Counts all that would go.
+@overflow(wrap)
+priv fn judge(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let path = first_in(p)
+    let out = marrow.Vein.open(4_194_304)
+    let traces = marrow.Vein.open(268_435_456)
+    let code: u32 = 0
+    let place = true_place(path, mut code)
+    if place.len > 0 && warded(bare(place)) {
+        // It only looked harmless: a link leads to it.
+        place.close()
+        pronounce(p, window, NO_DOOM, out, traces)
+        return
+    }
+    let parcels = marrow.Vein.open(4096)
+    let needle = needle_of(path)
+    if needle.len > 0 { sweep_all(needle, mut parcels) }
+    let files: u64 = 0
+    let bytes: u64 = 0
+    if place.len > 0 { weigh(place, mut files, mut bytes) }
+    if needle.len > 0 { let _ = gather_traces(parcels, mut traces) }
+    parcels.close()
+    place.close()
+
+    let words = litany.Litany.open()
+    line(mut out, L_TITLE)
+    words.tell(mut out, "Delete forever?")
+    line(mut out, L_LOUD)
+    write_files(words, mut out, files)
+    out.write("  ")
+    out.ink(0xB7)
+    out.write("  ")
+    write_bytes(mut out, bytes)
+    line(mut out, L_QUIET)
+    let n = count_traces(traces)
+    let v = marrow.Vein.open(1_048_576)
+    if n == 0 { words.tell(mut out, "No registry entries point to it.") } else {
+        write_entries(words, mut v, n)
+        words.chant(mut out, "{0} point to it and will be removed:", v, v)
+        let at: u64 = 0
+        for _ in 0..std.num.min(n, MOST_TRACES) {
+            line(mut out, L_SMALL)
+            write_trace(words, next_trace(traces, mut at), mut out)
+        }
+        if n > MOST_TRACES {
+            line(mut out, L_SMALL)
+            v.len = 0
+            v.write_u64(n - MOST_TRACES)
+            words.chant(mut out, "+ {0} more", v, v)
+        }
+    }
+    line(mut out, L_NOTE)
+    if n == 0 { words.tell(mut out, "Files skip the Recycle Bin and cannot be restored.") } else { words.tell(mut out, "Files skip the Recycle Bin. Registry entries are saved to a .reg backup first.") }
+    v.close()
+    words.close()
+    pronounce(p, window, ASKING, out, traces)
+}
+
+/// `%LOCALAPPDATA%\Nosferatile\registry-backups\2026-11-15 10-42-07  name.reg`, with its folders made.
+@overflow(wrap)
+priv fn copy_place(path: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir, Glyphs, Servants } {
+    let v = litany.whereabouts("LOCALAPPDATA")
+    if v.len == 0 {
+        v.append(path.window(0, 4))
+        v.write("\\")
+    }
+    v.write("\\Nosferatile")
+    let _ = marrow.Win.make_folder(v.sealed(), .None)
+    v.write("\\registry-backups")
+    let _ = marrow.Win.make_folder(v.sealed(), .None)
+    v.ink(92)
+    let t = marrow.Vein.open(64)
+    let _ = t.grow(16)
+    Servants.local_time(marrow.addr(t.base))
+    for i in [0u64, 2, 6, 8, 10, 12] {
+        let n = t.get16(i).to_u64()
+        if i > 0 { if i == 8 { v.ink(32) } else { v.ink(45) } }
+        if n < 10 { v.ink(48) }
+        v.write_u64(n)
+    }
+    t.close()
+    v.write("  ")
+    let cut = last_of(path, 92)
+    let name = if cut == path.len { path } else { path.window(cut + 2, path.len - cut - 2) }
+    let base = v.len
+    let i: u64 = 0
+    while i < name.len && i < 120 {
+        let c = name.get16(i)
+        v.ink(if lettered(name, i) || c == 32 || c == 46 || c == 45 || c == 95 { c } else { 95 })
+        i += 2
+    }
+    // Never half of a letter at the end.
+    if v.len > base && (v.get16(v.len - 2) & 0xFC00) == 0xD800 { v.len -= 2 }
+    v.write(".reg")
+    v
+}
+
+/// Deletes it, and then the traces.
+@overflow(wrap)
+priv fn execute(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Rites, Glyphs, Servants, Crypts } {
+    let path = first_in(p)
+    let traces = second_in(p)
+    let words = litany.Litany.open()
+    let out = marrow.Vein.open(4_194_304)
+    let v = marrow.Vein.open(1_048_576)
+    let r = Remains { count: 0, lines: marrow.Vein.open(1_048_576), files: 0, bytes: 0 }
+    let backup = marrow.Vein.open(262_144)
+    let code: u32 = 0
+    let place = true_place(path, mut code)
+    // Between the question and the answer it may have become a link to somewhere else.
+    if place.len > 0 { if warded(bare(place)) { r.add(place, 5) } else { doom(place, mut r) } } else if code != 2 && code != 3 { r.add(path, code) }
+    place.close()
+    if r.count > 0 {
+        line(mut out, L_TITLE)
+        words.tell(mut out, "Some files are still there")
+        line(mut out, L_LOUD)
+        let forms = marrow.Vein.open(1024)
+        words.tell(mut forms, "item/items")
+        write_count(mut v, forms, litany.tongue(), r.count)
+        forms.close()
+        words.chant(mut out, "{0} could not be removed (in use or access denied):", v, v)
+        out.ink(10)
+        out.append(r.lines)
+        if r.count > MOST_LEFT {
+            line(mut out, L_QUIET)
+            v.len = 0
+            v.write_u64(r.count - MOST_LEFT)
+            words.chant(mut out, "... and {0} more", v, v)
+        }
+        line(mut out, L_QUIET)
+        words.tell(mut out, "The registry was not touched. Close the program using them and try again.")
+        pronounce(p, window, DONE_BADLY, out, backup)
+    } else {
+        let stage = DONE_WELL
+        let body = marrow.Vein.open(1_048_576)
+        line(mut body, L_LOUD)
+        let size = marrow.Vein.open(256)
+        write_files(words, mut v, r.files)
+        write_bytes(mut size, r.bytes)
+        words.chant(mut body, "{0} removed ({1})", v, size)
+        size.close()
+        line(mut body, L_QUIET)
+        let s = Sweep.new(needle_of(path), 0, 1)
+        let own = crypt(OWN)
+        let all = crypt(ALL)
+        // Bytes take six letters each in such a file.
+        let reg = marrow.Vein.open(1_073_741_824)
+        let left = if count_traces(traces) == 0 { 0 } else { s.preserve(own, all, traces, mut reg) }
+        let kept: u64 = 0
+        let saved = true
+        if left > 0 {
+            backup.close()
+            backup = copy_place(needle_of(path))
+            if !enshrine(backup, reg) {
+                saved = false
+                v.len = 0
+                write_error(marrow.Win.last_error(), mut v)
+                words.chant(mut body, "Registry left as is: the backup could not be written ({0}).", v, v)
+                backup.len = 0
+                stage = DONE_BADLY
+            }
+        }
+        if saved {
+            let went = s.cleanse(own, all, traces, mut kept)
+            if went == 0 && kept == 0 { words.tell(mut body, "No registry entries pointed to it.") } else {
+                v.len = 0
+                write_entries(words, mut v, went)
+                words.chant(mut body, "{0} removed", v, v)
+            }
+            if kept > 0 {
+                stage = DONE_BADLY
+                line(mut body, L_QUIET)
+                v.len = 0
+                write_entries(words, mut v, kept)
+                words.chant(mut body, "{0} need administrator rights and were left in place", v, v)
+            }
+        }
+        line(mut out, L_TITLE)
+        if saved { words.tell(mut out, "Deleted") } else { words.tell(mut out, "Deleted, registry kept") }
+        out.ink(10)
+        out.append(body)
+        if backup.len > 0 {
+            line(mut out, L_NOTE)
+            words.chant(mut out, "Backup (double-click to restore): {0}", backup, backup)
+        }
+        s.hits.close()
+        s.close()
+        for key in [own, all] { if key != 0 { let _ = Rites.close_key(key) } }
+        reg.close()
+        body.close()
+        pronounce(p, window, stage, out, backup)
+    }
+    r.lines.close()
+    v.close()
+    words.close()
+}
+
+// The panel in the window.
+
+/// Its height at 100 %.
+priv const PANEL: i32 = 300
+
+/// Starts with it: nothing is deleted before somebody says so.
+@overflow(wrap)
+pub fn Body.begin_doom(mut b: Body, path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Servants, litany.Choir } {
+    b.doomed.len = 0
+    b.doomed.append(path)
+    b.fate_turn += 1
+    b.verdict = b.murky(WEIGHING)
+    b.fate = WEIGHING
+    b.fate_hot = 0
+    if send_off(parcel(WEIGH, 0, b.fate_turn, path, path.window(0, 0)), b.window, b.master) == 0 { b.end_doom() }
+    b.stir()
+}
+
+/// The panel's text while something is under way.
+@overflow(wrap)
+priv fn Body.murky(b: Body, stage: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(16_384)
+    line(mut v, L_TITLE)
+    if stage == WEIGHING {
+        b.words.tell(mut v, "Checking what will be removed…")
+        line(mut v, L_QUIET)
+        b.words.tell(mut v, "Counting files and searching the registry. Nothing is deleted yet.")
+    } else {
+        b.words.tell(mut v, "Deleting…")
+        line(mut v, L_QUIET)
+        let g = if b.grip(G_OPEN) != 0 { b.grip(G_OPEN) } else { b.grip(G_WIN_S) }
+        if g == 0 { b.words.tell(mut v, "Esc hides this card; the result waits until you open search again.") } else {
+            let name = marrow.Vein.open(256)
+            visage.write_grip(mut name, g)
+            b.words.chant(mut v, "Esc hides this card; the result waits for the next {0}.", name, name)
+            name.close()
+        }
+    }
+    let p = parcel(0, stage, 0, v, v.window(0, 0))
+    v.close()
+    p
+}
+
+/// The verdict, or how it went.
+@overflow(wrap)
+pub fn Body.hear_doom(mut b: Body, turn: u64, p: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes, Servants, litany.Choir } {
+    if turn != b.fate_turn || b.fate == NO_DOOM {
+        p.close()
+        return
+    }
+    b.verdict.close()
+    b.verdict = p
+    b.fate = p.get32(HOW)
+    b.fate_hot = 0
+    if b.fate == NO_DOOM {
+        b.verdict = marrow.Vein.over(0, 0)
+        b.stir()
+        let v = marrow.Vein.open(4096)
+        b.words.tell(mut v, "This is a protected system location.")
+        let _ = b.speak(v, 0x30)
+        v.close()
+        return
+    }
+    if b.open { b.stir() }
+}
+
+/// Closes the panel. What is gone leaves the rows, too.
+@overflow(wrap)
+pub fn Body.end_doom(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.fate == NO_DOOM { return }
+    // What is still on its way is not wanted any more.
+    b.fate_turn += 1
+    let done = b.fate >= DONE_WELL && marrow.Win.attributes(b.doomed.sealed()) == std.u32.MAX && marrow.Win.last_error() <= 3
+    b.fate = NO_DOOM
+    b.verdict.close()
+    b.verdict = marrow.Vein.over(0, 0)
+    if done {
+        hand_to(b.master, REVISE, parcel(0, OPENED << 8 | FORGET, 0, b.doomed, b.doomed.window(0, 0)))
+        b.lose(b.doomed)
+    }
+    b.stir()
+}
+
+/// How many buttons there are.
+@overflow(wrap)
+pub fn Body.fates(b: Body) -> u32 needs { std.Unsafe } { if b.fate == ASKING || (b.fate >= DONE_WELL && b.verdict.get64(MORE) > 0) { 2 } else if b.fate >= DONE_WELL { 1 } else { 0 } }
+
+/// Presses a button: 0 cancels or closes, 1 deletes or shows the copy.
+@overflow(wrap)
+pub fn Body.press_fate(mut b: Body, i: u32) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes, Servants, litany.Choir } {
+    if i >= b.fates() { return }
+    if i == 0 {
+        b.end_doom()
+        return
+    }
+    if b.fate == ASKING {
+        let p = parcel(EXECUTE, 0, b.fate_turn, b.doomed, second_in(b.verdict))
+        b.verdict.close()
+        b.verdict = b.murky(DOOMING)
+        b.fate = DOOMING
+        b.fate_hot = 0
+        if send_off(p, b.window, b.master) == 0 { b.end_doom() }
+        b.stir()
+        return
+    }
+    let _ = Limbs.let_front(std.u32.MAX)
+    let copy_ = second_in(b.verdict)
+    let _ = send_off(parcel(OPEN, 1, 0, copy_, copy_.window(0, 0)), b.window, b.master)
+    b.end_doom()
+    b.vanish()
+}
+
+/// Keys while the panel is there.
+@overflow(wrap)
+pub fn Body.key_fate(mut b: Body, key: u32, held: bool) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes, Servants, litany.Choir } {
+    let n = b.fates()
+    if key == 27 { if n > 0 { b.end_doom() } else { b.vanish() } } else if key == 13 { if !held && n > 0 { b.press_fate(b.fate_hot) } } else if (key == 0x25 || key == 0x27 || key == 9) && n > 1 {
+        b.fate_hot = 1 - b.fate_hot
+        b.spoil()
+    }
+}
+
+/// Whether something is under way that the window should stay for.
+@overflow(wrap)
+pub fn Body.bound(b: Body) -> bool { b.busy || b.fate == WEIGHING || b.fate == DOOMING }
+
+// Where the buttons are.
+@overflow(wrap)
+priv fn Body.fate_wide(b: Body, i: u32) -> i32 { b.px(if i == 1 { 150 } else { 110 }) }
+@overflow(wrap)
+priv fn Body.fate_left(b: Body, i: u32) -> i32 needs { std.Unsafe } {
+    let right = b.px(WIDE) - b.px(22)
+    if b.fates() == 1 { right - b.fate_wide(0) } else if i == 1 { right - b.fate_wide(1) } else { right - b.fate_wide(1) - b.px(10) - b.fate_wide(0) }
+}
+@overflow(wrap)
+priv fn Body.fate_top(b: Body) -> i32 needs { std.Unsafe } { b.px(b.brow() + FIELD + PAD + PANEL) - b.px(20) - b.px(36) }
+
+/// The button at a point, or a number past the last.
+@overflow(wrap)
+pub fn Body.fate_at(b: Body, x: i32, y: i32) -> u32 needs { std.Unsafe } {
+    let n = b.fates()
+    let top = b.fate_top()
+    if y < top || y >= top + b.px(36) { return n }
+    for i in 0..n { if x >= b.fate_left(i) && x < b.fate_left(i) + b.fate_wide(i) { return i } }
+    n
+}
+
+@overflow(wrap)
+pub fn Body.draw_fate(b: Body, w: i32, faint: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes } {
+    let f = b.flesh
+    let top = b.px(b.brow() + FIELD + PAD)
+    let bad = b.fate == ASKING || b.fate == DOOMING || b.fate == DONE_BADLY
+    let n = b.fates()
+    let y = b.fate_top()
+    let high = b.px(36)
+    let _ = visage.Brushes.finish()
+    for i in 0..n {
+        let x = b.fate_left(i)
+        let wide = b.fate_wide(i)
+        let hot = b.fate_hot == i
+        if i == 1 && b.fate == ASKING {
+            // Only an outline until it is the chosen one.
+            b.slab(x, y.to_f64(), wide, high.to_f64(), 8, DANGER)
+            if !hot { b.slab(x + b.px(1), (y + b.px(1)).to_f64(), wide - 2 * b.px(1), (high - 2 * b.px(1)).to_f64(), 7, f.back) }
+        } else { b.slab(x, y.to_f64(), wide, high.to_f64(), 8, if hot { f.active } else { visage.mix(f.back, f.line, 50) }) }
+    }
+    let left = b.px(58)
+    let right = w - b.px(22)
+    let sign: u16 = if b.fate == WEIGHING { 0xE721 } else if b.fate == DONE_WELL { 0xE73E } else if b.fate == DONE_BADLY { 0xE7BA } else { 0xE74D }
+    b.sign(sign, if b.fate == WEIGHING { f.quiet } else if bad { DANGER } else { f.accent }, b.px(22), top + b.px(12), b.px(52), top + b.px(40), ONE_LINE)
+    b.say(F_PATH, f.quiet, left, top + b.px(40), right, top + b.px(60), b.doomed, ONE_LINE | IN_PATH)
+    let all = first_in(b.verdict)
+    let at: u64 = 0
+    let down = top + b.px(74)
+    while at < all.len {
+        let rest = all.window(at, all.len - at)
+        let row = rest.window(0, first_of(rest, 10))
+        at += row.len + 2
+        if row.len < 2 { continue }
+        let how = row.get16(0)
+        let text = row.window(2, row.len - 2)
+        if how == L_TITLE { b.say(F_NAME, if bad && b.fate != DOOMING { DANGER } else { f.text }, left, top + b.px(12), right, top + b.px(40), text, ONE_LINE | DOTS) } else if how == L_NOTE { b.say(F_HINT, faint, b.px(22), y - b.px(30), right, y - b.px(8), text, ONE_LINE | IN_PATH) } else {
+            let small = how == L_SMALL
+            let tall = b.px(if small { 18 } else { 22 })
+            b.say(if small { F_HINT } else { F_PATH }, if small { faint } else if how == L_LOUD { f.text } else { f.quiet }, if small { left + b.px(12) } else { left }, down, right, down + tall, text, ONE_LINE | IN_PATH)
+            down += tall
+        }
+    }
+    let v = b.scratch
+    for i in 0..n {
+        v.len = 0
+        let danger = i == 1 && b.fate == ASKING
+        if b.fate == ASKING { if i == 0 { b.words.tell(mut v, "Cancel") } else { b.words.tell(mut v, "Delete forever") } } else if i == 0 { b.words.tell(mut v, "Close") } else { b.words.tell(mut v, "Show backup") }
+        b.say(F_PATH, if !danger { f.text } else if b.fate_hot == 1 { 0x0018_1414 } else { DANGER }, b.fate_left(i), y, b.fate_left(i) + b.fate_wide(i), y + high, v, ONE_LINE | CENTRE | DOTS)
+    }
+}

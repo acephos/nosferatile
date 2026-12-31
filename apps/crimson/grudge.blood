@@ -1,0 +1,93 @@
+/// Which players wouldn't play on the shared device and get one of their own for a while, and which are to be made anew.
+namespace crimson
+
+/// Retries until the shared device gets another chance: five minutes, twice as long each time, eight hours at most.
+pub const FIRST: u32 = 10
+pub const MOST: u32 = 960
+
+// How a player is.
+pub const FAILED: u32 = 1
+pub const SHARED: u32 = 2
+/// Failed for another reason than its file.
+pub const CHOKED: u32 = 4
+/// What `judge` and `welcome` say: it may go on.
+pub const STAYS: u32 = 8
+
+/// Each grudge: whose it is, how long it lasts, how much of that is left, and whether it ran out just now.
+priv const GRUDGE: u64 = 24
+
+@overflow(wrap)
+priv fn whose(grudges: marrow.Vein, mark: u64) -> u64 needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < grudges.len && grudges.get64(at) != mark { at += GRUDGE }
+    at
+}
+
+/// Whether the player is to have a device of its own.
+@overflow(wrap)
+pub fn bears(grudges: marrow.Vein, mark: u64) -> bool needs { std.Unsafe } {
+    let at = whose(grudges, mark)
+    at < grudges.len && grudges.get32(at + 12) > 0
+}
+
+/// It wouldn't play on the shared device.
+@overflow(wrap)
+pub fn begrudge(mut grudges: marrow.Vein, mark: u64) needs { marrow.Win, std.Unsafe } {
+    let at = whose(grudges, mark)
+    let wait = FIRST
+    if at == grudges.len {
+        let _ = grudges.grow(GRUDGE)
+        grudges.put64(at, mark)
+        grudges.put32(at + 16, 0)
+    } else { wait = std.num.min(grudges.get32(at + 8) * 2, MOST) }
+    grudges.put32(at + 8, wait)
+    grudges.put32(at + 12, wait)
+}
+
+/// One retry. `all` has 16 bytes for each player: its mark, and how it is, which gets `STAYS` added unless it is to be made
+/// anew. `dry`: the shared device is gone, and with it every player on it.
+@overflow(wrap)
+pub fn judge(mut grudges: marrow.Vein, all: marrow.Vein, dry: bool) needs { marrow.Win, std.Unsafe } {
+    // A new device may well take them.
+    if dry { grudges.len = 0 }
+    let at: u64 = 0
+    while at < grudges.len {
+        let left = grudges.get32(at + 12)
+        grudges.put32(at + 16, if left == 1 { 1 } else { 0 })
+        if left > 0 { grudges.put32(at + 12, left - 1) }
+        at += GRUDGE
+    }
+    at = 0
+    while at < all.len {
+        let how = all.get32(at + 8)
+        let mark = all.get64(at)
+        if (how & FAILED) != 0 {
+            if (how & SHARED) != 0 && (how & CHOKED) != 0 && !dry { begrudge(mut grudges, mark) } else {
+                // Its file, or its own device failed as well: the shared one again.
+                let g = whose(grudges, mark)
+                if g < grudges.len { grudges.put32(g + 12, 0) }
+            }
+        }
+        at += 16
+    }
+    at = 0
+    while at < all.len {
+        let how = all.get32(at + 8)
+        let g = whose(grudges, all.get64(at))
+        let over = g < grudges.len && grudges.get32(g + 16) == 1
+        let goes = (how & FAILED) != 0 || (dry && (how & SHARED) != 0) || ((how & SHARED) == 0 && over)
+        if !goes { all.put32(at + 8, how | STAYS) }
+        at += 16
+    }
+}
+
+/// There is a new shared device: those that were made without one get it, but for those with a grudge.
+@overflow(wrap)
+pub fn welcome(grudges: marrow.Vein, all: marrow.Vein) needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < all.len {
+        let how = all.get32(at + 8)
+        if (how & SHARED) != 0 || bears(grudges, all.get64(at)) { all.put32(at + 8, how | STAYS) }
+        at += 16
+    }
+}

@@ -1,0 +1,377 @@
+/// Office documents: zip files with XML in them, both of which are taken apart here.
+namespace ichor
+
+/// The most text one document may unfold to.
+priv const MOST: u64 = 33_554_432
+
+// A tree of codes: a table for codes of up to 10 bits, how many codes there are of each length, the symbols in order.
+priv const FAST: u64 = 1024
+priv const COUNTS: u64 = 2048
+priv const SYMBOLS: u64 = 2080
+priv const TREE: u64 = 2688
+/// Where the code lengths go, after both trees.
+priv const LENGTHS: u64 = 5376
+/// Room `inflate` needs to work in.
+pub const BENCH: u64 = 6144
+
+/// Builds a tree from the lengths of `n` codes. `false` if they can't be a tree.
+@overflow(wrap)
+priv fn graft(t: marrow.Vein, tree: u64, lens: u64, n: u64) -> bool needs { std.Unsafe } {
+    for i in 0..16u64 { t.put16(tree + COUNTS + i * 2, 0) }
+    for i in 0..FAST / 4 { t.put64(tree + i * 8, 0) }
+    for s in 0..n {
+        let at = tree + COUNTS + t.get8(lens + s).to_u64() * 2
+        t.put16(at, t.get16(at) + 1)
+    }
+    t.put16(tree + COUNTS, 0)
+    let left: i32 = 1
+    let code: u32 = 0
+    let from: u64 = 0
+    for l in 1..16u64 {
+        let many = t.get16(tree + COUNTS + l * 2)
+        left = left * 2 - many.to_i32()
+        if left < 0 { return false }
+        code = code << 1
+        if many == 0 { continue }
+        for s in 0..n {
+            if t.get8(lens + s).to_u64() != l { continue }
+            t.put16(tree + SYMBOLS + from * 2, s.to_u16())
+            from += 1
+            if l <= 10 {
+                // The bits come in the other way round.
+                let r: u64 = 0
+                for k in 0..l { r = r | ((code >> k.to_u32() & 1).to_u64()) << (l - 1 - k) }
+                while r < FAST {
+                    t.put16(tree + r * 2, (s << 4 | l).to_u16())
+                    r += 1u64 << l
+                }
+            }
+            code += 1
+        }
+    }
+    true
+}
+
+/// Bits on their way in.
+@derive(Copy)
+priv struct Drip { from: marrow.Vein, at: u64, hold: u64, bits: u64 }
+
+@inline(always)
+@overflow(wrap)
+priv fn Drip.fill(mut d: Drip) needs { std.Unsafe } {
+    // Past the end there are only zeros to come, and whoever reads them finds out.
+    if d.at < d.from.len {
+        d.hold = d.hold | d.from.get64(d.at) << d.bits
+        d.at += (63 - d.bits) >> 3
+        d.bits = d.bits | 56
+    }
+}
+@inline(always)
+@overflow(wrap)
+priv fn Drip.take(mut d: Drip, n: u64) -> u64 {
+    let x = d.hold & ((1u64 << n) - 1)
+    d.hold = d.hold >> n
+    d.bits -= n
+    x
+}
+
+/// The next symbol, or 0xFFFF.
+@inline(always)
+@overflow(wrap)
+priv fn Drip.symbol(mut d: Drip, t: marrow.Vein, tree: u64) -> u64 needs { std.Unsafe } {
+    let e = t.get16(tree + (d.hold & (FAST - 1)) * 2).to_u64()
+    if e != 0 {
+        let _ = d.take(e & 15)
+        return e >> 4
+    }
+    let code: u64 = 0
+    let first: u64 = 0
+    let index: u64 = 0
+    for l in 1..16u64 {
+        code = code | d.hold >> (l - 1) & 1
+        let many = t.get16(tree + COUNTS + l * 2).to_u64()
+        if code < first + many {
+            let _ = d.take(l)
+            return t.get16(tree + SYMBOLS + (index + code - first) * 2).to_u64()
+        }
+        index += many
+        first = (first + many) << 1
+        code = code << 1
+    }
+    0xFFFF
+}
+
+/// Unpacks deflated data, at most `most` bytes of it. `raw` is followed by 8 bytes to spare. When it returns `false`,
+/// what came out before the fault is there all the same.
+@overflow(wrap)
+pub fn inflate(raw: marrow.Vein, t: marrow.Vein, most: u64, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let o = out.len
+    let ok = swell(raw, t, most, mut out, mut o)
+    out.len = o
+    ok
+}
+
+@overflow(wrap)
+priv fn swell(raw: marrow.Vein, t: marrow.Vein, most: u64, mut out: marrow.Vein, mut o: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let d = Drip { from: raw, at: 0, hold: 0, bits: 0 }
+    let from = o
+    let last = false
+    while !last {
+        d.fill()
+        if d.bits < 3 { return false }
+        last = d.take(1) == 1
+        let kind = d.take(2)
+        if kind == 3 { return false }
+        if kind == 0 {
+            // As it is. Back to the first whole byte that wasn't used.
+            let _ = d.take(d.bits % 8)
+            let at = d.at - d.bits / 8
+            d.hold = 0
+            d.bits = 0
+            if at + 4 > raw.len { return false }
+            let n = raw.get16(at).to_u64()
+            if (raw.get16(at + 2).to_u64() ^ 0xFFFF) != n || at + 4 + n > raw.len || o + n - from > most { return false }
+            out.len = o
+            let _ = out.grow(n + 64)
+            for i in 0..n { out.put8(o + i, raw.get8(at + 4 + i)) }
+            o += n
+            d.at = at + 4 + n
+            continue
+        }
+        if kind == 1 {
+            for s in 0..288u64 { t.put8(LENGTHS + s, if s < 144 { 8 } else if s < 256 { 9 } else if s < 280 { 7 } else { 8 }) }
+            let _ = graft(t, 0, LENGTHS, 288)
+            for s in 0..30u64 { t.put8(LENGTHS + s, 5) }
+            let _ = graft(t, TREE, LENGTHS, 30)
+        } else {
+            let lits = d.take(5) + 257
+            let dists = d.take(5) + 1
+            let codes = d.take(4) + 4
+            for s in 0..19u64 { t.put8(LENGTHS + s, 0) }
+            for s in 0..codes {
+                d.fill()
+                t.put8(LENGTHS + "QRSAIHJGKFLEMDNCOBP".byte(s).to_u64() - 65, d.take(3).to_u8())
+            }
+            if !graft(t, 0, LENGTHS, 19) { return false }
+            let i: u64 = 0
+            while i < lits + dists {
+                d.fill()
+                if d.bits > 64 || d.at > raw.len + 8 { return false }
+                let s = d.symbol(t, 0)
+                if s < 16 {
+                    t.put8(LENGTHS + i, s.to_u8())
+                    i += 1
+                    continue
+                }
+                if s > 18 || (s == 16 && i == 0) { return false }
+                let what: u8 = if s == 16 { t.get8(LENGTHS + i - 1) } else { 0 }
+                let n = if s == 16 { 3 + d.take(2) } else if s == 17 { 3 + d.take(3) } else { 11 + d.take(7) }
+                if i + n > lits + dists { return false }
+                for _ in 0..n {
+                    t.put8(LENGTHS + i, what)
+                    i += 1
+                }
+            }
+            if lits > 286 || dists > 30 || !graft(t, TREE, LENGTHS + lits, dists) || !graft(t, 0, LENGTHS, lits) { return false }
+        }
+        while true {
+            out.len = o
+            let _ = out.grow(16_384)
+            let stop = o + 16_000
+            let done = false
+            while o < stop {
+                d.fill()
+                // More was used than there is.
+                if d.bits > 64 { return false }
+                let s = d.symbol(t, 0)
+                if s < 256 {
+                    out.put8(o, s.to_u8())
+                    o += 1
+                    continue
+                }
+                if s == 256 {
+                    done = true
+                    break
+                }
+                if s > 285 { return false }
+                let c = s - 257
+                let len = if c < 8 { 3 + c } else if c == 28 { 258 } else {
+                    let more = (c >> 2) - 1
+                    3 + ((4 + (c & 3)) << more) + d.take(more)
+                }
+                d.fill()
+                let b = d.symbol(t, TREE)
+                if b > 29 { return false }
+                let back = if b < 4 { 1 + b } else {
+                    let more = (b >> 1) - 1
+                    1 + ((2 + (b & 1)) << more) + d.take(more)
+                }
+                if back > o - from { return false }
+                for i in 0..len { out.put8(o + i, out.get8(o + i - back)) }
+                o += len
+            }
+            if o - from > most || d.bits > 64 { return false }
+            if done { break }
+        }
+    }
+    // Not if the last of it came from past the end.
+    d.at - d.bits / 8 <= raw.len
+}
+
+/// Whether the bytes at `at` are these.
+@overflow(wrap)
+priv fn says(v: marrow.Vein, at: u64, what: str) -> bool needs { std.Unsafe } {
+    if at + what.len() > v.len { return false }
+    for i in 0..what.len() { if v.get8(at + i) != what.byte(i) { return false } }
+    true
+}
+
+/// The text of a document as UTF-8, in `out`. `false` if it is broken. `part` is room for one part unpacked.
+@overflow(wrap)
+pub fn unwrap(zip: marrow.Vein, t: marrow.Vein, mut part: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if zip.len < 22 { return false }
+    // Its list of contents is at the end, before a remark of any length.
+    let end = zip.len - 22
+    while !says(zip, end, "PK\x05\x06") {
+        if end == 0 { return false }
+        end -= 1
+    }
+    let count = zip.get16(end + 10).to_u64()
+    let left = MOST
+    // Tables come last: what they share with each other matters more when room runs out.
+    for turn in 0..2u32 {
+        let at = zip.get32(end + 16).to_u64()
+        for _ in 0..count {
+            if at + 46 > zip.len || !says(zip, at, "PK\x01\x02") { return false }
+            let how = zip.get16(at + 10)
+            let size = zip.get32(at + 20).to_u64()
+            let unpacked = zip.get32(at + 24).to_u64()
+            let name = zip.window(at + 46, zip.get16(at + 28).to_u64())
+            let local = zip.get32(at + 42).to_u64()
+            at += 46 + name.len + zip.get16(at + 30).to_u64() + zip.get16(at + 32).to_u64()
+            if at > zip.len { return false }
+            let sheet = says(name, 0, "xl/worksheets/") && name.len > 18 && says(name, name.len - 4, ".xml")
+            if sheet { for i in 14..name.len { if name.get8(i) == 47 { sheet = false } } }
+            let other = whole(name, "word/document.xml") || whole(name, "content.xml") || whole(name, "xl/sharedStrings.xml") || (says(name, 0, "ppt/slides/slide") && says(name, name.len - 4, ".xml"))
+            if (if turn == 0 { !other } else { !sheet || unpacked > left }) { continue }
+            if local + 30 > zip.len || !says(zip, local, "PK\x03\x04") { return false }
+            let from = local + 30 + zip.get16(local + 26).to_u64() + zip.get16(local + 28).to_u64()
+            if from + size > zip.len { return false }
+            let xml = zip.window(from, size)
+            if how == 8 {
+                part.len = 0
+                if !inflate(xml, t, left, mut part) { return false }
+                xml = part
+            } else if how != 0 { continue }
+            if xml.len > left { return false }
+            left -= xml.len
+            shed(xml, sheet, mut out)
+        }
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn whole(v: marrow.Vein, what: str) -> bool needs { std.Unsafe } { v.len == what.len() && says(v, 0, what) }
+
+/// Appends the text between the tags. Of a table only the text that stands in its own cells: numbers and formulas
+/// aren't text, and the rest is in the part the tables share.
+@overflow(wrap)
+priv fn shed(xml: marrow.Vein, sheet: bool, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let o = out.len
+    let _ = out.grow(xml.len + 64)
+    let i: u64 = 0
+    // Of a table: in a cell's own text, how it is to be read aloud, and in a piece of that text.
+    let cell = false
+    let aloud = false
+    let on = !sheet
+    while i < xml.len {
+        let c = xml.get8(i)
+        if c == 38 && on {
+            o = decode(xml, mut i, out, o)
+            continue
+        }
+        if c != 60 {
+            if on {
+                out.put8(o, c)
+                o += 1
+            }
+            i += 1
+            continue
+        }
+        let from = i + 1
+        i = from
+        while i < xml.len && xml.get8(i) != 62 { i += 1 }
+        let tag = xml.window(from, i - from)
+        i += 1
+        if sheet {
+            let shut = says(tag, 0, "/")
+            let empty = tag.len > 0 && tag.get8(tag.len - 1) == 47
+            // The name without what comes before a colon.
+            let a: u64 = if shut { 1 } else { 0 }
+            let b = a
+            while b < tag.len && tag.get8(b) > 32 && tag.get8(b) != 47 {
+                if tag.get8(b) == 58 { a = b + 1 }
+                b += 1
+            }
+            let name = tag.window(a, b - a)
+            if whole(name, "is") {
+                if shut && cell {
+                    out.put8(o, 10)
+                    o += 1
+                }
+                cell = !shut && !empty
+                aloud = false
+            } else if whole(name, "rPh") { aloud = !shut && !empty }
+            on = cell && !aloud && !shut && !empty && whole(name, "t")
+            continue
+        }
+        if whole(tag, "/w:p") || whole(tag, "/a:p") || whole(tag, "/si") || whole(tag, "w:tab/") || whole(tag, "w:br/") || whole(tag, "/text:p") || whole(tag, "/text:h") || whole(tag, "text:tab/") || whole(tag, "text:line-break/") {
+            out.put8(o, 10)
+            o += 1
+        } else if whole(tag, "text:s/") || says(tag, 0, "text:s ") {
+            let n: u64 = 0
+            let k: u64 = 7
+            while k < tag.len && tag.get8(k) != 34 { k += 1 }
+            k += 1
+            while k < tag.len && tag.get8(k) >= 48 && tag.get8(k) <= 57 && n < 100 {
+                n = n * 10 + tag.get8(k).to_u64() - 48
+                k += 1
+            }
+            // Never more than the tag took.
+            for _ in 0..std.num.min(if k <= 8 { 1 } else { n }, 8) {
+                out.put8(o, 32)
+                o += 1
+            }
+        }
+    }
+    out.len = o
+}
+
+/// Writes what the `&` at `i` stands for, and goes past it. Anything unknown stays as it is.
+@overflow(wrap)
+priv fn decode(xml: marrow.Vein, mut i: u64, out: marrow.Vein, o: u64) -> u64 needs { std.Unsafe } {
+    let end = i + 1
+    while end < xml.len && end < i + 12 && xml.get8(end) != 59 { end += 1 }
+    let c: u32 = 0
+    if end < xml.len && xml.get8(end) == 59 {
+        let name = xml.window(i + 1, end - i - 1)
+        if whole(name, "amp") { c = 38 } else if whole(name, "lt") { c = 60 } else if whole(name, "gt") { c = 62 } else if whole(name, "quot") { c = 34 } else if whole(name, "apos") { c = 39 } else if name.len > 1 && name.get8(0) == 35 {
+            let hex = name.get8(1) == 120
+            let first: u64 = if hex { 2 } else { 1 }
+            for k in first..name.len {
+                let d = name.get8(k).to_u32()
+                let x: u32 = if d >= 48 && d <= 57 { d - 48 } else if hex && (d | 32) >= 97 && (d | 32) <= 102 { (d | 32) - 87 } else { 0x20_0000 }
+                c = std.num.min(c * (if hex { 16 } else { 10 }) + x, 0x20_0000)
+            }
+            if c > 0x10_FFFF || (c & 0xFFFF_F800) == 0xD800 { c = 0 }
+        }
+    }
+    if c == 0 {
+        i += 1
+        out.put8(o, 38)
+        return o + 1
+    }
+    i = end + 1
+    set_down(out, o, c)
+}

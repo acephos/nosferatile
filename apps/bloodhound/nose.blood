@@ -1,0 +1,415 @@
+/// The search: goes through all names at once, sixteen letters at a time, and keeps the best.
+namespace bloodhound
+
+pub extern service Text {
+    fn find(how: u32, text: Option<marrow.Addr>, units: i32, what: Option<marrow.Addr>, what_units: i32, any_case: i32) -> i32 = "FindStringOrdinal"
+}
+
+pub const PAGE: u64 = 200
+priv const MOST_TERMS: u64 = 16
+/// One term: where its lower-case text starts and how long it is, in `text`, and what it is.
+priv const TERM: u64 = 24
+priv const PLAIN: u64 = 0
+priv const PATTERN: u64 = 1
+priv const FOREIGN: u64 = 2
+
+/// What is looked for.
+@derive(Copy)
+pub struct Quarry {
+    priv terms: marrow.Vein
+    /// Lower case, one byte a letter.
+    priv text: marrow.Vein
+    /// The same in UTF-16, for terms that aren't plain ASCII.
+    priv wide: marrow.Vein
+    /// The piece looked for first, which every hit must have.
+    priv lead: u64
+    priv lead_len: u64
+    pub page: u64
+}
+
+@overflow(wrap)
+priv fn lower(c: u8) -> u8 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+
+/// Takes a query apart: words, which all must be in the name; with * or ? in it, a word means the whole name.
+@overflow(wrap)
+pub fn scan(line: marrow.Vein) -> Quarry needs { marrow.Win, std.Unsafe } {
+    let q = Quarry { terms: marrow.Vein.open(4096), text: marrow.Vein.open(262_144), wide: marrow.Vein.open(262_144), lead: 0, lead_len: 0, page: 1 }
+    let at: u64 = 0
+    while q.terms.len < MOST_TERMS * TERM {
+        let w = marrow.next_word(line, mut at)
+        if w.len == 0 {
+            if at >= line.len { break }
+            continue
+        }
+        if marrow.starts(w, "page:") {
+            let n: u64 = 0
+            let i: u64 = 10
+            while i < w.len && w.get16(i) >= 48 && w.get16(i) <= 57 && n < 1000 {
+                n = n * 10 + w.get16(i).to_u64() - 48
+                i += 2
+            }
+            if i > 10 && i == w.len {
+                q.page = std.num.max(n, 1)
+                continue
+            }
+        }
+        let kind = PLAIN
+        let from = q.text.len
+        let i: u64 = 0
+        while i < w.len {
+            let c = w.get16(i)
+            if c == 42 || c == 63 { kind = if kind == FOREIGN { FOREIGN } else { PATTERN } } else if c >= 0x80 { kind = FOREIGN }
+            let k = q.text.grow(1)
+            q.text.put8(k, if c >= 0x80 { 0 } else { lower(c.to_u8()) })
+            i += 2
+        }
+        let t = q.terms.grow(TERM)
+        q.terms.put64(t, from)
+        q.terms.put64(t + 8, w.len / 2)
+        q.terms.put32(t + 16, kind.to_u32())
+        q.terms.put32(t + 20, q.wide.len.to_u32())
+        q.wide.append(w)
+        // The longest run without wildcards or foreign letters leads.
+        let run = from
+        for k in from..from + w.len / 2 + 1 {
+            let c: u8 = if k < q.text.len { q.text.get8(k) } else { 0 }
+            if c == 0 || c == 42 || c == 63 {
+                if k - run > q.lead_len {
+                    q.lead = run
+                    q.lead_len = k - run
+                }
+                run = k + 1
+            }
+        }
+    }
+    let _ = q.text.grow(64)
+    q
+}
+
+@overflow(wrap)
+pub fn Quarry.close(q: Quarry) needs { marrow.Win } { for v in [q.terms, q.text, q.wide] { v.close() } }
+
+@overflow(wrap)
+pub fn Quarry.empty(q: Quarry) -> bool { q.terms.len == 0 }
+
+/// Whether the lower-case `len` letters at `b` are at `a`.
+@inline(always)
+@overflow(wrap)
+priv fn here(a: marrow.Vein, at: u64, b: marrow.Vein, from: u64, len: u64) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < len {
+        if lower(a.get8(at + i)) != b.get8(from + i) { return false }
+        i += 1
+    }
+    true
+}
+
+/// Whether the whole name is like the pattern. `*` is any text, `?` any one letter.
+@overflow(wrap)
+priv fn like(names: marrow.Vein, at: u64, len: u64, p: marrow.Vein, from: u64, plen: u64) -> bool needs { std.Unsafe } {
+    // What comes before the first star and after the last must be right there. Mostly that is all of it.
+    let head: u64 = 0
+    while head < plen && p.get8(from + head) != 42 && p.get8(from + head) != 63 { head += 1 }
+    let tail: u64 = 0
+    while head + tail < plen && p.get8(from + plen - 1 - tail) != 42 && p.get8(from + plen - 1 - tail) != 63 { tail += 1 }
+    if head + tail > len || !here(names, at + len - tail, p, from + plen - tail, tail) || !here(names, at, p, from, head) { return false }
+    if head + tail + 1 == plen && p.get8(from + head) == 42 { return true }
+    let i: u64 = 0
+    let k: u64 = 0
+    let star = NOWHERE
+    let back: u64 = 0
+    while i < len {
+        let c: u8 = if k < plen { p.get8(from + k) } else { 0 }
+        if c == 42 {
+            star = k
+            back = i
+            k += 1
+            continue
+        }
+        let b = names.get8(at + i)
+        if c != 0 && (c == 63 || c == lower(b)) {
+            k += 1
+            i += 1
+            // A letter outside ASCII takes several bytes.
+            if c == 63 { while i < len && (names.get8(at + i) & 0xC0) == 0x80 { i += 1 } }
+            continue
+        }
+        if star == NOWHERE { return false }
+        back += 1
+        i = back
+        k = star + 1
+    }
+    while k < plen && p.get8(from + k) == 42 { k += 1 }
+    k == plen
+}
+
+/// The best hits so far: a heap with the worst on top. Each is one number, smaller being better: 6 bits for what kind
+/// of hit it is, 10 for the length of its name, 16 for that of its path, and 32 for the entry. So no two are the same,
+/// and pages never overlap.
+@derive(Copy)
+pub struct Bag {
+    pub hits: marrow.Vein
+    pub want: u64
+    /// All hits, also those that didn't make it.
+    pub total: u64
+    /// Room for one name in UTF-16.
+    priv room: marrow.Vein
+}
+
+pub const HIT: u64 = 8
+/// Set in a hit when its entry is one of `stray`.
+priv const STRAY: u64 = 0x8000_0000
+priv const ENTRY: u64 = 0x7FFF_FFFF
+
+@overflow(wrap)
+pub fn Bag.open(want: u64) -> Bag needs { marrow.Win } { Bag { hits: marrow.Vein.open(want * HIT + 64), want, total: 0, room: marrow.Vein.open(4096) } }
+@overflow(wrap)
+pub fn Bag.close(b: Bag) needs { marrow.Win } {
+    b.hits.close()
+    b.room.close()
+}
+
+@overflow(wrap)
+priv fn Bag.worst(b: Bag) -> u64 needs { std.Unsafe } { if b.hits.len < b.want * HIT { NOWHERE } else { b.hits.get64(0) } }
+
+@overflow(wrap)
+priv fn Bag.sink(b: Bag, n: u64, key: u64) needs { std.Unsafe } {
+    let i: u64 = 0
+    while true {
+        let k = i * 2 + 1
+        if k >= n { break }
+        if k + 1 < n && b.hits.get64((k + 1) * HIT) > b.hits.get64(k * HIT) { k += 1 }
+        if b.hits.get64(k * HIT) <= key { break }
+        b.hits.put64(i * HIT, b.hits.get64(k * HIT))
+        i = k
+    }
+    b.hits.put64(i * HIT, key)
+}
+
+@overflow(wrap)
+pub fn Bag.put(mut b: Bag, key: u64) needs { marrow.Win, std.Unsafe } {
+    if b.hits.len >= b.want * HIT {
+        if key < b.hits.get64(0) { b.sink(b.want, key) }
+        return
+    }
+    let i = b.hits.grow(HIT) / HIT
+    while i > 0 && b.hits.get64((i - 1) / 2 * HIT) < key {
+        b.hits.put64(i * HIT, b.hits.get64((i - 1) / 2 * HIT))
+        i = (i - 1) / 2
+    }
+    b.hits.put64(i * HIT, key)
+}
+
+/// Puts the best first. Nothing can be added after.
+@overflow(wrap)
+pub fn Bag.sort(b: Bag) needs { std.Unsafe } {
+    let n = b.hits.len / HIT
+    while n > 1 {
+        n -= 1
+        let key = b.hits.get64(n * HIT)
+        b.hits.put64(n * HIT, b.hits.get64(0))
+        b.sink(n, key)
+    }
+}
+/// Finds everything that fits. The bag comes back sorted.
+@overflow(wrap)
+pub fn Scent.hunt(s: Scent, q: Quarry, mut w: Ward, mut b: Bag) needs { marrow.Win, std.Unsafe, Text } {
+    if q.empty() { return }
+    s.sweep(s.main, 0, q, mut w, mut b)
+    s.sweep(s.stray, STRAY, q, mut w, mut b)
+    b.sort()
+}
+
+@overflow(wrap)
+priv fn Scent.sweep(s: Scent, p: Pool, which: u64, q: Quarry, mut w: Ward, mut b: Bag) needs { marrow.Win, std.Unsafe, Text } {
+    let names = p.names
+    // The entry whose name starts at `at`, kept in step with the hits.
+    let e: u64 = 0
+    let at: u64 = 0
+    let len = q.lead_len
+    if len == 0 {
+        while e < p.count {
+            let end = end_of(names, at)
+            s.weigh(p, which, e, at, end - at, 0, q, mut w, mut b)
+            at = end + 1
+            e += 1
+        }
+        return
+    }
+    // The first and the last letter of the lead, in either case. Few places have both at the right distance.
+    let one = q.text.get8(q.lead)
+    let two = q.text.get8(q.lead + len - 1)
+    let v1 = std.simd.u8x16.splat(one)
+    let v2 = std.simd.u8x16.splat(two)
+    let m1 = std.simd.u8x16.splat(if one >= 97 && one <= 122 { 32 } else { 0 })
+    let m2 = std.simd.u8x16.splat(if two >= 97 && two <= 122 { 32 } else { 0 })
+    let i: u64 = 0
+    // Nothing before this counts: the rest of a name that was already looked at.
+    let past: u64 = 0
+    while i < names.len {
+        let m = std.simd.boolx16.bitmask(((sixteen(names.base + i) | m1) == v1) & ((sixteen(names.base + i + len - 1) | m2) == v2))
+        while m != 0 {
+            let hit = i + m.trailing_zeros().to_u64()
+            m = m & (m - 1)
+            if hit < past || !here(names, hit, q.text, q.lead, len) { continue }
+            // Catch up: whole blocks first, then one name after the other.
+            let block = (e >> p.shift) + 1
+            if block * 4 < p.starts.len && p.starts.get32(block * 4).to_u64() <= hit {
+                let step: u64 = 1
+                while (block + step) * 4 < p.starts.len && p.starts.get32((block + step) * 4).to_u64() <= hit {
+                    block += step
+                    step *= 2
+                }
+                while step > 0 {
+                    if (block + step) * 4 < p.starts.len && p.starts.get32((block + step) * 4).to_u64() <= hit { block += step }
+                    step = step / 2
+                }
+                e = block << p.shift
+                at = p.starts.get32(block * 4).to_u64()
+            }
+            let end = end_of(names, at)
+            while end < hit {
+                at = end + 1
+                e += 1
+                end = end_of(names, at)
+            }
+            past = end
+            s.weigh(p, which, e, at, end - at, hit - at, q, mut w, mut b)
+        }
+        i += 16
+    }
+}
+
+/// Looks at one name closely, and keeps it if it is good enough. Smaller keys are better: first what kind of hit it
+/// is, then how short the name, then how short the path. `first` is where in the name the lead turned up first.
+@overflow(wrap)
+priv fn Scent.weigh(s: Scent, p: Pool, which: u64, e: u64, at: u64, len: u64, first: u64, q: Quarry, mut w: Ward, mut b: Bag) needs { marrow.Win, std.Unsafe, Text } {
+    let up = p.up.get32(e * 4)
+    if up == DEAD { return }
+    let names = p.names
+    let from: u64 = 0
+    // How well the best of the terms fits: 0 the whole name, 1 all but its ending, 2 its start, 3 somewhere.
+    let fit: u64 = 3
+    let t: u64 = 0
+    while t < q.terms.len {
+        let tx = q.terms.get64(t)
+        let tl = q.terms.get64(t + 8)
+        let kind = q.terms.get32(t + 16).to_u64()
+        if kind == PLAIN {
+            if tl > len { return }
+            let i: u64 = if tx == q.lead { first } else { 0 }
+            while i + tl <= len && !here(names, at + i, q.text, tx, tl) { i += 1 }
+            if i + tl > len { return }
+            if i == 0 { fit = std.num.min(fit, if tl == len { 0 } else if names.get8(at + tl) == 46 && end_of(names, at + tl + 1) == at + len && !dotted(names, at + tl + 1, at + len) { 1 } else { 2 }) }
+        } else if kind == PATTERN { if !like(names, at, len, q.text, tx, tl) { return } } else if !foreign(names, at, len, q, t, mut b, mut fit) { return }
+        t += TERM
+    }
+    if !w.idle && !w.shows(s, names, at, (up & SLOT).to_u64()) { return }
+    b.total += 1
+    let program = len > 4 && ending(names, at + len, "exe")
+    let menu = ending(names, at + len, "lnk")
+    // The start menu's own come first, but whether it is one takes a walk up.
+    let rank = fit * 2 + if program { 0 } else { 1 }
+    let least = if menu { 0 } else { (1 + rank) << 58 | len << 48 }
+    let worst = b.worst()
+    if least >= worst { return }
+    let path: u64 = 0
+    let place = s.walk((up & SLOT).to_u64(), mut path)
+    if place == LOST {
+        b.total -= 1
+        return
+    }
+    let kind = if menu && place == MENU { 0 } else { 1 + rank + if place == ATTIC { 8 } else { 0 } }
+    b.put(kind << 58 | len << 48 | std.num.min(path, 0xFFFF) << 32 | which | e)
+}
+
+/// Whether there is a dot in this part.
+@overflow(wrap)
+priv fn dotted(names: marrow.Vein, at: u64, end: u64) -> bool needs { std.Unsafe } {
+    for i in at..end { if names.get8(i) == 46 { return true } }
+    false
+}
+
+/// Whether the name that ends at `end` ends in a dot and these three letters.
+@overflow(wrap)
+priv fn ending(names: marrow.Vein, end: u64, what: str) -> bool needs { std.Unsafe } {
+    end >= 4 && names.get8(end - 4) == 46 && lower(names.get8(end - 3)) == what.byte(0) && lower(names.get8(end - 2)) == what.byte(1) && lower(names.get8(end - 1)) == what.byte(2)
+}
+
+/// A term with letters outside ASCII: Windows knows which of those are the same.
+@overflow(wrap)
+priv fn foreign(names: marrow.Vein, at: u64, len: u64, q: Quarry, t: u64, mut b: Bag, mut fit: u64) -> bool needs { marrow.Win, std.Unsafe, Text } {
+    b.room.len = 0
+    widen(names, at, len, mut b.room)
+    let units = q.terms.get64(t + 8)
+    let i = Text.find(0x0040_0000, marrow.addr(b.room.base), (b.room.len / 2).to_i32(), marrow.addr(q.wide.base + q.terms.get32(t + 20).to_u64()), units.to_i32(), 1)
+    if i == 0 { fit = std.num.min(fit, if units * 2 == b.room.len { 0 } else { 2 }) }
+    i >= 0
+}
+
+priv const PLACE: u64 = 0
+priv const MENU: u64 = 1
+/// Where Windows keeps its copies, which hardly anybody means.
+priv const ATTIC: u64 = 2
+priv const LOST: u64 = 3
+
+/// Goes up from a folder to the top: how long the path is, and what kind of place it is.
+@overflow(wrap)
+priv fn Scent.walk(s: Scent, slot: u64, mut path: u64) -> u64 needs { std.Unsafe } {
+    let names = s.main.names
+    let at: u64 = 0
+    let up: u32 = 0
+    let kind = PLACE
+    let steps: u64 = 0
+    // The name before the last, which is the second from the top in the end.
+    let second = names
+    let second_at = NOWHERE
+    let i = slot
+    while i != ROOT {
+        second = names
+        second_at = if steps == 0 { NOWHERE } else { at }
+        if steps > 512 || !s.folder(i, mut names, mut at, mut up) { return LOST }
+        steps += 1
+        path += end_of(names, at) - at + 1
+        if named(names, at, "start menu") { kind = MENU }
+        i = (up & SLOT).to_u64()
+    }
+    if steps == 0 { return kind }
+    if named(names, at, "$$recycle.bin") || named(names, at, "windows.old") { return ATTIC }
+    if named(names, at, "windows") && second_at != NOWHERE && (named(second, second_at, "winsxs") || named(second, second_at, "servicing") || named(second, second_at, "installer") || named(second, second_at, "softwaredistribution")) { return ATTIC }
+    kind
+}
+
+@overflow(wrap)
+priv fn named(names: marrow.Vein, at: u64, what: str) -> bool needs { std.Unsafe } {
+    for i in 0..what.len() { if lower(names.get8(at + i)) != what.byte(i) { return false } }
+    names.get8(at + what.len()) == 0
+}
+
+/// Appends a hit's whole path.
+@overflow(wrap)
+pub fn Scent.path(s: Scent, hit: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let p = if (hit & STRAY) != 0 { s.stray } else { s.main }
+    let e = hit & ENTRY
+    out.ink(s.drive.to_u16())
+    out.ink(58)
+    s.climb((p.up.get32(e * 4) & SLOT).to_u64(), mut out)
+    out.ink(92)
+    let at = p.start(e)
+    widen(p.names, at, end_of(p.names, at) - at, mut out)
+}
+
+/// Appends a folder's path without the drive, top first.
+@overflow(wrap)
+pub fn Scent.climb(s: Scent, slot: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { s.rung(slot, 0, mut out) }
+
+@overflow(wrap)
+priv fn Scent.rung(s: Scent, slot: u64, depth: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let names = s.main.names
+    let at: u64 = 0
+    let up: u32 = 0
+    if slot == ROOT || depth > 512 || !s.folder(slot, mut names, mut at, mut up) { return }
+    s.rung((up & SLOT).to_u64(), depth + 1, mut out)
+    out.ink(92)
+    widen(names, at, end_of(names, at) - at, mut out)
+}

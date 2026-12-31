@@ -1,0 +1,144 @@
+/// WinRust's Start list, which has a program on each line and groups of them: `[Name]`, and its programs below it with
+/// two blanks in front. And the places nobody should delete or rename from a search.
+namespace familiar
+
+@overflow(wrap)
+priv fn roost_file() -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.whereabouts("APPDATA")
+    if v.len > 0 { v.write("\\topbar-start.txt") }
+    v
+}
+
+@overflow(wrap)
+priv fn no_mark(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { if v.len >= 3 && v.get8(0) == 0xEF && v.get8(1) == 0xBB && v.get8(2) == 0xBF { v.window(3, v.len - 3) } else { v } }
+
+/// Whether a line, in UTF-8, is about this program.
+@overflow(wrap)
+priv fn about(line: marrow.Vein, path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(line.len * 2 + 64)
+    litany.widen(litany.trim(line), mut v)
+    let yes = v.len > 0 && marrow.same(v, path)
+    v.close()
+    yes
+}
+
+/// Whether a program is in the Start list.
+@overflow(wrap)
+pub fn roosts(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let file = roost_file()
+    if file.len == 0 { return false }
+    let all = litany.read_whole(file)
+    file.close()
+    if all.base == 0 { return false }
+    let list = no_mark(all)
+    let at: u64 = 0
+    let yes = false
+    while !yes && at < list.len { yes = about(litany.piece(list, mut at, 10, 10), path) }
+    litany.furl(all)
+    yes
+}
+
+/// Puts a program at the end of the list, or takes it out wherever it is.
+@overflow(wrap)
+pub fn flip_roost(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let file = roost_file()
+    if file.len == 0 { return false }
+    let all = litany.read_whole(file)
+    let ok = false
+    // One that can't be read must not be replaced by a list of one program.
+    if all.base != 0 || marrow.Win.attributes(file.sealed()) == std.u32.MAX {
+        let out = marrow.Vein.open(all.len + path.len * 2 + 65_536)
+        rearrange(no_mark(all), path, mut out)
+        ok = enshrine(file, out)
+        out.close()
+    }
+    litany.furl(all)
+    file.close()
+    ok
+}
+
+/// Whether a line belongs to a group.
+@overflow(wrap)
+priv fn nested(line: marrow.Vein) -> bool needs { std.Unsafe } { line.len > 0 && (line.get8(0) == 32 || line.get8(0) == 9) }
+
+@overflow(wrap)
+pub fn rearrange(list: marrow.Vein, path: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    // Where each line that stays starts, and how long it is.
+    let lines = marrow.Vein.open(list.len * 8 + 64)
+    let at: u64 = 0
+    let there = false
+    while at < list.len {
+        let line = litany.piece(list, mut at, 10, 10)
+        if line.len > 0 && line.get8(line.len - 1) == 13 { line.len -= 1 }
+        if litany.trim(line).len == 0 { continue }
+        if about(line, path) {
+            there = true
+            continue
+        }
+        let to = lines.grow(16)
+        lines.put64(to, line.base)
+        lines.put64(to + 8, line.len)
+    }
+    let n = lines.len / 16
+    for i in 0..n {
+        let line = marrow.Vein.over(lines.get64(i * 16), lines.get64(i * 16 + 8))
+        let next = i + 1 < n && nested(marrow.Vein.over(lines.get64(i * 16 + 16), lines.get64(i * 16 + 24)))
+        let after = i + 2 < n && nested(marrow.Vein.over(lines.get64(i * 16 + 32), lines.get64(i * 16 + 40)))
+        let whole = litany.trim(line)
+        // A group of one is no group any more.
+        if there && line.get8(0) == 91 && whole.get8(whole.len - 1) == 93 && !(next && after) { continue }
+        let alone = there && nested(line) && !next && (i == 0 || !nested(marrow.Vein.over(lines.get64(i * 16 - 16), lines.get64(i * 16 - 8))))
+        if out.len > 0 { litany.scrawl(mut out, "\n") }
+        litany.engrave(mut out, if alone { whole } else { line })
+    }
+    if !there {
+        if out.len > 0 { litany.scrawl(mut out, "\n") }
+        narrow(path, mut out)
+    }
+    lines.close()
+}
+
+/// Whether `path` is the folder that Windows knows by this name.
+@overflow(wrap)
+priv fn is_home(path: marrow.Vein, name: str) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.whereabouts(name)
+    while v.len > 0 && v.get16(v.len - 2) == 92 { v.len -= 2 }
+    let yes = v.len > 0 && marrow.same(v, path)
+    v.close()
+    yes
+}
+
+/// Drives, Windows itself, the folders of users and of programs. They can't be renamed or deleted from here.
+@overflow(wrap)
+pub fn warded(place: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let path = place
+    while path.len > 0 && path.get16(path.len - 2) == 92 { path.len -= 2 }
+    let cut = last_of(path, 92)
+    if cut == path.len { return true }
+    let parent = path.window(0, cut)
+    // Asked of Windows itself: any program can change the variable.
+    let win = marrow.Vein.open(1024)
+    let _ = win.grow(1000)
+    win.len = marrow.Win.windows_folder(marrow.addr(win.base), 400).to_u64() * 2
+    let inside = begins(path, win) && (path.len == win.len || path.get16(win.len) == 92)
+    win.close()
+    if inside { return true }
+    let user = litany.whereabouts("USERPROFILE")
+    defer user.close()
+    let homes = user.window(0, last_of(user, 92))
+    // Everybody's folder, and where they all are.
+    if user.len > 0 && homes.len < user.len && (marrow.same(parent, homes) || marrow.same(path, homes)) { return true }
+    if is_own(path, "USERPROFILE") || is_own(path, "OneDrive") || is_own(path, "PUBLIC") { return true }
+    if marrow.ends(path, "\\windowsapps") && is_home(parent, "ProgramFiles") { return true }
+    is_home(path, "USERPROFILE") || is_home(path, "ProgramFiles") || is_home(path, "ProgramFiles(x86)") || is_home(path, "ProgramData") || is_home(path, "CommonProgramFiles") || is_home(path, "CommonProgramFiles(x86)") || is_home(path, "CommonProgramW6432") || is_home(path, "OneDrive") || is_home(path, "PUBLIC")
+}
+
+/// Whether it is one of the folders every user has, though not what is in it.
+@overflow(wrap)
+priv fn is_own(path: marrow.Vein, name: str) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.whereabouts(name)
+    while v.len > 0 && v.get16(v.len - 2) == 92 { v.len -= 2 }
+    let yes = v.len > 0 && path.len > v.len + 2 && begins(path, v) && path.get16(v.len) == 92 && marrow.one_of(path.window(v.len + 2, path.len - v.len - 2), "appdata|appdata\\local|appdata\\local\\programs|appdata\\locallow|appdata\\roaming|desktop|documents|downloads|pictures|music|videos|favorites|onedrive")
+    v.close()
+    yes
+}

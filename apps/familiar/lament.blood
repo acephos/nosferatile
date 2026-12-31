@@ -1,0 +1,191 @@
+/// Reports: what is wrong or missing, written into a form on GitHub. Nothing is ever sent from here; the user's browser
+/// opens with the text in it, and they decide.
+namespace familiar
+
+pub extern service Pens {
+    fn tell(h: u64, m: u32, w: u64, l: u64) -> u64 = "SendMessageW"
+    fn behind(dc: u64, colour: u32) -> u32 = "SetBkColor"
+}
+
+/// Where security problems go, which must not be public.
+priv const ADVISORY: str = "https://github.com/HuhDept/WinRust/security/advisories/new"
+
+priv const F_TITLE: Pane = Pane { x: 24, y: 130, r: 496, d: 164 }
+priv const F_ABOUT: Pane = Pane { x: 24, y: 198, r: 496, d: 366 }
+
+/// Makes the two fields for text: Windows' own, with all that people are used to in them.
+@overflow(wrap)
+pub fn Parlour.make_fields(mut p: Parlour, module: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Pens } {
+    let class = marrow.Vein.open(64)
+    class.write("EDIT")
+    p.save()
+    // The second may have several lines.
+    let title = visage.Gui.create(0, class.sealed(), .None, 0x5000_0080, 0, 0, 10, 10, p.window, 0, module, 0)
+    let about = visage.Gui.create(0, class.sealed(), .None, 0x5000_1044, 0, 0, 10, 10, p.window, 0, module, 0)
+    p.load()
+    p.title = title
+    p.about = about
+    class.close()
+    p.place_fields()
+}
+
+/// Puts the fields where they belong, in the letters of the moment.
+@overflow(wrap)
+pub fn Parlour.place_fields(mut p: Parlour) needs { std.Unsafe, visage.Gui, Pens } {
+    if p.title == 0 { return }
+    p.save()
+    for h in [p.title, p.about] {
+        let _ = Pens.tell(h, 0x30, p.fonts.get64(INK_BODY * 8), 1)
+        let f = if h == p.title { F_TITLE } else { F_ABOUT }
+        let _ = visage.Gui.set_pos(h, 0, p.px(f.x + 10), p.px(f.y + 8), p.px(f.r - f.x - 20), p.px(f.d - f.y - 14), 0x14)
+    }
+    p.load()
+}
+
+/// The window got the keys: they are for the title.
+@overflow(wrap)
+pub fn Parlour.enter_field(p: Parlour) needs { Limbs } { if p.title != 0 { let _ = Limbs.focus(p.title) } }
+
+/// Keys that are for the window and not for its fields.
+@overflow(wrap)
+priv fn take_key(p: Parlour, key: u32) -> bool needs { visage.Gui, Limbs } {
+    let first = Limbs.focused() == p.title
+    if key == 27 { let _ = visage.Gui.post(p.window, 0x10, 0, 0) } else if key == 9 || (key == 13 && first && visage.Gui.key(17) >= 0) { let _ = Limbs.focus(if first { p.about } else { p.title }) } else if key == 13 && visage.Gui.key(17) < 0 { let _ = visage.Gui.post(p.window, SEND, 0, 0) } else { return false }
+    true
+}
+
+@overflow(wrap)
+priv fn text_of(h: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe, Hands } {
+    let n = std.num.max(Hands.title_len(h), 0)
+    let v = marrow.Vein.open(n.to_u64() * 2 + 64)
+    let _ = v.grow(n.to_u64() * 2 + 2)
+    v.len = std.num.max(Hands.title(h, marrow.addr(v.base), n + 1), 0).to_u64() * 2
+    v
+}
+
+/// The report is written: opens the page for it.
+@overflow(wrap)
+pub fn Parlour.submit(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, Hands, litany.Choir } {
+    if p.title == 0 { return }
+    if p.plaint == 3 {
+        let v = marrow.Vein.open(1024)
+        v.write(ADVISORY)
+        p.visit(v)
+        v.close()
+    } else {
+        let title = text_of(p.title)
+        let about = text_of(p.about)
+        if pared(title).len == 0 {
+            title.len = 0
+            let kind = marrow.Vein.open(1024)
+            if p.plaint == 0 { p.words.tell(mut kind, "Bug") } else if p.plaint == 1 { p.words.tell(mut kind, "Idea") } else { p.words.tell(mut kind, "Question") }
+            p.words.chant(mut title, "{0} from WinRust", kind, kind)
+            kind.close()
+        }
+        // Windows' fields end their lines with two signs.
+        let plain = marrow.Vein.open(about.len + 64)
+        for i in 0..about.len / 2 { if about.get16(i * 2) != 13 { plain.ink(about.get16(i * 2)) } }
+        if p.plaint == 0 { p.lament("Bug", title, plain) } else if p.plaint == 1 { p.lament("Idea", title, plain) } else { p.lament("Question", title, plain) }
+        for v in [title, about, plain] { v.close() }
+    }
+    p.save()
+    let _ = visage.Gui.destroy(p.window)
+    p.load()
+}
+
+/// Opens the form with everything in it.
+@overflow(wrap)
+pub fn Parlour.lament(p: Parlour, kind: str, title: marrow.Vein, about: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, litany.Choir } {
+    let version = marrow.Vein.open(65_536)
+    write_version(mut version)
+    let url = marrow.Vein.open((title.len + about.len) * 9 + 65_536)
+    write_report(kind, title, about, version, windows_build(), mut url)
+    p.visit(url)
+    url.close()
+    version.close()
+}
+
+priv const MACHINE: u64 = 0xFFFF_FFFF_8000_0002
+
+/// Appends a text from the machine's part of the registry.
+@overflow(wrap)
+priv fn read_reg(path: str, name: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(512)
+    key.write(path)
+    let which = marrow.Vein.open(128)
+    which.write(name)
+    let at = out.grow(1024)
+    let len: u32 = 1024
+    let ok = marrow.Win.reg_text(MACHINE, key.sealed(), which.sealed(), 2, .None, marrow.addr(out.base + at), mut len) == 0
+    out.len = if ok && len >= 2 { at + len.to_u64() - 2 } else { at }
+    key.close()
+    which.close()
+}
+
+@overflow(wrap)
+priv fn windows_build() -> u32 needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(2048)
+    read_reg("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber", mut v)
+    let n: u32 = 0
+    for i in 0..v.len / 2 { if v.get16(i * 2) >= 48 && v.get16(i * 2) <= 57 { n = n * 10 + v.get16(i * 2).to_u32() - 48 } }
+    v.close()
+    n
+}
+
+/// A version such as `v0.9.1` as a number to compare, or 0 when it is none.
+@overflow(wrap)
+pub fn rank(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let out: u64 = 0
+    let part: u64 = 0
+    let parts: u32 = 1
+    let digits = false
+    let i: u64 = if v.len > 0 && lowly(v.get16(0)) == 118 { 2 } else { 0 }
+    while i < v.len {
+        let c = v.get16(i)
+        if c >= 48 && c <= 57 {
+            part = part * 10 + c.to_u64() - 48
+            digits = true
+        } else if c == 46 && digits && parts < 4 {
+            out = out << 16 | std.num.min(part, 65_535)
+            part = 0
+            parts += 1
+            digits = false
+        } else { return 0 }
+        i += 2
+    }
+    if !digits { return 0 }
+    out = out << 16 | std.num.min(part, 65_535)
+    out << (4 - parts) * 16
+}
+
+/// Appends which WinRust is installed: what its installer wrote down. While parts of it are still those of an older one,
+/// that one counts.
+@overflow(wrap)
+priv fn write_version(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = out.len
+    let old = marrow.Vein.open(65_536)
+    for plugins in [false, true] {
+        let path = litany.stronghold()
+        path.write("\\WinRust\\")
+        if plugins { path.write("plugins.txt") } else { path.write("version.txt") }
+        let raw = litany.read_first(path, 65_536)
+        if raw.base != 0 {
+            if plugins { litany.widen(litany.trim(raw), mut old) } else { litany.widen(litany.trim(raw), mut out) }
+            raw.close()
+        }
+        path.close()
+    }
+    let now = out.window(at, out.len - at)
+    if now.len > 0 && rank(old) != 0 && rank(old) < rank(now) {
+        out.len = at
+        out.append(old)
+    }
+    if out.len == at {
+        old.len = 0
+        read_reg("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WinRust", "DisplayVersion", mut old)
+        let v = pared(old)
+        if v.len > 0 && lowly(v.get16(0)) != 118 { out.ink(118) }
+        out.append(v)
+    }
+    old.close()
+}

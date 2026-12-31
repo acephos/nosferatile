@@ -1,0 +1,271 @@
+/// What leech understands and what it says: the command line, the report and the errors.
+namespace leech
+
+pub const USAGE: str = "leech [X:] [--top N] [--depth N] [--logical] [--json]\nleech [X:] --clean [--apply [--safe | --all] | --ask]\nleech [X:] --restore | --purge | --purge-old\n"
+
+@derive(Copy, Eq, Show)
+pub struct Options {
+    pub drive: u8 = 'C'
+    pub top: u64 = 20
+    pub depth: u64 = 2
+    pub logical: bool = false
+    pub json: bool = false
+    /// The drive was named, not assumed.
+    pub given: bool = false
+    pub clean: bool = false
+    pub apply: bool = false
+    pub ask: bool = false
+    pub safe: bool = false
+    pub all: bool = false
+    pub restore: bool = false
+    pub purge: bool = false
+    pub purge_old: bool = false
+}
+
+/// Reads a UTF-16 command line, whose first word is the program; `.None` when it doesn't make sense.
+@overflow(wrap)
+pub fn options(line: marrow.Vein) -> Option<Options> needs { std.Unsafe } {
+    let o = Options {}
+    let at: u64 = 0
+    let _ = marrow.next_word(line, mut at)
+    while true {
+        let w = marrow.next_word(line, mut at)
+        if w.len == 0 { return if sensible(o) { .Some(o) } else { .None } }
+        let first = w.get16(0)
+        if marrow.is(w, "--json") {
+            o.json = true
+        } else if marrow.is(w, "--logical") {
+            o.logical = true
+        } else if marrow.is(w, "--clean") {
+            o.clean = true
+        } else if marrow.is(w, "--apply") {
+            o.apply = true
+        } else if marrow.is(w, "--ask") {
+            o.ask = true
+        } else if marrow.is(w, "--safe") {
+            o.safe = true
+        } else if marrow.is(w, "--all") {
+            o.all = true
+        } else if marrow.is(w, "--restore") {
+            o.restore = true
+        } else if marrow.is(w, "--purge") {
+            o.purge = true
+        } else if marrow.is(w, "--purge-old") {
+            o.purge_old = true
+        } else if marrow.is(w, "--top") {
+            let .Some(n) = whole(marrow.next_word(line, mut at)) else { return .None }
+            o.top = n
+        } else if marrow.is(w, "--depth") {
+            let .Some(n) = whole(marrow.next_word(line, mut at)) else { return .None }
+            o.depth = n
+        } else if (w.len == 4 || (w.len == 6 && w.get16(4) == 92)) && w.get16(2) == 58 && (first & 0xFFDF) >= 65 && (first & 0xFFDF) <= 90 {
+            o.drive = (first & 0xDF).to_u8()
+            o.given = true
+        } else {
+            return .None
+        }
+    }
+    .None
+}
+
+/// Refuses mixtures whose meaning somebody would have to guess, since these options delete things.
+@overflow(wrap)
+priv fn sensible(o: Options) -> bool {
+    let jobs: u8 = 0
+    for job in [o.clean, o.restore, o.purge, o.purge_old] { if job { jobs += 1 } }
+    jobs <= 1 && (o.clean || !(o.apply || o.ask)) && !(o.apply && o.ask) && (o.apply || !(o.safe || o.all)) && !(o.safe && o.all)
+}
+
+/// A count, capped so later sums can't overflow.
+@overflow(wrap)
+priv fn whole(w: marrow.Vein) -> Option<u64> needs { std.Unsafe } {
+    if w.len == 0 { return .None }
+    let n: u64 = 0
+    for i in 0..w.len / 2 {
+        let unit = w.get16(i * 2)
+        if unit < 48 || unit > 57 { return .None }
+        n = std.num.min(n * 10 + (unit - 48).to_u64(), 100_000_000)
+    }
+    .Some(n)
+}
+
+@overflow(wrap)
+priv fn write_items(c: marrow.Clot, p: marrow.Podium, o: Options, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for i in 0..p.len() {
+        let x = p.at(i)
+        if o.json {
+            if i > 0 { out.ink(44) }
+            out.write("{\"path\":\"")
+            c.write_path(x, o.drive, true, mut out)
+            out.write("\",\"bytes\":")
+            out.write_u64(x.bytes)
+            out.ink(125)
+        } else {
+            out.write("  ")
+            marrow.write_size(mut out, x.bytes, 7)
+            out.write("  ")
+            c.write_path(x, o.drive, false, mut out)
+            out.ink(10)
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn write_report(c: marrow.Clot, o: Options, hundredths: u64, words: litany.Litany, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if o.json {
+        out.write("{\"drive\":\"")
+        out.ink(o.drive.to_u16())
+        out.write("\",\"folders\":[")
+        write_items(c, c.folders, o, mut out)
+        out.write("],\"files\":[")
+        write_items(c, c.files, o, mut out)
+        out.write("]}\n")
+        return
+    }
+    out.ink(o.drive.to_u16())
+    out.write(": ")
+    let n = marrow.Vein.open(64)
+    n.write_u64(c.named)
+    let size = weighed(c.total)
+    words.chant(mut out, "{0} records, {1} total", n, size)
+    size.close()
+    out.write(" (")
+    if o.logical { words.tell(mut out, "logical") } else { words.tell(mut out, "on disk") }
+    out.write("), ")
+    out.write_u64(hundredths / 100)
+    out.ink(46)
+    out.write_u64(hundredths / 10 % 10)
+    out.write_u64(hundredths % 10)
+    out.write("s\n")
+    n.len = 0
+    n.write_u64(o.depth)
+    words.chant(mut out, "\nFolders (depth <= {0}):", n, n)
+    n.close()
+    out.ink(10)
+    write_items(c, c.folders, o, mut out)
+    words.tell(mut out, "\nFiles:")
+    out.ink(10)
+    write_items(c, c.files, o, mut out)
+}
+
+@overflow(wrap)
+priv fn write_wound(e: marrow.Wound, drive: u8, words: litany.Litany, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let d = marrow.Vein.open(64)
+    d.ink(drive.to_u16())
+    let n = marrow.Vein.open(64)
+    let shut = false
+    let code = match e {
+        .Open { code } => {
+            shut = true
+            code
+        }
+        .NotNtfs { code } => code
+        .Read { code } => code
+        // Windows' own number for a damaged file table.
+        .Layout => 1392
+    }
+    n.write_u64(code.to_u64())
+    if shut { words.chant(mut out, "cannot open volume {0}: (run as administrator), error {1}", d, n) } else { words.chant(mut out, "cannot read drive {0}: (error {1})", d, n) }
+    out.ink(10)
+}
+
+@overflow(wrap)
+priv fn now() -> u64 needs { marrow.Win } {
+    let t: i64 = 0
+    let _ = marrow.Win.ticks(mut t)
+    t.to_u64()
+}
+
+/// What to work on. Normally a drive; a rehearsal puts a folder in its place.
+@derive(Copy)
+pub struct Stage {
+    /// The drive's top folder without its last backslash, such as `\\?\D:`.
+    pub base: marrow.Vein
+    pub letter: u8
+    /// Where the log and the coffin's list go, ending in a backslash.
+    pub home: marrow.Vein
+    /// The Downloads folder, when it is on this drive but not in `Users`. Else empty.
+    pub downloads: marrow.Vein
+    /// Whether this is a real drive, whose Windows may be cleaned as well.
+    pub live: bool
+    /// Walk the folders even where there is a file table.
+    pub walk: bool
+    pub words: litany.Litany
+}
+
+/// Reads the drive, and says on standard error how that went.
+@overflow(wrap)
+priv fn behold(o: Options, stage: Stage, top: u64, mut out: marrow.Vein) -> marrow.Clot needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
+    let lost = marrow.Vein.open(1_073_741_824)
+    let how = marrow.Vein.open(4096)
+    let c = marrow.gather(o.drive, stage.base, stage.walk, o.logical, top, false, mut how, mut lost)?
+    let at: u64 = 0
+    let code: u32 = 0
+    let n = marrow.Vein.open(64)
+    while true {
+        let path = marrow.next_lost(lost, mut at, mut code)
+        if path.len == 0 { break }
+        n.len = 0
+        n.write_u64(code.to_u64())
+        stage.words.chant(mut out, "Could not open {0} (error {1}); skipped", path, n)
+        out.ink(10)
+    }
+    out.append(how)
+    out.write_u64(c.named)
+    out.write(" named\n")
+    n.close()
+    how.close()
+    lost.close()
+    c
+}
+
+@overflow(wrap)
+pub fn scan(o: Options, stage: Stage, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
+    let from = now()
+    let c = behold(o, stage, o.top, mut out)?
+    c.finish(o.depth)
+    out.spill(-12)
+    let rate: i64 = 0
+    let _ = marrow.Win.tick_rate(mut rate)
+    write_report(c, o, (now() - from) * 100 / rate.to_u64(), stage.words, mut out)
+    out.spill(-11)
+    0
+}
+
+/// Opens the coffin of the drive that was named, or of every drive.
+@overflow(wrap)
+priv fn visit_coffins(o: Options, stage: Stage, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe } {
+    let days: u64 = if o.purge_old { 30 } else { 0 }
+    let found: u64 = 0
+    let code: u8 = 0
+    let s = stage
+    for letter in 65..91u8 {
+        if o.given || !s.live { if letter != s.letter { continue } } else {
+            s.letter = letter
+            s.base.put16(8, letter.to_u16())
+        }
+        code = code | open_coffin(s, o.restore, days, mut found, mut out)
+    }
+    if found == 0 {
+        stage.words.tell(mut out, "Nothing in quarantine.")
+        out.ink(10)
+    }
+    out.spill(-11)
+    code
+}
+
+/// Does what the command line asks and returns the exit code.
+@overflow(wrap)
+pub fn run(o: Options, stage: Stage, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Organ } {
+    if o.restore || o.purge || o.purge_old { return visit_coffins(o, stage, mut out) }
+    let done = if o.clean { try clean(o, stage, mut out) } else { try scan(o, stage, mut out) }
+    match done {
+        .Ok(code) => code
+        .Err(e) => {
+            out.len = 0
+            write_wound(e, o.drive, stage.words, mut out)
+            out.spill(-12)
+            1
+        }
+    }
+}

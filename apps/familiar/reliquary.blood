@@ -1,0 +1,242 @@
+/// What the launcher remembers, in the same small files as WinRust: what was opened, what was run, what is pinned to the
+/// top, and how often each program was started. They hold a line for each thing, in UTF-8.
+namespace familiar
+
+pub const OPENED: u32 = 0
+pub const RAN: u32 = 1
+pub const PINNED: u32 = 2
+pub const USED: u32 = 3
+
+/// The most lines a file may have.
+@overflow(wrap)
+priv fn most(which: u32) -> u64 { if which == OPENED { 30 } else if which == RAN { 50 } else { 1_000_000 } }
+
+/// Where such a file is. The folder is made if it has to be.
+@overflow(wrap)
+priv fn place_of(which: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = if which < PINNED { litany.whereabouts("LOCALAPPDATA") } else { litany.whereabouts("APPDATA") }
+    if v.len == 0 { return v }
+    if which == USED {
+        v.write("\\topbar-usage.txt")
+        return v
+    }
+    v.write("\\WinRust")
+    let _ = marrow.Win.make_folder(v.sealed(), .None)
+    if which == OPENED { v.write("\\search-history.tsv") } else if which == RAN { v.write("\\run-history.txt") } else { v.write("\\search-pins.txt") }
+    v
+}
+
+/// The file's bytes, to be closed with `litany.furl`.
+@overflow(wrap)
+pub fn relics(which: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let path = place_of(which)
+    let v = if path.len == 0 { marrow.Vein.over(0, 0) } else { litany.read_whole(path) }
+    path.close()
+    v
+}
+
+/// The next line that isn't blank, without what stands around the thing itself: the time in front of what was opened,
+/// and the count after what was used, which goes to `more`. Empty at the end.
+@overflow(wrap)
+pub fn next_relic(which: u32, all: marrow.Vein, mut at: u64, mut more: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    more = marrow.Vein.over(all.base, 0)
+    while at < all.len {
+        let line = litany.trim(litany.piece(all, mut at, 10, 10))
+        if which == OPENED || which == USED {
+            let cut = tab_in(line)
+            if cut == line.len { continue }
+            if which == OPENED {
+                more = line.window(0, cut)
+                line = line.window(cut + 1, line.len - cut - 1)
+            } else {
+                more = line.window(cut + 1, line.len - cut - 1)
+                line = line.window(0, cut)
+            }
+        }
+        if line.len > 0 { return line }
+    }
+    marrow.Vein.over(all.base, 0)
+}
+
+/// Where the last tab is, or the length.
+@overflow(wrap)
+priv fn tab_in(line: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let i = line.len
+    while i > 0 {
+        i -= 1
+        if line.get8(i) == 9 { return i }
+    }
+    line.len
+}
+
+/// Appends UTF-16 as UTF-8.
+@overflow(wrap)
+pub fn narrow(from: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if from.len == 0 { return }
+    let at = out.grow(from.len / 2 * 3)
+    out.len = at + marrow.Win.to_utf8(65001, 0, marrow.addr(from.base), (from.len / 2).to_i32(), marrow.addr(out.base + at), (from.len / 2 * 3).to_i32(), .None, .None).to_u64()
+}
+
+/// Writes a file in one step: whoever reads it sees the old one or the new one, never half of one.
+@overflow(wrap)
+pub fn enshrine(path: marrow.Vein, text: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let side = marrow.Vein.open(path.len + 64)
+    side.append(path)
+    side.write(".new")
+    let file = marrow.Win.create_file(side.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    let ok = file != std.u64.MAX
+    if ok {
+        let got: u32 = 0
+        ok = marrow.Win.write_file(marrow.addr(file), marrow.addr(text.base), text.len.to_u32(), mut got, .None) != 0
+        let _ = marrow.Win.close(file)
+        ok = ok && marrow.Win.move_file(side.sealed(), path.sealed(), 9) != 0
+        if !ok { let _ = marrow.Win.remove_file(side.sealed()) }
+    }
+    side.close()
+    ok
+}
+
+// What to do with a thing.
+/// Puts it in front, wherever it was.
+pub const FIRST: u32 = 0
+/// Puts it at the end, or takes it out if it was there already.
+pub const FLIP: u32 = 1
+/// Takes it out.
+pub const FORGET: u32 = 2
+/// Puts another in its place.
+pub const RENAME: u32 = 3
+/// Counts one more.
+pub const COUNT_ON: u32 = 4
+
+/// Changes a file. `false` when that wasn't possible; the file is then as it was.
+@overflow(wrap)
+pub fn revise(which: u32, how: u32, what: marrow.Vein, other: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let path = place_of(which)
+    let ok = false
+    if path.len > 0 && what.len > 0 {
+        let old = litany.read_whole(path)
+        // One that is there but can't be read must not be written over.
+        if old.base != 0 || marrow.Win.attributes(path.sealed()) == std.u32.MAX {
+            let a = marrow.Vein.open(what.len * 2 + 64)
+            let b = marrow.Vein.open(other.len * 2 + 64)
+            narrow(what, mut a)
+            narrow(other, mut b)
+            let out = marrow.Vein.open(old.len * 2 + a.len + b.len + 65_536)
+            if rewrite(which, how, old, a, b, mut out) { ok = enshrine(path, out) } else { ok = true }
+            out.close()
+            a.close()
+            b.close()
+        }
+        litany.furl(old)
+    }
+    path.close()
+    ok
+}
+
+/// Writes the changed file to `out`. `false` when nothing changes.
+@overflow(wrap)
+pub fn rewrite(which: u32, how: u32, old: marrow.Vein, what: marrow.Vein, other: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let more = marrow.Vein.over(0, 0)
+    let at: u64 = 0
+    let there = false
+    let count: u64 = 0
+    // A name is counted under its small letters, which `what` has already.
+    while how == COUNT_ON && !there {
+        let line = next_relic(which, old, mut at, mut more)
+        if line.len == 0 { break }
+        if ranks(line, what) == 0 {
+            there = true
+            count = litany.number(more, 0).to_u64()
+        }
+    }
+    let n: u64 = 0
+    let put = false
+    if how == FIRST {
+        inscribe(which, what, marrow.Vein.over(0, 0), 0, n, mut out)
+        n += 1
+    }
+    at = 0
+    while n < most(which) {
+        let line = next_relic(which, old, mut at, mut more)
+        if line.len == 0 { break }
+        if how == COUNT_ON {
+            // They are sorted by name.
+            let r = ranks(line, what)
+            if !put && r >= 0 {
+                inscribe(which, what, more, count + 1, n, mut out)
+                n += 1
+                put = true
+            }
+            if r == 0 { continue }
+        } else if litany.alike(line, what) {
+            there = true
+            if how != RENAME || put { continue }
+            line = other
+            put = true
+        } else if how == RENAME && litany.alike(line, other) {
+            // The new name may be known from before.
+            if put { continue }
+            put = true
+        }
+        inscribe(which, line, more, 0, n, mut out)
+        n += 1
+    }
+    if (how == COUNT_ON && !put) || (how == FLIP && !there) { inscribe(which, what, marrow.Vein.over(0, 0), count + 1, n, mut out) }
+    how == FIRST || how == FLIP || how == COUNT_ON || there
+}
+
+/// Writes one line.
+@overflow(wrap)
+priv fn inscribe(which: u32, what: marrow.Vein, more: marrow.Vein, count: u64, n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if which == RAN || which == PINNED {
+        // These two have no line's end after the last.
+        if n > 0 { litany.scrawl(mut out, "\n") }
+        litany.engrave(mut out, what)
+        return
+    }
+    let number = marrow.Vein.open(64)
+    if which == OPENED && more.len == 0 {
+        let now: u64 = 0
+        marrow.Win.file_time(mut now)
+        number.write_u64(now / 10_000_000 - 11_644_473_600)
+    } else if count > 0 { number.write_u64(count) }
+    if which == OPENED {
+        if more.len > 0 { litany.engrave(mut out, more) } else { narrow(number, mut out) }
+        litany.scrawl(mut out, "\t")
+        litany.engrave(mut out, what)
+    } else {
+        litany.engrave(mut out, what)
+        litany.scrawl(mut out, "\t")
+        if count > 0 { narrow(number, mut out) } else { litany.engrave(mut out, more) }
+    }
+    litany.scrawl(mut out, "\n")
+    number.close()
+}
+
+/// The order of bytes: below 0 when `a` comes first, 0 when they are the same.
+@overflow(wrap)
+priv fn ranks(a: marrow.Vein, b: marrow.Vein) -> i32 needs { std.Unsafe } {
+    for i in 0..std.num.min(a.len, b.len) {
+        let d = a.get8(i).to_i32() - b.get8(i).to_i32()
+        if d != 0 { return d }
+    }
+    if a.len == b.len { 0 } else if a.len < b.len { -1 } else { 1 }
+}
+
+/// Whether one of a file's things is this one.
+@overflow(wrap)
+pub fn among(which: u32, all: marrow.Vein, what: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if all.len == 0 { return false }
+    let a = marrow.Vein.open(what.len * 2 + 64)
+    narrow(what, mut a)
+    let more = marrow.Vein.over(0, 0)
+    let at: u64 = 0
+    let yes = false
+    while !yes {
+        let line = next_relic(which, all, mut at, mut more)
+        if line.len == 0 { break }
+        yes = litany.alike(line, a)
+    }
+    a.close()
+    yes
+}

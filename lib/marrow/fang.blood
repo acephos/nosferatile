@@ -1,0 +1,274 @@
+/// Taps a drive: streams its NTFS file table through several large reads at once.
+namespace marrow
+
+@derive(Copy, Show)
+pub enum Wound { Open { code: u32 }, NotNtfs { code: u32 }, Read { code: u32 }, Layout }
+
+priv const ERROR_IO_PENDING: u32 = 997
+priv const ERROR_MORE_DATA: u32 = 234
+priv const FSCTL_GET_NTFS_VOLUME_DATA: u32 = 0x0009_0064
+priv const FSCTL_GET_RETRIEVAL_POINTERS: u32 = 0x0009_0073
+/// Unbuffered and asynchronous.
+priv const OPEN_FLAGS: u32 = 0x6000_0000
+/// Each read is at most this long, and this many are in flight.
+priv const CHUNK: u64 = 262_144
+priv const LANES: u64 = 8
+/// Reading across a hole this small is cheaper than a separate read.
+priv const GAP: u64 = 65_536
+/// Not worth looking up which slots are used with less of the table than this to go.
+priv const WORTH: u64 = 8_388_608
+
+/// Lane header, ahead of the read buffers: Windows' OVERLAPPED (32 bytes, its event last), then the
+/// first slot and the length of the read.
+priv const HEAD: u64 = 48
+priv const EXTENT: u64 = 24
+
+pub struct Fang {
+    priv file: u64
+    priv lanes: Vein
+    /// Where the table lies on the drive: first cluster within the table, cluster on the drive, count.
+    priv runs: Vein
+    /// One bit per slot, set when used. Empty until enough unused slots turn up to make it pay.
+    priv used: Vein
+    priv drive: u8
+    priv cluster: u64
+    priv rec: u64
+    /// Reads start and end on multiples of this.
+    priv unit: u64
+    /// Next byte of the table to ask for, and the run it is in.
+    priv at: u64
+    priv run: u64
+    pub slots: u64
+    pub read: u64
+    /// Reads asked for and taken back so far.
+    priv asked: u64
+    priv taken: u64
+}
+
+/// A stretch of records in the order of the table. `room` holds only until the next sip.
+@derive(Copy)
+pub struct Gulp { pub first: u64, pub count: u64, pub size: u64, pub room: Vein }
+
+@overflow(wrap)
+pub fn Fang.bite(drive: u8) -> Fang needs { Win, std.Unsafe } fails { Wound } {
+    let file = open(drive, ":", 0x8000_0000, OPEN_FLAGS)
+    if file == std.u64.MAX { fail .Open { code: Win.last_error() } }
+    let lanes = Vein.open(4096 + LANES * CHUNK)
+    let _ = lanes.grow(4096 + LANES * CHUNK)
+    for i in 0..LANES * 2 { lanes.put64(i * HEAD + 24, Win.create_event(.None, 1, 0, .None)) }
+    errdefer release(file, lanes)
+    let got: u32 = 0
+    if Win.device_io(file, FSCTL_GET_NTFS_VOLUME_DATA, .None, 0, addr(lanes.base + 2048), 96, mut got, addr(lanes.base)) == 0 {
+        let code = Win.last_error()
+        if code != ERROR_IO_PENDING || Win.finish_read(file, addr(lanes.base), mut got, 1) == 0 { fail .NotNtfs { code } }
+    }
+    let cluster = lanes.get32(2048 + 44).to_u64()
+    let rec = lanes.get32(2048 + 48).to_u64()
+    if rec < 1024 || rec > 4096 || cluster < 512 || cluster % 512 != 0 { fail .Layout }
+    let runs = extents(drive, ":\\$$MFT")?
+    let unit = std.num.max(rec, std.num.min(cluster, 4096))
+    Fang { file, lanes, runs, used: Vein.open(0), drive, cluster, rec, unit, at: 0, run: 0, slots: lanes.get64(2048 + 56) / rec, read: 0, asked: 0, taken: 0 }
+}
+
+/// Gives back the drive, and the reads' memory once Windows is done writing to it.
+@overflow(wrap)
+priv fn release(file: u64, lanes: Vein) needs { Win, std.Unsafe } {
+    let got: u32 = 0
+    for i in 0..LANES * 2 {
+        let _ = Win.finish_read(file, addr(lanes.base + i * HEAD), mut got, 1)
+        let _ = Win.close(lanes.get64(i * HEAD + 24))
+    }
+    let _ = Win.close(file)
+    lanes.close()
+}
+
+/// Opens `\\.\X` followed by `tail`.
+@overflow(wrap)
+priv fn open(drive: u8, tail: str, access: u32, flags: u32) -> u64 needs { Win, std.Unsafe } {
+    let path = Vein.open(256)
+    path.write("\\\\.\\")
+    path.ink(drive.to_u16())
+    path.write(tail)
+    path.ink(0)
+    let file = Win.create_file(addr(path.base), access, 7, .None, 3, flags, 0)
+    path.close()
+    file
+}
+
+/// Asks Windows where one of the table's streams lies on the drive.
+@overflow(wrap)
+priv fn extents(drive: u8, tail: str) -> Vein needs { Win, std.Unsafe } fails { Wound } {
+    let file = open(drive, tail, 0x80, 0x0200_0000)
+    if file == std.u64.MAX { fail .Open { code: Win.last_error() } }
+    defer { let _ = Win.close(file) }
+    let out = Vein.open(16_777_216)
+    let buf = Vein.open(8192)
+    let _ = buf.grow(8192)
+    let more = true
+    while more {
+        let got: u32 = 0
+        more = false
+        if Win.device_io(file, FSCTL_GET_RETRIEVAL_POINTERS, addr(buf.base), 8, addr(buf.base + 8), 8184, mut got, .None) == 0 {
+            let code = Win.last_error()
+            if code != ERROR_MORE_DATA { fail .Read { code } }
+            more = true
+        }
+        let vcn = buf.get64(16)
+        for i in 0..buf.get32(8).to_u64() {
+            let next = buf.get64(24 + i * 16)
+            let lcn = buf.get64(32 + i * 16)
+            if lcn >> 63 != 0 || next <= vcn { fail .Layout }
+            let at = out.grow(EXTENT)
+            out.put64(at, vcn)
+            out.put64(at + 8, lcn)
+            out.put64(at + 16, next - vcn)
+            vcn = next
+        }
+        buf.put64(0, vcn)
+    }
+    buf.close()
+    out
+}
+
+/// Lets go of the drive. Needed after the last sip, also when one failed.
+@overflow(wrap)
+pub fn Fang.withdraw(f: Fang) needs { Win, std.Unsafe } {
+    release(f.file, f.lanes)
+    f.runs.close()
+    f.used.close()
+}
+
+/// The next records, or none at the end of the table. `empty` is how many of the last were unused.
+@overflow(wrap)
+pub fn Fang.sip(mut f: Fang, mut g: Gulp, empty: u64) -> bool needs { Win, std.Unsafe } fails { Wound } {
+    if f.asked == 0 { while f.asked < LANES && f.next(f.asked)? { f.asked += 1 } } else {
+        if f.used.len == 0 && empty * 2 > g.count && f.at + WORTH < f.slots * f.rec { f.load_used()? }
+        if f.next(f.asked % LANES)? { f.asked += 1 }
+        f.taken += 1
+    }
+    if f.taken >= f.asked {
+        if f.at < f.slots * f.rec { fail .Layout }
+        return false
+    }
+    let lane = f.taken % LANES
+    f.wait(lane)?
+    let first = f.lanes.get64(lane * HEAD + 32)
+    let count = f.lanes.get64(lane * HEAD + 40) / f.rec
+    if first + count > f.slots { count = f.slots - first }
+    g = Gulp { first, count, size: f.rec, room: f.lanes.window(4096 + lane * CHUNK, CHUNK) }
+    true
+}
+
+/// Streams every live record into `c`.
+@overflow(wrap)
+pub fn Fang.drink(mut f: Fang, mut c: Clot, logical: bool) needs { Win, std.Unsafe } fails { Wound } {
+    defer f.withdraw()
+    let g = Gulp { first: 0, count: 0, size: 0, room: Vein.over(0, 0) }
+    let empty: u64 = 0
+    while f.sip(mut g, empty)? {
+        empty = 0
+        for k in 0..g.count {
+            let r = g.room.window(k * g.size, g.size)
+            if !alive(r) {
+                empty += 1
+                continue
+            }
+            if mend(r) { c.add(g.first + k, read_cell(r, logical), r) }
+        }
+    }
+}
+
+/// Starts a read of `len` bytes at `at` on the drive into memory at `into`.
+@overflow(wrap)
+priv fn Fang.start(f: Fang, lane: u64, at: u64, len: u64, into: u64) needs { Win, std.Unsafe } fails { Wound } {
+    f.lanes.put64(lane * HEAD, 0)
+    f.lanes.put64(lane * HEAD + 8, 0)
+    f.lanes.put64(lane * HEAD + 16, at)
+    if Win.read_file(addr(f.file), addr(into), len.to_u32(), .None, addr(f.lanes.base + lane * HEAD)) == 0 {
+        let code = Win.last_error()
+        if code != ERROR_IO_PENDING { fail .Read { code } }
+    }
+}
+
+@overflow(wrap)
+priv fn Fang.wait(f: Fang, lane: u64) needs { Win } fails { Wound } {
+    let got: u32 = 0
+    if Win.finish_read(f.file, addr(f.lanes.base + lane * HEAD), mut got, 1) == 0 { fail .Read { code: Win.last_error() } }
+}
+
+/// Asks for the next stretch of the table worth reading. `false` at its end.
+@overflow(wrap)
+priv fn Fang.next(mut f: Fang, lane: u64) -> bool needs { Win, std.Unsafe } fails { Wound } {
+    let whole = (f.slots * f.rec + f.unit - 1) / f.unit * f.unit
+    while f.run < f.runs.len {
+        let lo = f.runs.get64(f.run) * f.cluster
+        let hi = std.num.min(lo + f.runs.get64(f.run + 16) * f.cluster, whole)
+        if lo % f.unit != 0 || lo > f.at { fail .Layout }
+        while f.at < hi && !f.any_used(f.at) { f.at += f.unit }
+        if f.at >= hi {
+            f.run += EXTENT
+            continue
+        }
+        let from = f.at
+        let end = from + f.unit
+        let last = end
+        while end < hi && end - from < CHUNK && end - last < GAP {
+            end += f.unit
+            if f.any_used(end - f.unit) { last = end }
+        }
+        f.at = last
+        f.read += last - from
+        f.lanes.put64(lane * HEAD + 32, from / f.rec)
+        f.lanes.put64(lane * HEAD + 40, last - from)
+        f.start(lane, f.runs.get64(f.run + 8) * f.cluster + (from - lo), last - from, f.lanes.base + 4096 + lane * CHUNK)?
+        return true
+    }
+    false
+}
+
+/// Whether any slot in the unit at `at` is used, as far as is known.
+@overflow(wrap)
+priv fn Fang.any_used(f: Fang, at: u64) -> bool needs { std.Unsafe } {
+    if f.used.len == 0 { return true }
+    let slot = at / f.rec
+    let end = slot + f.unit / f.rec
+    while slot < end {
+        if (f.used.get8(slot / 8) >> (slot % 8).to_u8() & 1) != 0 { return true }
+        slot += 1
+    }
+    false
+}
+
+/// Loads the bitmap of used slots, its pieces in parallel.
+@overflow(wrap)
+priv fn Fang.load_used(mut f: Fang) needs { Win, std.Unsafe } fails { Wound } {
+    let runs = extents(f.drive, ":\\$$MFT::$$BITMAP")?
+    let need = (f.slots / 8 + f.cluster) / f.cluster * f.cluster
+    let used = Vein.open(need)
+    let _ = used.grow(need)
+    let asked: u64 = 0
+    let lane: u64 = 0
+    let done: u64 = 0
+    let run: u64 = 0
+    while lane < asked || run < runs.len {
+        if run < runs.len && asked - lane < LANES {
+            let from = runs.get64(run) * f.cluster + done
+            let left = std.num.min(runs.get64(run) + runs.get64(run + 16), need / f.cluster) * f.cluster
+            if from >= left {
+                run += EXTENT
+                done = 0
+                continue
+            }
+            let len = std.num.min(left - from, CHUNK / f.cluster * f.cluster)
+            f.start(LANES + asked % LANES, runs.get64(run + 8) * f.cluster + done, len, used.base + from)?
+            done += len
+            asked += 1
+        } else {
+            f.wait(LANES + lane % LANES)?
+            lane += 1
+        }
+    }
+    runs.close()
+    f.used.close()
+    f.used = used
+}

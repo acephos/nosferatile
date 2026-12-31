@@ -1,0 +1,234 @@
+/// What every program here needs around the drive: words, sizes, and a way in.
+namespace marrow
+
+/// The next word from `at` on, without its quotes; empty at the end.
+@overflow(wrap)
+pub fn next_word(line: Vein, mut at: u64) -> Vein needs { std.Unsafe } {
+    while at < line.len && line.get16(at) <= 32 { at += 2 }
+    let quoted = at < line.len && line.get16(at) == 34
+    if quoted { at += 2 }
+    let from = at
+    while at < line.len && line.get16(at) != 34 && (quoted || line.get16(at) > 32) { at += 2 }
+    let word = line.window(from, at - from)
+    if quoted && at < line.len { at += 2 }
+    word
+}
+
+@overflow(wrap)
+pub fn is(w: Vein, s: str) -> bool needs { std.Unsafe } {
+    if w.len != s.len() * 2 { return false }
+    for i in 0..s.len() {
+        if w.get16(i * 2) != s.byte(i).to_u16() { return false }
+    }
+    true
+}
+
+/// Appends a size as `474.8 GB`, its number padded on the left to `width`.
+@overflow(wrap)
+pub fn write_size(mut out: Vein, bytes: u64, width: u64) needs { Win, std.Unsafe } {
+    let unit: u64 = 0
+    let scale: u64 = 1
+    while unit < 4 && bytes / scale >= 1024 {
+        scale *= 1024
+        unit += 1
+    }
+    let tenths = (bytes / scale) * 10 + ((bytes % scale) * 10 + scale / 2) / scale
+    let digits: u64 = 3
+    let rest = tenths / 100
+    while rest > 0 {
+        digits += 1
+        rest = rest / 10
+    }
+    while digits < width {
+        out.ink(32)
+        digits += 1
+    }
+    out.write_u64(tenths / 10)
+    out.ink(46)
+    out.write_u64(tenths % 10)
+    out.ink(32)
+    if unit > 0 { out.ink("BKMGT".byte(unit).to_u16()) }
+    out.ink(66)
+}
+
+/// Reads every size on the drive (its top folder is `base`), from its file table or, where there is none, folder by folder.
+/// `out` gets half a line about how it went, and `lost` what `roam` had to skip.
+@overflow(wrap)
+pub fn gather(drive: u8, base: Vein, walk: bool, logical: bool, top: u64, hoard: bool, mut out: Vein, mut lost: Vein) -> Clot needs { Win, std.Unsafe } fails { Wound } {
+    if !walk {
+        let f = try Fang.bite(drive)
+        match move f {
+            .Ok(f) => {
+                let c = Clot.new(f.slots, top, hoard)
+                let drunk = try f.drink(mut c, logical)
+                if drunk is .Err(e) {
+                    c.settle()
+                    c.close()
+                    fail e
+                }
+                out.write("mft: ")
+                out.write_u64(f.slots)
+                out.write(" slots, ")
+                out.write_u64(f.read / 1_048_576)
+                out.write(" MB read, ")
+                return c
+            }
+            .Err(e) => { if !foreign(base) { fail e } }
+        }
+    }
+    let c = Clot.new(ROAM_SLOTS, top, hoard)
+    let code = roam(base, mut c, logical, mut lost)
+    if code != 0 {
+        c.settle()
+        c.close()
+        fail .Read { code }
+    }
+    out.write("folder walk: ")
+    c
+}
+
+/// Whether the drive is readable but has no NTFS file table.
+@overflow(wrap)
+priv fn foreign(base: Vein) -> bool needs { Win, std.Unsafe } {
+    let root = Vein.open(1024)
+    root.append(base)
+    root.ink(92)
+    let kind = Vein.open(1024)
+    let _ = kind.grow(1024)
+    let found = Win.volume(root.sealed(), .None, 0, .None, .None, .None, addr(kind.base), 261) != 0 && !(kind.get32(0) == 0x0054_004E && kind.get64(4) == 0x0053_0046)
+    root.close()
+    kind.close()
+    found
+}
+
+/// The next line of such a list: its code and its path, without the `\\?\` that lets Windows take long ones.
+/// Empty at the end.
+@overflow(wrap)
+pub fn next_lost(lost: Vein, mut at: u64, mut code: u32) -> Vein needs { std.Unsafe } {
+    code = 0
+    while at < lost.len && lost.get16(at) != 9 {
+        code = code * 10 + (lost.get16(at) - 48).to_u32()
+        at += 2
+    }
+    if at >= lost.len { return lost.window(0, 0) }
+    let from = at + 10
+    while lost.get16(at) != 10 { at += 2 }
+    at += 2
+    lost.window(from, at - 2 - from)
+}
+
+/// The command line as Windows holds it.
+@overflow(wrap)
+pub fn command_line() -> Vein needs { Win, std.Unsafe } {
+    let line = match Win.command_line() { .Some(a) => a.raw, .None => 0 }
+    let end = line
+    while std.ffi.Ptr.from_raw<u16>(end).read() != 0 { end += 2 }
+    Vein.over(line, end - line)
+}
+
+/// Whether two texts are equal but for case, by Windows' own rules for file names.
+@overflow(wrap)
+pub fn same(a: Vein, b: Vein) -> bool needs { Win } {
+    a.len == b.len && (a.len == 0 || Win.compare(addr(a.base), (a.len / 2).to_i32(), addr(b.base), (b.len / 2).to_i32(), 1) == 2)
+}
+
+/// Where `unit` next turns up in `s`, or its end.
+@overflow(wrap)
+pub fn until(s: str, from: u64, unit: u8) -> u64 {
+    let i = from
+    while i < s.len() && s.byte(i) != unit { i += 1 }
+    i
+}
+
+/// Whether `v` has one of the lower-case texts in `list`, set apart by `|`, at byte `at`. `last` asks for
+/// it to end there as well.
+@overflow(wrap)
+priv fn matches_at(v: Vein, at: u64, list: str, last: bool) -> bool needs { std.Unsafe } {
+    let from: u64 = 0
+    while from < list.len() {
+        let stop = until(list, from, 124)
+        let len = (stop - from) * 2
+        let start = if last { v.len - len } else { at }
+        if start <= v.len && start + len <= v.len {
+            let k = from
+            while k < stop && lower(v.get16(start + (k - from) * 2)) == list.byte(k).to_u16() { k += 1 }
+            if k == stop { return true }
+        }
+        from = stop + 1
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn lower(unit: u16) -> u16 { if unit >= 65 && unit <= 90 { unit + 32 } else { unit } }
+@overflow(wrap)
+pub fn starts(v: Vein, list: str) -> bool needs { std.Unsafe } { matches_at(v, 0, list, false) }
+@overflow(wrap)
+pub fn ends(v: Vein, list: str) -> bool needs { std.Unsafe } { matches_at(v, 0, list, true) }
+@overflow(wrap)
+pub fn holds(v: Vein, list: str) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < v.len {
+        if matches_at(v, at, list, false) { return true }
+        at += 2
+    }
+    false
+}
+
+/// Whether `v` is one of the lower-case texts in `list`, set apart by `|`, in any case.
+@overflow(wrap)
+pub fn one_of(v: Vein, list: str) -> bool needs { std.Unsafe } {
+    let from: u64 = 0
+    while from < list.len() {
+        let stop = until(list, from, 124)
+        if (stop - from) * 2 == v.len {
+            let k = from
+            while k < stop && lower(v.get16((k - from) * 2)) == list.byte(k).to_u16() { k += 1 }
+            if k == stop { return true }
+        }
+        from = stop + 1
+    }
+    false
+}
+
+/// Runs a command line and returns its exit code, or Windows' error when it can't start. Waits at most
+/// `ms`: with 0 it only starts it, and one that takes longer counts as 258.
+@overflow(wrap)
+pub fn launch(line: Vein, flags: u32, ms: u32) -> u32 needs { Win, std.Unsafe } {
+    let room = Vein.open(256)
+    let _ = room.grow(256)
+    room.put32(0, 104)
+    let code: u32 = 0
+    if Win.create_process(.None, line.sealed(), .None, .None, 0, flags, .None, .None, addr(room.base), addr(room.base + 128)) == 0 { code = Win.last_error() } else {
+        if ms > 0 {
+            code = Win.wait_for(room.get64(128), ms)
+            if code == 0 { let _ = Win.exit_code(room.get64(128), mut code) }
+        }
+        let _ = Win.close(room.get64(128))
+        let _ = Win.close(room.get64(136))
+    }
+    room.close()
+    code
+}
+
+/// Appends the number of whoever runs this, such as `S-1-5-18`. Nothing if Windows doesn't say.
+@overflow(wrap)
+pub fn write_own_sid(mut out: Vein) needs { Win, std.Unsafe } {
+    let token: u64 = 0
+    if Win.open_token(std.u64.MAX, 8, mut token) == 0 { return }
+    let v = Vein.open(4096)
+    let _ = v.grow(512)
+    let got: u32 = 0
+    if Win.token_facts(token, 1, addr(v.base), 512, mut got) != 0 {
+        // A version, how many numbers, six bytes with the highest first, and the numbers.
+        let sid = Vein.over(v.get64(0), 68)
+        out.write("S-1-")
+        out.write_u64(sid.get8(7).to_u64())
+        for i in 0..sid.get8(1).to_u64() {
+            out.ink(45)
+            out.write_u64(sid.get32(8 + i * 4).to_u64())
+        }
+    }
+    let _ = Win.close(token)
+    v.close()
+}

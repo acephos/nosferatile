@@ -1,0 +1,40 @@
+/// `revenant`: brings the bar back when it dies, and puts the PC to rest on battery.
+Package {
+    name: "revenant"
+    version: "0.1.0"
+    entry: "revenant.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "CreateToolhelp32Snapshot",
+        "Process32FirstW",
+        "Process32NextW",
+        "OpenProcess",
+        "TerminateProcess",
+        "QueryFullProcessImageNameW",
+        "CreateMutexW",
+        "Sleep",
+        "GetLocalTime",
+        "GetEnvironmentVariableW",
+        "AttachConsole",
+        "FindWindowW",
+        "IsWindowVisible",
+        "ShowWindow",
+        "EnumDisplaySettingsW",
+        "ChangeDisplaySettingsW",
+        "PowerGetActiveScheme",
+        "PowerSetActiveScheme",
+        "PowerDuplicateScheme",
+        "PowerWriteFriendlyName",
+        "PowerWriteDescription",
+        "PowerWriteDCValueIndex",
+        "PowerReadFriendlyName",
+        "PowerEnumerate",
+        "SetProcessWorkingSetSize",
+    ], windows: Link {
+        libs: ["user32", "powrprof"],
+        ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS", "-Wl,/DELAYLOAD:user32.dll", "-Wl,/DELAYLOAD:powrprof.dll"],
+    } }
+}

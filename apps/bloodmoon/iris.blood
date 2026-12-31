@@ -1,0 +1,576 @@
+/// The second thread: turns files into pixels, at the size they are shown, with Windows' own decoders.
+namespace bloodmoon
+
+pub extern service Lens {
+    fn factory(version: u32, mut out: u64) -> u32 = "WICCreateImagingFactory_Proxy"
+    fn open(f: u64, path: Option<marrow.Addr>, vendor: u64, access: u32, how: u32, mut out: u64) -> u32 = "IWICImagingFactory_CreateDecoderFromFilename_Proxy"
+    fn new_scaler(f: u64, mut out: u64) -> u32 = "IWICImagingFactory_CreateBitmapScaler_Proxy"
+    fn new_converter(f: u64, mut out: u64) -> u32 = "IWICImagingFactory_CreateFormatConverter_Proxy"
+    fn frame_count(d: u64, mut n: u32) -> u32 = "IWICBitmapDecoder_GetFrameCount_Proxy"
+    fn frame(d: u64, i: u32, mut out: u64) -> u32 = "IWICBitmapDecoder_GetFrame_Proxy"
+    fn all_facts(d: u64, mut out: u64) -> u32 = "IWICBitmapDecoder_GetMetadataQueryReader_Proxy"
+    fn frame_facts(f: u64, mut out: u64) -> u32 = "IWICBitmapFrameDecode_GetMetadataQueryReader_Proxy"
+    fn fact(r: u64, name: Option<marrow.Addr>, into: Option<marrow.Addr>) -> u32 = "IWICMetadataQueryReader_GetMetadataByName_Proxy"
+    fn size(s: u64, mut w: u32, mut h: u32) -> u32 = "IWICBitmapSource_GetSize_Proxy"
+    fn format(s: u64, into: Option<marrow.Addr>) -> u32 = "IWICBitmapSource_GetPixelFormat_Proxy"
+    fn pixels(s: u64, part: Option<marrow.Addr>, stride: u32, len: u32, into: Option<marrow.Addr>) -> u32 = "IWICBitmapSource_CopyPixels_Proxy"
+    fn scale(s: u64, from: u64, w: u32, h: u32, how: u32) -> u32 = "IWICBitmapScaler_Initialize_Proxy"
+    fn convert(c: u64, from: u64, to: Option<marrow.Addr>, dither: u32, palette: u64, alpha: f64, kind: u32) -> u32 = "IWICFormatConverter_Initialize_Proxy"
+    fn let_go(mut x: u64) = "IUnknown_AtomicRelease"
+    fn compare_names(a: Option<marrow.Addr>, b: Option<marrow.Addr>) -> i32 = "StrCmpLogicalW"
+    fn find_first(mask: Option<marrow.Addr>, level: u32, into: Option<marrow.Addr>, how: u32, zero: u64, flags: u32) -> u64 = "FindFirstFileExW"
+    fn find_next(search: u64, into: Option<marrow.Addr>) -> i32 = "FindNextFileW"
+    fn find_close(search: u64) -> i32 = "FindClose"
+    fn full_path(path: Option<marrow.Addr>, units: u32, into: Option<marrow.Addr>, part: u64) -> u32 = "GetFullPathNameW"
+}
+
+// Messages to this thread.
+/// The window is there: its handle, and the size of its inside.
+pub const HELLO: u32 = 0x8001
+/// Wanted for the window: a `Wish`, and a size. A newer one makes older ones pointless.
+pub const SIGHT: u32 = 0x8002
+/// Wanted for something else, such as printing. Never dropped.
+pub const WORK: u32 = 0x8003
+/// The next frame of an animation.
+pub const BEAT: u32 = 0x8004
+/// Another file or folder: the address of its path, a `Vein` this thread then owns.
+pub const OPEN: u32 = 0x8005
+// Messages to the window.
+pub const FILM: u32 = 0x8006
+pub const BROOD: u32 = 0x8007
+
+/// What a film is for.
+pub const SHOW: u32 = 0
+pub const SPARE: u32 = 1
+pub const COPY: u32 = 2
+pub const PRINT: u32 = 3
+pub const PAPER: u32 = 4
+
+/// One picture, ready to be shown. Its pixels follow it in memory: blue, green, red, top row first, rows
+/// padded to four bytes.
+@derive(Copy)
+pub struct Film {
+    /// The whole picture, turned the right way up.
+    w: u32, h: u32,
+    /// The pixels here, which may be fewer.
+    pw: u32, ph: u32,
+    stride: u32,
+    /// Which picture, of which brood, turned how by the user, for what.
+    wish: Wish,
+    /// Milliseconds until the next frame, or 0 for a still.
+    delay: u32,
+    /// Why there is no picture.
+    code: u32,
+}
+
+pub const HEAD: u64 = 64
+
+@derive(Copy)
+pub struct Wish {
+    index: u32,
+    turn: u32,
+    /// Mirrored left to right 1, top to bottom 2, both after swapping rows and columns 4.
+    pose: u32,
+    goal: u32,
+    /// The size sent along is the size to make, not a box to fit into.
+    exact: bool,
+}
+
+@overflow(wrap)
+pub fn Wish.pack(w: Wish) -> u64 { w.index.to_u64() | w.turn.to_u64() << 32 | w.pose.to_u64() << 56 | w.goal.to_u64() << 60 | (if w.exact { 1u64 << 63 } else { 0 }) }
+
+@overflow(wrap)
+pub fn unpack(x: u64) -> Wish { Wish { index: x.to_u32(), turn: (x >> 32 & 0xFF_FFFF).to_u32(), pose: (x >> 56 & 7).to_u32(), goal: (x >> 60 & 7).to_u32(), exact: (x >> 63) == 1 } }
+
+/// A pose after a further quarter turn clockwise.
+@overflow(wrap)
+pub fn quarter(pose: u32) -> u32 { (pose ^ 4) & 4 | (pose & 1) << 1 | (pose >> 1 & 1 ^ 1) }
+
+/// First one pose, then another.
+@overflow(wrap)
+pub fn combined(first: u32, then: u32) -> u32 {
+    let flips = if (then & 4) != 0 { (first & 1) << 1 | first >> 1 & 1 } else { first & 3 }
+    (first ^ then) & 4 | (flips ^ then & 3)
+}
+
+/// The pose that puts a picture with this EXIF orientation upright.
+@overflow(wrap)
+pub fn upright(orientation: u32) -> u32 {
+    if orientation == 2 { 1 } else if orientation == 3 { 3 } else if orientation == 4 { 2 } else if orientation == 5 { 4 } else if orientation == 6 { 5 } else if orientation == 7 { 7 } else if orientation == 8 { 6 } else { 0 }
+}
+
+/// How much smaller a picture must be to fit; never larger than it is.
+@overflow(wrap)
+pub fn fitting(w: u32, h: u32, box_w: u32, box_h: u32) -> f64 {
+    let x = box_w.to_f64() / w.to_f64()
+    let y = box_h.to_f64() / h.to_f64()
+    let least = if x < y { x } else { y }
+    if least < 1.0 { least } else { 1.0 }
+}
+
+@overflow(wrap)
+pub fn scaled(n: u32, by: f64) -> u32 {
+    let x = (n.to_f64() * by + 0.5).to_u32()
+    if x == 0 { 1 } else { x }
+}
+
+@derive(Copy)
+priv struct Iris {
+    window: u64,
+    factory: u64,
+    brood: Brood,
+    /// The first file, opened while the window was still being made.
+    early: u64,
+    msg: marrow.Vein,
+    /// Ids and records for Windows.
+    room: marrow.Vein,
+    /// The animation on show: its file, picture by picture painted over the ones before.
+    reel: u64,
+    reel_of: u64,
+    canvas: marrow.Vein,
+    before: marrow.Vein,
+    cw: u32, ch: u32,
+    frames: u32, next: u32,
+    /// What to do with the last frame's part of the canvas before the next, and which part.
+    after: u32,
+    fx: u32, fy: u32, fw: u32, fh: u32,
+}
+
+priv const RECT: u64 = 0
+priv const IDS: u64 = 16
+priv const VALUE: u64 = 64
+priv const TEXT: u64 = 128
+priv const NO_REEL: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+@c_fn("nf_errand")
+@overflow(wrap)
+pub fn nf_errand(at: u64) -> u32 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, Lens } {
+        let room = marrow.Vein.open(4096)
+        let _ = room.grow(4096)
+        let msg = marrow.Vein.open(64)
+        let _ = msg.grow(64)
+        // Looking once makes the queue that the window's messages go to.
+        let _ = visage.Gui.peek_message(marrow.addr(msg.base), 0, HELLO, OPEN, 0)
+        let _ = visage.Gui.com(0, 0)
+        let path = std.ffi.MutPtr.from_raw<marrow.Vein>(at).read()
+        let none = marrow.Vein.over(0, 0)
+        let i = Iris {
+            window: 0, factory: 0, brood: Brood.first(path, 1), early: 0, msg, room, reel: 0, reel_of: NO_REEL, canvas: none, before: none,
+            cw: 0, ch: 0, frames: 0, next: 0, after: 0, fx: 0, fy: 0, fw: 0, fh: 0,
+        }
+        let asked = path.len > 0
+        let _ = Lens.factory(0x236, mut i.factory)
+        if asked && i.brood.count() > 0 {
+            let file = i.brood.path(0)
+            let _ = Lens.open(i.factory, file.sealed(), 0, 0x8000_0000, 0, mut i.early)
+            file.close()
+        }
+        while visage.Gui.next_message(marrow.addr(msg.base), 0, 0, 0) > 0 {
+            let m = msg.get32(8)
+            let w = msg.get64(16)
+            let l = msg.get64(24)
+            if m == HELLO {
+                i.window = w
+                if asked { i.begin(l) }
+            } else if m == SIGHT {
+                while visage.Gui.peek_message(marrow.addr(msg.base), 0, SIGHT, SIGHT, 1) != 0 {
+                    w = msg.get64(16)
+                    l = msg.get64(24)
+                }
+                i.serve(unpack(w), l)
+            } else if m == WORK { i.serve(unpack(w), l) } else if m == BEAT { i.beat(unpack(w)) } else if m == OPEN {
+                let sent = marrow.Vein.over(w, l)
+                i.brood = Brood.first(sent, i.brood.turn + 1)
+                sent.close()
+                i.begin(0)
+            }
+        }
+        0
+    }
+}
+
+/// Shows the picture first, when its size is known, and then sees what else is in the folder.
+@overflow(wrap)
+priv fn Iris.begin(mut i: Iris, size: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Lens } {
+    let one = i.brood
+    i.announce()
+    if one.count() > 0 && size != 0 { i.serve(Wish { index: 0, turn: one.turn, pose: 0, goal: SHOW, exact: false }, size) }
+    i.brood = one.gather(one.turn + 1)
+    // An animation that runs already goes on under its new number.
+    if i.reel_of == one.turn.to_u64() << 32 { i.reel_of = i.brood.at.to_u64() | i.brood.turn.to_u64() << 32 }
+    i.announce()
+}
+
+@overflow(wrap)
+priv fn Iris.announce(i: Iris) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let at = marrow.Vein.open(4096)
+    let _ = at.grow(4096)
+    std.ffi.MutPtr.from_raw<Brood>(at.base).write(i.brood)
+    let _ = visage.Gui.post(i.window, BROOD, 0, at.base)
+}
+
+@overflow(wrap)
+priv fn Iris.serve(mut i: Iris, wish: Wish, size: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Lens } {
+    if wish.turn != i.brood.turn || wish.index >= i.brood.count() { return }
+    let film = i.develop(wish, size.to_u32(), (size >> 32).to_u32())
+    if film != 0 { let _ = visage.Gui.post(i.window, FILM, 0, film) }
+}
+
+/// Room for a film with nothing on it yet.
+@overflow(wrap)
+priv fn blank(f: Film) -> u64 needs { marrow.Win, std.Unsafe } {
+    let all = HEAD + f.stride.to_u64() * f.ph.to_u64()
+    let v = marrow.Vein.open(all)
+    let _ = v.grow(all)
+    std.ffi.MutPtr.from_raw<Film>(v.base).write(f)
+    v.base
+}
+
+/// Makes the film, or returns 0 when a newer wish came in meanwhile.
+@overflow(wrap)
+priv fn Iris.develop(mut i: Iris, wish: Wish, box_w: u32, box_h: u32) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, Lens } {
+    let film: u64 = 0
+    let d = i.early
+    i.early = 0
+    let code: u32 = 0
+    if d == 0 {
+        let path = i.brood.path(wish.index)
+        code = Lens.open(i.factory, path.sealed(), 0, 0x8000_0000, 0, mut d)
+        path.close()
+    }
+    let frame: u64 = 0
+    let frames: u32 = 1
+    if code == 0 { code = Lens.frame(d, 0, mut frame) }
+    if code == 0 {
+        let _ = Lens.frame_count(d, mut frames)
+        if frames > 1 && wish.goal <= SPARE && i.starts_reel(d, frames, wish) {
+            // The reel keeps the file open; everything else about it is done there.
+            Lens.let_go(mut frame)
+            if wish.goal == SPARE && i.reel_of != NO_REEL {
+                Lens.let_go(mut d)
+                return 0
+            }
+            return i.wind(d, frames, wish)
+        }
+        code = i.expose(mut frame, wish, box_w, box_h, mut film)
+    }
+    if frame != 0 { Lens.let_go(mut frame) }
+    if d != 0 { Lens.let_go(mut d) }
+    if wish.goal == SHOW { i.unwind() }
+    if code == 0 { return film }
+    blank(Film { w: 0, h: 0, pw: 0, ph: 0, stride: 0, wish, delay: 0, code })
+}
+
+@overflow(wrap)
+priv fn Iris.id(i: Iris, lo: u64, hi: u64) -> Option<marrow.Addr> needs { std.Unsafe } {
+    i.room.put64(IDS + 16, lo)
+    i.room.put64(IDS + 24, hi)
+    marrow.addr(i.room.base + IDS + 16)
+}
+
+/// The last eight bytes of all of Windows' pixel format ids, and where the last tells them apart.
+priv const FAMILY: u64 = 0x4BFE_4E03_6FDD_C324
+priv const PLAIN: u32 = 0x0C
+
+/// The number of a source's pixel format, or 0xFF for a rare one.
+@overflow(wrap)
+priv fn Iris.format(i: Iris, s: u64) -> u32 needs { std.Unsafe, Lens } {
+    if Lens.format(s, marrow.addr(i.room.base + IDS)) != 0 || i.room.get64(IDS) != FAMILY || (i.room.get64(IDS + 8) & 0x00FF_FFFF_FFFF_FFFF) != 0x00C9_8D76_773D_85B1 { return 0xFF }
+    (i.room.get64(IDS + 8) >> 56).to_u32()
+}
+
+/// Puts a converter on top of `s`, which it takes over.
+@overflow(wrap)
+priv fn Iris.converted(i: Iris, mut s: u64, to: u64) -> u32 needs { std.Unsafe, Lens } {
+    let c: u64 = 0
+    let code = Lens.new_converter(i.factory, mut c)
+    if code == 0 { code = Lens.convert(c, s, i.id(FAMILY, 0x00C9_8D76_773D_85B1 | to << 56), 0, 0, 0.0, 0) }
+    Lens.let_go(mut s)
+    s = c
+    code
+}
+
+@overflow(wrap)
+priv fn Iris.resized(i: Iris, mut s: u64, w: u32, h: u32) -> u32 needs { Lens } {
+    let c: u64 = 0
+    let code = Lens.new_scaler(i.factory, mut c)
+    // Averaging: every pixel of the original counts, so nothing shimmers.
+    if code == 0 { code = Lens.scale(c, s, w, h, 3) }
+    Lens.let_go(mut s)
+    s = c
+    code
+}
+
+/// Decodes a still, scaled and turned. Takes over `s`. `film` stays 0 when a newer wish came in.
+@overflow(wrap)
+priv fn Iris.expose(i: Iris, mut s: u64, wish: Wish, box_w: u32, box_h: u32, mut film: u64) -> u32 needs { marrow.Win, std.Unsafe, visage.Gui, Lens } {
+    let w: u32 = 0
+    let h: u32 = 0
+    let code = Lens.size(s, mut w, mut h)
+    if code != 0 { return code }
+    if w == 0 || h == 0 || w.to_u64() * h.to_u64() > 1_431_655_765 { return 0x8007_000E }
+    let pose = combined(upright(i.orientation(s)), wish.pose)
+    let swap = (pose & 4) != 0
+    // From here on sizes are those of the finished picture, except `sw` and `sh`.
+    if swap {
+        let was = w
+        w = h
+        h = was
+    }
+    let pw = w
+    let ph = h
+    if box_w != 0 && box_h != 0 {
+        if wish.exact {
+            pw = std.num.min(box_w, w)
+            ph = std.num.min(box_h, h)
+        } else {
+            let by = fitting(w, h, box_w, box_h)
+            pw = scaled(w, by)
+            ph = scaled(h, by)
+        }
+    }
+    let sw = if swap { ph } else { pw }
+    let sh = if swap { pw } else { ph }
+    let kind = i.format(s)
+    // Grey, 24 bits either way round, 32 bits without transparency, CMYK: nothing shines through these.
+    let solid = kind == 0x08 || kind == 0x0C || kind == 0x0D || kind == 0x0E || kind == 0x1C
+    if !solid {
+        code = i.converted(mut s, 0x10)
+        if code != 0 { return code }
+    }
+    if pw != w || ph != h {
+        // Straight on the decoder when possible: a JPEG then only decodes as finely as needed.
+        code = i.resized(mut s, sw, sh)
+        if code != 0 { return code }
+    }
+    if solid && i.format(s) != PLAIN {
+        code = i.converted(mut s, PLAIN.to_u64())
+        if code != 0 { return code }
+    }
+    let stride = (pw * 3 + 3) / 4 * 4
+    let f = Film { w, h, pw, ph, stride, wish, delay: 0, code: 0 }
+    let made = blank(f)
+    let straight = solid && pose == 0
+    let row = if solid { (sw * 3 + 3) / 4 * 4 } else { sw * 4 }
+    let most: u32 = if straight { 128 } else { 32 }
+    let strip = marrow.Vein.open(row.to_u64() * 32)
+    if !straight { let _ = strip.grow(row.to_u64() * 32) }
+    let y: u32 = 0
+    while y < sh {
+        // Asking costs nothing next to 32 rows, and a photo nobody waits for any more can stop here.
+        if wish.goal <= SPARE && visage.Gui.peek_message(marrow.addr(i.msg.base), 0, SIGHT, OPEN, 0) != 0 && (i.msg.get32(8) == SIGHT || i.msg.get32(8) == OPEN) {
+            marrow.Vein.over(made, 0).close()
+            strip.close()
+            return 0
+        }
+        let n = std.num.min(most, sh - y)
+        i.room.put32(RECT, 0)
+        i.room.put32(RECT + 4, y)
+        i.room.put32(RECT + 8, sw)
+        i.room.put32(RECT + 12, n)
+        let into = if straight { made + HEAD + y.to_u64() * stride.to_u64() } else { strip.base }
+        code = Lens.pixels(s, marrow.addr(i.room.base + RECT), row, row * n, marrow.addr(into))
+        // A file that ends too soon still shows what there is of it.
+        if code != 0 && y == 0 {
+            marrow.Vein.over(made, 0).close()
+            strip.close()
+            return code
+        }
+        if code != 0 { break }
+        if !straight { lay(made + HEAD, f, pose, strip, row, if solid { 3 } else { 4 }, sw, y, n) }
+        y += n
+    }
+    strip.close()
+    film = made
+    0
+}
+
+/// Copies rows of a source into the film, turned, with the window's background behind what is transparent.
+@overflow(wrap)
+pub fn lay(out: u64, f: Film, pose: u32, from: marrow.Vein, row: u32, bytes: u64, sw: u32, y0: u32, rows: u32) needs { std.Unsafe } {
+    let stride = f.stride.to_u64()
+    let mirrored = (pose & 1) != 0
+    let flipped = (pose & 2) != 0
+    let origin = (if mirrored { (f.pw.to_u64() - 1) * 3 } else { 0 }) + (if flipped { (f.ph.to_u64() - 1) * stride } else { 0 })
+    let across: u64 = if mirrored { 0 - 3u64 } else { 3 }
+    let down: u64 = if flipped { 0 - stride } else { stride }
+    // How far one step along and one step down the source go in the film.
+    let step_x = if (pose & 4) != 0 { down } else { across }
+    let step_y = if (pose & 4) != 0 { across } else { down }
+    for r in 0..rows {
+        let to = marrow.Vein.over(out + origin + (y0 + r).to_u64() * step_y, 0)
+        let at = r.to_u64() * row.to_u64()
+        for _ in 0..sw {
+            if bytes == 3 {
+                to.put16(0, from.get16(at))
+                to.put8(2, from.get8(at + 2))
+            } else {
+                let p = from.get32(at)
+                let a = p >> 24
+                if a != 255 {
+                    let rest = 255 - a
+                    p = (p & 0xFF) + shine(0x18, rest) | ((p >> 8 & 0xFF) + shine(0x16, rest)) << 8 | ((p >> 16 & 0xFF) + shine(0x16, rest)) << 16
+                }
+                to.put16(0, p.to_u16())
+                to.put8(2, (p >> 16).to_u8())
+            }
+            at += bytes
+            to.base = to.base + step_x
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn shine(back: u32, rest: u32) -> u32 { (back * rest + 127) / 255 }
+
+/// A small number stored in a picture, or `other`.
+@overflow(wrap)
+priv fn Iris.fact(i: Iris, facts: u64, name: str, other: u32) -> u32 needs { marrow.Win, std.Unsafe, Lens } {
+    let text = i.room.window(TEXT, 0)
+    for k in 0..name.len() { text.put16(k * 2, name.byte(k).to_u16()) }
+    text.put16(name.len() * 2, 0)
+    i.room.put64(VALUE, 0)
+    i.room.put64(VALUE + 8, 0)
+    if Lens.fact(facts, marrow.addr(text.base), marrow.addr(i.room.base + VALUE)) != 0 { return other }
+    let kind = i.room.get16(VALUE)
+    if kind == 18 { i.room.get16(VALUE + 8).to_u32() } else if kind == 17 { i.room.get8(VALUE + 8).to_u32() } else { other }
+}
+
+/// The EXIF orientation; 1 when there is none.
+@overflow(wrap)
+priv fn Iris.orientation(i: Iris, frame: u64) -> u32 needs { marrow.Win, std.Unsafe, Lens } {
+    let facts: u64 = 0
+    if Lens.frame_facts(frame, mut facts) != 0 || facts == 0 { return 1 }
+    let o = i.fact(facts, "/app1/ifd/{ushort=274}", 0)
+    if o == 0 { o = i.fact(facts, "/ifd/{ushort=274}", 1) }
+    Lens.let_go(mut facts)
+    o
+}
+
+/// Whether this is an animated GIF; also learns its size.
+@overflow(wrap)
+priv fn Iris.starts_reel(mut i: Iris, d: u64, frames: u32, wish: Wish) -> bool needs { marrow.Win, std.Unsafe, Lens } {
+    let facts: u64 = 0
+    if Lens.all_facts(d, mut facts) != 0 || facts == 0 { return false }
+    let w = i.fact(facts, "/logscrdesc/Width", 0)
+    let h = i.fact(facts, "/logscrdesc/Height", 0)
+    Lens.let_go(mut facts)
+    if w == 0 || h == 0 { return false }
+    if wish.goal == SPARE && i.reel_of != NO_REEL { return true }
+    i.unwind()
+    i.cw = w
+    i.ch = h
+    true
+}
+
+/// Starts an animation with its first frame. Takes over `d`.
+@overflow(wrap)
+priv fn Iris.wind(mut i: Iris, d: u64, frames: u32, wish: Wish) -> u64 needs { marrow.Win, std.Unsafe, Lens } {
+    i.reel = d
+    i.reel_of = wish.index.to_u64() | wish.turn.to_u64() << 32
+    i.frames = frames
+    i.next = 0
+    i.after = 0
+    let all = i.cw.to_u64() * i.ch.to_u64() * 4
+    i.canvas = marrow.Vein.open(all)
+    let _ = i.canvas.grow(all)
+    i.advance(wish)
+}
+
+/// Lets go of the animation and its file.
+@overflow(wrap)
+priv fn Iris.unwind(mut i: Iris) needs { marrow.Win, Lens } {
+    if i.reel_of == NO_REEL { return }
+    Lens.let_go(mut i.reel)
+    i.canvas.close()
+    if i.before.base != 0 { i.before.close() }
+    i.before = marrow.Vein.over(0, 0)
+    i.reel_of = NO_REEL
+}
+
+@overflow(wrap)
+priv fn Iris.beat(mut i: Iris, wish: Wish) needs { marrow.Win, std.Unsafe, visage.Gui, Lens } {
+    if wish.turn != i.brood.turn { return }
+    // It was kept ready as a spare and only now comes on: begins again from the start.
+    if i.reel_of != (wish.index.to_u64() | wish.turn.to_u64() << 32) {
+        i.unwind()
+        i.serve(wish, 0)
+        return
+    }
+    let film = i.advance(wish)
+    if film != 0 { let _ = visage.Gui.post(i.window, FILM, 0, film) }
+}
+
+/// Paints the next frame over the canvas and makes a film of it.
+@overflow(wrap)
+priv fn Iris.advance(mut i: Iris, wish: Wish) -> u64 needs { marrow.Win, std.Unsafe, Lens } {
+    let row = i.cw.to_u64() * 4
+    if i.next == 0 { i.wipe(0, 0, i.cw, i.ch) } else if i.after == 2 { i.wipe(i.fx, i.fy, i.fw, i.fh) } else if i.after == 3 && i.before.base != 0 { spread(i.before, i.canvas) }
+    let s: u64 = 0
+    let delay: u32 = 100
+    if Lens.frame(i.reel, i.next, mut s) == 0 {
+        let facts: u64 = 0
+        i.fx = 0
+        i.fy = 0
+        i.after = 0
+        if Lens.frame_facts(s, mut facts) == 0 && facts != 0 {
+            i.fx = i.fact(facts, "/imgdesc/Left", 0)
+            i.fy = i.fact(facts, "/imgdesc/Top", 0)
+            i.after = i.fact(facts, "/grctlext/Disposal", 0)
+            delay = i.fact(facts, "/grctlext/Delay", 0) * 10
+            // As browsers do: files that ask for no wait at all mean the usual one.
+            if delay < 20 { delay = 100 }
+            Lens.let_go(mut facts)
+        }
+        if i.after == 3 {
+            if i.before.base == 0 {
+                i.before = marrow.Vein.open(i.canvas.len)
+                let _ = i.before.grow(i.canvas.len)
+            }
+            spread(i.canvas, i.before)
+        }
+        let _ = Lens.size(s, mut i.fw, mut i.fh)
+        if i.converted(mut s, 0x10) == 0 {
+            let part = i.fw.to_u64() * 4
+            let v = marrow.Vein.open(part * i.fh.to_u64())
+            let _ = v.grow(part * i.fh.to_u64())
+            if Lens.pixels(s, .None, part.to_u32(), v.len.to_u32(), marrow.addr(v.base)) == 0 {
+                for y in 0..std.num.min(i.fh, i.ch - std.num.min(i.fy, i.ch)) {
+                    let to = (i.fy + y).to_u64() * row + i.fx.to_u64() * 4
+                    for x in 0..std.num.min(i.fw, i.cw - std.num.min(i.fx, i.cw)) {
+                        let p = v.get32(y.to_u64() * part + x.to_u64() * 4)
+                        if (p >> 24) != 0 { i.canvas.put32(to + x.to_u64() * 4, p) }
+                    }
+                }
+            }
+            v.close()
+        }
+        Lens.let_go(mut s)
+    }
+    i.next = if i.next + 1 >= i.frames { 0 } else { i.next + 1 }
+    let swap = (wish.pose & 4) != 0
+    let w = if swap { i.ch } else { i.cw }
+    let h = if swap { i.cw } else { i.ch }
+    let f = Film { w, h, pw: w, ph: h, stride: (w * 3 + 3) / 4 * 4, wish, delay, code: 0 }
+    let film = blank(f)
+    lay(film + HEAD, f, wish.pose, i.canvas, row.to_u32(), 4, i.cw, 0, i.ch)
+    film
+}
+
+@overflow(wrap)
+priv fn Iris.wipe(i: Iris, x: u32, y: u32, w: u32, h: u32) needs { std.Unsafe } {
+    for r in y..std.num.min(y + h, i.ch) {
+        for c in x..std.num.min(x + w, i.cw) { i.canvas.put32((r.to_u64() * i.cw.to_u64() + c.to_u64()) * 4, 0) }
+    }
+}
+
+@overflow(wrap)
+priv fn spread(from: marrow.Vein, to: marrow.Vein) needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < from.len {
+        to.put32(at, from.get32(at))
+        at += 4
+    }
+}

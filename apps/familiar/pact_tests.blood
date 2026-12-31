@@ -1,0 +1,135 @@
+namespace familiar
+
+// What mods need, as far as it can be tested without a window. Everything else about them is in tools\summon.ps1.
+
+/// What a widget shows for the last value of a script, with `!` and `|` for the two marks that nobody can read.
+priv fn shows(src: str, want: str) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes } {
+    let text = wide(src)
+    let ready = marrow.Vein.open(grimoire.incant_room(text.len))
+    if !grimoire.incant(text, mut ready) { return false }
+    let s = grimoire.scribe(ready, HOSTS)
+    if s.wrong { return false }
+    let book = grimoire.open_book(s.tome, 0)
+    let m = grimoire.Machine.open(book)
+    let out = marrow.Vein.open(1_000_000)
+    if m.start() { write_widget(mut out, m.out) } else { m.write_trouble(mut out) }
+    m.close()
+    grimoire.close_book(book)
+    for i in 0..out.len / 2 {
+        if out.get16(i * 2) == 1 { out.put16(i * 2, 33) } else if out.get16(i * 2) == 31 { out.put16(i * 2, 124) }
+    }
+    let ok = marrow.is(out, want)
+    if !ok { out.spill(-12) }
+    ok
+}
+
+test "widgets are written as the bar reads them" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, grimoire.Runes } {
+        assert shows("\"CPU 5 %\"", "CPU 5 %")
+        assert shows("5", "5")
+        assert shows("()", "")
+        assert shows("[\"a\", \"b\"]", "a")
+        assert shows("[(), \"b\"]", "b")
+        assert shows("#{ title: \"t\", subtitle: \"s\" }", "t")
+        assert shows("#{ draw: [#{ graph: [0, 50.5, 101, -3, \"x\"] }] }", "!g0,51,100,0")
+        assert shows("#{ draw: [#{ graph: [1,2,3,4,5,6,7,8,9,10,11,12,13,14] }] }", "!g3,4,5,6,7,8,9,10,11,12,13,14")
+        assert shows("#{ draw: [#{ meter: 12.4 }, #{ ring: 7 }, #{ battery: 9 }, #{ battery: 9, charging: true }, #{ battery: 9, charging: false }] }", "!m12|r7|b9|b9+|b9")
+        assert shows("#{ draw: [#{ icon: \"Moon\" }, #{ icon: \"moo\" }, #{ icon: \" clock \" }] }", "!imoon|iclock")
+        assert shows("#{ draw: [\"  \", \"a\\nb\", #{ text: \"c\" }, #{ other: 1 }, 4] }", "!ta b|tc|t4")
+        assert shows("#{ draw: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }", "!t1|t2|t3|t4|t5|t6|t7|t8")
+        assert shows("#{ draw: [\"0123456789012345678901234567890123456\", \"abcdef\", \"g\"] }", "!t0123456789012345678901234567890123456|tabc")
+        assert shows("#{ draw: 5 }", "")
+    }
+}
+
+priv fn reads(text: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let raw = marrow.Vein.open(4096)
+    litany.scrawl(mut raw, text)
+    let out = marrow.Vein.open(65_536)
+    read_lines(raw, mut out)
+    marrow.is(out, want)
+}
+
+test "mods that are only text" {
+    provide { std.Unsafe, marrow.Win } {
+        assert reads("hotkey Win+Shift+N = notepad\r\n# x = y\n\n command  My notes=notepad C:\\a=b.txt \nstartup = one\nStartup two = 2", "0\tWin+Shift+N\tnotepad\n1\tMy notes\tnotepad C:\\a=b.txt\n2\t\tone\n2\ttwo\t2\n")
+        assert reads("hotkey = a\ncommand x =\ncommand x\nother x = y\nhotkeys a = b\n", "")
+        assert reads("", "")
+    }
+}
+
+priv fn says(src: str, key: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = header(wide(src), key)
+    v.base != 0 && marrow.is(v, want)
+}
+
+test "the lines in front of a mod" {
+    provide { std.Unsafe, marrow.Win } {
+        let src = "// Name :  A clock \n\n/// author: me: too\n//\n// permissions:\nlet x = 1;\n// hosts: a\n"
+        assert says(src, "name", "A clock")
+        assert says(src, "author", "me: too")
+        assert says(src, "permissions", "")
+        assert header(wide(src), "hosts").base == 0
+        assert header(wide(src), "description").base == 0
+    }
+}
+
+priv fn opens(what: str, privy: bool, hosts: str) -> bool needs { marrow.Win, std.Unsafe } { may_open(wide(what), privy, wide(hosts)) }
+
+test "what a mod may open" {
+    provide { std.Unsafe, marrow.Win } {
+        assert opens("https://example.com/a?b", false, "")
+        assert opens("ms-settings:display", false, "")
+        assert opens("C:\\Windows", false, "")
+        assert !opens("C:\\Windows\\notepad.exe", false, "")
+        assert !opens("C:\\Windows\\win.ini.", false, "")
+        assert !opens("C:\\Windows\\win.ini:x", false, "")
+        assert !opens("\\\\server\\share", false, "")
+        assert !opens("file:///C:/Windows/notepad.exe", false, "")
+        assert !opens("notepad", false, "")
+        assert !opens("javascript:alert(1)", false, "")
+        // Whoever can see something only sends it where it says it does.
+        assert !opens("https://example.com/", true, "")
+        assert opens("https://example.com/", true, "other.org example.com ")
+        assert !opens("https://example.com.evil.net/", true, "other.org example.com ")
+        assert !opens("https://evil.net\\@example.com/", true, "other.org example.com ")
+    }
+}
+
+priv fn folds(text: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let a = marrow.Vein.open(1024)
+    let b = marrow.Vein.open(1024)
+    let from = marrow.Vein.open(1024)
+    let to = marrow.Vein.open(1024)
+    litany.scrawl(mut from, text)
+    litany.scrawl(mut to, want)
+    write_folded(from, mut a)
+    write_unfolded(a, mut b)
+    same_bytes(a, to) && same_bytes(b, from)
+}
+
+test "what mods remember fits on a line" {
+    provide { std.Unsafe, marrow.Win } {
+        assert folds("a", "a")
+        assert folds("", "")
+        assert folds("a\nb\\n", "a\\nb\\\\n")
+        assert folds(" a ", "\\| a \\|")
+        assert folds("a\r", "a\\|r\\|")
+        assert folds("C:\\repos", "C:\\\\repos")
+    }
+}
+
+test "only the last letters are kept" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(1024)
+        for i in 0..200u16 {
+            let one = marrow.Vein.open(16)
+            one.ink(97 + i % 26)
+            note_letters(mut v, one)
+            one.close()
+        }
+        assert letters(v) == RECALL
+        assert v.get16(v.len - 2) == 97 + 199 % 26
+        assert v.get16(0) == 97 + (200 - 64) % 26
+    }
+}

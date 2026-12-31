@@ -1,0 +1,273 @@
+/// Keeps watch over the bar.
+namespace revenant
+
+pub extern service Rite {
+    fn census(what: u32, pid: u32) -> u64 = "CreateToolhelp32Snapshot"
+    fn first(snap: u64, entry: Option<marrow.Addr>) -> i32 = "Process32FirstW"
+    fn next(snap: u64, entry: Option<marrow.Addr>) -> i32 = "Process32NextW"
+    fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess"
+    fn end_process(process: u64, code: u32) -> i32 = "TerminateProcess"
+    fn process_path(process: u64, how: u32, into: Option<marrow.Addr>, mut units: u32) -> i32 = "QueryFullProcessImageNameW"
+    fn mutex(sec: Option<marrow.Addr>, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn sleep(ms: u32) = "Sleep"
+    fn local_time(into: Option<marrow.Addr>) = "GetLocalTime"
+    fn env(name: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "GetEnvironmentVariableW"
+    fn console(pid: u32) -> i32 = "AttachConsole"
+    fn find_window(class: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn seen(window: u64) -> i32 = "IsWindowVisible"
+    fn show(window: u64, how: i32) -> i32 = "ShowWindow"
+    fn display(device: Option<marrow.Addr>, which: u32, mode: Option<marrow.Addr>) -> i32 = "EnumDisplaySettingsW"
+    fn set_display(mode: Option<marrow.Addr>, how: u32) -> i32 = "ChangeDisplaySettingsW"
+    fn plan(root: u64, mut at: u64) -> u32 = "PowerGetActiveScheme"
+    fn set_plan(root: u64, plan: Option<marrow.Addr>) -> u32 = "PowerSetActiveScheme"
+    fn double_plan(root: u64, from: Option<marrow.Addr>, into: Option<marrow.Addr>) -> u32 = "PowerDuplicateScheme"
+    fn name_plan(root: u64, plan: Option<marrow.Addr>, group: u64, setting: u64, text: Option<marrow.Addr>, len: u32) -> u32 = "PowerWriteFriendlyName"
+    fn describe_plan(root: u64, plan: Option<marrow.Addr>, group: u64, setting: u64, text: Option<marrow.Addr>, len: u32) -> u32 = "PowerWriteDescription"
+    fn on_battery(root: u64, plan: Option<marrow.Addr>, group: Option<marrow.Addr>, setting: Option<marrow.Addr>, value: u32) -> u32 = "PowerWriteDCValueIndex"
+    fn plan_name(root: u64, plan: Option<marrow.Addr>, group: u64, setting: u64, into: Option<marrow.Addr>, mut len: u32) -> u32 = "PowerReadFriendlyName"
+    fn each_plan(root: u64, plan: u64, group: u64, kind: u32, i: u32, into: Option<marrow.Addr>, mut len: u32) -> u32 = "PowerEnumerate"
+    fn shrink(process: u64, least: u64, most: u64) -> i32 = "SetProcessWorkingSetSize"
+}
+
+/// PROCESSENTRY32W.
+priv const ENTRY: u64 = 568
+priv const PATH: u64 = 65_536
+/// A restart that often within `SPELL` means that restarting doesn't help.
+priv const TRIES: u32 = 3
+/// Ten minutes, in Windows' 100-nanosecond steps.
+priv const SPELL: u64 = 6_000_000_000
+
+/// The running processes, by name. Asks Windows for a list and opens none of them.
+@derive(Copy)
+pub struct Crowd { snap: u64, entry: marrow.Vein, begun: bool }
+
+@overflow(wrap)
+pub fn Crowd.gather() -> Crowd needs { marrow.Win, std.Unsafe, Rite } {
+    let entry = marrow.Vein.open(ENTRY)
+    let _ = entry.grow(ENTRY)
+    entry.put32(0, ENTRY.to_u32())
+    Crowd { snap: Rite.census(2, 0), entry, begun: false }
+}
+
+/// The next process whose name is in the lower-case `list`, set apart by `|`; 0 at the end.
+@overflow(wrap)
+pub fn Crowd.next(mut c: Crowd, list: str) -> u32 needs { marrow.Win, std.Unsafe, Rite } {
+    while (if c.begun { Rite.next(c.snap, marrow.addr(c.entry.base)) } else { Rite.first(c.snap, marrow.addr(c.entry.base)) }) != 0 {
+        c.begun = true
+        if marrow.one_of(c.name(), list) { return c.entry.get32(8) }
+    }
+    0
+}
+
+@overflow(wrap)
+pub fn Crowd.name(c: Crowd) -> marrow.Vein needs { std.Unsafe } {
+    let n: u64 = 0
+    while n < 518 && c.entry.get16(44 + n) != 0 { n += 2 }
+    c.entry.window(44, n)
+}
+
+@overflow(wrap)
+pub fn Crowd.part(c: Crowd) needs { marrow.Win } {
+    let _ = marrow.Win.close(c.snap)
+    c.entry.close()
+}
+
+@overflow(wrap)
+pub fn find(list: str) -> u32 needs { marrow.Win, std.Unsafe, Rite } {
+    let c = Crowd.gather()
+    let id = c.next(list)
+    c.part()
+    id
+}
+
+/// Watches until logoff. Sleeps on the bar itself, so it costs nothing while the bar is well.
+@overflow(wrap)
+pub fn keep_vigil() -> u8 needs { marrow.Win, std.Unsafe, Rite } {
+    let name = marrow.Vein.open(256)
+    name.write(LOCK)
+    let _ = Rite.mutex(.None, 0, name.sealed())
+    if marrow.Win.last_error() == 183 { return 0 }
+    name.close()
+    let bar = marrow.Vein.open(4096)
+    let line = marrow.Vein.open(PATH * 2)
+    let tries: u32 = 0
+    let since: u64 = 0
+    while true {
+        let id = find(BAR)
+        let process = if id == 0 { 0 } else { Rite.open_process(0x10_1000, 0, id) }
+        if process == 0 {
+            Rite.sleep(LOOK)
+            continue
+        }
+        bar.len = 0
+        let _ = bar.grow(4094)
+        let units: u32 = 2047
+        bar.len = if Rite.process_path(process, 0, marrow.addr(bar.base), mut units) == 0 { 0 } else { units.to_u64() * 2 }
+        // Nothing here is needed again until the bar ends, which may take days.
+        let _ = Rite.shrink(std.u64.MAX, std.u64.MAX, std.u64.MAX)
+        let _ = marrow.Win.wait_for(process, std.u32.MAX)
+        let code: u32 = 0
+        let _ = marrow.Win.exit_code(process, mut code)
+        let _ = marrow.Win.close(process)
+        // The code of everything that a logoff ends.
+        if code == 0x4001_0004 { return 0 }
+        Rite.sleep(GRACE)
+        if find(BAR) != 0 { continue }
+        line.len = 0
+        line.write("the bar is gone, exit code ")
+        line.write_u64(code.to_u64())
+        let now: u64 = 0
+        marrow.Win.file_time(mut now)
+        if now - since > SPELL {
+            tries = 0
+            since = now
+        }
+        // Windows' own codes for a crash start with 0xC; a Rust program that gives up may say 101.
+        let crashed = code >= 0x8000_0000 || code == 101
+        if crashed && tries < TRIES {
+            tries += 1
+            line.write(" (crashed): ")
+            if raise(bar, mut line) {
+                note(line)
+                continue
+            }
+            line.write("; ")
+        } else if crashed { line.write(" (crashed again and again): ") } else { line.write(": ") }
+        uncover(bar, mut line)
+        note(line)
+    }
+    0
+}
+
+/// Starts the bar again, by its task or else directly.
+@overflow(wrap)
+priv fn raise(bar: marrow.Vein, mut line: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Rite } {
+    let run = marrow.Vein.open(4096)
+    let _ = run.grow(1024)
+    let n = marrow.Win.windows_folder(marrow.addr(run.base), 260)
+    run.len = if n > 260 { 0 } else { n.to_u64() * 2 }
+    run.write("\\System32\\schtasks.exe /run /tn ")
+    run.write(TASK)
+    let code = marrow.launch(run, 0x0800_0000, 15_000)
+    run.close()
+    if code == 0 && appears() {
+        line.write("started again by its task")
+        return true
+    }
+    if bar.len > 0 && start(bar, "", 0) == 0 && appears() {
+        line.write("started again directly")
+        return true
+    }
+    line.write("couldn't be started again")
+    false
+}
+
+/// Whether a bar turns up within five seconds.
+@overflow(wrap)
+priv fn appears() -> bool needs { marrow.Win, std.Unsafe, Rite } {
+    for _ in 0..20u8 {
+        if find(BAR) != 0 { return true }
+        Rite.sleep(250)
+    }
+    false
+}
+
+/// Brings Windows' own taskbar back if it is hidden.
+@overflow(wrap)
+priv fn uncover(bar: marrow.Vein, mut line: marrow.Vein) needs { marrow.Win, std.Unsafe, Rite } {
+    if !covered() {
+        line.write("left closed")
+        return
+    }
+    // The bar knows best what else it changed.
+    if bar.len > 0 && start(bar, " --restore", 15_000) == 0 && !covered() {
+        line.write("left closed, and it brought the taskbar back")
+        return
+    }
+    let _ = Rite.show(taskbar(), 5)
+    if covered() { line.write("left closed, but the taskbar stays hidden") } else { line.write("left closed, taskbar brought back") }
+}
+
+@overflow(wrap)
+priv fn taskbar() -> u64 needs { marrow.Win, std.Unsafe, Rite } {
+    let class = marrow.Vein.open(256)
+    class.write(TASKBAR)
+    let window = Rite.find_window(class.sealed(), .None)
+    class.close()
+    window
+}
+
+@overflow(wrap)
+priv fn covered() -> bool needs { marrow.Win, std.Unsafe, Rite } {
+    let window = taskbar()
+    window != 0 && Rite.seen(window) == 0
+}
+
+@overflow(wrap)
+/// Runs the program at `path` and waits for at most `ms`.
+priv fn start(path: marrow.Vein, after: str, ms: u32) -> u32 needs { marrow.Win, std.Unsafe } {
+    let line = marrow.Vein.open(8192)
+    line.ink(34)
+    line.append(path)
+    line.ink(34)
+    line.write(after)
+    let code = marrow.launch(line, 0, ms)
+    line.close()
+    code
+}
+
+/// Appends `%LOCALAPPDATA%\Nosferatile\` and `name`, making the folder.
+@overflow(wrap)
+pub fn own_file(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Rite } {
+    let which = marrow.Vein.open(64)
+    which.write("LOCALAPPDATA")
+    let path = marrow.Vein.open(PATH + 256)
+    let _ = path.grow(PATH)
+    let n = Rite.env(which.sealed(), marrow.addr(path.base), 32_000).to_u64()
+    which.close()
+    path.len = if n > 32_000 { 0 } else { n * 2 }
+    path.write("\\Nosferatile")
+    let _ = marrow.Win.make_folder(path.sealed(), .None)
+    path.ink(92)
+    path.write(name)
+    path
+}
+
+/// Adds a line to the log, starting over once that is larger than 64 KB.
+@overflow(wrap)
+priv fn note(line: marrow.Vein) needs { marrow.Win, std.Unsafe, Rite } {
+    let path = own_file("revenant.log")
+    let facts = marrow.Vein.open(64)
+    let _ = facts.grow(64)
+    let large = marrow.Win.stat(path.sealed(), 0, marrow.addr(facts.base)) != 0 && (facts.get32(28) != 0 || facts.get32(32) > 65_536)
+    let file = marrow.Win.create_file(path.sealed(), if large { 0x4000_0000 } else { 4 }, 7, .None, if large { 2 } else { 4 }, 0x80, 0)
+    path.close()
+    if file == std.u64.MAX { return }
+    let text = marrow.Vein.open(PATH * 2)
+    Rite.local_time(marrow.addr(facts.base))
+    two(mut text, facts.get16(0), 45)
+    two(mut text, facts.get16(2), 45)
+    two(mut text, facts.get16(6), 32)
+    two(mut text, facts.get16(8), 58)
+    two(mut text, facts.get16(10), 58)
+    two(mut text, facts.get16(12), 32)
+    text.append(line)
+    text.write("\r\n")
+    let bytes = marrow.Vein.open(text.len * 2)
+    let _ = bytes.grow(text.len * 2)
+    let n = marrow.Win.to_utf8(65_001, 0, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(bytes.base), bytes.len.to_i32(), .None, .None)
+    let got: u32 = 0
+    let _ = marrow.Win.write_file(marrow.addr(file), marrow.addr(bytes.base), n.to_u32(), mut got, .None)
+    let _ = marrow.Win.close(file)
+    text.close()
+    bytes.close()
+    facts.close()
+}
+
+/// A number of at least two digits, then `after`.
+@overflow(wrap)
+priv fn two(mut out: marrow.Vein, n: u16, after: u16) needs { marrow.Win, std.Unsafe } {
+    if n < 10 { out.ink(48) }
+    out.write_u64(n.to_u64())
+    out.ink(after)
+}

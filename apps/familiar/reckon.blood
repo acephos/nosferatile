@@ -1,0 +1,352 @@
+/// The calculator: works out what is typed, when that is arithmetic. `%` is the rest in `7%3`, and per hundred in `200+10%`.
+namespace familiar
+
+pub extern service Glyphs {
+    fn sort(which: u32, text: Option<marrow.Addr>, units: i32, into: Option<marrow.Addr>) -> i32 = "GetStringTypeW"
+    fn lower(text: Option<marrow.Addr>, units: u32) -> u32 = "CharLowerBuffW"
+    fn locale(which: u32, what: u32, into: Option<marrow.Addr>, units: i32) -> i32 = "GetLocaleInfoW"
+    fn find(how: u32, text: Option<marrow.Addr>, units: i32, what: Option<marrow.Addr>, what_units: i32, any_case: i32) -> i32 = "FindStringOrdinal"
+}
+
+/// Whether numbers are written with a comma here.
+@overflow(wrap)
+pub fn comma_here() -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    let v = marrow.Vein.open(64)
+    let _ = v.grow(32)
+    let yes = Glyphs.locale(0x400, 14, marrow.addr(v.base), 8) > 1 && v.get16(0) == 44
+    v.close()
+    yes
+}
+
+@overflow(wrap)
+pub fn blank(c: u16) -> bool { grimoire.blank(c) }
+
+@overflow(wrap)
+priv fn digit(c: u8) -> bool { c >= 48 && c <= 57 }
+
+/// Appends the text as ASCII arithmetic, brackets closed, with a point before fractions and nothing between thousands.
+/// Returns how many brackets were missing, or -1 when it isn't arithmetic.
+@overflow(wrap)
+pub fn plain_sum(q: marrow.Vein, comma: bool, mut out: marrow.Vein) -> i32 needs { marrow.Win, std.Unsafe } {
+    let raw = marrow.Vein.open(8192)
+    defer raw.close()
+    let open: i32 = 0
+    for i in 0..q.len / 2 {
+        let c = q.get16(i * 2)
+        if blank(c) { continue }
+        if c == 0xFF08 || c == 0xFF09 || (c >= 0xFF0A && c <= 0xFF19) || c == 0xFF05 || c == 0xFF3E { c -= 0xFEE0 } else if c == 0x2212 { c = 45 } else if c == 0xD7 || c == 120 { c = 42 } else if c == 0xF7 { c = 47 } else if c == 0x3002 { c = 46 }
+        if c == 40 { open += 1 } else if c == 41 { open -= 1 } else if !(c == 37 || c == 94 || (c >= 42 && c <= 57)) { return -1 }
+        if open < 0 { return -1 }
+        let at = raw.grow(1)
+        raw.put8(at, c.to_u8())
+    }
+    for _ in 0..open {
+        let at = raw.grow(1)
+        raw.put8(at, 41)
+    }
+    let i: u64 = 0
+    while i < raw.len {
+        let end = i
+        while end < raw.len && (digit(raw.get8(end)) || raw.get8(end) == 44 || raw.get8(end) == 46) { end += 1 }
+        if end == i {
+            let at = out.grow(1)
+            out.put8(at, raw.get8(i))
+            i += 1
+            continue
+        }
+        let n = raw.window(i, end - i)
+        let turned = comma && dotted(n)
+        let apart = !turned && thousands(n, comma)
+        for k in 0..n.len {
+            let c = n.get8(k)
+            if (turned && c == 46) || (apart && c == 44) { continue }
+            let at = out.grow(1)
+            out.put8(at, if c == 44 { 46 } else { c })
+        }
+        i = end
+    }
+    open
+}
+
+/// `1.234,56`: points between thousands, and a comma before the fraction.
+@overflow(wrap)
+priv fn dotted(n: marrow.Vein) -> bool needs { std.Unsafe } {
+    let stop: u64 = 0
+    while stop < n.len && n.get8(stop) != 44 { stop += 1 }
+    if stop + 1 >= n.len { return false }
+    for i in stop + 1..n.len { if !digit(n.get8(i)) { return false } }
+    grouped(n.window(0, stop), 46) > 1
+}
+
+/// Whether the commas in a number only set thousands apart. `1,000` alone may be either; then `comma` decides.
+@overflow(wrap)
+priv fn thousands(n: marrow.Vein, comma: bool) -> bool needs { std.Unsafe } {
+    let stop: u64 = 0
+    while stop < n.len && n.get8(stop) != 46 { stop += 1 }
+    for i in stop..n.len { if n.get8(i) == 44 { return false } }
+    let groups = grouped(n.window(0, stop), 44)
+    groups > 2 || (groups == 2 && (stop < n.len || !comma))
+}
+
+/// How many groups of three digits `by` cuts a number into, the first of one to three; 0 when they aren't such groups.
+@overflow(wrap)
+priv fn grouped(n: marrow.Vein, by: u8) -> u32 needs { std.Unsafe } {
+    let groups: u32 = 0
+    let len: u64 = 0
+    for i in 0..n.len + 1 {
+        if i < n.len && n.get8(i) != by {
+            if !digit(n.get8(i)) { return 0 }
+            len += 1
+            continue
+        }
+        if (groups == 0 && (len == 0 || len > 3 || n.get8(0) == 48)) || (groups > 0 && len != 3) { return 0 }
+        groups += 1
+        len = 0
+    }
+    groups
+}
+
+/// What a sum comes to, or not a number.
+@overflow(wrap)
+pub fn reckon(q: marrow.Vein, comma: bool) -> f64 needs { marrow.Win, std.Unsafe } {
+    let nothing = std.f64.from_bits(0x7FF8_0000_0000_0000)
+    if q.len == 0 || q.len > 4000 { return nothing }
+    let v = marrow.Vein.open(8192)
+    defer v.close()
+    if plain_sum(q, comma, mut v) < 0 { return nothing }
+    // One number alone is something to look for.
+    let end = v.len
+    if end > 0 && v.get8(end - 1) == 37 { end -= 1 }
+    let signs = false
+    let digits = false
+    for i in 0..v.len {
+        let c = v.get8(i)
+        if i > 0 && i < end && (c == 37 || c == 94 || c == 42 || c == 43 || c == 45 || c == 47) { signs = true }
+        if digit(c) { digits = true }
+    }
+    if !signs || !digits { return nothing }
+    let s = Sum { v, at: 0, bad: false }
+    let x = s.sum()
+    if s.bad || s.at != v.len || !std.f64.is_finite(x) { nothing } else { x }
+}
+
+priv struct Sum {
+    v: marrow.Vein
+    at: u64
+    bad: bool
+}
+
+@overflow(wrap)
+priv fn Sum.peek(s: Sum) -> u8 needs { std.Unsafe } { if s.at < s.v.len { s.v.get8(s.at) } else { 0 } }
+
+@overflow(wrap)
+priv fn Sum.sum(mut s: Sum) -> f64 needs { std.Unsafe } {
+    let x = s.product()
+    while !s.bad {
+        let c = s.peek()
+        if c != 43 && c != 45 { break }
+        s.at += 1
+        let more = s.share(x)
+        if std.f64.is_nan(more) { more = s.product() }
+        x = if c == 43 { x + more } else { x - more }
+    }
+    x
+}
+
+/// `10%` at the end of a term: so many hundredths of `x`. Otherwise not a number, and nothing is read.
+@overflow(wrap)
+priv fn Sum.share(mut s: Sum, x: f64) -> f64 needs { std.Unsafe } {
+    let was = s.at
+    let end = s.at
+    while end < s.v.len && (digit(s.v.get8(end)) || s.v.get8(end) == 46) { end += 1 }
+    if end > was && end < s.v.len && s.v.get8(end) == 37 {
+        let after = if end + 1 < s.v.len { s.v.get8(end + 1) } else { 0 }
+        if after == 0 || after == 43 || after == 45 || after == 41 {
+            let p = s.number()
+            s.at += 1
+            return x * p / 100.0
+        }
+    }
+    std.f64.from_bits(0x7FF8_0000_0000_0000)
+}
+
+@overflow(wrap)
+priv fn Sum.product(mut s: Sum) -> f64 needs { std.Unsafe } {
+    let x = s.signed()
+    while !s.bad {
+        let c = s.peek()
+        if c != 42 && c != 47 && c != 37 { break }
+        s.at += 1
+        let y = s.signed()
+        x = if c == 42 { x * y } else if c == 47 { x / y } else { rest(x, y) }
+    }
+    x
+}
+
+/// A sign is weaker than a power: -2^2 is -4.
+@overflow(wrap)
+priv fn Sum.signed(mut s: Sum) -> f64 needs { std.Unsafe } {
+    let c = s.peek()
+    if c == 45 || c == 43 {
+        s.at += 1
+        let x = s.signed()
+        return if c == 45 { 0.0 - x } else { x }
+    }
+    let x = s.atom()
+    if s.bad { return x }
+    // Per hundred belongs to the number in front of it: 10/50% is 20.
+    if s.peek() == 37 {
+        let after = if s.at + 1 < s.v.len { s.v.get8(s.at + 1) } else { 0 }
+        if after == 0 || after == 41 || after == 42 || after == 43 || after == 45 || after == 47 || after == 94 {
+            s.at += 1
+            x = x / 100.0
+        }
+    }
+    if s.peek() != 94 { return x }
+    s.at += 1
+    let y = s.signed()
+    std.f64.pow(x, y)
+}
+
+@overflow(wrap)
+priv fn Sum.atom(mut s: Sum) -> f64 needs { std.Unsafe } {
+    if s.peek() != 40 { return s.number() }
+    s.at += 1
+    let x = s.sum()
+    if s.peek() != 41 { s.bad = true }
+    s.at += 1
+    x
+}
+
+@overflow(wrap)
+priv fn Sum.number(mut s: Sum) -> f64 needs { std.Unsafe } {
+    let n: u64 = 0
+    let shift: i32 = 0
+    let points: u32 = 0
+    let digits: u32 = 0
+    while s.at < s.v.len {
+        let c = s.v.get8(s.at)
+        if c == 46 { points += 1 } else if digit(c) {
+            digits += 1
+            // More digits than fit only move the point.
+            if n < 1_000_000_000_000_000_000 {
+                n = n * 10 + (c - 48).to_u64()
+                if points > 0 { shift -= 1 }
+            } else if points == 0 { shift += 1 }
+        } else { break }
+        s.at += 1
+    }
+    if digits == 0 || points > 1 { s.bad = true }
+    shifted(n.to_f64(), shift)
+}
+
+/// `x` times ten to the power of `by`.
+@overflow(wrap)
+priv fn shifted(x: f64, by: i32) -> f64 {
+    let out = x
+    let n = if by < 0 { 0 - by } else { by }
+    let ten: f64 = 10.0
+    let all: f64 = 1.0
+    if n > 22 {
+        // Whole steps that are as exact as a number can be.
+        while n >= 256 {
+            out = if by < 0 { out / 1e256 } else { out * 1e256 }
+            n -= 256
+        }
+        if n >= 128 {
+            out = if by < 0 { out / 1e128 } else { out * 1e128 }
+            n -= 128
+        }
+        if n >= 64 {
+            out = if by < 0 { out / 1e64 } else { out * 1e64 }
+            n -= 64
+        }
+        if n >= 32 {
+            out = if by < 0 { out / 1e32 } else { out * 1e32 }
+            n -= 32
+        }
+        if n >= 16 {
+            out = if by < 0 { out / 1e16 } else { out * 1e16 }
+            n -= 16
+        }
+    }
+    for _ in 0..n { all = all * ten }
+    if by < 0 { out / all } else { out * all }
+}
+
+/// What is left of `x` after taking `y` away as often as it goes, exactly.
+@overflow(wrap)
+priv fn rest(x: f64, y: f64) -> f64 {
+    let b = std.f64.abs(y)
+    if b == 0.0 || !std.f64.is_finite(b) || !std.f64.is_finite(x) { return if b == 0.0 || !std.f64.is_finite(x) { std.f64.from_bits(0x7FF8_0000_0000_0000) } else { x } }
+    let r = std.f64.abs(x)
+    let step = b
+    let n: u32 = 0
+    while step * 2.0 <= r {
+        step = step * 2.0
+        n += 1
+    }
+    for _ in 0..n + 1 {
+        if r >= step { r = r - step }
+        step = step / 2.0
+    }
+    if x < 0.0 { 0.0 - r } else { r }
+}
+
+/// Appends a number: at most ten decimals, and none that are zeros at the end. Very small and very large ones as
+/// `1.5*10^20`, which can be typed again.
+@overflow(wrap)
+pub fn write_number(mut out: marrow.Vein, x: f64, comma: bool) needs { marrow.Win, std.Unsafe } {
+    let a = std.f64.abs(x)
+    let whole: u64 = 0
+    let part: u64 = 0
+    let width: u32 = 10
+    let power: i32 = 0
+    if a != 0.0 && (a < 0.0001 || a > 9_007_199_254_740_991.0) {
+        // Fifteen digits, the first before the point.
+        let m = a
+        while m >= 10.0 {
+            power += if m >= 1e17 { 16 } else { 1 }
+            m = shifted(a, 0 - power)
+        }
+        while m < 1.0 {
+            power -= if m < 1e-17 { 16 } else { 1 }
+            m = shifted(a, 0 - power)
+        }
+        let all = (shifted(a, 14 - power) + 0.5).to_u64()
+        if power < -290 { all = (m * 100_000_000_000_000.0 + 0.5).to_u64() }
+        if all >= 1_000_000_000_000_000 {
+            all = all / 10
+            power += 1
+        }
+        whole = all / 100_000_000_000_000
+        part = all % 100_000_000_000_000
+        width = 14
+    } else {
+        whole = a.to_u64()
+        part = ((a - whole.to_f64()) * 10_000_000_000.0 + 0.5).to_u64()
+        if part >= 10_000_000_000 {
+            whole += 1
+            part = 0
+        }
+    }
+    if x < 0.0 && (whole | part) != 0 { out.ink(45) }
+    out.write_u64(whole)
+    if part != 0 {
+        out.ink(if comma { 44 } else { 46 })
+        while part % 10 == 0 {
+            part = part / 10
+            width -= 1
+        }
+        let unit: u64 = 1
+        for _ in 1..width { unit *= 10 }
+        while unit > 0 {
+            out.ink((48 + part / unit % 10).to_u16())
+            unit = unit / 10
+        }
+    }
+    if power == 0 { return }
+    out.write("*10^")
+    if power < 0 { out.ink(45) }
+    out.write_u64((if power < 0 { 0 - power } else { power }).to_u64())
+}

@@ -1,0 +1,326 @@
+/// What the window needs of Windows besides painting: keys that work everywhere, the clipboard, the input method, and
+/// which drives nobody keeps an index of.
+namespace familiar
+
+pub extern service Limbs {
+    fn find_window(class: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn monitor_at(point: u64, how: u32) -> u64 = "MonitorFromPoint"
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn thin(h: u64, key: u32, alpha: u8, how: u32) -> i32 = "SetLayeredWindowAttributes"
+    fn to_front(h: u64) -> i32 = "SetForegroundWindow"
+    fn in_front() -> u64 = "GetForegroundWindow"
+    fn focus(h: u64) -> u64 = "SetFocus"
+    fn focused() -> u64 = "GetFocus"
+    fn let_front(id: u32) -> i32 = "AllowSetForegroundWindow"
+    fn shape(h: u64, edge: u64, redraw: i32) -> i32 = "SetWindowRgn"
+    fn hotkey(h: u64, id: i32, held: u32, key: u32) -> i32 = "RegisterHotKey"
+    fn no_hotkey(h: u64, id: i32) -> i32 = "UnregisterHotKey"
+    fn drop_icon(icon: u64) -> i32 = "DestroyIcon"
+    fn next_frame() -> i32 = "DwmFlush"
+    fn await_any(n: u32, handles: u64, all: i32, ms: u32, what: u32) -> u32 = "MsgWaitForMultipleObjects"
+    fn to_screen(h: u64, p: Option<marrow.Addr>) -> i32 = "ClientToScreen"
+    fn open_clipboard(h: u64) -> i32 = "OpenClipboard"
+    fn empty_clipboard() -> i32 = "EmptyClipboard"
+    fn clipboard(kind: u32) -> u64 = "GetClipboardData"
+    fn set_clipboard(kind: u32, x: u64) -> u64 = "SetClipboardData"
+    fn close_clipboard() -> i32 = "CloseClipboard"
+    fn shared(how: u32, len: u64) -> u64 = "GlobalAlloc"
+    fn lock(x: u64) -> u64 = "GlobalLock"
+    fn unlock(x: u64) -> i32 = "GlobalUnlock"
+    fn unshare(x: u64) -> u64 = "GlobalFree"
+    fn scribe(h: u64) -> u64 = "ImmGetContext"
+    fn dismiss(h: u64, scribe: u64) -> i32 = "ImmReleaseContext"
+    fn scribbled(scribe: u64, what: u32, into: Option<marrow.Addr>, len: u32) -> i32 = "ImmGetCompositionStringW"
+    fn bid_scribe(scribe: u64, what: u32, how: u32, value: u32) -> i32 = "ImmNotifyIME"
+    fn write_at(scribe: u64, form: Option<marrow.Addr>) -> i32 = "ImmSetCompositionWindow"
+    fn list_at(scribe: u64, form: Option<marrow.Addr>) -> i32 = "ImmSetCandidateWindow"
+    fn gesture(at: u64, into: Option<marrow.Addr>) -> i32 = "GetGestureInfo"
+    fn gesture_done(at: u64) -> i32 = "CloseGestureInfoHandle"
+    fn gestures(h: u64, zero: u32, n: u32, what: Option<marrow.Addr>, len: u32) -> i32 = "SetGestureConfig"
+    fn surroundings(mut block: u64, token: u64, inherit: i32) -> i32 = "CreateEnvironmentBlock"
+    fn surroundings_done(block: u64) -> i32 = "DestroyEnvironmentBlock"
+    fn set_env(name: Option<marrow.Addr>, value: Option<marrow.Addr>) -> i32 = "SetEnvironmentVariableW"
+    fn device(name: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "QueryDosDeviceW"
+}
+
+/// Shortcuts by their names in WinRust, and the usual ones.
+priv const GRIPS: str = "*search.open Alt+Space *search.win_s Win+S *search.run Win+R search.up Ctrl+K search.down Ctrl+J search.menu Shift+Enter search.copy_path Ctrl+Shift+C search.index Ctrl+Shift+I"
+priv const G_OPEN: u64 = 0
+priv const G_WIN_S: u64 = 1
+priv const G_RUN: u64 = 2
+priv const G_UP: u64 = 3
+priv const G_DOWN: u64 = 4
+priv const G_MENU: u64 = 5
+priv const G_COPY: u64 = 6
+priv const G_INDEX: u64 = 7
+
+@overflow(wrap)
+priv fn there_is(class: str) -> bool needs { marrow.Win, std.Unsafe, Limbs } {
+    let v = marrow.Vein.open(64)
+    v.write(class)
+    let yes = Limbs.find_window(v.sealed(), .None) != 0
+    v.close()
+    yes
+}
+
+/// Asks Windows for the keys that open the search and Run. Those with the Windows key are the bar's business while it
+/// runs. `false` when another program has the search's.
+@overflow(wrap)
+priv fn claim(h: u64, grips: marrow.Vein, bar: bool) -> bool needs { std.Unsafe, Limbs } {
+    let ok = true
+    for i in 0..3u64 {
+        // The bar sends these numbers too: 1 search, 2 Run, 4 search.
+        let id: i32 = if i == G_OPEN { 1 } else if i == G_RUN { 2 } else { 4 }
+        let _ = Limbs.no_hotkey(h, id)
+        let g = grips.get32(i * 4)
+        if g == 0 || (id != 1 && bar && (g >> 16 & 8) != 0) { continue }
+        // Holding it down counts once.
+        if Limbs.hotkey(h, id, g >> 16 | 0x4000, g & 0xFFFF) == 0 && id == 1 { ok = false }
+    }
+    ok
+}
+
+/// Puts a text on the clipboard.
+@overflow(wrap)
+priv fn give(h: u64, text: marrow.Vein) -> bool needs { std.Unsafe, Limbs } {
+    if Limbs.open_clipboard(h) == 0 { return false }
+    let _ = Limbs.empty_clipboard()
+    let ok = false
+    let g = Limbs.shared(2, text.len + 2)
+    if g != 0 {
+        let at = Limbs.lock(g)
+        if at != 0 {
+            let to = marrow.Vein.over(at, 0)
+            let i: u64 = 0
+            while i < text.len {
+                to.put16(i, text.get16(i))
+                i += 2
+            }
+            to.put16(text.len, 0)
+            let _ = Limbs.unlock(g)
+            ok = Limbs.set_clipboard(13, g) != 0
+        }
+        if !ok { let _ = Limbs.unshare(g) }
+    }
+    let _ = Limbs.close_clipboard()
+    ok
+}
+
+/// Appends the text on the clipboard, as much of it as a field could ever take.
+@overflow(wrap)
+priv fn take(h: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Limbs } {
+    if Limbs.open_clipboard(h) == 0 { return }
+    let g = Limbs.clipboard(13)
+    let at = if g != 0 { Limbs.lock(g) } else { 0 }
+    if at != 0 {
+        let from = marrow.Vein.over(at, 0)
+        while from.len < 1_000_000 && from.get16(from.len) != 0 { from.len += 2 }
+        out.append(from)
+        let _ = Limbs.unlock(g)
+    }
+    let _ = Limbs.close_clipboard()
+}
+
+/// Whether this program has an administrator's rights.
+@overflow(wrap)
+priv fn lofty() -> bool needs { marrow.Win, std.Unsafe } {
+    let token: u64 = 0
+    if marrow.Win.open_token(std.u64.MAX, 8, mut token) == 0 { return true }
+    let facts = marrow.Vein.open(64)
+    let _ = facts.grow(8)
+    let got: u32 = 0
+    let yes = marrow.Win.token_facts(token, 20, marrow.addr(facts.base), 4, mut got) == 0 || facts.get32(0) != 0
+    facts.close()
+    let _ = marrow.Win.close(token)
+    yes
+}
+
+/// Somebody changed Windows' variables: what is started from here should get the new ones.
+@overflow(wrap)
+priv fn breathe() needs { marrow.Win, std.Unsafe, Limbs } {
+    let token: u64 = 0
+    // An administrator's program keeps what it has: anyone can change these.
+    if marrow.Win.open_token(std.u64.MAX, 10, mut token) == 0 { return }
+    let facts = marrow.Vein.open(64)
+    let _ = facts.grow(8)
+    let got: u32 = 0
+    let plain = marrow.Win.token_facts(token, 20, marrow.addr(facts.base), 4, mut got) != 0 && facts.get32(0) == 0
+    facts.close()
+    let block: u64 = 0
+    if plain && Limbs.surroundings(mut block, token, 0) != 0 {
+        let v = marrow.Vein.over(block, 0)
+        let at: u64 = 0
+        while v.get16(at) != 0 {
+            let cut: u64 = 0
+            let end = at
+            while v.get16(end) != 0 {
+                // The hidden ones, which hold each drive's folder, start with it.
+                if cut == 0 && end > at && v.get16(end) == 61 { cut = end }
+                end += 2
+            }
+            if cut != 0 {
+                v.put16(cut, 0)
+                let _ = Limbs.set_env(marrow.addr(block + at), marrow.addr(block + cut + 2))
+            }
+            at = end + 2
+        }
+        let _ = Limbs.surroundings_done(block)
+    }
+    let _ = marrow.Win.close(token)
+}
+
+/// Whether Windows knows a task by this name. Its list of names is open to everybody, the tasks themselves are not.
+@overflow(wrap)
+priv fn tasked(name: str, drive: u8) -> bool needs { marrow.Win, std.Unsafe, Rites } {
+    let v = marrow.Vein.open(512)
+    v.write("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\")
+    v.write(name)
+    v.ink(drive.to_u16())
+    let key: u64 = 0
+    let code = Rites.open_key(0xFFFF_FFFF_8000_0002, v.sealed(), 0, 1, mut key)
+    if code == 0 { let _ = Rites.close_key(key) }
+    v.close()
+    // Anything but "not found" means that there is one.
+    code != 2 && code != 3
+}
+
+/// Whether it is a real drive in this PC that can have an index: no network, no other name for a folder.
+@overflow(wrap)
+priv fn solid(drive: u8) -> bool needs { marrow.Win, std.Unsafe, Sigils, Limbs } {
+    let v = marrow.Vein.open(4096)
+    v.ink(drive.to_u16())
+    v.ink(58)
+    let to = marrow.Vein.open(4096)
+    let _ = to.grow(2048)
+    let n = Limbs.device(v.sealed(), marrow.addr(to.base), 1000)
+    to.len = 0
+    while n > 0 && to.get16(to.len) != 0 { to.len += 2 }
+    let ok = to.len > 16 && marrow.starts(to, "\\device\\") && first_of(to.window(16, to.len - 16), 92) == to.len - 16
+    if ok {
+        v.ink(92)
+        ok = Sigils.drive_kind(v.sealed()) == 3 && marrow.Win.volume(v.sealed(), .None, 0, .None, .None, .None, marrow.addr(to.base), 32) != 0
+        to.len = 8
+        ok = ok && (marrow.one_of(to, "ntfs") || marrow.one_of(to, "refs"))
+    }
+    v.close()
+    to.close()
+    ok
+}
+
+/// Drives without an index, a bit for each. Bit 32: nobody ever set the services up.
+@overflow(wrap)
+priv fn prowl() -> u64 needs { marrow.Win, std.Unsafe, litany.Choir, ichor.Depths, ichor.Leash, Rites, Sigils, Limbs } {
+    let bans = marrow.Vein.open(131_072)
+    ichor.bans(mut bans)
+    let drives = ichor.Leash.drives()
+    let set = false
+    let out: u64 = 0
+    for i in 0..26u32 {
+        let d = 65 + i.to_u8()
+        if tasked("bloodhound-", d) || tasked("rs-search-", d) {
+            set = true
+            continue
+        }
+        if (drives >> i & 1) == 0 || banned(bans, d) { continue }
+        let pipe = ichor.pipe_name(d)
+        let there = ichor.Leash.wait_free(pipe.sealed(), 1) != 0 || marrow.Win.last_error() != 2
+        pipe.close()
+        if !there && solid(d) { out |= 1u64 << i.to_u64() }
+    }
+    bans.close()
+    if out != 0 && !set { out | 1u64 << 32 } else { out }
+}
+
+/// Whether a whole drive is to be left out of the search.
+@overflow(wrap)
+priv fn banned(bans: marrow.Vein, drive: u8) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < bans.len {
+        let rest = bans.window(at, bans.len - at)
+        let line = pared(rest.window(0, first_of(rest, 10)))
+        if line.len >= 4 && line.len <= 6 && (line.get16(0) & 0xDF) == drive.to_u16() && line.get16(2) == 58 { return true }
+        at += first_of(rest, 10) + 2
+    }
+    false
+}
+
+/// Has the installed service program keep an index of a drive from now on; Windows asks the user first. 0 when they
+/// said no, 1 when it worked, 2 when it did not.
+@overflow(wrap)
+priv fn enlist(h: u64, drive: u8) -> u64 needs { marrow.Win, std.Unsafe, litany.Choir, Servants } {
+    let file = litany.stronghold()
+    let args = marrow.Vein.open(1024)
+    let base = file.len
+    file.write("\\Nosferatile\\bloodhound.exe")
+    if marrow.Win.attributes(file.sealed()) != std.u32.MAX { args.write("--install --allow ") } else {
+        file.len = base
+        file.write("\\rs-search\\rs.exe")
+        args.write("--add-index ")
+        args.ink(drive.to_u16())
+        args.ink(32)
+    }
+    let was = args.len
+    // Another account may answer Windows' question.
+    marrow.write_own_sid(mut args)
+    let out: u64 = 2
+    if args.len > was && marrow.Win.attributes(file.sealed()) != std.u32.MAX {
+        let verb = marrow.Vein.open(64)
+        verb.write("runas")
+        let _ = verb.sealed()
+        let _ = args.sealed()
+        let e = marrow.Vein.open(256)
+        let _ = e.grow(112)
+        e.put32(0, 112)
+        // Keep the process, and wait for it to start.
+        e.put32(4, 0x140)
+        e.put64(8, h)
+        e.put64(16, verb.base)
+        e.put64(24, file.base)
+        e.put64(32, args.base)
+        if Servants.shell(marrow.addr(e.base)) == 0 { if marrow.Win.last_error() == 1223 { out = 0 } } else if e.get64(104) != 0 {
+            let code: u32 = 1
+            if marrow.Win.wait_for(e.get64(104), 60_000) == 0 && marrow.Win.exit_code(e.get64(104), mut code) != 0 && code == 0 { out = 1 }
+            let _ = marrow.Win.close(e.get64(104))
+        }
+        verb.close()
+        e.close()
+    }
+    file.close()
+    args.close()
+    out
+}
+
+// What was searched for before, the last first: six places for a length and a text.
+priv const PAST: u64 = 512
+priv const PASTS: u64 = 6
+
+@overflow(wrap)
+priv fn past_count(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    while n < PASTS && v.get64(n * PAST) != 0 { n += 1 }
+    n
+}
+
+@overflow(wrap)
+priv fn past_at(v: marrow.Vein, i: u64) -> marrow.Vein needs { std.Unsafe } { v.window(i * PAST + 8, v.get64(i * PAST)) }
+
+@overflow(wrap)
+priv fn past_add(v: marrow.Vein, text: marrow.Vein) needs { std.Unsafe } {
+    if pared(text).len == 0 { return }
+    let i: u64 = 0
+    while i < PASTS - 1 && v.get64(i * PAST) != 0 && !equal(past_at(v, i), text) { i += 1 }
+    while i > 0 {
+        let k: u64 = 0
+        while k < PAST {
+            v.put64(i * PAST + k, v.get64((i - 1) * PAST + k))
+            k += 8
+        }
+        i -= 1
+    }
+    let len = std.num.min(text.len, PAST - 16)
+    while i < len {
+        v.put16(8 + i, text.get16(i))
+        i += 2
+    }
+    v.put64(0, len)
+}

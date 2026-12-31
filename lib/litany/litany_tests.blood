@@ -1,0 +1,80 @@
+namespace litany
+
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    scrawl(mut v, s)
+    v
+}
+
+/// Whether UTF-16 text is this, given in UTF-8.
+priv fn is(v: marrow.Vein, s: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let w = marrow.Vein.open(4096)
+    widen(bytes(s), mut w)
+    if v.len != w.len { return false }
+    for i in 0..v.len { if v.get8(i) != w.get8(i) { return false } }
+    true
+}
+
+test "languages by name and by Windows' number" {
+    provide { std.Unsafe, marrow.Win } {
+        assert tongue_of(bytes("en")) == 0 && tongue_of(bytes("ru")) == 1 && tongue_of(bytes("PL")) == 14
+        assert tongue_of(bytes("pt-BR")) == 3 && tongue_of(bytes("zh")) == 4 && tongue_of(bytes("zh-CN")) == 4 && tongue_of(bytes("zh-Hans")) == 4
+        assert tongue_of(bytes("zh-TW")) == 10 && tongue_of(bytes("zh_HK")) == 10 && tongue_of(bytes("zh-Hant")) == 10
+        // Not a language of ours, and nothing at all.
+        assert tongue_of(bytes("it")) == 0 && tongue_of(bytes("")) == 0 && tongue_of(bytes("x")) == 0
+        assert native_tongue(0x409) == 0 && native_tongue(0x419) == 1 && native_tongue(0x416) == 3 && native_tongue(0x816) == 3
+        assert native_tongue(0x804) == 4 && native_tongue(0x404) == 10 && native_tongue(0xC04) == 10 && native_tongue(0x415) == 14
+        assert native_tongue(0x412) == 11 && native_tongue(0x422) == 12 && native_tongue(0x401) == 13 && native_tongue(0x410) == 0
+    }
+}
+
+test "lines of settings" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = bytes("\r\n  A = 1 \r\n#b=2\nB=3\nb=  \nc\nd=x=y")
+        assert reads(entry(v, "a"), "1")
+        assert entry(v, "b").base != 0 && entry(v, "b").len == 0
+        assert entry(v, "c").base == 0 && entry(v, "e").base == 0
+        assert reads(entry(v, "d"), "x=y")
+        assert number(bytes("35"), 9) == 35 && number(bytes(""), 9) == 9 && number(bytes("-1"), 9) == 9 && number(bytes("1234567890"), 9) == 9
+    }
+}
+
+test "texts with things to fill in" {
+    provide { std.Unsafe, marrow.Win } {
+        let out = marrow.Vein.open(4096)
+        let a = marrow.Vein.open(64)
+        a.write("AA")
+        let b = marrow.Vein.open(64)
+        b.write("B")
+        mute().chant(mut out, "x {1} {0}{0}\n", a, b)
+        assert is(out, "x B AAAA\n")
+    }
+}
+
+test "letters of every length" {
+    provide { std.Unsafe, marrow.Win } {
+        let out = marrow.Vein.open(4096)
+        widen(bytes("aж語🦇"), mut out)
+        assert out.len == 10
+        assert out.get16(0) == 97 && out.get16(2) == 0x436 && out.get16(4) == 0x8A9E && out.get16(6) == 0xD83E && out.get16(8) == 0xDD87
+        // Cut off in the middle of a letter.
+        out.len = 0
+        let half = bytes("aж")
+        half.len = 2
+        widen(half, mut out)
+        assert out.len == 2
+    }
+}
+
+test "what is UTF-8" {
+    provide { std.Unsafe, marrow.Win } {
+        assert sound(bytes("")) && sound(bytes("a")) && sound(bytes("Ж 日 \u{10FFFF}"))
+        for bad in [0x80u32, 0xC3, 0xAFC0, 0x80E0, 0x80_80E0, 0x80_A0ED, 0x8080_80F0, 0x8080_90F4, 0xFEFF, 0x41C3] {
+            let v = marrow.Vein.open(64)
+            let _ = v.grow(4)
+            v.put32(0, bad)
+            v.len = if bad < 0x100 { 1 } else if bad < 0x1_0000 { 2 } else if bad < 0x100_0000 { 3 } else { 4 }
+            assert !sound(v)
+        }
+    }
+}

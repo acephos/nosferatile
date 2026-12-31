@@ -1,0 +1,675 @@
+/// The programs one can start: the Start menu's shortcuts, and what Windows itself lists as apps, many of which have no
+/// file of their own. Finds them by name and starts them.
+namespace familiar
+
+pub extern service Sigils {
+    /// Calls a method of one of Windows' objects. Those that take fewer arguments never look at the others.
+    @indirect fn bid(fp: u64, this: u64, a: u64, b: u64, c: u64, d: u64) -> i32
+    fn known_item(id: u64, how: u32, token: u64, kind: u64, mut out: u64) -> i32 = "SHGetKnownFolderItem"
+    fn known_path(id: u64, how: u32, token: u64, mut out: u64) -> i32 = "SHGetKnownFolderPath"
+    fn read_id(text: Option<marrow.Addr>, into: u64) -> i32 = "CLSIDFromString"
+    fn conjure(class: u64, outer: u64, where_: u32, kind: u64, mut out: u64) -> i32 = "CoCreateInstance"
+    fn drive_kind(root: Option<marrow.Addr>) -> u32 = "GetDriveTypeW"
+}
+
+/// How a row names an app that is no file. Windows itself understands it.
+pub const APPS: str = "shell:AppsFolder\\"
+priv const MENU: str = "\\Microsoft\\Windows\\Start Menu\\Programs"
+/// The most apps one search may add, so that a single letter leaves room for files.
+priv const MOST_APPS: u64 = 8
+
+/// Calls method `which` of the object at `x`.
+@overflow(wrap)
+priv fn bid(x: u64, which: u64, a: u64, b: u64, c: u64, d: u64) -> i32 needs { std.Unsafe, Sigils } {
+    let table = marrow.Vein.over(x, 8).get64(0)
+    Sigils.bid(marrow.Vein.over(table, 256).get64(which * 8), x, a, b, c, d)
+}
+
+@overflow(wrap)
+priv fn dismiss(x: u64) needs { std.Unsafe, Sigils } { if x != 0 { let _ = bid(x, 2, 0, 0, 0, 0) } }
+
+/// Writes one of Windows' 16-byte names and returns where it lies.
+@overflow(wrap)
+priv fn seal(v: marrow.Vein, at: u64, lo: u64, hi: u64) -> u64 needs { std.Unsafe } {
+    v.put64(at, lo)
+    v.put64(at + 8, hi)
+    v.base + at
+}
+
+/// The text up to its zero at an address.
+@overflow(wrap)
+priv fn text_at(at: u64) -> marrow.Vein needs { std.Unsafe } {
+    let v = marrow.Vein.over(at, 131_072)
+    let n: u64 = 0
+    while n < 131_072 && v.get16(n) != 0 { n += 2 }
+    v.window(0, n)
+}
+
+/// Every app stands here as four names in a row: what it is called, the row that starts it, its name in small letters,
+/// and where the words in that begin.
+@derive(Copy)
+pub struct Coven {
+    pub all: Flock
+    /// Shortcuts to programs that are gone.
+    pub gone: Flock
+}
+
+@overflow(wrap)
+pub fn Coven.new() -> Coven needs { marrow.Win } { Coven { all: Flock.new(), gone: Flock.new() } }
+
+@overflow(wrap)
+pub fn Coven.close(c: Coven) needs { marrow.Win } {
+    c.all.close()
+    c.gone.close()
+}
+
+@overflow(wrap)
+pub fn Coven.count(c: Coven) -> u64 { c.all.count() / 4 }
+@overflow(wrap)
+pub fn Coven.name(c: Coven, i: u64) -> marrow.Vein needs { std.Unsafe } { c.all.name(i * 4) }
+@overflow(wrap)
+pub fn Coven.row(c: Coven, i: u64) -> marrow.Vein needs { std.Unsafe } { c.all.name(i * 4 + 1) }
+
+/// Turns a text's letters into small ones.
+@overflow(wrap)
+pub fn hush(v: marrow.Vein) needs { Glyphs } { if v.len > 0 { let _ = Glyphs.lower(marrow.addr(v.base), (v.len / 2).to_u32()) } }
+
+/// Whether each letter is one a word can have.
+@overflow(wrap)
+priv fn sorted_out(text: marrow.Vein, mut sorts: marrow.Vein) needs { marrow.Win, std.Unsafe, Glyphs } {
+    sorts.len = 0
+    if text.len == 0 { return }
+    let _ = sorts.grow(text.len)
+    let _ = Glyphs.sort(1, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(sorts.base))
+    let i: u64 = 0
+    while i < text.len {
+        sorts.put16(i, if (sorts.get16(i) & 0x104) != 0 || (text.get16(i) & 0xF800) == 0xD800 { 1 } else { 0 })
+        i += 2
+    }
+}
+
+/// Appends where each word begins.
+@overflow(wrap)
+priv fn write_heads(sorts: marrow.Vein, mut heads: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < sorts.len {
+        if sorts.get16(i) != 0 && (i == 0 || sorts.get16(i - 2) == 0) { heads.ink((i / 2).to_u16()) }
+        i += 2
+    }
+}
+
+/// Adds an app, but not one that only removes another.
+@overflow(wrap)
+pub fn Coven.join(mut c: Coven, name: marrow.Vein, row: marrow.Vein) needs { marrow.Win, std.Unsafe, Glyphs } {
+    if name.len == 0 || name.len > 1000 { return }
+    let low = marrow.Vein.open(4096)
+    let sorts = marrow.Vein.open(4096)
+    let heads = marrow.Vein.open(4096)
+    low.append(name)
+    hush(low)
+    sorted_out(low, mut sorts)
+    write_heads(sorts, mut heads)
+    let keep = true
+    let i: u64 = 0
+    while i < heads.len {
+        let from = heads.get16(i).to_u64() * 2
+        let to = from
+        while to < low.len && sorts.get16(to) != 0 { to += 2 }
+        if marrow.is(low.window(from, to - from), "uninstall") { keep = false }
+        i += 2
+    }
+    if keep {
+        c.all.join(name, 0)
+        c.all.join(row, 0)
+        c.all.join(low, 0)
+        c.all.join(heads, 0)
+    }
+    low.close()
+    sorts.close()
+    heads.close()
+}
+
+/// Whether an app of this name is there.
+@overflow(wrap)
+priv fn Coven.has(c: Coven, name: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    for i in 0..c.count() { if marrow.same(c.name(i), name) { return true } }
+    false
+}
+
+/// The app with exactly this name, if there is just one. `NOWHERE` otherwise.
+@overflow(wrap)
+pub fn Coven.called(c: Coven, name: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let found = NOWHERE
+    if name.len == 0 || placed(name) { return found }
+    for i in 0..c.count() {
+        if marrow.same(c.name(i), name) {
+            if found != NOWHERE { return NOWHERE }
+            found = i
+        }
+    }
+    found
+}
+
+/// The app that a row starts, or `NOWHERE`.
+@overflow(wrap)
+pub fn Coven.behind(c: Coven, row: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    for i in 0..c.count() { if marrow.same(c.row(i), row) { return i } }
+    NOWHERE
+}
+
+/// The app's own name in a row that starts with `APPS`, or nothing.
+@overflow(wrap)
+pub fn app_id(row: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { if marrow.starts(row, "shell:appsfolder\\") { row.window(APPS.len() * 2, row.len - APPS.len() * 2) } else { row.window(0, 0) } }
+
+/// Whether an entry of Windows' list is a program, and not a manual or a web page.
+@overflow(wrap)
+priv fn is_app(id: marrow.Vein) -> bool needs { std.Unsafe } { first_of(id, 33) < id.len || marrow.ends(id, ".exe") || marrow.starts(id, "microsoft.windows.") }
+
+/// The Start menu's two folders: everybody's, and one's own. Each ends in a backslash.
+@overflow(wrap)
+pub fn start_menu(own: bool) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = if own { litany.whereabouts("APPDATA") } else { litany.whereabouts("ProgramData") }
+    if v.len > 0 {
+        v.write(MENU)
+        v.ink(92)
+    }
+    v
+}
+
+/// The name in a path, without the folder and, for a shortcut, without its ending.
+@overflow(wrap)
+pub fn stem(path: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let cut = last_of(path, 92)
+    let name = if cut == path.len { path } else { path.window(cut + 2, path.len - cut - 2) }
+    if marrow.ends(name, ".lnk") { name.window(0, name.len - 8) } else { name }
+}
+
+/// Reads all apps. Takes a while, and needs a thread that Windows' objects may live on.
+@overflow(wrap)
+pub fn Coven.gather(mut c: Coven) needs { marrow.Win, std.Unsafe, Glyphs, Sigils, litany.Choir, visage.Gui } {
+    let ids = marrow.Vein.open(4096)
+    let _ = ids.grow(256)
+    let link: u64 = 0
+    let file: u64 = 0
+    let _ = Sigils.conjure(seal(ids, 0, 0x0000_0000_0002_1401, 0x4600_0000_0000_00C0), 0, 1, seal(ids, 16, 0x0000_0000_0002_14F9, 0x4600_0000_0000_00C0), mut link)
+    if link != 0 {
+        if bid(link, 0, seal(ids, 32, 0x0000_0000_0000_010B, 0x4600_0000_0000_00C0), ids.base + 64, 0, 0) >= 0 { file = ids.get64(64) }
+    }
+    let target = marrow.Vein.open(4096)
+    let _ = target.grow(2048)
+    for own in [false, true] {
+        let menu = start_menu(own)
+        if menu.len > 0 {
+            menu.len -= 2
+            let t = marrow.Tendril.new(false)
+            if t.go(menu) == 0 {
+                while true {
+                    let step = t.next()
+                    if step is .Done { break }
+                    if step is .Enter {
+                        // Five folders deep is as far as the menu goes, and what starts by itself is no part of it.
+                        if t.depth() > 5 || marrow.ends(t.path, "\\start menu\\programs\\startup\\") { t.skip() }
+                        continue
+                    }
+                    if !(step is .File) { continue }
+                    let name = t.entry.window(marrow.ENTRY_NAME, t.entry.get32(60).to_u64())
+                    if !marrow.ends(name, ".lnk") { continue }
+                    let path = t.path
+                    path.append(name)
+                    let lost = false
+                    if file != 0 && reads_link(file, path) {
+                        target.put16(0, 0)
+                        if bid(link, 3, target.base, 1000, 0, 0) >= 0 { lost = gone(text_at(target.base)) }
+                    }
+                    if lost { c.gone.join(path, 0) } else { c.join(stem(path), path) }
+                }
+            }
+            t.close()
+        }
+        menu.close()
+    }
+    dismiss(file)
+    dismiss(link)
+    target.close()
+    c.listed(ids)
+    ids.close()
+}
+
+@overflow(wrap)
+priv fn reads_link(file: u64, path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Sigils } {
+    let _ = path.sealed()
+    bid(file, 5, path.base, 0, 0, 0) >= 0
+}
+
+/// Adds what Windows lists as apps, unless a shortcut has the same name.
+@overflow(wrap)
+priv fn Coven.listed(mut c: Coven, ids: marrow.Vein) needs { marrow.Win, std.Unsafe, Glyphs, Sigils, visage.Gui } {
+    let item = seal(ids, 0, 0x42EE_E718_4382_6D1E, 0xFE7B_C361_E2A1_55BC)
+    let folder: u64 = 0
+    if Sigils.known_item(seal(ids, 16, 0x42F0_89C2_1E87_508D, 0x58CA_500F_5A64_7E8A), 0, 0, item, mut folder) < 0 { return }
+    let each = if bid(folder, 3, 0, seal(ids, 32, 0x4924_2850_94F6_0519, 0x3980_8684_5ED1_5AAA), seal(ids, 48, 0x4A28_E363_7062_9033, 0xD7E6_0680_B70D_67A5), ids.base + 64) >= 0 { ids.get64(64) } else { 0 }
+    let row = marrow.Vein.open(131_072)
+    while each != 0 {
+        ids.put64(72, 0)
+        ids.put32(80, 0)
+        if bid(each, 3, 1, ids.base + 72, ids.base + 80, 0) < 0 || ids.get32(80) == 0 { break }
+        let one = ids.get64(72)
+        let name = shown_as(one, 0, ids)
+        let id = shown_as(one, 0x8001_8001, ids)
+        if name != 0 && id != 0 {
+            let id_text = text_at(id)
+            if is_app(id_text) && !c.has(text_at(name)) {
+                let file = program_path(id_text)
+                if file.len == 0 || !gone(file) {
+                    row.len = 0
+                    row.write(APPS)
+                    row.append(id_text)
+                    c.join(text_at(name), row)
+                }
+                file.close()
+            }
+        }
+        if name != 0 { visage.Gui.com_free(name) }
+        if id != 0 { visage.Gui.com_free(id) }
+        dismiss(one)
+    }
+    row.close()
+    dismiss(each)
+    dismiss(folder)
+}
+
+/// Where Windows wrote one of an item's names, or 0.
+@overflow(wrap)
+priv fn shown_as(item: u64, how: u64, ids: marrow.Vein) -> u64 needs { std.Unsafe, Sigils } {
+    ids.put64(88, 0)
+    if bid(item, 5, how, ids.base + 88, 0, 0) >= 0 { ids.get64(88) } else { 0 }
+}
+
+/// The program an app's name stands for: some are paths, often below a folder that Windows gave a number. Empty for
+/// others.
+@overflow(wrap)
+pub fn program_path(id: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Sigils, visage.Gui } {
+    let v = marrow.Vein.open(131_072)
+    if id.len > 6 && id.get16(2) == 58 && id.get16(4) == 92 {
+        v.append(id)
+        return v
+    }
+    let cut = first_of(id, 125)
+    if id.len < 8 || id.get16(0) != 123 || cut + 4 > id.len || id.get16(cut + 2) != 92 { return v }
+    let room = marrow.Vein.open(512)
+    room.append(id.window(0, cut + 2))
+    let _ = room.sealed()
+    let at: u64 = 256
+    let _ = room.grow(300)
+    room.put16(cut + 2, 0)
+    let path: u64 = 0
+    if Sigils.read_id(marrow.addr(room.base), room.base + at) >= 0 && Sigils.known_path(room.base + at, 0, 0, mut path) >= 0 {
+        v.append(text_at(path))
+        v.append(id.window(cut + 2, id.len - cut - 2))
+    }
+    if path != 0 { visage.Gui.com_free(path) }
+    room.close()
+    v
+}
+
+/// Whether nothing is at this path, for sure.
+@overflow(wrap)
+priv fn absent(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(path.len + 64)
+    v.append(path)
+    let yes = false
+    if marrow.Win.attributes(v.sealed()) == std.u32.MAX {
+        let code = marrow.Win.last_error()
+        yes = code == 2 || code == 3
+    }
+    v.close()
+    yes
+}
+
+/// Whether a program was certainly removed: its drive is built in, is there, and says so. One on a drive that isn't
+/// connected, or that can't be asked, may be back tomorrow.
+@overflow(wrap)
+pub fn gone(file: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Sigils } {
+    if file.len < 8 || file.get16(2) != 58 || file.get16(4) != 92 { return false }
+    // Windows Installer's shortcuts name a picture there, and not the program.
+    if marrow.holds(file, "\\windows\\installer\\") || !absent(file) { return false }
+    let v = marrow.Vein.open(file.len + 256)
+    v.append(file.window(0, 6))
+    let yes = Sigils.drive_kind(v.sealed()) == 3
+    // An old installer may have meant the other folder for programs.
+    if yes && marrow.starts(file.window(6, file.len - 6), "program files\\") {
+        v.write("Program Files (x86)")
+        v.append(file.window(32, file.len - 32))
+        if !absent(v) { yes = false }
+    }
+    // A folder on the way may lead to such a drive.
+    let i: u64 = 6
+    while yes && i < file.len {
+        if file.get16(i) == 92 {
+            v.len = 0
+            v.append(file.window(0, i))
+            let kind = marrow.Win.attributes(v.sealed())
+            if kind != std.u32.MAX && (kind & 0x400) != 0 { yes = false }
+        }
+        i += 2
+    }
+    v.close()
+    yes
+}
+
+/// A search in small letters, its words with single blanks between them.
+@derive(Copy)
+pub struct Plea {
+    pub text: marrow.Vein
+    /// Has nothing but letters and digits.
+    priv plain: bool
+}
+
+@overflow(wrap)
+pub fn Plea.new(typed: marrow.Vein) -> Plea needs { marrow.Win, std.Unsafe, Glyphs } {
+    let v = marrow.Vein.open(typed.len + 64)
+    let i: u64 = 0
+    while i < typed.len {
+        let c = typed.get16(i)
+        if !blank(c) {
+            if v.len > 0 && blank(typed.get16(i - 2)) { v.ink(32) }
+            v.ink(c)
+        }
+        i += 2
+    }
+    hush(v)
+    let sorts = marrow.Vein.open(typed.len + 64)
+    sorted_out(v, mut sorts)
+    let plain = true
+    i = 0
+    while i < sorts.len {
+        if sorts.get16(i) == 0 { plain = false }
+        i += 2
+    }
+    sorts.close()
+    Plea { text: v, plain }
+}
+
+/// Whether `what` stands in `v` at byte `at`, to the letter.
+@overflow(wrap)
+priv fn stands(v: marrow.Vein, at: u64, what: marrow.Vein) -> bool needs { std.Unsafe } { at + what.len <= v.len && equal(v.window(at, what.len), what) }
+
+/// How well a name fits: 0 when it starts with `q`, 1 when a word in it does, 2 when its words' first letters do, 3
+/// when it is anywhere, 4 when it is not.
+@overflow(wrap)
+priv fn fits(low: marrow.Vein, heads: marrow.Vein, q: marrow.Vein, plain: bool) -> u32 needs { std.Unsafe } {
+    if q.len == 0 { return 4 }
+    if stands(low, 0, q) { return 0 }
+    let i: u64 = 0
+    while plain && i < heads.len {
+        if stands(low, heads.get16(i).to_u64() * 2, q) { return 1 }
+        i += 2
+    }
+    if q.len >= 4 && q.len <= heads.len {
+        i = 0
+        while i < q.len && low.get16(heads.get16(i).to_u64() * 2) == q.get16(i) { i += 2 }
+        if i == q.len { return 2 }
+    }
+    i = 0
+    while i + q.len <= low.len {
+        if low.get16(i) == q.get16(0) && stands(low, i, q) { return 3 }
+        i += 2
+    }
+    4
+}
+
+/// The same for all of the search, where it is also enough that each word fits by itself.
+@overflow(wrap)
+priv fn Plea.fits(p: Plea, low: marrow.Vein, heads: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let s = fits(low, heads, p.text, p.plain)
+    if s < 4 || first_of(p.text, 32) == p.text.len { return s }
+    let at: u64 = 0
+    while at < p.text.len {
+        let rest = p.text.window(at, p.text.len - at)
+        let word = rest.window(0, first_of(rest, 32))
+        if fits(low, heads, word, true) == 4 { return 4 }
+        at += word.len + 2
+    }
+    3
+}
+
+/// Letter keys as an English and as a Russian keyboard have them; the Russian ones as places in the alphabet, A the first.
+priv const ENGLISH: str = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
+priv const SHIFTED: str = "QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>"
+priv const RUSSIAN: str = "JWTKFNDYZHV[U\\CAPQOLEG^`XRMIS]B_"
+
+@overflow(wrap)
+priv fn other_key(c: u16) -> u16 {
+    if c == 96 { return 0x451 }
+    if c == 126 { return 0x401 }
+    if c == 0x451 { return 96 }
+    if c == 0x401 { return 126 }
+    for i in 0..32u64 {
+        let place = RUSSIAN.byte(i).to_u16() - 65
+        if c == ENGLISH.byte(i).to_u16() { return 0x430 + place }
+        if c == SHIFTED.byte(i).to_u16() { return 0x410 + place }
+        if c == 0x430 + place { return ENGLISH.byte(i).to_u16() }
+        if c == 0x410 + place { return SHIFTED.byte(i).to_u16() }
+    }
+    c
+}
+
+/// What the same keys would have typed with the other of the two keyboards.
+@overflow(wrap)
+pub fn turned(v: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(v.len + 64)
+    let i: u64 = 0
+    while i < v.len {
+        out.ink(other_key(v.get16(i)))
+        i += 2
+    }
+    out
+}
+
+/// How often the program with this name in small letters was started.
+@overflow(wrap)
+priv fn uses(used: marrow.Vein, low: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    if used.len == 0 { return 0 }
+    let name = marrow.Vein.open(low.len * 2 + 64)
+    narrow(low, mut name)
+    let more = marrow.Vein.over(0, 0)
+    let at: u64 = 0
+    let n: u64 = 0
+    while true {
+        let one = next_relic(USED, used, mut at, mut more)
+        if one.len == 0 { break }
+        if litany.alike(one, name) {
+            n = litany.number(more, 0).to_u64()
+            break
+        }
+    }
+    name.close()
+    n
+}
+
+// A line of the ranking: what to sort by, which row it is, and its name in small letters.
+priv const LINE: u64 = 32
+/// Stands with the numbers of rows that came from the drives.
+pub const FROM_DRIVE: u64 = 0x8000_0000_0000_0000
+
+@overflow(wrap)
+priv fn before(a: marrow.Vein, b: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if a.get64(0) != b.get64(0) { return a.get64(0) < b.get64(0) }
+    order(marrow.Vein.over(a.get64(16), a.get64(24)), marrow.Vein.over(b.get64(16), b.get64(24))) < 0
+}
+
+/// Puts a line where it belongs.
+@overflow(wrap)
+priv fn rank_in(mut out: marrow.Vein, score: u32, used: u64, low: marrow.Vein, row: u64) needs { marrow.Win, std.Unsafe } {
+    // Starting with the search and having a word that does are one level, in which habit decides first.
+    let level = if score == 1 { 0 } else if score == 5 { 4 } else { score }
+    let at = out.grow(LINE)
+    let line = out.window(at, LINE)
+    line.put64(0, level.to_u64() << 60 | (0xFFFF_FFFF - std.num.min(used, 0xFFFF_FFFF)) << 28 | score.to_u64() << 24 | low.len / 2)
+    line.put64(8, row)
+    line.put64(16, low.base)
+    line.put64(24, low.len)
+    while at > 0 && before(line, out.window(at - LINE, LINE)) {
+        let k: u64 = 0
+        while k < LINE {
+            let x = out.get64(at + k)
+            out.put64(at + k, out.get64(at - LINE + k))
+            out.put64(at - LINE + k, x)
+            k += 8
+        }
+        at -= LINE
+        line = out.window(at, LINE)
+    }
+}
+
+/// Whether the ranking has this name already.
+@overflow(wrap)
+priv fn ranked(v: marrow.Vein, low: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < v.len {
+        if marrow.same(marrow.Vein.over(v.get64(at + 16), v.get64(at + 24)), low) { return true }
+        at += LINE
+    }
+    false
+}
+
+/// Finds the apps for a search, best first, among all of them and the shortcuts the drives' services found. Writes a u64
+/// for each: its number here, or its place in `found` with `FROM_DRIVE`. `taken` gets a byte for each path in `found`
+/// that is an app's, or a shortcut to something gone.
+@overflow(wrap)
+pub fn Coven.rank(c: Coven, typed: marrow.Vein, found: Flock, used: marrow.Vein, mut taken: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Glyphs, litany.Choir } {
+    let _ = taken.grow(found.count() + 1)
+    let p = Plea.new(typed)
+    let other = turned(p.text)
+    let q = Plea.new(other)
+    let apart = !equal(p.text, q.text)
+    if p.text.len > 0 {
+        let lines = marrow.Vein.open(1_048_576)
+        let lows = Flock.new()
+        let low = marrow.Vein.open(131_072)
+        let sorts = marrow.Vein.open(131_072)
+        let heads = marrow.Vein.open(131_072)
+        let ours = start_menu(false)
+        let own = start_menu(true)
+        for i in 0..found.count() {
+            let path = found.name(i)
+            if !marrow.ends(path, ".lnk") { continue }
+            if c.lost(path) {
+                taken.put8(i, 1)
+                continue
+            }
+            // Those of other people on this PC are only files.
+            if !(ours.len > 0 && begins(path, ours)) && !(own.len > 0 && begins(path, own)) || marrow.holds(path, "\\start menu\\programs\\startup\\") { continue }
+            taken.put8(i, 1)
+            low.len = 0
+            low.append(stem(path))
+            hush(low)
+            if ranked(lines, low) { continue }
+            sorted_out(low, mut sorts)
+            heads.len = 0
+            write_heads(sorts, mut heads)
+            // The service found it, so it fits somehow.
+            let s = score(p, q, apart, low, heads)
+            lows.join(low, 0)
+            let kept = lows.name(lows.count() - 1)
+            rank_in(mut lines, if s == 8 { 3 } else { s }, uses(used, kept), kept, i | FROM_DRIVE)
+        }
+        let more = marrow.Vein.open(1_048_576)
+        for i in 0..c.count() {
+            let name = c.all.name(i * 4 + 2)
+            let s = score(p, q, apart, name, c.all.name(i * 4 + 3))
+            if s < 8 && !ranked(lines, name) && !ranked(more, name) { rank_in(mut more, s, uses(used, name), name, i) }
+        }
+        let at: u64 = 0
+        while at < more.len && at < MOST_APPS * LINE {
+            let line = more.window(at, LINE)
+            let name = marrow.Vein.over(line.get64(16), line.get64(24))
+            rank_in(mut lines, (line.get64(0) >> 24 & 15).to_u32(), 0xFFFF_FFFF - (line.get64(0) >> 28 & 0xFFFF_FFFF), name, line.get64(8))
+            at += LINE
+        }
+        at = 0
+        while at < lines.len {
+            let to = out.grow(8)
+            out.put64(to, lines.get64(at + 8))
+            at += LINE
+        }
+        for v in [lines, low, sorts, heads, ours, own, more] { v.close() }
+        lows.close()
+    }
+    other.close()
+    p.text.close()
+    q.text.close()
+}
+
+/// 0 to 3 as it was typed, 4 to 7 with the other keyboard, 8 for no fit.
+@overflow(wrap)
+priv fn score(p: Plea, q: Plea, apart: bool, low: marrow.Vein, heads: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let s = p.fits(low, heads)
+    if s < 4 { return s }
+    if apart { 4 + q.fits(low, heads) } else { 8 }
+}
+
+/// Whether this is a shortcut to a program that is gone.
+@overflow(wrap)
+pub fn Coven.lost(c: Coven, path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    for i in 0..c.gone.count() { if marrow.same(c.gone.name(i), path) { return true } }
+    false
+}
+
+/// Starts an app by its own name. This also works where Explorer isn't the shell.
+@overflow(wrap)
+pub fn activate(id: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Sigils } {
+    let ids = marrow.Vein.open(256)
+    let _ = ids.grow(64)
+    let x: u64 = 0
+    let ok = false
+    if Sigils.conjure(seal(ids, 0, 0x46EA_10A8_45BA_127D, 0x3C94_7890_EA56_B78A), 0, 23, seal(ids, 16, 0x4756_7F97_2E94_1141, 0x3D4A_89DE_EC9D_1DBA), mut x) >= 0 && x != 0 {
+        let name = marrow.Vein.open(id.len + 64)
+        name.append(id)
+        let _ = name.sealed()
+        ok = bid(x, 3, name.base, 0, 0, ids.base + 32) >= 0
+        name.close()
+        dismiss(x)
+    }
+    ids.close()
+    ok
+}
+
+// WinRust's own programs in the Start menu have names in two languages; a name, and what it is there.
+priv const IN_TAIWAN: str = "Notepad|WinRust 記事本|Calculator|WinRust 小算盤|Registry Editor|WinRust 登錄編輯程式|Event Viewer|WinRust 事件檢視器|Device Manager|WinRust 裝置管理員|Disk Management|WinRust 磁碟管理|Player|WinRust 媒體播放器|Notifications|WinRust 通知|"
+priv const IN_ARABIC: str = "Notepad|مفكرة WinRust|Calculator|حاسبة WinRust|Registry Editor|محرر سجل WinRust|Event Viewer|عارض أحداث WinRust|Device Manager|إدارة أجهزة WinRust|Disk Management|إدارة أقراص WinRust|Player|مشغّل WinRust|Notifications|إشعارات WinRust|"
+
+/// Appends what a program is called, without the ending or the folder of its shortcut.
+@overflow(wrap)
+pub fn write_name(name: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if marrow.starts(name, "winrust ") {
+        let t = litany.tongue()
+        if t == 10 && write_twin(name, IN_TAIWAN, mut out) || t == 13 && write_twin(name, IN_ARABIC, mut out) { return }
+    }
+    out.append(name)
+}
+
+@overflow(wrap)
+priv fn write_twin(name: marrow.Vein, all: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let none = name.window(0, 0)
+    let i: u64 = 0
+    while i < all.len() {
+        // After "WinRust ".
+        let k: u64 = 16
+        while k < name.len && name.get16(k) == all.byte(i).to_u16() {
+            k += 2
+            i += 1
+        }
+        let same = k == name.len && all.byte(i) == 124
+        while all.byte(i) != 124 { i += 1 }
+        let from = i + 1
+        i = from
+        while all.byte(i) != 124 { i += 1 }
+        if same {
+            litany.mute().recite(mut out, all, from, i, none, none)
+            return true
+        }
+        i += 1
+    }
+    false
+}

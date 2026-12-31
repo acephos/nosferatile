@@ -1,0 +1,298 @@
+/// JSON, read strictly and written the way Rhai does.
+namespace grimoire
+
+priv const JSON_DEEP: u64 = 64
+priv const JSON_LONG: u64 = 1_048_576
+
+/// A text in quotes, with everything special spelled out.
+@overflow(wrap)
+priv fn write_json_text(mut out: marrow.Vein, t: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.ink(34)
+    let i: u64 = 0
+    while i < t.len {
+        let c = t.get16(i)
+        i += 2
+        if c == 34 || c == 92 {
+            out.ink(92)
+            out.ink(c)
+        } else if c == 10 { out.write("\\n") } else if c == 13 { out.write("\\r") } else if c == 9 { out.write("\\t") } else if c < 32 {
+            out.write("\\u00")
+            out.ink(hex(c >> 4))
+            out.ink(hex(c & 15))
+        } else { out.ink(c) }
+    }
+    out.ink(34)
+}
+
+@overflow(wrap)
+pub fn write_json(mut out: marrow.Vein, v: Val, deep: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    let k = v.kind()
+    if out.len > MOST_TEXT + 65_536 || deep > 96 { return }
+    if k == NOTHING { out.write("null") } else if k == TEXT { write_json_text(mut out, v.text()) } else if k == RUNE {
+        // Not JSON, but what the original writes.
+        out.ink(39)
+        put_letter(mut out, v.of.to_u32())
+        out.ink(39)
+    } else if k == LIST {
+        out.ink(91)
+        for i in 0..v.count() {
+            if i > 0 { out.ink(44) }
+            write_json(mut out, load(v.of + i * 16), deep + 1)
+        }
+        out.ink(93)
+    } else if k == CHART {
+        out.ink(123)
+        let r = v.room()
+        let i: u64 = 0
+        while i < r.len {
+            if i > 0 { out.ink(44) }
+            write_json_text(mut out, val_at(r, i).text())
+            out.ink(58)
+            write_json(mut out, val_at(r, i + 16), deep + 1)
+            i += 32
+        }
+        out.ink(125)
+    } else { write_plain(mut out, v, deep + 1) }
+}
+
+@derive(Copy)
+priv struct Psalm { t: marrow.Vein, at: u64, items: u64, wrong: bool }
+
+/// Reads a text as JSON.
+@overflow(wrap)
+pub fn Machine.read_json(mut m: Machine, t: marrow.Vein) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let p = Psalm { t, at: 0, items: 0, wrong: false }
+    let base = m.sp
+    if narrow_len(t) > JSON_LONG {
+        m.raise(W_VALUE, m.den.word("parse_json: JSON input too large"))
+        return nothing()
+    }
+    m.sing(mut p, base, 0)
+    p.skip()
+    if !p.wrong && p.at < t.len { m.discord(mut p, "trailing characters") }
+    m.sp = base
+    if p.wrong { nothing() } else { load(base) }
+}
+
+@overflow(wrap)
+pub fn Machine.discord(mut m: Machine, mut p: Psalm, why: str) needs { marrow.Win, std.Unsafe } {
+    if p.wrong { return }
+    p.wrong = true
+    let from = m.ink.len
+    m.ink.write("parse_json: ")
+    m.ink.write(why)
+    m.ink.write(" at byte ")
+    m.ink.write_u64(narrow_len(p.t.window(0, std.num.min(p.at, p.t.len))))
+    let what = m.den.text(m.ink.window(from, m.ink.len - from))
+    m.ink.len = from
+    m.raise(W_VALUE, what)
+}
+
+@overflow(wrap)
+pub fn Psalm.peek(p: Psalm) -> u16 needs { std.Unsafe } { if p.at < p.t.len { p.t.get16(p.at) } else { 0 } }
+
+@overflow(wrap)
+pub fn Psalm.skip(mut p: Psalm) needs { std.Unsafe } { while p.peek() == 32 || p.peek() == 9 || p.peek() == 10 || p.peek() == 13 { p.at += 2 } }
+
+/// Reads one value to the place `to`; what lies above it is free.
+@overflow(wrap)
+pub fn Machine.sing(mut m: Machine, mut p: Psalm, to: u64, deep: u64) needs { marrow.Win, std.Unsafe, Runes } {
+    p.skip()
+    store(to, nothing())
+    let c = p.peek()
+    if p.at >= p.t.len {
+        m.discord(mut p, "unexpected end of JSON")
+        return
+    }
+    if c == 123 || c == 91 {
+        if deep >= JSON_DEEP {
+            m.discord(mut p, "JSON nesting too deep")
+            return
+        }
+        let end: u16 = c + 2
+        store(to, if c == 123 { m.den.chart() } else { m.den.list(0, 8) })
+        p.at += 2
+        p.skip()
+        if p.peek() == end {
+            p.at += 2
+            return
+        }
+        while !p.wrong {
+            p.items += 1
+            if p.items > MOST_ITEMS {
+                m.discord(mut p, "JSON has too many items")
+                return
+            }
+            if c == 123 {
+                p.skip()
+                if p.peek() != 34 {
+                    m.discord(mut p, "expected string key")
+                    return
+                }
+                let key = m.sing_text(mut p)
+                store(to + 16, key)
+                p.skip()
+                if p.wrong { return }
+                if p.peek() != 58 {
+                    m.discord(mut p, "expected ':'")
+                    return
+                }
+                p.at += 2
+                m.sing(mut p, to + 32, deep + 1)
+                if p.wrong { return }
+                m.den.set(to, load(to + 16), load(to + 32))
+            } else {
+                m.sing(mut p, to + 32, deep + 1)
+                if p.wrong { return }
+                m.den.push(to, load(to + 32))
+            }
+            p.skip()
+            if p.peek() == end {
+                p.at += 2
+                return
+            }
+            if p.peek() != 44 {
+                if c == 123 { m.discord(mut p, "expected ',' or '}'") } else { m.discord(mut p, "expected ',' or ']'") }
+                return
+            }
+            p.at += 2
+        }
+        return
+    }
+    if c == 34 {
+        store(to, m.sing_text(mut p))
+        return
+    }
+    if c == 45 || (c >= 48 && c <= 57) {
+        store(to, m.sing_number(mut p))
+        return
+    }
+    let word = p.t.window(p.at, p.t.len - p.at)
+    if c == 116 && says(word, "true") {
+        store(to, truth(true))
+        p.at += 8
+    } else if c == 102 && says(word, "false") {
+        store(to, truth(false))
+        p.at += 10
+    } else if c == 110 && says(word, "null") { p.at += 8 } else { m.discord(mut p, "unexpected token") }
+}
+
+/// Whether a text starts with a word, letter for letter.
+@overflow(wrap)
+priv fn says(t: marrow.Vein, word: str) -> bool needs { std.Unsafe } { t.len >= word.len() * 2 && marrow.is(t.window(0, word.len() * 2), word) }
+
+@overflow(wrap)
+pub fn Psalm.digits(mut p: Psalm) -> bool needs { std.Unsafe } {
+    let some = false
+    while p.peek() >= 48 && p.peek() <= 57 {
+        p.at += 2
+        some = true
+    }
+    some
+}
+
+@overflow(wrap)
+pub fn Machine.sing_number(mut m: Machine, mut p: Psalm) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let from = p.at
+    let fine = true
+    if p.peek() == 45 { p.at += 2 }
+    if p.peek() == 48 { p.at += 2 } else if !p.digits() {
+        m.discord(mut p, "invalid number")
+        return nothing()
+    }
+    if p.peek() == 46 {
+        fine = false
+        p.at += 2
+        if !p.digits() {
+            m.discord(mut p, "invalid number fraction")
+            return nothing()
+        }
+    }
+    if p.peek() == 101 || p.peek() == 69 {
+        fine = false
+        p.at += 2
+        if p.peek() == 43 || p.peek() == 45 { p.at += 2 }
+        if !p.digits() {
+            m.discord(mut p, "invalid number exponent")
+            return nothing()
+        }
+    }
+    let t = p.t.window(from, p.at - from)
+    let n: i64 = 0
+    if fine && read_int(t, 10, mut n) { return whole(n) }
+    let x: f64 = 0.0
+    if read_real(t, mut x) && std.f64.is_finite(x) { return real(x) }
+    m.discord(mut p, "number out of range")
+    nothing()
+}
+
+/// The four digits of `\u0041`.
+@overflow(wrap)
+pub fn Machine.sing_hex(mut m: Machine, mut p: Psalm) -> u16 needs { marrow.Win, std.Unsafe } {
+    if p.at + 8 > p.t.len {
+        m.discord(mut p, "incomplete unicode escape")
+        return 0
+    }
+    let v: u16 = 0
+    for i in 0..4u64 {
+        let c = p.t.get16(p.at + i * 2)
+        let d = if c >= 48 && c <= 57 { c - 48 } else if (c | 32) >= 97 && (c | 32) <= 102 { (c | 32) - 87 } else { 99 }
+        if d == 99 {
+            m.discord(mut p, "invalid hex digit in unicode escape")
+            return 0
+        }
+        v = v << 4 | d
+    }
+    p.at += 8
+    v
+}
+
+@overflow(wrap)
+pub fn Machine.sing_text(mut m: Machine, mut p: Psalm) -> Val needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    p.at += 2
+    while !p.wrong {
+        if p.at >= p.t.len {
+            m.discord(mut p, "unterminated string")
+            break
+        }
+        let c = p.t.get16(p.at)
+        if c == 34 {
+            p.at += 2
+            let v = m.den.text(m.ink.window(from, m.ink.len - from))
+            m.ink.len = from
+            return v
+        }
+        if c < 32 {
+            m.discord(mut p, "unescaped control character in string")
+            break
+        }
+        p.at += 2
+        if c != 92 {
+            m.ink.ink(c)
+            continue
+        }
+        if p.at >= p.t.len {
+            m.discord(mut p, "unterminated escape")
+            break
+        }
+        let e = p.t.get16(p.at)
+        p.at += 2
+        if e == 117 {
+            let a = m.sing_hex(mut p)
+            if (a & 0xFC00) == 0xD800 && !p.wrong {
+                if p.peek() != 92 || p.at + 2 >= p.t.len || p.t.get16(p.at + 2) != 117 {
+                    m.discord(mut p, "unpaired high surrogate")
+                    break
+                }
+                p.at += 4
+                let b = m.sing_hex(mut p)
+                if (b & 0xFC00) != 0xDC00 { m.discord(mut p, "invalid low surrogate") }
+                m.ink.ink(a)
+                m.ink.ink(b)
+            } else if (a & 0xFC00) == 0xDC00 { m.discord(mut p, "unpaired low surrogate") } else { m.ink.ink(a) }
+        } else if e == 110 { m.ink.ink(10) } else if e == 116 { m.ink.ink(9) } else if e == 114 { m.ink.ink(13) } else if e == 98 { m.ink.ink(8) } else if e == 102 { m.ink.ink(12) } else if e == 34 || e == 92 || e == 47 { m.ink.ink(e) } else { m.discord(mut p, "invalid escape sequence") }
+    }
+    m.ink.len = from
+    nothing()
+}

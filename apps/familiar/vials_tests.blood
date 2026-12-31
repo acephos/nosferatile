@@ -1,0 +1,233 @@
+namespace familiar
+
+const SUM: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+priv fn on_show(w: Wares, text: str, which: u32, want: str) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    let view = marrow.Vein.open(65_536)
+    w.choose(wide(text), which, mut view)
+    let v = marrow.Vein.open(65_536)
+    for i in 0..view.len / 8 {
+        if i > 0 { v.ink(32) }
+        v.append(w.text(view.get64(i * 8), W_FILE))
+    }
+    let ok = v.len == want.len() * 2 && (v.len == 0 || marrow.is(v, want))
+    if !ok {
+        v.write("|\n")
+        v.spill(-12)
+    }
+    ok
+}
+
+test "the shelves of the mod store" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let w = Wares.new()
+        w.read_mods(bytes("# file|name|what|who\n\nmoon.rhai | Moon | Shows the moon | Ann\r\n../bad.rhai|Bad|x|y\nnoname.txt||x|y\nz-tool.txt|Tool\nweek.rhai|Week|Counts weeks|Bob | Co\nbad name.txt|x|y|z\n.rhai|x|y|z"))
+        assert w.count() == 3
+        assert marrow.is(w.text(0, W_NAME), "Moon") && marrow.is(w.text(0, W_AUTHOR), "Ann") && marrow.is(w.text(0, W_ABOUT), "Shows the moon")
+        assert w.text(1, W_ABOUT).len == 0 && marrow.is(w.text(2, W_AUTHOR), "Bob | Co")
+        w.read_signed(bytes("winrust-mods 2\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa week.rhai\n"))
+        assert (w.flags(2) & CHECKED) == 0
+        w.read_signed(bytes("winrust-mods 1\nAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  week.rhai\naaaa moon.rhai\n"))
+        assert (w.flags(2) & CHECKED) != 0 && (w.flags(0) & CHECKED) == 0 && w.text(2, W_SUM).len == 128
+        // Checked ones first; the others as they are listed.
+        assert on_show(w, "", ALL_WARES, "week.rhai moon.rhai z-tool.txt")
+        assert on_show(w, " MOON ", ALL_WARES, "moon.rhai")
+        assert on_show(w, "bob", ALL_WARES, "week.rhai")
+        assert on_show(w, "", ONLY_CHECKED, "week.rhai")
+        assert on_show(w, "", ONLY_INSTALLED, "")
+        w.start(BY_HAND | INSTALLED)
+        w.say(W_FILE, wide("my-own.txt"))
+        w.say(W_NAME, wide("an own one"))
+        w.flag(1, INSTALLED, true)
+        w.flag(0, INSTALLED, true)
+        assert on_show(w, "", ALL_WARES, "week.rhai moon.rhai z-tool.txt")
+        assert on_show(w, "", ONLY_INSTALLED, "my-own.txt moon.rhai z-tool.txt")
+        assert on_show(w, "my-o", ONLY_INSTALLED, "my-own.txt")
+        w.close()
+    }
+}
+
+test "names that may be used" {
+    provide { std.Unsafe, marrow.Win } {
+        for good in ["a.txt", "My_mod-2.rhai"] { assert mod_name(wide(good)) }
+        for bad in ["a.exe", ".txt", "a b.txt", "a.b.txt", "..\\a.txt", "a/b.rhai", "", "txt"] { assert !mod_name(wide(bad)) }
+        for good in ["DeskGrid", "My App 1.2", "con_sole", "a"] { assert app_name(wide(good)) }
+        for bad in ["", "..", "App.", "a/b", "a\\b", "NUL", "con.txt", "Com1 .x", "a:b"] { assert !app_name(wide(bad)) }
+    }
+}
+
+priv fn inner(name: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let ok = write_inner_path(wide(name), mut v)
+    if want.len() == 0 { !ok } else { ok && marrow.is(v, want) }
+}
+
+test "paths in an archive stay in their folder" {
+    provide { std.Unsafe, marrow.Win } {
+        assert inner("a.txt", "a.txt") && inner("a/b/c.txt", "a\\b\\c.txt") && inner("a\\b", "a\\b") && inner("a/", "a") && inner("./a", "a")
+        for bad in ["../a", "a/../../b", "/a", "C:\\a", "C:a", "a/b:stream", "\\\\host\\share", "", "a//b", "a/nul", "a./b", "a /b"] { assert inner(bad, "") }
+    }
+}
+
+priv fn charter(text: str, good: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    let w = Wares.new()
+    let f = Flock.new()
+    let ok = read_charter(bytes(text), mut w, mut f) == good
+    let v = wide(text)
+    if !ok { v.spill(-12) }
+    ok
+}
+
+const HEAD: str = "name = \"Pet\"\ndescription = \"A cat\"\ncategory = \"fun\"\nversion = \"1\"\nicon = \"i.png\"\nsha256 = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n"
+
+priv fn extended(more: str, good: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = bytes(HEAD)
+    litany.scrawl(mut v, more)
+    let w = Wares.new()
+    let f = Flock.new()
+    let ok = read_charter(v, mut w, mut f) == good
+    let said = wide(more)
+    if !ok { said.spill(-12) }
+    ok
+}
+
+test "what an app says about itself" {
+    provide { std.Unsafe, marrow.Win, litany.Choir } {
+        let w = Wares.new()
+        let f = Flock.new()
+        let v = bytes(HEAD)
+        litany.scrawl(mut v, "# more\nother = 5\n  download =  \"https://x.org/a/pet.zip\"\nscreenshots = [\"1.png\", \"2.png\"]\nvideo = \"https://y.org\"\npermissions = [ \"a, b\" , \"say \\\"hi\\\"\\n\\q\",]\n")
+        assert read_charter(v, mut w, mut f)
+        assert marrow.is(w.text(0, W_NAME), "Pet") && marrow.is(w.text(0, W_FILE), "https://x.org/a/pet.zip") && marrow.is(last_part(w.text(0, W_FILE)), "pet.zip")
+        assert f.count() == 2 && marrow.is(f.name(0), "a, b") && marrow.is(f.name(1), "say \"hi\"\n\\q")
+        let said = marrow.Vein.open(65_536)
+        let words = litany.Litany.of(0)
+        write_claims(words, f, mut said)
+        assert marrow.is(said, "a, b, say \"hi\" \\q")
+        said.len = 0
+        let many = Flock.new()
+        write_claims(words, many, mut said)
+        assert marrow.is(said, "none declared")
+        said.len = 0
+        for _ in 0..14u32 { many.join(wide("0123456789012345678901234567890123456789x"), 0) }
+        write_claims(words, many, mut said)
+        assert marrow.ends(said, "(+2)") && said.len == (12 * 41 + 11 * 2 + 8) * 2
+        assert extended("download = \"https://x.org/a\"", true)
+        assert extended("download = \"http://x.org/a\"", false)
+        assert extended("", false)
+        assert extended("download = \"https://x.org/a\"\nvideo = \"http://y\"", false)
+        assert extended("download = \"https://x.org/a\"\npermissions = [\"\"]", false)
+        assert extended("download = \"https://x.org/a\"\npermissions = \"x\"", false)
+        assert extended("download = \"https://x.org/a\"\nscreenshots = []", true)
+        assert extended("download = \"https://x.org/a\"\nnonsense", false)
+        assert extended("download = \"https://x.org/a\"\ncategory = \"Money\"", false)
+        assert extended("download = \"https://x.org/a\"\nicon = \" \"", false)
+        assert extended("download = \"https://x.org/a\"\nsha256 = \"aa\"", false)
+        assert extended("download = \"https://x.org/a\"\nname = Pet", false)
+        assert charter("download = \"https://x.org/a\"", false)
+    }
+}
+
+test "the list of apps and what is forbidden" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let w = Wares.new()
+        w.read_apps(bytes("# x\nd.zip | c1 | aa | Desk | Apps | Kim | kim/desk\ne.exe|c2|bb|Old|Fun|Lee\nshort | line\n"))
+        assert w.count() == 2 && marrow.is(w.text(0, W_REPO), "kim/desk") && w.text(1, W_REPO).len == 0 && marrow.is(w.text(0, W_ABOUT), "Apps") && marrow.is(w.text(1, W_SUM), "bb")
+        assert on_show(w, "fun", ALL_WARES, "e.exe")
+        let list = bytes("# no\nc1 aa\nc2 | BB\nc3\n")
+        assert denied(list, wide("c1"), wide("AA")) && denied(list, wide("c2"), wide("bb"))
+        assert !denied(list, wide("c1"), wide("bb")) && !denied(list, wide("C1"), wide("aa")) && !denied(list, wide("c3"), wide(""))
+    }
+}
+
+test "a report's address" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(65_536)
+        let text = wide("a B~1&=?\n%")
+        text.ink(0xE9)
+        write_encoded(text, mut v)
+        assert marrow.is(v, "a+B~1%26%3D%3F%0A%25%C3%A9")
+        v.len = 0
+        write_report("Bug", wide("T"), wide("it broke"), wide("v1"), 26_200, mut v)
+        assert marrow.is(v, "https://github.com/HuhDept/WinRust/issues/new?title=T&body=Type%3A+Bug%0A%0Ait+broke%0A%0A---%0AWinRust%3A+v1%0AWindows+build%3A+26200%0A")
+    }
+}
+
+/// Adds a file to an archive, and to its list of contents.
+priv fn pack(mut zip: marrow.Vein, mut list: marrow.Vein, name: str, how: u16, full: u32, bytes_: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = zip.len
+    let h = zip.grow(30)
+    for i in 0..30u64 { zip.put8(h + i, 0) }
+    zip.put16(h, 0x4B50)
+    zip.put16(h + 2, 0x0403)
+    zip.put16(h + 26, name.len().to_u16())
+    litany.scrawl(mut zip, name)
+    litany.engrave(mut zip, bytes_)
+    let c = list.grow(46)
+    for i in 0..46u64 { list.put8(c + i, 0) }
+    list.put16(c, 0x4B50)
+    list.put16(c + 2, 0x0201)
+    list.put16(c + 10, how)
+    list.put16(c + 20, bytes_.len.to_u16())
+    list.put16(c + 24, full.to_u16())
+    list.put16(c + 28, name.len().to_u16())
+    list.put16(c + 42, at.to_u16())
+    litany.scrawl(mut list, name)
+}
+
+priv fn holds_file(folder: marrow.Vein, name: str, want: str) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(131_072)
+    p.append(folder)
+    p.write(name)
+    let v = litany.read_whole(p)
+    if want.len() == 0 { v.base == 0 } else { v.base != 0 && exactly(v, want) }
+}
+
+test "an app is installed whole or not at all" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, Servants, Limbs, Hands } {
+        let was = litany.whereabouts("LOCALAPPDATA")
+        let temp = litany.whereabouts("TEMP")
+        temp.write("\\nosferatile-berth-test")
+        let _ = Limbs.set_env(wide("LOCALAPPDATA").sealed(), temp.sealed())
+        let _ = marrow.Win.make_folder(temp.sealed(), .None)
+        let why = marrow.Vein.open(65_536)
+        let zip = marrow.Vein.open(65_536)
+        let list = marrow.Vein.open(65_536)
+        pack(mut zip, mut list, "pet.txt", 0, 3, bytes("one"))
+        pack(mut zip, mut list, "in/", 0, 0, marrow.Vein.over(zip.base, 0))
+        let squeezed = marrow.Vein.open(256)
+        for b in [0xCBu8, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00] {
+            let at = squeezed.grow(1)
+            squeezed.put8(at, b)
+        }
+        pack(mut zip, mut list, "in/deep/word.txt", 8, 5, squeezed)
+        pack(mut zip, mut list, "../evil.txt", 0, 4, bytes("evil"))
+        let start = zip.len
+        litany.engrave(mut zip, list)
+        let e = zip.grow(22)
+        for i in 0..22u64 { zip.put8(e + i, 0) }
+        zip.put16(e, 0x4B50)
+        zip.put16(e + 2, 0x0605)
+        zip.put16(e + 10, 4)
+        zip.put16(e + 16, start.to_u16())
+        let _ = zip.grow(16)
+        zip.len -= 16
+        let name = wide("My Pet")
+        house(name, wide("https://x.org/pet.zip"), zip, bytes("name = \"My Pet\""), mut why)
+        if why.len > 0 { why.spill(-12) }
+        assert why.len == 0
+        let home = berth(name, "")
+        assert holds_file(home, "\\pet.txt", "one") && holds_file(home, "\\in\\deep\\word.txt", "hello") && holds_file(home, "\\winrust.toml", "name = \"My Pet\"") && holds_file(home, "\\..\\evil.txt", "") && holds_file(temp, "\\evil.txt", "")
+        // A broken one leaves the first where it is.
+        let broken = bytes("PK is not enough")
+        house(name, wide("https://x.org/pet.zip"), broken, bytes(""), mut why)
+        assert marrow.is(why, "invalid Zip archive") && holds_file(home, "\\pet.txt", "one")
+        // A program without an archive takes its place, and nothing of the one before stays.
+        why.len = 0
+        house(name, wide("https://x.org/get/pet.exe"), bytes("MZ"), bytes("x"), mut why)
+        assert why.len == 0 && holds_file(home, "\\pet.exe", "MZ") && holds_file(home, "\\pet.txt", "")
+        assert raze_folder(home, mut why) && marrow.Win.attributes(home.sealed()) == std.u32.MAX
+        assert raze_folder(temp, mut why) && marrow.Win.attributes(temp.sealed()) == std.u32.MAX
+        let _ = Limbs.set_env(wide("LOCALAPPDATA").sealed(), was.sealed())
+    }
+}

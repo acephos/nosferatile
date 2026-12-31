@@ -1,0 +1,243 @@
+/// Asks the search services: one for each drive, all at once, and takes their answers in best first.
+namespace ichor
+
+pub extern service Leash {
+    fn wait_free(name: Option<marrow.Addr>, ms: u32) -> i32 = "WaitNamedPipeW"
+    fn drives() -> u32 = "GetLogicalDrives"
+    fn owner(what: u64, kind: i32, want: u32, mut sid: u64, group: u64, dacl: u64, sacl: u64, mut all: u64) -> u32 = "GetSecurityInfo"
+    fn known(sid: u64, kind: i32) -> i32 = "IsWellKnownSid"
+    fn drop(x: u64) -> u64 = "LocalFree"
+}
+
+/// An answer in a pack: its pipe, where its next hit is, where it ends, and how many hits there are in all.
+priv const CALL: u64 = 32
+priv const DRIVES: u64 = 26
+priv const NOTHING: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+/// The name of a drive's pipe.
+@overflow(wrap)
+pub fn pipe_name(drive: u8) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let name = marrow.Vein.open(256)
+    name.write("\\\\.\\pipe\\bloodhound-")
+    name.ink(drive.to_u16())
+    name
+}
+
+/// Opens a service's pipe. 0 when there is none, or when it isn't a service's: anybody can make a pipe by this name,
+/// but only one with an administrator's rights can give it to Windows or to the administrators.
+@overflow(wrap)
+priv fn catch(name: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, Leash } {
+    let pipe = NOTHING
+    for _ in 0..20u32 {
+        // Lets the service know who asks, but not act in our name.
+        pipe = marrow.Win.create_file(name.sealed(), 0xC000_0000, 0, .None, 3, 0x0011_0000, 0)
+        if pipe != NOTHING || marrow.Win.last_error() != 231 { break }
+        let _ = Leash.wait_free(name.sealed(), 2000)
+    }
+    if pipe == NOTHING { return 0 }
+    let sid: u64 = 0
+    let all: u64 = 0
+    let ok = Leash.owner(pipe, 6, 1, mut sid, 0, 0, 0, mut all) == 0 && (Leash.known(sid, 22) != 0 || Leash.known(sid, 26) != 0)
+    if all != 0 { let _ = Leash.drop(all) }
+    if ok { return pipe }
+    let _ = marrow.Win.close(pipe)
+    0
+}
+
+/// Sends the question to a drive's service. 0 when there is none.
+@overflow(wrap)
+pub fn call(drive: u8, line: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, Leash } {
+    let name = pipe_name(drive)
+    let pipe = catch(name)
+    name.close()
+    if pipe == 0 { return 0 }
+    let message = marrow.Vein.open(line.len + 64)
+    let _ = message.grow(8)
+    message.put64(0, line.len)
+    message.append(line)
+    let sent: u32 = 0
+    let ok = marrow.Win.write_file(marrow.addr(pipe), marrow.addr(message.base), message.len.to_u32(), mut sent, .None) != 0
+    message.close()
+    if ok { return pipe }
+    let _ = marrow.Win.close(pipe)
+    0
+}
+
+/// Reads the whole answer. Empty when the service gave up.
+@overflow(wrap)
+pub fn listen(pipe: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(1_073_741_824)
+    let _ = v.grow(65_536)
+    let have: u64 = 0
+    while have < 8 || have < v.get64(0) {
+        if v.len < have + 65_536 { let _ = v.grow(have + 65_536 - v.len) }
+        let got: u32 = 0
+        if marrow.Win.read_some(marrow.addr(pipe), marrow.addr(v.base + have), 65_536, mut got, .None) == 0 || got == 0 { break }
+        have += got.to_u64()
+        if have >= 8 && v.get64(0) > 1_000_000_000 { break }
+    }
+    let _ = marrow.Win.close(pipe)
+    v.len = if have >= 16 && have == v.get64(0) { have } else { 0 }
+    v
+}
+
+/// Asks every drive's service. The question's first line is the search, and each further line something to leave out.
+/// Where there is only WinRust's own service, that one is asked.
+@overflow(wrap)
+pub fn unleash(question: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Leash } {
+    let pack = marrow.Vein.open(4096)
+    let _ = pack.grow(DRIVES * CALL)
+    let there = Leash.drives()
+    for i in 0..DRIVES { if (there >> i.to_u32() & 1) != 0 { pack.put64(i * CALL, call((65 + i).to_u8(), question)) } }
+    // All are at work by now. What the other kind of service says is put in the same form.
+    for i in 0..DRIVES {
+        let pipe = pack.get64(i * CALL)
+        let reply = marrow.Vein.over(0, 0)
+        if pipe != 0 { reply = listen(pipe) } else if (there >> i.to_u32() & 1) != 0 { reply = elder((65 + i).to_u8(), question) }
+        if reply.len >= 16 { admit(pack, i, reply) }
+    }
+    pack
+}
+
+/// Puts a drive's answer into the pack.
+@overflow(wrap)
+pub fn admit(pack: marrow.Vein, i: u64, reply: marrow.Vein) needs { std.Unsafe } {
+    pack.put64(i * CALL, reply.base)
+    pack.put64(i * CALL + 8, reply.base + 16)
+    pack.put64(i * CALL + 16, reply.base + reply.len)
+    pack.put64(i * CALL + 24, reply.get64(8))
+}
+
+/// How many hits there are in all.
+@overflow(wrap)
+pub fn catch_of(pack: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let total: u64 = 0
+    for i in 0..DRIVES { total += pack.get64(i * CALL + 24) }
+    total
+}
+
+/// Takes out the best path there still is. Empty at the end.
+@overflow(wrap)
+pub fn pluck(pack: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let best = NOTHING
+    let which: u64 = 0
+    for i in 0..DRIVES {
+        let at = pack.get64(i * CALL + 8)
+        if at < pack.get64(i * CALL + 16) {
+            let key = marrow.Vein.over(at, 16).get64(0)
+            if key < best {
+                best = key
+                which = i
+            }
+        }
+    }
+    if best == NOTHING { return marrow.Vein.over(pack.base, 0) }
+    let at = pack.get64(which * CALL + 8)
+    let len = marrow.Vein.over(at, 16).get64(8)
+    pack.put64(which * CALL + 8, at + (16 + len + 7) / 8 * 8)
+    marrow.Vein.over(at + 16, len)
+}
+
+/// Hands the pack and its answers back.
+@overflow(wrap)
+pub fn kennel(pack: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for i in 0..DRIVES { if pack.get64(i * CALL) != 0 { marrow.Vein.over(pack.get64(i * CALL), 0).close() } }
+    pack.close()
+}
+
+/// Asks WinRust's own service for a drive. It speaks UTF-8, and only says what the paths are.
+@overflow(wrap)
+priv fn elder(drive: u8, question: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Leash } {
+    let none = marrow.Vein.over(0, 0)
+    let name = marrow.Vein.open(256)
+    name.write("\\\\.\\pipe\\rs-search-")
+    name.ink(drive.to_u16())
+    let pipe = catch(name)
+    name.close()
+    if pipe == 0 { return none }
+    let asked = marrow.Vein.open(question.len * 2 + 1024)
+    let at: u64 = 0
+    let first = true
+    while at < question.len {
+        let end = at
+        while end < question.len && question.get16(end) != 10 { end += 2 }
+        let line = question.window(at, end - at)
+        at = end + 2
+        // What to leave out always starts with a drive or a backslash there, which no name can.
+        if !first {
+            if line.len == 0 || line.get16(0) == 35 { continue }
+            asked.ink(10)
+            if !(line.len >= 4 && line.get16(2) == 58) && line.get16(0) != 92 && line.get16(0) != 47 { asked.ink(92) }
+        }
+        let i: u64 = 0
+        while i < line.len {
+            let c = line.get16(i)
+            asked.ink(if !first && c == 47 { 92 } else { c })
+            i += 2
+        }
+        first = false
+    }
+    let bytes = marrow.Vein.open(8192)
+    let _ = bytes.grow(4096)
+    let n = marrow.Win.to_utf8(65001, 0, marrow.addr(asked.base), (asked.len / 2).to_i32(), marrow.addr(bytes.base), 4096, .None, .None)
+    asked.close()
+    let got: u32 = 0
+    let said = marrow.Vein.open(16_777_216)
+    if n > 0 && marrow.Win.write_file(marrow.addr(pipe), marrow.addr(bytes.base), n.to_u32(), mut got, .None) != 0 {
+        while said.len < 16_000_000 {
+            let to = said.grow(65_536)
+            got = 0
+            let ok = marrow.Win.read_some(marrow.addr(pipe), marrow.addr(said.base + to), 65_536, mut got, .None)
+            said.len = to + got.to_u64()
+            if ok == 0 || got == 0 { break }
+        }
+    }
+    bytes.close()
+    let _ = marrow.Win.close(pipe)
+    let out = marrow.Vein.open(said.len * 2 + 65_536)
+    let _ = out.grow(16)
+    let count: u64 = 0
+    at = 0
+    while at < said.len {
+        let end = at
+        while end < said.len && said.get8(end) != 10 { end += 1 }
+        let line = said.window(at, end - at)
+        at = end + 1
+        // `... 12 more` says how many were left out. A path starts with its drive.
+        if line.len > 4 && line.get8(0) == 46 {
+            let more: u64 = 0
+            for i in 4..line.len {
+                let c = line.get8(i)
+                if c < 48 || c > 57 { break }
+                more = more * 10 + (c - 48).to_u64()
+            }
+            count += more
+            continue
+        }
+        if line.len < 4 || line.get8(1) != 58 { continue }
+        let to = out.grow(16)
+        litany.widen(line, mut out)
+        let path = out.window(to + 16, out.len - to - 16)
+        out.put64(to, worth(path) << 32 | count)
+        out.put64(to + 8, path.len)
+        while out.len % 8 != 0 { out.ink(0) }
+        count += 1
+    }
+    said.close()
+    out.put64(0, out.len)
+    out.put64(8, count)
+    out
+}
+
+/// What kind of file it is, best first: Start menu entries, other shortcuts, programs, all else. Copies that Windows
+/// keeps for itself come after the others of their kind.
+@overflow(wrap)
+priv fn worth(path: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let old = marrow.holds(path, "\\windows\\recent\\")
+    let kind: u64 = 3
+    if marrow.ends(path, ".lnk") {
+        if marrow.holds(path, "\\start menu\\programs\\") && !marrow.holds(path, "\\start menu\\programs\\startup\\") { kind = 0 } else if !old { kind = 1 }
+    } else if marrow.ends(path, ".exe|.bat|.cmd|.url") && !old { kind = 2 }
+    let attic = old || marrow.holds(path, "\\winsxs\\|\\windowsapps\\|\\windows\\prefetch\\|\\crashdumps\\|\\wer\\reportarchive\\")
+    kind * 2 + (if attic { 1 } else { 0 })
+}

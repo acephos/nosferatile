@@ -1,0 +1,42 @@
+/// The same program let loose on a made-up folder instead of a drive: `rehearsal FOLDER [options]`.
+/// For testing only: `tools\rehearse.ps1` builds it, `build.ps1` doesn't.
+namespace leech
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, Organ, litany.Choir } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let folder = marrow.next_word(line, mut at)
+        let base = marrow.Vein.open(65_536)
+        base.write("\\\\?\\")
+        base.append(folder)
+        let out = marrow.Vein.open(4_294_967_296)
+        // `options` skips the first word, which is the program's own name.
+        let rest = marrow.Vein.open(65_536)
+        rest.write("x")
+        rest.append(line.window(at, line.len - at))
+        match options(rest) {
+            .None => 2
+            .Some(o) => run(o, Stage { base, letter: o.drive, home: beside(base), downloads: inside(base), live: false, walk: true, words: litany.Litany.open() }, mut out)
+        }
+    }
+}
+
+/// The log and the list land next to the folder, not in it.
+@overflow(wrap)
+priv fn beside(base: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(65_536)
+    path.append(base)
+    while path.len > 0 && path.get16(path.len - 2) != 92 { path.len -= 2 }
+    path
+}
+
+@overflow(wrap)
+priv fn inside(base: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(65_536)
+    path.append(base)
+    path.write("\\Downloads")
+    path
+}

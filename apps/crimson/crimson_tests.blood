@@ -1,0 +1,129 @@
+namespace crimson
+
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    litany.scrawl(mut v, s)
+    v
+}
+
+test "what the settings say" {
+    provide { std.Unsafe, marrow.Win } {
+        let c = read_creed(bytes("volume=50\nspeed=100\nfit=1\npause=1\nvideo=C:\\a = b.mp4\nmonitor=\\\\?\\DISPLAY#A\tC:\\c.mp4\nmonitor=B\t\nmonitor=broken\n"))
+        assert c.volume == 50 && c.speed == 100 && c.fit && c.pause && c.lives()
+        assert is(c.video_for(bytes("\\\\?\\display#a")), "C:\\c.mp4") && is(c.video_for(bytes("other")), "C:\\a = b.mp4")
+        // Nothing at all on this one. And what isn't finished says nothing.
+        assert c.video_for(bytes("B")).len == 0 && is(c.video_for(bytes("broken")), "C:\\a = b.mp4")
+        let d = read_creed(bytes("volume=900\r\nspeed=x\r\nVideo=C:\\a\r\npause=no\r\nnonsense\r\n"))
+        assert d.volume == 100 && d.speed == 100 && !d.fit && !d.pause && !d.lives()
+        assert read_creed(bytes("speed=1")).speed == 25 && read_creed(bytes("speed=+4000000000")).speed == 200 && read_creed(bytes("speed=99999999999")).speed == 100 && read_creed(bytes("volume=+")).volume == 0
+        let none = read_creed(marrow.Vein.over(0, 0))
+        assert none.volume == 0 && none.speed == 100 && !none.fit && none.pause && !none.lives()
+        // One screen alone.
+        assert read_creed(bytes("monitor=A\tC:\\c.mp4")).lives() && !read_creed(bytes("monitor=A\t")).lives()
+        // Not a text: as if there were nothing.
+        let odd = bytes("video=C:\\a\n")
+        odd.put8(8, 0xFF)
+        assert !read_creed(odd).lives()
+    }
+}
+
+test "the crop keeps the middle" {
+    let wide = crop(400, 100, 16, 9)
+    assert wide.x == 111 && wide.y == 0 && wide.r == 288 && wide.d == 100
+    let tall = crop(100, 400, 100, 100)
+    assert tall.x == 0 && tall.y == 150 && tall.r == 100 && tall.d == 250
+    let same = crop(1920, 1080, 2560, 1440)
+    assert same.x == 0 && same.y == 0 && same.r == 1920 && same.d == 1080 && crop(10, 10, 0, 0).r == 10
+}
+
+test "only a window over the whole screen hides it" {
+    let screen = Pane { x: 0, y: 0, r: 1920, d: 1080 }
+    assert screen.covers(screen) && Pane { x: -8, y: -8, r: 1928, d: 1088 }.covers(screen)
+    assert !Pane { x: 0, y: 0, r: 1920, d: 1032 }.covers(screen) && !Pane { x: 1920, y: 0, r: 3840, d: 1080 }.covers(screen)
+}
+
+test "the screens of this PC" {
+    provide { std.Unsafe, marrow.Win, Altar } {
+        let v = marrow.Vein.open(MOST_REALMS * REALM)
+        list_realms(mut v)
+        list_realms(mut v)
+        assert v.len % REALM == 0
+        for i in 0..v.len / REALM {
+            let p = pane_at(v, i * REALM)
+            assert p.r > p.x && p.d > p.y
+        }
+    }
+}
+
+test "marks tell texts apart" {
+    provide { std.Unsafe, marrow.Win } {
+        assert blend(blend(SEED, bytes("ab")), bytes("c")) != blend(blend(SEED, bytes("a")), bytes("bc")) && blend(SEED, bytes("a")) == blend(SEED, bytes("a")) && blend(SEED, bytes("")) != SEED
+    }
+}
+
+/// Judges one player, or two when `b` isn't 99, and returns who stays, a bit for each.
+priv fn verdict(mut g: marrow.Vein, a: u32, b: u32, dry: bool) -> u32 needs { marrow.Win, std.Unsafe } {
+    let v = moods(a, b)
+    judge(mut g, v, dry)
+    stays(v)
+}
+
+priv fn moods(a: u32, b: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(64)
+    let _ = v.grow(if b == 99 { 16 } else { 32 })
+    v.put64(0, 1)
+    v.put32(8, a)
+    if b != 99 {
+        v.put64(16, 2)
+        v.put32(24, b)
+    }
+    v
+}
+
+priv fn stays(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let out: u32 = 0
+    for i in 0..v.len / 16 { if (v.get32(i * 16 + 8) & STAYS) != 0 { out |= 1u32 << i.to_u32() } }
+    out
+}
+
+test "a lost device takes its players along, and a new one gets the rest" {
+    provide { std.Unsafe, marrow.Win } {
+        let g = marrow.Vein.open(4096)
+        assert verdict(mut g, SHARED, 0, true) == 2
+        let v = moods(0, 0)
+        welcome(g, v)
+        assert stays(v) == 0
+        // One that would not play on it stays as it is.
+        assert verdict(mut g, FAILED | SHARED | CHOKED, 99, false) == 0
+        let w = moods(0, 0)
+        welcome(g, w)
+        assert stays(w) == 1
+    }
+}
+
+test "a grudge lasts for a while, and twice as long the next time" {
+    provide { std.Unsafe, marrow.Win } {
+        let g = marrow.Vein.open(4096)
+        assert verdict(mut g, FAILED | SHARED | CHOKED, 99, false) == 0 && bears(g, 1) && !bears(g, 2)
+        for i in 1..FIRST { assert verdict(mut g, 0, 99, false) == 1 }
+        assert verdict(mut g, 0, 99, false) == 0 && !bears(g, 1)
+        let _ = verdict(mut g, FAILED | SHARED | CHOKED, 99, false)
+        for i in 1..2 * FIRST { assert verdict(mut g, 0, 99, false) == 1 }
+        assert verdict(mut g, 0, 99, false) == 0
+        // Not for ever.
+        for i in 0..12 { let _ = verdict(mut g, FAILED | SHARED | CHOKED, 99, false) }
+        for i in 1..MOST { assert verdict(mut g, 0, 99, false) == 1 }
+        assert verdict(mut g, 0, 99, false) == 0
+    }
+}
+
+test "a refusal is a grudge, a missing file is none" {
+    provide { std.Unsafe, marrow.Win } {
+        let g = marrow.Vein.open(4096)
+        assert verdict(mut g, FAILED | SHARED, 99, false) == 0 && !bears(g, 1)
+        begrudge(mut g, 1)
+        assert bears(g, 1)
+        // Its own device failed as well: back to the shared one.
+        assert verdict(mut g, FAILED | CHOKED, 99, false) == 0 && !bears(g, 1)
+    }
+}

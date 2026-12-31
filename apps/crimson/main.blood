@@ -1,0 +1,419 @@
+/// `crimson`: videos as the wallpaper. Follows what WinRust's settings write, and ends when nothing is chosen.
+namespace crimson
+
+// Messages to the thread: a player knows its video, the desktop changed, the screens did.
+priv const LOADED: u32 = 0x8001
+priv const STIRRED: u32 = 0x8002
+priv const SCREENS: u32 = 0x8003
+
+/// How much of `vessels` each takes.
+priv const HULL: u64 = 128
+/// Every so many ticks, half a minute, what failed gets another chance.
+priv const RETRY: u32 = 60
+/// And after so many, ten seconds, without anything to see, Windows gets back what it can have.
+priv const CALM: u32 = 20
+
+@derive(Copy)
+pub struct Rite {
+    pub path: marrow.Vein
+    /// When the file was written.
+    pub stamp: u64
+    pub creed: Creed
+    pub realms: marrow.Vein
+    pub vessels: marrow.Vein
+    pub grudges: marrow.Vein
+    pub shrine: Shrine
+    pub font: Font
+    pub ticks: u32
+    /// For how many of them all players have rested.
+    pub calm: u32
+    /// The windows there are, and how the players are.
+    pub crowd: marrow.Vein
+    pub moods: marrow.Vein
+}
+
+@overflow(wrap)
+priv fn Rite.count(b: Rite) -> u64 { b.vessels.len / HULL }
+@overflow(wrap)
+priv fn Rite.get(b: Rite, i: u64) -> Vessel needs { std.Unsafe } { std.ffi.Ptr.from_raw<Vessel>(b.vessels.base + i * HULL).read() }
+@overflow(wrap)
+priv fn Rite.set(b: Rite, i: u64, v: Vessel) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Vessel>(b.vessels.base + i * HULL).write(v) }
+
+/// Ends a player and closes the gap.
+@overflow(wrap)
+priv fn Rite.drop(mut b: Rite, i: u64) needs { std.Unsafe, Altar, Elixir } {
+    b.get(i).spill()
+    for k in i + 1..b.count() { b.set(k - 1, b.get(k)) }
+    b.vessels.len -= HULL
+}
+
+/// When the file was written, or 0 without one.
+@overflow(wrap)
+priv fn Rite.written(b: Rite) -> u64 needs { marrow.Win, std.Unsafe } {
+    let v = b.font.room.window(256, 40)
+    if marrow.Win.stat(b.path.sealed(), 0, marrow.addr(v.base)) == 0 { 0 } else { v.get64(20) }
+}
+
+@overflow(wrap)
+priv fn Rite.read(mut b: Rite) needs { marrow.Win, std.Unsafe } {
+    litany.furl(b.creed.all)
+    b.creed = read_creed(litany.read_whole(b.path))
+}
+
+@overflow(wrap)
+priv fn Rite.restack(mut b: Rite) needs { marrow.Win, std.Unsafe, Altar } {
+    if !b.shrine.raised || b.count() == 0 { return }
+    if b.shrine.icons == 0 || Altar.is_there(b.shrine.icons) == 0 { b.shrine.icons = find_kind(b.shrine.parent, 0, "SHELLDLL_DefView") }
+    let above = b.shrine.icons
+    // They stay where they are until there are icons again.
+    if above == 0 { return }
+    let moved = false
+    for i in 0..b.count() {
+        let h = b.get(i).window
+        if moved || Altar.near(above, 2) != h {
+            let _ = Altar.put(h, above, 0, 0, 0, 0, 0x13)
+            moved = true
+        }
+        above = h
+    }
+}
+
+/// Makes the players match the screens and what is chosen for them. Returns whether any came or went.
+@overflow(wrap)
+priv fn Rite.gather(mut b: Rite) -> bool needs { marrow.Win, std.Unsafe, Altar, Elixir } {
+    let changed = false
+    let i: u64 = 0
+    while i < b.count() {
+        let v = b.get(i)
+        if Altar.is_there(v.window) != 0 && b.wants(v.mark) { i += 1 } else {
+            b.drop(i)
+            changed = true
+        }
+    }
+    let sought = false
+    for r in 0..b.realms.len / REALM {
+        let video = b.creed.video_for(realm_name(b.realms, r))
+        if video.len == 0 { continue }
+        let screen = b.screen_mark(r)
+        let has = false
+        for k in 0..b.count() { if b.get(k).screen == screen { has = true } }
+        if has { continue }
+        if !sought {
+            b.shrine.seek()
+            b.shrine.attend()
+            sought = true
+        }
+        if b.shrine.parent == 0 { return changed }
+        let mark = blend(screen, video)
+        let keeper = if bears(b.grudges, mark) { 0 } else { b.font.keeper }
+        let v = b.font.vessel(b.shrine, pane_at(b.realms, r * REALM), video, keeper)
+        if v.window == 0 { continue }
+        if keeper != 0 && !v.shared { begrudge(mut b.grudges, mark) }
+        v.screen = screen
+        v.song = blend(SEED, video)
+        v.mark = mark
+        let _ = b.vessels.grow(HULL)
+        b.set(b.count() - 1, v)
+        changed = true
+    }
+    if b.count() == 0 {
+        b.shrine.raised = false
+        b.shrine.attend()
+        b.shrine.parent = 0
+    }
+    changed
+}
+
+/// Stands for a screen: its name and where it is.
+@overflow(wrap)
+priv fn Rite.screen_mark(b: Rite, r: u64) -> u64 needs { std.Unsafe } { blend(SEED, b.realms.window(r * REALM, REALM_NAME + b.realms.get32(r * REALM + 16).to_u64())) }
+
+/// Whether a screen is there that this video is chosen for.
+@overflow(wrap)
+priv fn Rite.wants(b: Rite, mark: u64) -> bool needs { std.Unsafe } {
+    for r in 0..b.realms.len / REALM {
+        let video = b.creed.video_for(realm_name(b.realms, r))
+        if video.len > 0 && blend(b.screen_mark(r), video) == mark { return true }
+    }
+    false
+}
+
+/// Whether a player is to be silent: it rests, or another one plays the same.
+@overflow(wrap)
+priv fn Rite.is_mute(b: Rite, i: u64) -> bool needs { std.Unsafe } {
+    let v = b.get(i)
+    if v.rests || b.creed.volume == 0 { return true }
+    for k in 0..i { if b.get(k).song == v.song && !b.get(k).rests { return true } }
+    false
+}
+
+@overflow(wrap)
+priv fn Rite.steer(b: Rite) needs { std.Unsafe, Altar, Elixir } {
+    for i in 0..b.count() {
+        let v = b.get(i)
+        v.mute = b.is_mute(i)
+        b.set(i, v)
+        b.font.steer(v, b.creed)
+    }
+}
+
+/// Whether a window can be seen, but for others in front of it.
+@overflow(wrap)
+priv fn is_open(h: u64) -> bool needs { Altar } {
+    // Windows keeps some out of sight, those on other desktops for one.
+    let cloaked: u32 = 0
+    if Altar.is_shown(h) == 0 || Altar.is_small(h) != 0 { return false }
+    let _ = Altar.dwm(h, 14, mut cloaked, 4)
+    cloaked == 0
+}
+
+@overflow(wrap)
+priv fn Rite.shade(b: Rite, by: Pane) needs { std.Unsafe } {
+    for i in 0..b.count() {
+        let v = b.get(i)
+        if !by.covers(v.at) { continue }
+        v.hidden = true
+        b.set(i, v)
+    }
+}
+
+/// Finds out which screens are covered. A window that fills its screen counts for all of it, even when it leaves room for a
+/// bar.
+@overflow(wrap)
+priv fn Rite.look(mut b: Rite) needs { marrow.Win, std.Unsafe, Altar } {
+    let room = b.font.room
+    b.crowd.len = 0
+    let _ = b.crowd.grow(8)
+    b.crowd.put64(0, 0)
+    let _ = Altar.each_window(Altar.each_at(), b.crowd.base)
+    for i in 1..b.crowd.get64(0) + 1 {
+        let h = marrow.Vein.over(b.crowd.base, 4096).get64(i * 8)
+        if !is_open(h) { continue }
+        room.put32(0, 40)
+        if Altar.screen_facts(Altar.screen_of(h, 2), marrow.addr(room.base)) != 0 { b.shade(pane_at(room, 4)) }
+    }
+    let h = Altar.front()
+    // The desktop itself is as large as all screens.
+    if h != 0 && is_open(h) && Altar.place(h, marrow.addr(room.base)) != 0 && !is_kind(h, "progman|workerw|shell_traywnd") { b.shade(pane_at(room, 0)) }
+}
+
+/// Whether WinRust's task manager is set to playing games.
+@overflow(wrap)
+priv fn plays() -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.unroll("ProgramData", "profile.txt")
+    let at: u64 = 0
+    let first = litany.trim(litany.piece(v, mut at, 10, 10))
+    let out = v.base != 0 && is(first, "game")
+    litany.furl(v)
+    out
+}
+
+/// Drops the players that are to be made anew: a drive may be back, or the graphics card.
+@overflow(wrap)
+priv fn Rite.mend(mut b: Rite) needs { marrow.Win, std.Unsafe, Altar, Elixir } {
+    let dry = b.font.is_dry()
+    b.feel()
+    judge(mut b.grudges, b.moods, dry)
+    b.sift()
+    if b.font.device != 0 && !dry { return }
+    b.font.fill()
+    if b.font.device == 0 { return }
+    b.feel()
+    welcome(b.grudges, b.moods)
+    b.sift()
+}
+
+@overflow(wrap)
+priv fn Rite.feel(mut b: Rite) needs { marrow.Win, std.Unsafe, Elixir } {
+    b.moods.len = 0
+    for i in 0..b.count() {
+        let at = b.moods.grow(16)
+        b.moods.put64(at, b.get(i).mark)
+        b.moods.put32(at + 8, b.font.feel(b.get(i)))
+    }
+}
+
+@overflow(wrap)
+priv fn Rite.sift(mut b: Rite) needs { std.Unsafe, Altar, Elixir } {
+    let i = b.count()
+    while i > 0 {
+        i -= 1
+        if (b.moods.get32(i * 16 + 8) & STAYS) == 0 { b.drop(i) }
+    }
+}
+
+/// Twice a second. `false` ends the program.
+@overflow(wrap)
+priv fn Rite.tick(mut b: Rite) -> bool needs { marrow.Win, std.Unsafe, Altar, Elixir, litany.Choir } {
+    let now = b.written()
+    let edited = now != b.stamp
+    if edited {
+        b.stamp = now
+        b.read()
+    }
+    if !b.creed.lives() { return false }
+    b.ticks += 1
+    if b.ticks % RETRY == 0 {
+        // Windows says when the screens change. This is in case it doesn't.
+        list_realms(mut b.realms)
+        b.mend()
+    }
+    if b.gather() || edited { b.steer() }
+    // Mostly nothing to do, and quick to find out.
+    b.restack()
+    for i in 0..b.count() {
+        let v = b.get(i)
+        v.hidden = false
+        b.set(i, v)
+    }
+    let game = b.creed.pause && plays()
+    if b.creed.pause && !game { b.look() }
+    b.calm += 1
+    for i in 0..b.count() {
+        let v = b.get(i)
+        v.rest(game || v.hidden)
+        if !v.rests { b.calm = 0 }
+        b.set(i, v)
+    }
+    // Whatever covers them, a game perhaps, can use the memory.
+    if b.calm == CALM { let _ = Altar.shrink(std.u64.MAX, std.u64.MAX, std.u64.MAX) }
+    // One that is covered hands the sound on.
+    for i in 0..b.count() {
+        let v = b.get(i)
+        v.hush(b.is_mute(i))
+        b.set(i, v)
+    }
+    true
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { Altar } {
+        if m == 0x7E { let _ = Altar.tell(Altar.thread(), SCREENS, 0, 0) }
+        Altar.usual(h, m, w, l)
+    }
+}
+
+/// Notes a window that fills its screen: how many there are stands first.
+@c_fn("nf_each")
+@overflow(wrap)
+pub fn nf_each(h: u64, at: u64) -> i32 {
+    provide { std.Unsafe, Altar } {
+        if Altar.is_large(h) == 0 { return 1 }
+        let v = marrow.Vein.over(at, 4096)
+        let n = v.get64(0) + 1
+        if n == 512 { return 0 }
+        v.put64(0, n)
+        v.put64(n * 8, h)
+        1
+    }
+}
+
+@c_fn("nf_ear")
+@overflow(wrap)
+pub fn nf_ear(hook: u64, event: u32, h: u64, object: i32, child: i32, thread: u32, when: u32) -> i32 {
+    provide { std.Unsafe, marrow.Win, Altar } {
+        if unsettles(event, object, h) { let _ = Altar.tell(Altar.thread(), STIRRED, 0, 0) }
+        0
+    }
+}
+
+/// Whether what the players talk to is one of these, too. It is only what it has to be.
+@c_fn("nf_ask")
+@overflow(wrap)
+pub fn nf_ask(me: u64, kind: u64, out: u64) -> i32 {
+    provide { std.Unsafe } {
+        let v = marrow.Vein.over(kind, 16)
+        let to = marrow.Vein.over(out, 8)
+        if (v.get64(0) == 0 && v.get64(8) == 0x4600_0000_0000_00C0) || (v.get64(0) == 0x42B5_E776_FEE7_C112 && v.get64(8) == 0xD52B_4E52_4800_BF9B) {
+            to.put64(0, me)
+            return 0
+        }
+        to.put64(0, 0)
+        0x8000_4002u32.to_i32()
+    }
+}
+
+/// It lives as long as the program: nobody has to count who uses it.
+@c_fn("nf_hold")
+@overflow(wrap)
+pub fn nf_hold(me: u64) -> u32 { 1 }
+
+/// Called by a player, on a thread of its own.
+@c_fn("nf_heed")
+@overflow(wrap)
+pub fn nf_heed(me: u64, event: u32, a: u64, b: u32) -> i32 {
+    provide { std.Unsafe, Altar } {
+        if event == 10 { let _ = Altar.tell(marrow.Vein.over(me, 16).get32(8), LOADED, 0, 0) }
+        0
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, Altar, Elixir, litany.Choir } {
+        let path = litany.whereabouts("APPDATA")
+        path.write("\\WinRust\\wallpaper.txt")
+        let room = marrow.Vein.open(4096)
+        let _ = room.grow(1024)
+        let b = Rite {
+            path, stamp: 0, creed: read_creed(marrow.Vein.over(0, 0)), realms: marrow.Vein.open(MOST_REALMS * REALM), vessels: marrow.Vein.open(MOST_REALMS * HULL),
+            grudges: marrow.Vein.open(1_048_576), shrine: Shrine.none(), font: Font { room, ear: 0, device: 0, keeper: 0 }, ticks: 0, calm: 0,
+            crowd: marrow.Vein.open(4096), moods: marrow.Vein.open(4096),
+        }
+        b.stamp = b.written()
+        b.read()
+        if !b.creed.lives() { return 0 }
+        // The original's: the two must not both play. One that runs follows the file by itself.
+        let v = marrow.Vein.open(128)
+        v.write("Local\\WinRustWallpaper")
+        let _ = Altar.lock(.None, 0, v.sealed())
+        if marrow.Win.last_error() == 183 { return 0 }
+        let _ = Altar.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
+        if Elixir.enter(0, 0) < 0 || Elixir.open(0x2_0070, 0) < 0 { return 1 }
+        v.len = 0
+        v.write("Crimson")
+        let class = room.window(512, 72)
+        class.put64(8, Altar.proc_at())
+        class.put64(24, Altar.module(.None))
+        // Black.
+        class.put64(48, Altar.stock(4))
+        class.put64(64, v.base)
+        let _ = v.sealed()
+        let _ = Altar.enrol(marrow.addr(class.base))
+        // Never shown: it is there to be told when the screens change.
+        let _ = Altar.make(0, v.sealed(), .None, 0x8000_0000, 0, 0, 0, 0, 0, 0, Altar.module(.None), 0)
+        // What the players tell things to: its methods, and the thread that wants to know.
+        let methods = room.window(640, 32)
+        methods.put64(0, Altar.ask_at())
+        methods.put64(8, Altar.hold_at())
+        methods.put64(16, Altar.hold_at())
+        methods.put64(24, Altar.heed_at())
+        room.put64(704, methods.base)
+        room.put32(712, Altar.thread())
+        b.font.ear = room.base + 704
+        b.font.fill()
+        list_realms(mut b.realms)
+        let _ = Altar.timer(0, 0, 500, 0)
+        let lives = b.tick()
+        let msg = marrow.addr(room.base + 768)
+        while lives && Altar.next_message(msg, 0, 0, 0) > 0 {
+            let m = room.get32(776)
+            if room.get64(768) != 0 { let _ = Altar.dispatch(msg) } else if m == 0x113 { lives = b.tick() } else if m == LOADED {
+                b.steer()
+                b.restack()
+            } else if m == STIRRED {
+                // It often happens several times at once.
+                while Altar.peek(msg, std.u64.MAX, STIRRED, STIRRED, 1) != 0 {}
+                b.restack()
+            } else if m == SCREENS { list_realms(mut b.realms) }
+        }
+        while b.count() > 0 { b.drop(b.count() - 1) }
+        b.shrine.raised = false
+        b.shrine.attend()
+        b.font.empty()
+        let _ = Elixir.close()
+        0
+    }
+}

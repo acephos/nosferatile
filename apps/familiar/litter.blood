@@ -1,0 +1,107 @@
+/// What the search brings home: up to 250 rows, each with something to do, a title and a subtitle. The rows and all
+/// their texts lie in one piece of memory, so that a thread can hand them over by their address alone.
+namespace familiar
+
+/// In front: how many rows, and what was asked. Then the rows, and then the texts.
+priv const COUNT: u64 = 0
+pub const TURN: u64 = 8
+pub const MODE: u64 = 16
+/// How many files matched in all, shown or not.
+pub const FOUND: u64 = 24
+priv const ROWS: u64 = 64
+/// A row: its kind, its sign, a number of the kind's own, and where its three texts start and how long they are.
+priv const ROW: u64 = 32
+pub const ROOM: u64 = 250
+priv const TEXTS: u64 = ROWS + ROOM * ROW
+
+// Kinds of rows.
+pub const A_FILE: u16 = 0
+pub const AN_APP: u16 = 1
+pub const AN_ACT: u16 = 2
+pub const A_LINE: u16 = 3
+
+// The three texts.
+pub const ACT: u64 = 0
+pub const TITLE: u64 = 1
+pub const SUBTITLE: u64 = 2
+
+@derive(Copy)
+pub struct Litter { pub v: marrow.Vein }
+
+@overflow(wrap)
+pub fn Litter.new() -> Litter needs { marrow.Win } {
+    let v = marrow.Vein.open(16_777_216)
+    let _ = v.grow(TEXTS)
+    Litter { v }
+}
+
+/// The litter that lies at an address another thread sent.
+@overflow(wrap)
+pub fn Litter.at(base: u64) -> Litter { Litter { v: marrow.Vein.over(base, 0) } }
+
+@overflow(wrap)
+pub fn Litter.close(l: Litter) needs { marrow.Win } { if l.v.base != 0 { l.v.close() } }
+
+@overflow(wrap)
+pub fn Litter.count(l: Litter) -> u64 needs { std.Unsafe } { if l.v.base == 0 { 0 } else { l.v.get64(COUNT) } }
+
+@overflow(wrap)
+pub fn Litter.kind(l: Litter, i: u64) -> u16 needs { std.Unsafe } { l.v.get16(ROWS + i * ROW) }
+
+/// The letter of the icon face that a row shows, or 0 for a file's own icon.
+@overflow(wrap)
+pub fn Litter.sign(l: Litter, i: u64) -> u16 needs { std.Unsafe } { l.v.get16(ROWS + i * ROW + 2) }
+
+@overflow(wrap)
+pub fn Litter.text(l: Litter, i: u64, which: u64) -> marrow.Vein needs { std.Unsafe } {
+    let at = ROWS + i * ROW + 8 + which * 8
+    l.v.window(l.v.get32(at).to_u64(), l.v.get32(at + 4).to_u64())
+}
+
+/// Starts a row. Its texts follow in their order, each written to `v` and ended with `turn`.
+@overflow(wrap)
+pub fn Litter.start(l: Litter, kind: u16, sign: u16) needs { std.Unsafe } {
+    let at = ROWS + l.count() * ROW
+    l.v.put16(at, kind)
+    l.v.put16(at + 2, sign)
+    l.v.put32(at + 4, 0)
+    l.v.put32(at + 8, l.v.len.to_u32())
+}
+
+@overflow(wrap)
+pub fn Litter.turn(l: Litter, which: u64) needs { std.Unsafe } {
+    let n = l.count()
+    let at = ROWS + n * ROW + 8 + which * 8
+    l.v.put32(at + 4, l.v.len.to_u32() - l.v.get32(at))
+    if which < SUBTITLE { l.v.put32(at + 8, l.v.len.to_u32()) } else if n + 1 < ROOM { l.v.put64(COUNT, n + 1) }
+}
+
+/// Whether a row for the same thing is there already.
+@overflow(wrap)
+pub fn Litter.holds(l: Litter, act: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    for i in 0..l.count() { if marrow.same(l.text(i, ACT), act) { return true } }
+    false
+}
+
+/// Adds a row of another litter.
+@overflow(wrap)
+pub fn Litter.copy_in(mut l: Litter, from: Litter, i: u64) needs { marrow.Win, std.Unsafe } {
+    l.start(from.kind(i), from.sign(i))
+    for which in 0..3u64 {
+        l.v.append(from.text(i, which))
+        l.turn(which)
+    }
+}
+
+/// Takes a row out. Its texts stay where they are.
+@overflow(wrap)
+pub fn Litter.drop(l: Litter, i: u64) needs { std.Unsafe } {
+    let n = l.count()
+    if i >= n { return }
+    let at = ROWS + i * ROW
+    while at < ROWS + (n - 1) * ROW {
+        l.v.put64(at, l.v.get64(at + ROW))
+        at += 8
+    }
+    l.v.put64(COUNT, n - 1)
+}

@@ -1,0 +1,15 @@
+/// `leech`: what fills a drive, and what it can do without. Reads NTFS's own file table, which needs
+/// administrator rights; walks the folders of other drives.
+Package {
+    name: "leech"
+    version: "0.3.0"
+    entry: "leech.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: ["GetDiskFreeSpaceExW", "GetPwrCapabilities", "SetConsoleMode"], windows: Link {
+        libs: ["advapi32", "powrprof"],
+        ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll", "-Wl,/DELAYLOAD:powrprof.dll"],
+    } }
+}

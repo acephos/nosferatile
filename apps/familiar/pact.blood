@@ -1,0 +1,542 @@
+/// Mods: scripts that someone wrote and somebody else has put into `%APPDATA%\WinRust\mods`. A mod gets what its first lines
+/// ask for, `// permissions: clipboard, net:example.com`, and nothing else. When it is read, it says what is to be run,
+/// and when; the rest of the time it lies still.
+namespace familiar
+
+// What a mod may use.
+pub const CLIPBOARD: u32 = 1
+pub const WINDOWS: u32 = 2
+pub const SYSTEM: u32 = 4
+pub const KEYBOARD: u32 = 8
+
+// When a part of a mod runs.
+pub const HOTKEY: u32 = 0
+pub const COMMAND: u32 = 1
+pub const EVERY: u32 = 2
+pub const AT: u32 = 3
+pub const ON: u32 = 4
+pub const WIDGET: u32 = 5
+pub const SEARCH: u32 = 6
+pub const EXPAND: u32 = 7
+
+// A line of the roll: which of these it is, the function's place among what the script keeps, a number (seconds, a grip or
+// an event), where its text is, and what `vigil` notes about it.
+pub const PART: u64 = 64
+pub const P_KIND: u64 = 0
+pub const P_RITE: u64 = 4
+pub const P_NUMBER: u64 = 8
+pub const P_TEXT: u64 = 16
+pub const P_LEN: u64 = 24
+pub const P_DUE: u64 = 32
+pub const P_BUSY: u64 = 40
+pub const P_LAST: u64 = 48
+
+/// The events, by number, with a letter for what each needs.
+pub const EVENTS: str = "window_opened window_focused battery clipboard search_opened search_closed"
+pub const E_OPENED: u64 = 0
+pub const E_FOCUSED: u64 = 1
+pub const E_BATTERY: u64 = 2
+pub const E_CLIPBOARD: u64 = 3
+pub const E_SEARCH: u64 = 4
+pub const E_NO_SEARCH: u64 = 5
+
+/// A mod.
+@derive(Copy)
+pub struct Pact {
+    /// Where all this lies: the script knows its mod by it.
+    pub home: u64
+    pub book: u64
+    pub rights: u32
+    /// It is being read, and says what it wants.
+    pub open: bool
+    /// It is only looked at, and nothing it does may have an effect.
+    pub mute: bool
+    pub name: marrow.Vein
+    /// Where all mods are.
+    pub folder: marrow.Vein
+    /// The hosts it may fetch from, each with a blank behind it.
+    pub hosts: marrow.Vein
+    pub roll: marrow.Vein
+    pub ink: marrow.Vein
+    /// The launcher's window.
+    pub window: u64
+    /// When its file was written.
+    pub written: u64
+    /// How busy the processor was, as long as somebody asks: idle time, all time, when, and the share.
+    pub pulse: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn load_pact(at: u64) -> Pact needs { std.Unsafe } { std.ffi.Ptr.from_raw<Pact>(at).read() }
+@overflow(wrap)
+pub fn Pact.save(p: Pact) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Pact>(p.home).write(p) }
+
+@overflow(wrap)
+pub fn Pact.new(name: marrow.Vein, folder: marrow.Vein) -> Pact needs { marrow.Win, std.Unsafe } {
+    let home = marrow.Vein.open(4096)
+    let _ = home.grow(1024)
+    let p = Pact { home: home.base, book: 0, rights: 0, open: false, mute: false, name: marrow.Vein.open(name.len + 64), folder: marrow.Vein.open(folder.len + 64), hosts: marrow.Vein.open(65_536), roll: marrow.Vein.open(4_194_304), ink: marrow.Vein.open(16_777_216), window: 0, written: 0, pulse: home.window(768, 64) }
+    p.name.append(name)
+    p.folder.append(folder)
+    p
+}
+
+@overflow(wrap)
+pub fn Pact.close(p: Pact) needs { marrow.Win, std.Unsafe } {
+    if p.book != 0 { grimoire.close_book(p.book) }
+    p.name.close()
+    p.folder.close()
+    p.hosts.close()
+    p.roll.close()
+    p.ink.close()
+    marrow.Vein.over(p.home, 0).close()
+}
+
+@overflow(wrap)
+pub fn Pact.part(p: Pact, i: u64) -> marrow.Vein { p.roll.window(i * PART, PART) }
+@overflow(wrap)
+pub fn Pact.text(p: Pact, i: u64) -> marrow.Vein needs { std.Unsafe } { p.ink.window(p.roll.get64(i * PART + P_TEXT), p.roll.get64(i * PART + P_LEN)) }
+@overflow(wrap)
+pub fn Pact.parts(p: Pact) -> u64 { p.roll.len / PART }
+
+@overflow(wrap)
+priv fn lowly(c: u16) -> u16 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+
+/// What the first lines say about something: `// name: Clock`. `base` is 0 when they don't.
+@overflow(wrap)
+pub fn header(src: marrow.Vein, key: str) -> marrow.Vein needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < src.len {
+        let rest = src.window(at, src.len - at)
+        let line = pared(rest.window(0, first_of(rest, 10)))
+        at += first_of(rest, 10) + 2
+        if line.len == 0 { continue }
+        if line.len < 4 || line.get16(0) != 47 || line.get16(2) != 47 { break }
+        let i: u64 = 0
+        while i < line.len && line.get16(i) == 47 { i += 2 }
+        let body = line.window(i, line.len - i)
+        let cut = first_of(body, 58)
+        if cut < body.len && marrow.one_of(pared(body.window(0, cut)), key) { return pared(body.window(cut + 2, body.len - cut - 2)) }
+    }
+    marrow.Vein.over(0, 0)
+}
+
+/// Reads what the mod asks for.
+@overflow(wrap)
+pub fn Pact.swear(mut p: Pact, src: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let line = header(src, "permissions")
+    let net = false
+    let at: u64 = 0
+    while at < line.len {
+        let from = at
+        while at < line.len && line.get16(at) != 44 && line.get16(at) != 32 { at += 2 }
+        let word = pared(line.window(from, at - from))
+        at += 2
+        if word.len == 0 { continue }
+        let cut = first_of(word, 58)
+        let host = word.window(0, 0)
+        if cut < word.len && marrow.one_of(word.window(0, cut), "net") {
+            net = true
+            host = word.window(cut + 2, word.len - cut - 2)
+        } else if marrow.one_of(word, "clipboard") { p.rights |= CLIPBOARD } else if marrow.one_of(word, "windows") { p.rights |= WINDOWS } else if marrow.one_of(word, "system") { p.rights |= SYSTEM } else if marrow.one_of(word, "keyboard") { p.rights |= KEYBOARD } else if net && first_of(word, 46) < word.len {
+            // More hosts may follow the first.
+            host = word
+        } else { net = false }
+        if host.len > 0 {
+            let i: u64 = 0
+            while i < host.len {
+                p.hosts.ink(lowly(host.get16(i)))
+                i += 2
+            }
+            p.hosts.ink(32)
+        }
+    }
+}
+
+/// Whether it can read something that must not get out by way of an address.
+@overflow(wrap)
+pub fn Pact.privy(p: Pact) -> bool { (p.rights & (CLIPBOARD | WINDOWS | SYSTEM)) != 0 || p.hosts.len > 0 }
+
+@overflow(wrap)
+pub fn Pact.may_reach(p: Pact, host: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } { is_among(p.hosts, host) }
+
+@overflow(wrap)
+priv fn is_among(hosts: marrow.Vein, host: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < hosts.len {
+        let rest = hosts.window(at, hosts.len - at)
+        let one = rest.window(0, first_of(rest, 32))
+        if marrow.same(one, host) { return true }
+        at += one.len + 2
+    }
+    false
+}
+
+/// The host in what follows `https://`. Empty when anything about it is odd: a name in front of it, `\` or `%`, which one
+/// program might read differently than another.
+@overflow(wrap)
+pub fn host_in(rest: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let none = rest.window(0, 0)
+    let end: u64 = 0
+    while end < rest.len && rest.get16(end) != 47 && rest.get16(end) != 63 && rest.get16(end) != 35 { end += 2 }
+    let all = rest.window(0, end)
+    let host = all.window(0, first_of(all, 58))
+    let i: u64 = 0
+    while i < all.len {
+        let c = all.get16(i)
+        let digit_ = c >= 48 && c <= 57
+        if i != host.len && !digit_ && (i > host.len || !((lowly(c) >= 97 && lowly(c) <= 122) || c == 46 || c == 45 || c == 95)) { return none }
+        i += 2
+    }
+    host
+}
+
+@overflow(wrap)
+pub fn Pact.may_open(p: Pact, what: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } { may_open(what, p.privy(), p.hosts) }
+
+/// Whether a mod may have this opened: pages, Windows' settings, folders, documents, pictures, films and music. Never a
+/// program, and nothing that could start one. One that is `privy` to something only opens pages of these hosts.
+@overflow(wrap)
+pub fn may_open(what: marrow.Vein, privy: bool, hosts: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let t = pared(what)
+    if t.len == 0 { return false }
+    let i: u64 = 0
+    while i < t.len {
+        let c = t.get16(i)
+        if c < 32 || (c >= 127 && c < 160) { return false }
+        i += 2
+    }
+    if marrow.starts(t, "https://") {
+        let host = host_in(t.window(16, t.len - 16))
+        return host.len > 0 && (!privy || is_among(hosts, host))
+    }
+    if marrow.starts(t, "http://") { return !privy && host_in(t.window(14, t.len - 14)).len > 0 }
+    if marrow.starts(t, "ms-settings:") { return true }
+    if marrow.starts(t, "shell:") {
+        // Only a folder's name: what follows a slash could be a program in it.
+        i = 12
+        while i < t.len {
+            let c = lowly(t.get16(i))
+            if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 32) { return false }
+            i += 2
+        }
+        return t.len > 12
+    }
+    // On a drive. Only looking at a path on another computer would tell that computer who is asking.
+    if t.len < 6 || t.get16(2) != 58 || (t.get16(4) != 92 && t.get16(4) != 47) || lowly(t.get16(0)) < 97 || lowly(t.get16(0)) > 122 { return false }
+    // Windows would drop a point at the end, and what follows a colon is a part of a file that nobody sees.
+    if t.get16(t.len - 2) == 46 || last_of(t, 58) != 2 { return false }
+    let path = marrow.Vein.open(t.len + 64)
+    path.append(t)
+    let a = marrow.Win.attributes(path.sealed())
+    path.close()
+    if a == std.u32.MAX { return false }
+    (a & 16) != 0 || marrow.ends(t, ".txt|.md|.log|.json|.csv|.tsv|.xml|.yaml|.yml|.toml|.ini|.cfg|.pdf|.rtf|.epub|.png|.jpg|.jpeg|.webp|.gif|.bmp|.ico|.tif|.tiff|.avif|.heic|.mp3|.mp4|.wav|.flac|.ogg|.m4a|.aac|.mkv|.webm|.avi|.mov|.docx|.xlsx|.pptx|.odt|.ods|.odp|.zip|.7z|.tar|.gz")
+}
+
+/// Says in words what a mod may do, a line for each thing, with `mark` in front.
+@overflow(wrap)
+pub fn Pact.describe(p: Pact, words: litany.Litany, mark: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < 5 {
+        if i < 4 && (p.rights >> i.to_u32() & 1) != 0 || i == 4 && p.hosts.len > 0 {
+            out.write(mark)
+            if i == 0 { words.tell(mut out, "clipboard: read and change") } else if i == 1 { words.tell(mut out, "windows: see, switch, move and close") } else if i == 2 { words.tell(mut out, "system: CPU, memory, battery, volume and media") } else if i == 3 { words.tell(mut out, "keyboard: press keys and type text, text expansions") } else {
+                let list = marrow.Vein.open(p.hosts.len * 2 + 64)
+                let k: u64 = 0
+                while k + 2 < p.hosts.len {
+                    if p.hosts.get16(k) == 32 { list.ink(44) }
+                    list.ink(p.hosts.get16(k))
+                    k += 2
+                }
+                words.chant(mut out, "network: only {0}", list, list)
+                list.close()
+            }
+            out.ink(10)
+        }
+        i += 1
+    }
+}
+
+/// What a script can call: what `herald` does, in its order.
+pub const HOSTS: str = "open say now time today setting save load copy paste windows active focus close minimize maximize restore snap move cpu ram battery play_pause next_track previous_track volume_up volume_down mute keys type fetch hotkey command every at on widget search expand print debug"
+
+/// Notes a part of the mod that is to run some time.
+@overflow(wrap)
+pub fn Pact.enlist(mut p: Pact, mut keep: marrow.Vein, kind: u32, number: u64, text: marrow.Vein, f: grimoire.Val) needs { marrow.Win, std.Unsafe } {
+    let k = keep.grow(16)
+    grimoire.put_val(keep, k, f)
+    let at = p.roll.grow(PART)
+    p.roll.put32(at + P_KIND, kind)
+    p.roll.put32(at + P_RITE, (k / 16).to_u32())
+    p.roll.put64(at + P_NUMBER, number)
+    p.roll.put64(at + P_TEXT, p.ink.len)
+    p.roll.put64(at + P_LEN, text.len)
+    p.ink.append(text)
+    p.save()
+}
+
+/// Reads a script and runs it from its top, which says what else there is to run. `false` when it won't do, and `why` says why
+/// then.
+@overflow(wrap)
+pub fn Pact.seal_in(mut p: Pact, src: marrow.Vein, mut why: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes } {
+    p.swear(src)
+    p.save()
+    let text = marrow.Vein.open(grimoire.incant_room(src.len))
+    defer text.close()
+    if !grimoire.incant(src, mut text) {
+        why.write("block nesting too deep")
+        return false
+    }
+    let s = grimoire.scribe(text, HOSTS)
+    defer s.why.close()
+    if s.wrong {
+        let words = litany.Litany.open()
+        write_line(words, s.fault >> 12, mut why)
+        words.chant(mut why, "syntax error: {0}", s.why, s.why)
+        words.close()
+        return false
+    }
+    p.book = grimoire.open_book(s.tome, p.home)
+    p.open = true
+    p.save()
+    let m = grimoire.Machine.open(p.book)
+    let ok = m.start() || m.wrong == grimoire.W_EXIT
+    if !ok { write_fault(mut m, mut why) }
+    m.close()
+    p = load_pact(p.home)
+    p.open = false
+    p.save()
+    ok
+}
+
+/// Runs a part of a mod with the `n` values that the machine was given. What comes of it is in the machine. `false` when it
+/// went wrong; `why` and the log say why.
+@overflow(wrap)
+pub fn Pact.run(p: Pact, mut m: grimoire.Machine, i: u64, n: u32, mut why: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes, Hands } {
+    let f = grimoire.val_at(m.keep, p.part(i).get32(P_RITE).to_u64() * 16)
+    if m.call(f, n) { return true }
+    write_fault(mut m, mut why)
+    let v = marrow.Vein.open(why.len + 64)
+    v.write("error: ")
+    v.append(why)
+    p.log(v)
+    v.close()
+    false
+}
+
+@overflow(wrap)
+priv fn write_line(words: litany.Litany, line: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if line == 0 { return }
+    let n = marrow.Vein.open(64)
+    n.write_u64(line.to_u64())
+    words.chant(mut out, "line {0}: ", n, n)
+    n.close()
+}
+
+/// Says what went wrong in a script so that its author can do something about it.
+@overflow(wrap)
+pub fn write_fault(mut m: grimoire.Machine, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes } {
+    let words = litany.Litany.open()
+    write_line(words, m.line(), mut out)
+    if m.wrong == grimoire.W_CALL {
+        // What was called for, and with what.
+        let sign = m.what.text()
+        let name = sign.window(0, std.num.min(first_of(sign, 32), first_of(sign, 40)))
+        let near = marrow.Vein.open(256)
+        let far = kin_of(name, mut near)
+        if far == 0 { words.chant(mut out, "`{0}` was called with the wrong arguments", name, name) } else if far <= 2 { words.chant(mut out, "unknown function `{0}` — did you mean `{1}`?", name, near) } else { words.chant(mut out, "unknown function `{0}`", name, name) }
+        near.close()
+    } else if m.wrong == grimoire.W_NAME {
+        let name = m.what.text()
+        words.chant(mut out, "unknown variable `{0}`", name, name)
+    } else if m.wrong == grimoire.W_LONG { words.tell(mut out, "the mod ran too long (an endless loop?) and was stopped") } else { m.write_trouble(mut out) }
+    words.close()
+}
+
+/// The name among `HOSTS` that is the nearest to this one, and how many letters are different.
+@overflow(wrap)
+priv fn kin_of(name: marrow.Vein, mut near: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let best: u64 = 99
+    let which: u64 = 0
+    let row = marrow.Vein.open(4096)
+    let _ = row.grow(1024)
+    // Two more that the language itself has.
+    for list in 0..2u32 {
+        let at: u64 = 0
+        while true {
+            let end: u64 = 0
+            if list == 0 {
+                if at >= HOSTS.len() { break }
+                end = marrow.until(HOSTS, at, 32)
+            } else {
+                if at >= MORE_NAMES.len() { break }
+                end = marrow.until(MORE_NAMES, at, 32)
+            }
+            let n = end - at
+            for j in 0..n + 1 { row.put64(j * 8, j) }
+            let i: u64 = 0
+            while i * 2 < name.len && i < 64 {
+                let above = i
+                row.put64(0, i + 1)
+                for j in 0..n {
+                    let c = if list == 0 { HOSTS.byte(at + j) } else { MORE_NAMES.byte(at + j) }
+                    let differs: u64 = if name.get16(i * 2) == c.to_u16() { 0 } else { 1 }
+                    let was = row.get64(j * 8 + 8)
+                    row.put64(j * 8 + 8, std.num.min(above + differs, std.num.min(was + 1, row.get64(j * 8) + 1)))
+                    above = was
+                }
+                i += 1
+            }
+            let far = row.get64(n * 8)
+            // Of those as near as one another, the first in the alphabet.
+            let first = far < best
+            if far == best && list == 0 {
+                let k: u64 = 0
+                while k < n && k * 2 < near.len && HOSTS.byte(at + k).to_u16() == near.get16(k * 2) { k += 1 }
+                first = k == n || (k * 2 < near.len && HOSTS.byte(at + k).to_u16() < near.get16(k * 2))
+            }
+            if first {
+                best = far
+                which = at
+                near.len = 0
+                for j in 0..n { near.ink(if list == 0 { HOSTS.byte(which + j).to_u16() } else { MORE_NAMES.byte(which + j).to_u16() }) }
+            }
+            at = end + 1
+        }
+    }
+    row.close()
+    best
+}
+
+priv const MORE_NAMES: str = "parse_json to_json"
+
+/// Looks at a mod without letting it do anything, and says what it has or what is wrong with it: `familiar --check mod.rhai`.
+/// 0 when it is fine.
+@overflow(wrap)
+pub fn examine(path: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, grimoire.Runes, Hands, Servants } {
+    let out = marrow.Vein.open(8_000_000)
+    let raw = marrow.Vein.over(0, 0)
+    let code: u8 = 0
+    raw = litany.read_first(path, HOARD)
+    if raw.base == 0 {
+        let why = marrow.Win.last_error()
+        out.append(path)
+        out.write(": ")
+        write_reason(why, mut out)
+        code = 2
+    } else if !sound(raw) {
+        out.append(path)
+        out.write(": stream did not contain valid UTF-8")
+        code = 2
+    } else {
+        let src = marrow.Vein.open(raw.len * 2 + 64)
+        litany.widen(if raw.len >= 3 && raw.get8(0) == 0xEF && raw.get8(1) == 0xBB && raw.get8(2) == 0xBF { raw.window(3, raw.len - 3) } else { raw }, mut src)
+        let why = marrow.Vein.open(8_000_000)
+        let p = scrutinise(src, mut why)
+        if why.len > 0 {
+            out.append(path)
+            out.write(": ")
+            out.append(why)
+            code = 1
+        } else {
+            out.write("OK: ")
+            let name = header(src, "name")
+            if name.base != 0 { out.append(name) } else { out.append(path) }
+            out.write("\n  ")
+            let counts = marrow.Vein.open(256)
+            let _ = counts.grow(64)
+            for i in 0..p.parts() {
+                let k = p.part(i).get32(P_KIND).to_u64() * 8
+                counts.put64(k, counts.get64(k) + 1)
+            }
+            let at: u64 = 0
+            for i in 0..8u64 {
+                let end = marrow.until(PARTS, at, 32)
+                if i > 0 { out.write(", ") }
+                for k in at..end { out.ink(PARTS.byte(k).to_u16()) }
+                out.ink(32)
+                out.write_u64(counts.get64(i * 8))
+                at = end + 1
+            }
+            counts.close()
+            out.ink(10)
+            let words = litany.Litany.open()
+            p.describe(words, "  permission: ", mut out)
+            words.close()
+            out.len -= 2
+        }
+        why.close()
+        src.close()
+        p.close()
+    }
+    out.ink(10)
+    announce(mut out)
+    litany.furl(raw)
+    code
+}
+
+priv const PARTS: str = "hotkeys commands every at on widgets search expand"
+
+/// Reads a mod that can't do anything. What it keeps goes into a folder that is gone afterwards.
+@overflow(wrap)
+pub fn scrutinise(src: marrow.Vein, mut why: marrow.Vein) -> Pact needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes, Hands, Servants } {
+    let folder = litany.whereabouts("TEMP")
+    folder.write("\\nosferatile-")
+    folder.write_u64(Hands.my_process().to_u64())
+    folder.ink(45)
+    folder.write_u64(Servants.myself().to_u64())
+    let name = marrow.Vein.open(64)
+    name.write("check")
+    let p = Pact.new(name, folder)
+    p.mute = true
+    let _ = p.seal_in(src, mut why)
+    if marrow.Win.attributes(folder.sealed()) != std.u32.MAX {
+        for i in 0..3u32 {
+            let f = if i == 0 { p.own_file("settings", "ini", false) } else if i == 1 { p.own_file("data", "txt", false) } else { p.own_file("logs", "log", false) }
+            let _ = marrow.Win.remove_file(f.sealed())
+            f.len = last_of(f, 92)
+            let _ = marrow.Win.remove_folder(f.sealed())
+            f.close()
+        }
+        let _ = marrow.Win.remove_folder(folder.sealed())
+    }
+    name.close()
+    folder.close()
+    p
+}
+
+/// Appends Windows' own words for an error.
+@overflow(wrap)
+priv fn write_reason(code: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Servants } {
+    let at = out.grow(2048)
+    let n = Servants.explain(0x1200, 0, code, 0, marrow.addr(out.base + at), 1000, 0).to_u64()
+    out.len = at + n * 2
+    while out.len > at && out.get16(out.len - 2) <= 32 { out.len -= 2 }
+    out.write(" (os error ")
+    out.write_u64(code.to_u64())
+    out.ink(41)
+}
+
+/// Prints for whoever has started this program: to where its output goes, or else to the console it was started from.
+@overflow(wrap)
+pub fn announce(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Hands } {
+    let given = match marrow.Win.std_handle(-11) {
+        .Some(h) => h.number() != std.u64.MAX,
+        .None => false,
+    }
+    if given {
+        out.spill(-11)
+        return
+    }
+    if Hands.console(0xFFFF_FFFF) == 0 { return }
+    let name = marrow.Vein.open(64)
+    name.write("CONOUT$$")
+    let file = marrow.Win.create_file(name.sealed(), 0xC000_0000, 3, .None, 3, 0, 0)
+    if file != std.u64.MAX {
+        let wrote: u32 = 0
+        let _ = marrow.Win.write_console(marrow.addr(file), marrow.addr(out.base), (out.len / 2).to_u32(), mut wrote, .None)
+        let _ = marrow.Win.close(file)
+    }
+    name.close()
+}

@@ -1,0 +1,194 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what
+# WinRust has no translation for was translated by a machine and nobody has checked it yet.
+
+Windows does not say who runs this or where programs belong.
+  ru Windows не сообщает, кто запустил программу или где папка программ.
+  ja 実行しているユーザーまたはプログラム フォルダーを Windows から取得できません。
+  pt O Windows não informa quem está executando isto ou onde ficam os programas.
+  zh Windows 未提供当前用户或程序文件夹的位置。
+  cs Systém Windows nesděluje, kdo program spustil nebo kam programy patří.
+  es Windows no indica quién ejecuta esto ni dónde van los programas.
+  de Windows teilt nicht mit, wer dies ausführt oder wohin Programme gehören.
+  fr Windows n’indique pas qui exécute ceci ni où vont les programmes.
+  tr Windows bunu kimin çalıştırdığını veya programların yerini bildirmiyor.
+  tw Windows 未提供目前的使用者或程式資料夾的位置。
+  ko Windows에서 실행한 사용자나 프로그램 폴더를 알려 주지 않습니다.
+  uk Windows не повідомляє, хто запустив програму або де тека програм.
+  ar لا يوضح Windows من يشغّل هذا أو أين توضع البرامج.
+  pl System Windows nie podaje, kto to uruchamia ani gdzie jest folder programów.
+
+no fixed NTFS drives found
+  ru не найдены локальные диски NTFS
+  ja NTFS の固定ドライブが見つかりません
+  pt nenhuma unidade fixa NTFS encontrada
+  zh 未找到使用 NTFS 的固定磁盘
+  cs nenalezen žádný pevný disk NTFS
+  es no se encontraron unidades NTFS fijas
+  de keine lokalen NTFS-Laufwerke gefunden
+  fr aucun lecteur fixe NTFS trouvé
+  tr sabit NTFS sürücüsü bulunamadı
+  tw 找不到使用 NTFS 的固定式磁碟機
+  ko NTFS 고정 드라이브를 찾을 수 없습니다
+  uk не знайдено фіксованих дисків NTFS
+  ar لم يُعثر على أقراص NTFS ثابتة
+  pl nie znaleziono stałych dysków NTFS
+
+copy to {0}: (error {1})
+  ru ошибка копирования в {0}: (ошибка {1})
+  ja {0} へコピーできません (エラー {1})
+  pt falha ao copiar para {0}: (erro {1})
+  zh 无法复制到 {0}：(错误 {1})
+  cs nelze kopírovat do {0}: (chyba {1})
+  es no se pudo copiar a {0}: (error {1})
+  de Kopieren nach {0} fehlgeschlagen (Fehler {1})
+  fr échec de la copie vers {0} : (erreur {1})
+  tr {0} konumuna kopyalanamadı: (hata {1})
+  tw 無法複製到 {0}：(錯誤 {1})
+  ko {0}에 복사하지 못했습니다(오류 {1})
+  uk не вдалося скопіювати до {0}: (помилка {1})
+  ar تعذر النسخ إلى {0}: (خطأ {1})
+  pl nie udało się skopiować do {0}: (błąd {1})
+
+could not set up the service for drive {0}: (error {1})
+  ru не удалось настроить службу для диска {0}: (ошибка {1})
+  ja ドライブ {0}: のサービスを設定できません (エラー {1})
+  pt não foi possível configurar o serviço da unidade {0}: (erro {1})
+  zh 无法设置驱动器 {0}: 的服务 (错误 {1})
+  cs nelze nastavit službu pro disk {0}: (chyba {1})
+  es no se pudo configurar el servicio de la unidad {0}: (error {1})
+  de Dienst für Laufwerk {0}: konnte nicht eingerichtet werden (Fehler {1})
+  fr impossible de configurer le service du lecteur {0}: (erreur {1})
+  tr {0}: sürücüsünün hizmeti kurulamadı (hata {1})
+  tw 無法設定磁碟機 {0}: 的服務 (錯誤 {1})
+  ko {0}: 드라이브의 서비스를 설정할 수 없습니다(오류 {1})
+  uk не вдалося налаштувати службу для диска {0}: (помилка {1})
+  ar تعذر إعداد خدمة محرك الأقراص {0}: (خطأ {1})
+  pl nie można skonfigurować usługi dla dysku {0}: (błąd {1})
+
+installed to {0} for {1} and started; runs at every boot. Query with: bloodhound <term>
+  ru установлено в {0} для {1} и запущено. Автозапуск при загрузке. Поиск: bloodhound <запрос>
+  ja {0} にインストールし、{1} 用に開始しました。起動時に自動実行します。検索: bloodhound <検索語>
+  pt Instalado em {0} para {1} e iniciado. Inicia com o sistema. Pesquisa: bloodhound <termo>
+  zh 已安装到 {0}，为 {1} 启动服务并设为开机启动。查询命令：bloodhound <关键词>
+  cs Nainstalováno do {0} pro {1} a spuštěno. Spouští se se systémem. Hledání: bloodhound <výraz>
+  es instalado en {0} para {1} e iniciado; se ejecuta en cada arranque. Consulta con: bloodhound <term>
+  de Unter {0} für {1} installiert und gestartet. Startet bei jedem Systemstart. Suche: bloodhound <Suchbegriff>
+  fr Installation dans {0} pour {1} effectuée. Démarrage automatique activé. Recherche : bloodhound <terme>
+  tr {0} konumuna {1} için kuruldu ve başlatıldı. Her açılışta çalışır. Arama: bloodhound <terim>
+  tw 已安裝至 {0}，並啟動 {1} 的搜尋服務。服務會在每次開機時啟動。查詢方式：bloodhound <關鍵字>
+  ko {0}에 설치하고 {1}용 서비스를 시작했습니다. 부팅 시 자동 실행됩니다. 검색: bloodhound <검색어>
+  uk встановлено до {0} для {1} і запущено; запускається під час кожного завантаження. Запит: bloodhound <term>
+  ar ثُبّت في {0} لـ{1} وبُدئ؛ يعمل عند كل إقلاع. للاستعلام: bloodhound <term>
+  pl zainstalowano w {0} dla {1} i uruchomiono; działa po każdym starcie. Zapytanie: bloodhound <tekst>
+
+kept disabled: {0}
+  ru оставлены отключёнными: {0}
+  ja 無効のまま：{0}
+  pt Permanecem desativados: {0}
+  zh 保持禁用：{0}
+  cs Zůstává vypnuto: {0}
+  es se mantiene desactivado: {0}
+  de Weiterhin deaktiviert: {0}
+  fr Désactivation maintenue : {0}
+  tr Devre dışı tutuldu: {0}
+  tw 維持停用：{0}
+  ko 비활성 상태 유지: {0}
+  uk залишено вимкненим: {0}
+  ar أُبقي معطلًا: {0}
+  pl pozostawiono wyłączone: {0}
+
+could not remove the service for drive {0}: (error {1})
+  ru не удалось удалить службу для диска {0}: (ошибка {1})
+  ja ドライブ {0}: のサービスを削除できません (エラー {1})
+  pt não foi possível remover o serviço da unidade {0}: (erro {1})
+  zh 无法移除驱动器 {0}: 的服务 (错误 {1})
+  cs nelze odebrat službu pro disk {0}: (chyba {1})
+  es no se pudo quitar el servicio de la unidad {0}: (error {1})
+  de Dienst für Laufwerk {0}: konnte nicht entfernt werden (Fehler {1})
+  fr impossible de supprimer le service du lecteur {0}: (erreur {1})
+  tr {0}: sürücüsünün hizmeti kaldırılamadı (hata {1})
+  tw 無法移除磁碟機 {0}: 的服務 (錯誤 {1})
+  ko {0}: 드라이브의 서비스를 제거할 수 없습니다(오류 {1})
+  uk не вдалося видалити службу для диска {0}: (помилка {1})
+  ar تعذرت إزالة خدمة محرك الأقراص {0}: (خطأ {1})
+  pl nie można usunąć usługi dla dysku {0}: (błąd {1})
+
+could not remove: {0}
+  ru не удалось убрать: {0}
+  ja 削除できませんでした: {0}
+  pt não foi possível remover: {0}
+  zh 无法移除：{0}
+  cs nelze odstranit: {0}
+  es no se pudo eliminar: {0}
+  de konnte nicht entfernt werden: {0}
+  fr impossible de supprimer : {0}
+  tr kaldırılamadı: {0}
+  tw 無法移除：{0}
+  ko 제거할 수 없음: {0}
+  uk не вдалося прибрати: {0}
+  ar تعذّرت إزالة: {0}
+  pl nie udało się usunąć: {0}
+
+uninstalled
+  ru удалено
+  ja アンインストールしました
+  pt Desinstalado
+  zh 已卸载
+  cs Odinstalováno
+  es desinstalado
+  de Deinstalliert
+  fr Désinstallation terminée
+  tr Kaldırıldı
+  tw 已解除安裝
+  ko 제거됨
+  uk видалено
+  ar أُلغي التثبيت
+  pl odinstalowano
+
+usage: bloodhound [-d X] <term>...   |   bloodhound [-d X] --serve
+  ru использование: bloodhound [-d X] <запрос>...   |   bloodhound [-d X] --serve
+  ja 使い方: bloodhound [-d X] <検索語>...   |   bloodhound [-d X] --serve
+  pt Uso: bloodhound [-d X] <termo>...   |   bloodhound [-d X] --serve
+  zh 用法：bloodhound [-d X] <关键词>...   |   bloodhound [-d X] --serve
+  cs Použití: bloodhound [-d X] <výraz>...   |   bloodhound [-d X] --serve
+  es uso: bloodhound [-d X] <term>...   |   bloodhound [-d X] --serve
+  de Aufruf: bloodhound [-d X] <Suchbegriff>...   |   bloodhound [-d X] --serve
+  fr Utilisation : bloodhound [-d X] <terme>...   |   bloodhound [-d X] --serve
+  tr Kullanım: bloodhound [-d X] <terim>...   |   bloodhound [-d X] --serve
+  tw 用法：bloodhound [-d X] <關鍵字>...   |   bloodhound [-d X] --serve
+  ko 사용법: bloodhound [-d X] <검색어>...   |   bloodhound [-d X] --serve
+  uk використання: bloodhound [-d X] <term>...   |   bloodhound [-d X] --serve
+  ar الاستخدام: bloodhound [-d X] <term>...   |   bloodhound [-d X] --serve
+  pl użycie: bloodhound [-d X] <tekst>...   |   bloodhound [-d X] --serve
+
+cannot open {0}: (error {1}). Run from an elevated (admin) shell; volume must be NTFS.
+  ru не удалось открыть {0}: (ошибка {1}). Запустите от имени администратора и проверьте, что том использует NTFS.
+  ja {0}: を開けません（エラー {1}）。管理者として実行し、NTFS ボリュームか確認してください。
+  pt Não foi possível abrir {0}: (erro {1}). Execute como administrador e use um volume NTFS.
+  zh 无法打开 {0}:（错误 {1}）。请以管理员身份运行，并确认该卷使用 NTFS。
+  cs Nelze otevřít {0}: (chyba {1}). Spusťte jako správce a ověřte, že svazek používá NTFS.
+  es no se puede abrir {0}: (error {1}). Ejecuta desde una consola con privilegios elevados (administrador); el volumen debe ser NTFS.
+  de {0}: kann nicht geöffnet werden (Fehler {1}). Als Administrator ausführen und NTFS-Format prüfen.
+  fr Impossible d’ouvrir {0}: (erreur {1}). Exécutez en tant qu’administrateur et vérifiez que le volume est en NTFS.
+  tr {0}: açılamadı (hata {1}). Yönetici olarak çalıştırın ve birimin NTFS olduğundan emin olun.
+  tw 無法開啟 {0}:（錯誤 {1}）。請以系統管理員身分執行，並確認磁碟區使用 NTFS。
+  ko {0}: 드라이브를 열 수 없습니다(오류 {1}). 관리자 권한으로 실행하고 NTFS 볼륨인지 확인하세요.
+  uk не вдалося відкрити {0}: (помилка {1}). Запустіть з оболонки з правами адміністратора; том має бути NTFS.
+  ar تعذر فتح {0}: (الخطأ {1}). شغّله من موجه أوامر بصلاحيات المسؤول؛ يجب أن تكون وحدة التخزين NTFS.
+  pl nie można otworzyć {0}: (błąd {1}). Uruchom z konsoli administratora; wolumin musi być w formacie NTFS.
+
+cannot read drive {0}: (error {1})
+  ru не удалось прочитать диск {0}: (ошибка {1})
+  ja ドライブ {0}: を読み取れません (エラー {1})
+  pt não foi possível ler a unidade {0}: (erro {1})
+  zh 无法读取驱动器 {0}: (错误 {1})
+  cs nelze číst disk {0}: (chyba {1})
+  es no se puede leer la unidad {0}: (error {1})
+  de Laufwerk {0}: kann nicht gelesen werden (Fehler {1})
+  fr impossible de lire le lecteur {0}: (erreur {1})
+  tr {0}: sürücüsü okunamıyor (hata {1})
+  tw 無法讀取磁碟機 {0}: (錯誤 {1})
+  ko {0}: 드라이브를 읽을 수 없습니다(오류 {1})
+  uk не вдалося прочитати диск {0}: (помилка {1})
+  ar تعذرت قراءة محرك الأقراص {0}: (خطأ {1})
+  pl nie można odczytać dysku {0}: (błąd {1})

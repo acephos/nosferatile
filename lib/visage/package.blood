@@ -1,0 +1,23 @@
+/// `visage`: what the programs with a window share.
+Package {
+    name: "visage"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "RegisterClassW", "CreateWindowExW", "GetMessageW", "PeekMessageW", "DispatchMessageW", "DefWindowProcW", "PostQuitMessage",
+        "PostMessageW", "PostThreadMessageW", "GetWindowLongPtrW", "SetWindowLongPtrW", "BeginPaint", "EndPaint", "FillRect", "FrameRect",
+        "DrawTextW", "GetClientRect", "InvalidateRect", "UpdateWindow", "TrackMouseEvent", "GetKeyState", "LoadCursorW", "LoadIconW",
+        "SetCursor", "GetDpiForWindow", "SetProcessDpiAwarenessContext", "SetWindowPos", "GetWindowPlacement", "SetWindowPlacement",
+        "DestroyWindow", "ShowWindow", "SetWindowTextW", "SetTimer", "KillTimer", "SetCapture", "ReleaseCapture", "ScreenToClient", "GetCursorPos",
+        "MonitorFromWindow", "GetMonitorInfoW", "CreatePopupMenu", "AppendMenuW", "TrackPopupMenu", "DestroyMenu", "MessageBoxW",
+        "CreateFontW", "GetTextFaceW", "SelectObject", "SetBkMode", "SetTextColor", "SetDCBrushColor", "GetStockObject", "DeleteObject",
+        "RectVisible", "CreateRoundRectRgn", "CreateRectRgn", "ExtSelectClipRgn", "FillRgn", "FrameRgn", "StretchDIBits", "SetStretchBltMode", "SetBrushOrgEx",
+        "DwmSetWindowAttribute", "ShellExecuteW", "SHParseDisplayName", "SHOpenFolderAndSelectItems", "CoInitializeEx", "CoTaskMemFree",
+        "GetModuleHandleW", "CreateThread", "RegSetKeyValueW", "Sleep", "SystemParametersInfoW", "GetDC", "ReleaseDC", "RegisterWindowMessageW", "ChangeWindowMessageFilterEx", "CreateCompatibleDC", "CreateDIBSection", "DeleteDC", "BitBlt", "GdiFlush", "DrawIconEx", "SaveDC", "RestoreDC", "IntersectClipRect", "GetTextExtentExPointW",
+        "GetGestureInfo", "CloseGestureInfoHandle", "SetGestureConfig", "FormatMessageW",
+        "nf_gloom", "nf_proc_at", "nf_errand_at",
+    ], common: Link { c_sources: ["hinge.c"] } }
+}

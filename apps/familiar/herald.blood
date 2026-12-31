@@ -1,0 +1,644 @@
+/// Does what mods ask for. `pact` says what each may.
+namespace familiar
+
+pub extern service Hands {
+    fn from_utf8(page: u32, how: u32, from: Option<marrow.Addr>, len: i32, into: Option<marrow.Addr>, units: i32) -> i32 = "MultiByteToWideChar"
+    fn my_process() -> u32 = "GetCurrentProcessId"
+    fn console(process: u32) -> i32 = "AttachConsole"
+    fn next_window(h: u64, how: u32) -> u64 = "GetWindow"
+    fn top_window(h: u64) -> u64 = "GetTopWindow"
+    fn is_window(h: u64) -> i32 = "IsWindow"
+    fn shown(h: u64) -> i32 = "IsWindowVisible"
+    fn small(h: u64) -> i32 = "IsIconic"
+    fn title(h: u64, into: Option<marrow.Addr>, units: i32) -> i32 = "GetWindowTextW"
+    fn title_len(h: u64) -> i32 = "GetWindowTextLengthW"
+    fn whose(h: u64, into: Option<marrow.Addr>) -> u32 = "GetWindowThreadProcessId"
+    fn veiled(h: u64, what: u32, mut x: u32, len: u32) -> i32 = "DwmGetWindowAttribute"
+    fn switch_to(h: u64, alt: i32) = "SwitchToThisWindow"
+    fn toil(idle: Option<marrow.Addr>, own: Option<marrow.Addr>, theirs: Option<marrow.Addr>) -> i32 = "GetSystemTimes"
+    fn memory(into: Option<marrow.Addr>) -> i32 = "GlobalMemoryStatusEx"
+    fn power(into: Option<marrow.Addr>) -> i32 = "GetSystemPowerStatus"
+    fn press(n: u32, what: Option<marrow.Addr>, len: i32) -> u32 = "SendInput"
+}
+
+// The numbers of the functions: their places in `HOSTS`.
+priv const H_OPEN: u32 = 0
+priv const H_SAY: u32 = 1
+priv const H_NOW: u32 = 2
+priv const H_TIME: u32 = 3
+priv const H_TODAY: u32 = 4
+priv const H_SETTING: u32 = 5
+priv const H_SAVE: u32 = 6
+priv const H_LOAD: u32 = 7
+priv const H_COPY: u32 = 8
+priv const H_PASTE: u32 = 9
+priv const H_WINDOWS: u32 = 10
+priv const H_ACTIVE: u32 = 11
+priv const H_FOCUS: u32 = 12
+priv const H_CLOSE: u32 = 13
+priv const H_MINIMIZE: u32 = 14
+priv const H_MAXIMIZE: u32 = 15
+priv const H_RESTORE: u32 = 16
+priv const H_SNAP: u32 = 17
+priv const H_MOVE: u32 = 18
+priv const H_CPU: u32 = 19
+priv const H_RAM: u32 = 20
+priv const H_BATTERY: u32 = 21
+priv const H_PLAY: u32 = 22
+priv const H_MUTE: u32 = 27
+priv const H_KEYS: u32 = 28
+priv const H_TYPE: u32 = 29
+priv const H_FETCH: u32 = 30
+priv const H_HOTKEY: u32 = 31
+priv const H_COMMAND: u32 = 32
+priv const H_EVERY: u32 = 33
+priv const H_AT: u32 = 34
+priv const H_ON: u32 = 35
+priv const H_WIDGET: u32 = 36
+priv const H_SEARCH: u32 = 37
+priv const H_EXPAND: u32 = 38
+priv const H_PRINT: u32 = 39
+priv const H_DEBUG: u32 = 40
+
+/// A century. No clock goes further.
+priv const LONGEST: f64 = 3_153_600_000.0
+
+@c_fn("nf_deed")
+@overflow(wrap)
+pub fn nf_deed(at: u64) -> u32 {
+    provide { std.Unsafe, marrow.Win, grimoire.Runes, visage.Gui, litany.Choir, Hands, Limbs, Census, Servants, Ravens, Rites, Sigils } {
+        let d = grimoire.load_deed(at)
+        let p = load_pact(d.user)
+        obey(mut d, p)
+        d.save(at)
+    }
+    0
+}
+
+/// Refuses in the reader's language.
+// Tells: say_no 0
+@overflow(wrap)
+priv fn say_no(mut d: grimoire.Deed, why: str, a: marrow.Vein, b: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let words = litany.Litany.open()
+    let v = marrow.Vein.open(a.len * 2 + b.len * 2 + 8192)
+    words.chant(mut v, why, a, b)
+    let t = d.den.text(v)
+    d.refuse(t)
+    v.close()
+    words.close()
+}
+
+/// Whether the mod may do this. If not, the script gets to hear it.
+@overflow(wrap)
+priv fn needs_right(mut d: grimoire.Deed, p: Pact, right: u32) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if right == 0 || (p.rights & right) != 0 { return true }
+    let v = marrow.Vein.open(64)
+    if right == CLIPBOARD { v.write("clipboard") } else if right == WINDOWS { v.write("windows") } else if right == SYSTEM { v.write("system") } else { v.write("keyboard") }
+    say_no(mut d, "the permission \"{0}\" is needed: add // permissions: {0} to the mod's head comment", v, v)
+    v.close()
+    false
+}
+
+/// `2026-12-31 23:59:59`
+@overflow(wrap)
+pub fn write_now(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Servants } {
+    let t = marrow.Vein.open(64)
+    let _ = t.grow(16)
+    Servants.local_time(marrow.addr(t.base))
+    for i in 0..4u64 { out.ink(48 + t.get16(0) / (if i == 0 { 1000 } else if i == 1 { 100 } else if i == 2 { 10 } else { 1 }) % 10) }
+    // Windows has the day of the week in between.
+    let marks: u64 = 0x3A3A_202D_2D
+    for i in 0..5u64 {
+        out.ink((marks >> (i * 8) & 255).to_u16())
+        let x = t.get16(if i == 0 { 2 } else { i * 2 + 4 })
+        out.ink(48 + x / 10)
+        out.ink(48 + x % 10)
+    }
+    t.close()
+}
+
+@overflow(wrap)
+priv fn seconds_of(v: grimoire.Val) -> f64 {
+    let x = if v.kind() == grimoire.WHOLE { v.int().to_f64() } else if v.kind() == grimoire.REAL { v.float() } else { 0.0 }
+    if x >= 1.0 { std.num.min(x, LONGEST) } else { 0.0 }
+}
+
+/// Reads a key with at least one held, as `RegisterHotKey` wants it. 0 when it is none.
+@overflow(wrap)
+pub fn combo(v: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let bytes = marrow.Vein.open(v.len * 2 + 64)
+    narrow(v, mut bytes)
+    let g = visage.grip_of(litany.trim(bytes), 0)
+    bytes.close()
+    if (g >> 16) == 0 || (g & 0xFFFF) == 0 { 0 } else { g }
+}
+
+@overflow(wrap)
+priv fn obey(mut d: grimoire.Deed, p: Pact) needs { std.Unsafe, marrow.Win, grimoire.Runes, visage.Gui, litany.Choir, Hands, Limbs, Census, Servants, Ravens, Rites, Sigils } {
+    let id = d.id
+    let a = d.given(0)
+    let b = d.given(1)
+    let ka = a.kind()
+    let kb = b.kind()
+    let n = d.n
+    if id == H_PRINT || id == H_DEBUG {
+        if n > 1 { return d.misses() }
+        let v = marrow.Vein.open(16_777_216)
+        if id == H_DEBUG && n == 1 { grimoire.write_plain(mut v, a, 0) } else { grimoire.write_val(mut v, a) }
+        p.log(v)
+        v.close()
+    } else if id >= H_NOW && id <= H_TODAY {
+        if n != 0 { return d.misses() }
+        let v = marrow.Vein.open(128)
+        if p.mute { v.write("2026-01-01 00:00:00") } else { write_now(mut v) }
+        d.back = d.den.text(if id == H_NOW { v } else if id == H_TIME { v.window(22, 10) } else { v.window(0, 20) })
+        v.close()
+    } else if id == H_SETTING || id == H_LOAD || id == H_SAVE {
+        if n != 2 || ka != grimoire.TEXT { return d.misses() }
+        remember(mut d, p, a.text(), b)
+    } else if id == H_OPEN {
+        if n != 1 || ka != grimoire.TEXT { return d.misses() }
+        let ok = p.may_open(a.text())
+        d.back = grimoire.truth(ok)
+        if ok && !p.mute {
+            let v = marrow.Vein.open(a.text().len + 64)
+            v.append(pared(a.text()))
+            d.rest()
+            let _ = visage.Gui.run(0, .None, v.sealed(), .None, .None, 1)
+            d.wake()
+            v.close()
+        }
+    } else if id == H_SAY {
+        if n == 0 || n > 2 || ka != grimoire.TEXT || (n == 2 && kb != grimoire.TEXT) { return d.misses() }
+        if p.mute { return }
+        let title = marrow.Vein.open(8_000_000)
+        let text = marrow.Vein.open(8_000_000)
+        if n == 2 {
+            title.append(a.text())
+            text.append(b.text())
+        } else {
+            title.write("WinRust")
+            text.append(a.text())
+        }
+        d.rest()
+        let _ = visage.Gui.box_up(0, text.sealed(), title.sealed(), 0x5_0040)
+        d.wake()
+        title.close()
+        text.close()
+    } else if id == H_COPY {
+        if n != 1 || ka != grimoire.TEXT { return d.misses() }
+        if !needs_right(mut d, p, CLIPBOARD) || p.mute { return }
+        // Whoever has the clipboard open is soon done.
+        for _ in 0..10u32 {
+            if give(p.window, a.text()) { break }
+            visage.Gui.sleep(10)
+        }
+    } else if id == H_PASTE {
+        if n != 0 { return d.misses() }
+        if !needs_right(mut d, p, CLIPBOARD) { return }
+        let v = marrow.Vein.open(4_194_304)
+        if !p.mute { take(p.window, mut v) }
+        d.back = d.den.text(v)
+        v.close()
+    } else if id == H_WINDOWS || id == H_ACTIVE {
+        if n != 0 { return d.misses() }
+        if !needs_right(mut d, p, WINDOWS) { return }
+        if id == H_WINDOWS { d.back = d.den.list(0, 32) }
+        if p.mute { return }
+        let place = marrow.Vein.open(64)
+        let _ = place.grow(48)
+        let crowd = muster()
+        if id == H_ACTIVE {
+            let h = Limbs.in_front()
+            if h != 0 { d.back = portray(mut d.den, place.base, h, crowd) }
+        } else {
+            grimoire.store(place.base, d.back)
+            let h = Hands.top_window(0)
+            let i: u32 = 0
+            while h != 0 && i < 10_000 {
+                if real_window(h) {
+                    let v = portray(mut d.den, place.base + 16, h, crowd)
+                    d.den.push(place.base, v)
+                }
+                h = Hands.next_window(h, 2)
+                i += 1
+            }
+            d.back = grimoire.load(place.base)
+        }
+        crowd.close()
+        place.close()
+    } else if id >= H_FOCUS && id <= H_MOVE {
+        let want: u32 = if id == H_SNAP { 2 } else if id == H_MOVE { 5 } else { 1 }
+        if n != want || ka != grimoire.VIEW || (id == H_SNAP && kb != grimoire.TEXT) { return d.misses() }
+        if id == H_MOVE { for i in 1..5u32 { if d.given(i).kind() != grimoire.WHOLE { return d.misses() } } }
+        if !needs_right(mut d, p, WINDOWS) { return }
+        if id == H_SNAP && !marrow.is(b.text(), "left") && !marrow.is(b.text(), "right") && !marrow.is(b.text(), "top") && !marrow.is(b.text(), "bottom") && !marrow.is(b.text(), "full") { return say_no(mut d, "snap: unknown side \"{0}\" (left, right, top, bottom, full)", b.text(), b.text()) }
+        d.back = grimoire.truth(false)
+        if !p.mute { d.back = grimoire.truth(handle(d, id, window_in(a), b)) }
+    } else if id >= H_CPU && id <= H_MUTE {
+        if n != 0 { return d.misses() }
+        if !needs_right(mut d, p, SYSTEM) { return }
+        if id == H_CPU { d.back = grimoire.whole(if p.mute { 0 } else { bustle(p.pulse) }) } else if id == H_RAM { d.back = grimoire.whole(if p.mute { 0 } else { crammed() }) } else if id == H_BATTERY { d.back = grimoire.whole(if p.mute { -1 } else { charge() }) } else if !p.mute {
+            // Play, next, previous, louder, softer, silent.
+            let keys: u64 = 0xAD_AEAF_B1B0_B3
+            let v = marrow.Vein.open(256)
+            strike(mut v, (keys >> ((id - H_PLAY) * 8).to_u64() & 255).to_u16(), 0, 0)
+            strike(mut v, (keys >> ((id - H_PLAY) * 8).to_u64() & 255).to_u16(), 0, 2)
+            strike_all(v)
+        }
+    } else if id == H_KEYS || id == H_TYPE {
+        if n != 1 || ka != grimoire.TEXT { return d.misses() }
+        if !needs_right(mut d, p, KEYBOARD) { return }
+        if id == H_KEYS { d.back = grimoire.truth(!p.mute && press_keys(a.text())) } else if !p.mute { write_out(a.text()) }
+    } else if id == H_FETCH {
+        if n != 1 || ka != grimoire.TEXT { return d.misses() }
+        let url = marrow.Vein.open(a.text().len + 64)
+        url.append(a.text())
+        let host = if marrow.starts(url, "https://") { host_in(url.window(16, url.len - 16)) } else { url.window(0, 0) }
+        if host.len == 0 || !p.may_reach(host) { say_no(mut d, "fetch: {0} is not allowed: it must be https and its host listed in // permissions: net:...", url, url) } else {
+            let got = marrow.Vein.open(8_454_144)
+            let text = marrow.Vein.open(16_777_216)
+            d.rest()
+            let ok = !p.mute && fetch(url, false, 15, 8_388_608, mut got)
+            if ok && got.len > 0 {
+                let _ = text.grow(got.len * 2)
+                text.len = Hands.from_utf8(65001, 0, marrow.addr(got.base), got.len.to_i32(), marrow.addr(text.base), got.len.to_i32()).to_u64() * 2
+            }
+            d.wake()
+            if !ok { say_no(mut d, "fetch: no answer from {0}", url, url) } else if text.len > grimoire.MOST_TEXT {
+                let t = d.den.word("Length of string too large")
+                d.refuse(t)
+            } else { d.back = d.den.text(text) }
+            got.close()
+            text.close()
+        }
+        url.close()
+    } else { vow(mut d, p, a, b) }
+}
+
+/// The parts that a mod has run some time. Only while it is being read; later they only say whether they would do.
+@overflow(wrap)
+priv fn vow(mut d: grimoire.Deed, p: Pact, a: grimoire.Val, b: grimoire.Val) needs { std.Unsafe, marrow.Win, litany.Choir } {
+    let id = d.id
+    let c = d.given(2)
+    let nobody = marrow.Vein.over(0, 0)
+    let f = if id == H_SEARCH { a } else if id == H_WIDGET { c } else { b }
+    let want: u32 = if id == H_SEARCH { 1 } else if id == H_WIDGET { 3 } else { 2 }
+    if d.n != want || f.kind() != grimoire.RITE || (id != H_SEARCH && id != H_EVERY && a.kind() != grimoire.TEXT) { return d.misses() }
+    let text = if id == H_SEARCH || id == H_EVERY { nobody } else { a.text() }
+    let number: u64 = 0
+    let kind: u32 = HOTKEY
+    if id == H_HOTKEY {
+        number = combo(text).to_u64()
+        if number == 0 { return say_no(mut d, "hotkey: cannot read the combo \"{0}\" (example: \"Win+Shift+D\")", text, text) }
+    } else if id == H_COMMAND { kind = COMMAND } else if id == H_EVERY {
+        kind = EVERY
+        let s = seconds_of(a)
+        if s == 0.0 { return say_no(mut d, "every: the interval is at least 1 second (example: every 5.min { ... })", nobody, nobody) }
+        number = (s * 1000.0).to_u64()
+    } else if id == H_AT {
+        kind = AT
+        let ok = text.len == 10 && text.get16(4) == 58
+        for i in 0..5u64 { if ok && i != 2 && (text.get16(i * 2) < 48 || text.get16(i * 2) > 57) { ok = false } }
+        if ok { number = (text.get16(0) - 48).to_u64() * 600 + (text.get16(2) - 48).to_u64() * 60 + (text.get16(6) - 48).to_u64() * 10 + (text.get16(8) - 48).to_u64() }
+        if !ok || number >= 1440 || text.get16(6) > 53 { return say_no(mut d, "at: the time is \"HH:MM\", not \"{0}\"", text, text) }
+    } else if id == H_ON {
+        kind = ON
+        let at: u64 = 0
+        let i: u64 = 0
+        number = 99
+        let names = marrow.Vein.open(1024)
+        while at < EVENTS.len() {
+            let end = marrow.until(EVENTS, at, 32)
+            let from = names.len
+            for k in at..end { names.ink(EVENTS.byte(k).to_u16()) }
+            if equal(names.window(from, names.len - from), text) { number = i }
+            names.write(", ")
+            at = end + 1
+            i += 1
+        }
+        names.len -= 4
+        if number == 99 {
+            say_no(mut d, "on: unknown event \"{0}\" (there are: {1})", text, names)
+            names.close()
+            return
+        }
+        names.close()
+        if !needs_right(mut d, p, if number <= E_FOCUSED { WINDOWS } else if number == E_BATTERY { SYSTEM } else if number == E_CLIPBOARD { CLIPBOARD } else { 0 }) { return }
+    } else if id == H_WIDGET {
+        kind = WIDGET
+        let s = seconds_of(b)
+        number = if s == 0.0 { 5000 } else { (s * 1000.0).to_u64() }
+    } else if id == H_SEARCH { kind = SEARCH } else {
+        kind = EXPAND
+        if !needs_right(mut d, p, KEYBOARD) { return }
+        if letters(text) < 2 { return say_no(mut d, "expand: the trigger is at least 2 characters", nobody, nobody) }
+    }
+    if p.open {
+        let q = p
+        q.enlist(mut d.keep, kind, number, text, f)
+    }
+}
+
+/// `setting`, `load` and `save`.
+@overflow(wrap)
+priv fn remember(mut d: grimoire.Deed, p: Pact, key: marrow.Vein, v: grimoire.Val) needs { std.Unsafe, marrow.Win, grimoire.Runes, litany.Choir, Hands } {
+    let name = marrow.Vein.open(key.len * 2 + 64)
+    narrow(key, mut name)
+    let id = d.id
+    let path = if id == H_SETTING { p.own_file("settings", "ini", false) } else { p.own_file("data", "txt", false) }
+    let nobody = marrow.Vein.over(0, 0)
+    let all = nobody
+    let there = nobody
+    if id != H_SAVE {
+        all = read_hoard(path)
+        there = kept(all, name)
+    }
+    if there.base != 0 {
+        let raw = marrow.Vein.open(there.len + 64)
+        if id == H_LOAD { write_unfolded(there, mut raw) } else { litany.engrave(mut raw, there) }
+        let text = marrow.Vein.open(raw.len * 2 + 64)
+        litany.widen(raw, mut text)
+        d.back = value_of(mut d, text, v)
+        raw.close()
+        text.close()
+    } else if id == H_LOAD { d.back = v } else {
+        let text = marrow.Vein.open(67_108_864)
+        if !write_kept(mut text, v, 0) { if id == H_SAVE { d.refuse(d.den.word("save: value is nested too deep")) } else { d.refuse(d.den.word("setting: value is nested too deep")) } } else {
+            let raw = marrow.Vein.open(text.len * 2 + 64)
+            narrow(text, mut raw)
+            path.close()
+            if id == H_SAVE {
+                path = p.own_file("data", "txt", true)
+                let folded = marrow.Vein.open(raw.len * 2 + 64)
+                write_folded(raw, mut folded)
+                keep_value(path, name, folded, nobody)
+                folded.close()
+            } else {
+                path = p.own_file("settings", "ini", true)
+                let head = marrow.Vein.open(p.name.len * 2 + 1024)
+                litany.scrawl(mut head, "# ")
+                narrow(p.name, mut head)
+                litany.scrawl(mut head, ": change the values, the mod reads them the next time it uses them\n")
+                keep_value(path, name, raw, head)
+                head.close()
+                d.back = value_of(mut d, text, v)
+            }
+            raw.close()
+        }
+        text.close()
+    }
+    litany.furl(all)
+    path.close()
+    name.close()
+}
+
+// Windows.
+
+/// Whether someone would call it a window: it shows, has a title, belongs to no other, is no palette, isn't put away by
+/// Windows, and isn't ours.
+@overflow(wrap)
+pub fn real_window(h: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    if Hands.shown(h) == 0 || Hands.next_window(h, 4) != 0 || Hands.title_len(h) == 0 || (visage.Gui.get_long(h, -20) & 0x80) != 0 { return false }
+    let away: u32 = 0
+    if Hands.veiled(h, 14, mut away, 4) == 0 && away != 0 { return false }
+    let who = marrow.Vein.open(16)
+    let _ = who.grow(8)
+    let _ = Hands.whose(h, marrow.addr(who.base))
+    let ours = who.get32(0) == Hands.my_process()
+    who.close()
+    !ours
+}
+
+/// All programs that run now: number, length of the name, name.
+@overflow(wrap)
+pub fn muster() -> marrow.Vein needs { marrow.Win, std.Unsafe, Census } {
+    let v = marrow.Vein.open(4_194_304)
+    let list = Census.snapshot(2, 0)
+    if list == std.u64.MAX { return v }
+    let entry = marrow.Vein.open(4096)
+    let _ = entry.grow(568)
+    entry.put32(0, 568)
+    let more = Census.first(list, marrow.addr(entry.base)) != 0
+    while more {
+        let who = entry.window(44, 0)
+        while who.len < 520 && entry.get16(44 + who.len) != 0 { who.len += 2 }
+        let at = v.grow(8)
+        v.put32(at, entry.get32(8))
+        v.put32(at + 4, who.len.to_u32())
+        v.append(who)
+        more = Census.next(list, marrow.addr(entry.base)) != 0
+    }
+    let _ = marrow.Win.close(list)
+    entry.close()
+    v
+}
+
+/// A window as a script sees it. `place` is where the value may lie meanwhile.
+@overflow(wrap)
+pub fn portray(mut den: grimoire.Den, place: u64, h: u64, crowd: marrow.Vein) -> grimoire.Val needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    grimoire.store(place, den.chart())
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(1024)
+    v.len = Hands.title(h, marrow.addr(v.base), 512).to_u64() * 2
+    let key = den.word("title")
+    let x = den.text(v)
+    den.set(place, key, x)
+    v.len = 0
+    let _ = v.grow(8)
+    v.put32(0, 0)
+    let _ = Hands.whose(h, marrow.addr(v.base))
+    let id = v.get32(0)
+    key = den.word("pid")
+    den.set(place, key, grimoire.whole(id.to_i64()))
+    let who = marrow.Vein.over(crowd.base, 0)
+    let at: u64 = 0
+    while at < crowd.len {
+        let len = crowd.get32(at + 4).to_u64()
+        if crowd.get32(at) == id {
+            who = crowd.window(at + 8, len)
+            break
+        }
+        at += 8 + len
+    }
+    if marrow.ends(who, ".exe") { who.len -= 8 }
+    key = den.word("app")
+    x = den.text(who)
+    den.set(place, key, x)
+    // No script can write this name.
+    key = den.word(" h")
+    den.set(place, key, grimoire.whole(h.to_i64()))
+    v.close()
+    grimoire.Val { tag: grimoire.VIEW, of: grimoire.load(place).of }
+}
+
+@overflow(wrap)
+priv fn window_in(v: grimoire.Val) -> u64 needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(16)
+    key.write(" h")
+    let at = grimoire.find(v, key)
+    key.close()
+    if at == 0 { 0 } else { grimoire.load(at).int().to_u64() }
+}
+
+@overflow(wrap)
+priv fn put_window(h: u64, x: i32, y: i32, w: i32, high: i32) -> bool needs { visage.Gui } {
+    // One that fills the screen ignores a new place.
+    let _ = visage.Gui.show(h, 9)
+    visage.Gui.set_pos(h, 0, x, y, w, high, 0x14) != 0
+}
+
+@overflow(wrap)
+priv fn handle(d: grimoire.Deed, id: u32, h: u64, side: grimoire.Val) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Hands, Limbs } {
+    if h == 0 || Hands.is_window(h) == 0 { return false }
+    if id == H_FOCUS {
+        if Hands.small(h) != 0 { let _ = visage.Gui.show(h, 9) }
+        // Windows may refuse the first; the second is what Alt+Tab does.
+        let _ = Limbs.to_front(h)
+        if Limbs.in_front() != h { Hands.switch_to(h, 1) }
+        return true
+    }
+    if id == H_CLOSE { return visage.Gui.post(h, 0x10, 0, 0) != 0 }
+    if id == H_MINIMIZE { return visage.Gui.show(h, 6) != 0 }
+    if id == H_MAXIMIZE { return visage.Gui.show(h, 3) != 0 }
+    if id == H_RESTORE { return visage.Gui.show(h, 9) != 0 }
+    if id == H_MOVE { return put_window(h, d.given(1).int().to_i32(), d.given(2).int().to_i32(), d.given(3).int().to_i32(), d.given(4).int().to_i32()) }
+    let t = side.text()
+    if marrow.is(t, "full") { return visage.Gui.show(h, 3) != 0 }
+    let m = marrow.Vein.open(64)
+    let _ = m.grow(48)
+    m.put32(0, 40)
+    let _ = visage.Gui.monitor_facts(visage.Gui.monitor(h, 2), marrow.addr(m.base))
+    let x = m.get32(20).to_i32()
+    let y = m.get32(24).to_i32()
+    let w = m.get32(28).to_i32() - x
+    let high = m.get32(32).to_i32() - y
+    m.close()
+    if marrow.is(t, "left") { put_window(h, x, y, w / 2, high) } else if marrow.is(t, "right") { put_window(h, x + w / 2, y, w - w / 2, high) } else if marrow.is(t, "top") { put_window(h, x, y, w, high / 2) } else { put_window(h, x, y + high / 2, w, high - high / 2) }
+}
+
+// The machine.
+
+/// How busy the processor was since the last time somebody asked, in percent. Whoever asks right after another gets the
+/// same: there is nothing to tell from so short a time.
+@overflow(wrap)
+priv fn bustle(last: marrow.Vein) -> i64 needs { marrow.Win, std.Unsafe, Hands, Servants } {
+    let v = marrow.Vein.open(64)
+    let _ = v.grow(32)
+    let now = Servants.clock()
+    let out = last.get64(24).to_i64()
+    if (last.get64(16) == 0 || now - last.get64(16) >= 250) && Hands.toil(marrow.addr(v.base), marrow.addr(v.base + 8), marrow.addr(v.base + 16)) != 0 {
+        let idle = v.get64(0) - last.get64(0)
+        let all = v.get64(8) + v.get64(16) - last.get64(8)
+        out = if all == 0 || idle > all { 0 } else { ((all - idle) * 200 / all + 1).to_i64() / 2 }
+        last.put64(0, v.get64(0))
+        last.put64(8, v.get64(8) + v.get64(16))
+        last.put64(16, now)
+        last.put64(24, out.to_u64())
+    }
+    v.close()
+    out
+}
+
+@overflow(wrap)
+priv fn crammed() -> i64 needs { marrow.Win, std.Unsafe, Hands } {
+    let v = marrow.Vein.open(128)
+    let _ = v.grow(64)
+    v.put32(0, 64)
+    v.put32(4, 0)
+    let _ = Hands.memory(marrow.addr(v.base))
+    let x = v.get32(4).to_i64()
+    v.close()
+    x
+}
+
+/// How full the battery is, or -1.
+@overflow(wrap)
+pub fn charge() -> i64 needs { marrow.Win, std.Unsafe, Hands } {
+    let v = marrow.Vein.open(16)
+    let _ = v.grow(12)
+    let x = if Hands.power(marrow.addr(v.base)) == 0 || v.get8(2) == 255 { -1 } else { v.get8(2).to_i64() }
+    v.close()
+    x
+}
+
+// The keyboard.
+
+/// Adds a stroke: a key, or a letter with `how` 4. 2 more lets go of it.
+@overflow(wrap)
+priv fn strike(mut v: marrow.Vein, key: u16, letter: u16, how: u32) needs { marrow.Win, std.Unsafe } {
+    let at = v.grow(40)
+    for i in 0..5u64 { v.put64(at + i * 8, 0) }
+    v.put32(at, 1)
+    v.put16(at + 8, key)
+    v.put16(at + 10, letter)
+    v.put32(at + 12, how)
+}
+
+@overflow(wrap)
+priv fn strike_all(v: marrow.Vein) needs { marrow.Win, Hands } {
+    if v.len > 0 { let _ = Hands.press((v.len / 40).to_u32(), marrow.addr(v.base), 40) }
+    v.close()
+}
+
+/// Types a text, whatever keys there are.
+@overflow(wrap)
+pub fn write_out(t: marrow.Vein) needs { marrow.Win, std.Unsafe, Hands } {
+    let v = marrow.Vein.open(t.len * 40 + 64)
+    let i: u64 = 0
+    while i < t.len {
+        strike(mut v, 0, t.get16(i), 4)
+        strike(mut v, 0, t.get16(i), 6)
+        i += 2
+    }
+    strike_all(v)
+}
+
+/// Takes the last letters back.
+@overflow(wrap)
+pub fn take_back(n: u64) needs { marrow.Win, std.Unsafe, Hands } {
+    let v = marrow.Vein.open(n * 80 + 64)
+    for _ in 0..n {
+        strike(mut v, 8, 0, 0)
+        strike(mut v, 8, 0, 2)
+    }
+    strike_all(v)
+}
+
+/// Presses `Ctrl+Shift+T`, or whatever else is written there.
+@overflow(wrap)
+priv fn press_keys(t: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Hands } {
+    let keys = marrow.Vein.open(65_536)
+    let one = marrow.Vein.open(1024)
+    let at: u64 = 0
+    let ok = t.len < 2000
+    while ok && at <= t.len {
+        let rest = t.window(at, t.len - at)
+        let word = pared(rest.window(0, first_of(rest, 43)))
+        at += first_of(rest, 43) + 2
+        let k: u16 = 0
+        if marrow.one_of(word, "win") { k = 0x5B } else if marrow.one_of(word, "ctrl|control") { k = 17 } else if marrow.one_of(word, "alt") { k = 18 } else if marrow.one_of(word, "shift") { k = 16 } else if word.len > 0 && word.len < 64 {
+            one.len = 0
+            one.write("ctrl+")
+            one.append(word)
+            k = (combo(one) & 0xFFFF).to_u16()
+        }
+        if k == 0 { ok = false } else { keys.ink(k) }
+    }
+    one.close()
+    if ok {
+        let v = marrow.Vein.open(keys.len * 40 + 64)
+        let i: u64 = 0
+        while i < keys.len {
+            strike(mut v, keys.get16(i), 0, 0)
+            i += 2
+        }
+        while i > 0 {
+            i -= 2
+            strike(mut v, keys.get16(i), 0, 2)
+        }
+        strike_all(v)
+    }
+    keys.close()
+    ok
+}

@@ -1,0 +1,202 @@
+/// Memory and Windows calls. The standard library's lists, text and printing would triple the program's
+/// size, so everything here lives in `Vein`s instead.
+namespace marrow
+
+/// An address handed to Windows.
+@derive(Copy)
+@repr(transparent)
+pub struct Addr { priv raw: u64 }
+
+@overflow(wrap)
+pub fn addr(raw: u64) -> Option<Addr> { if raw == 0 { .None } else { .Some(Addr { raw }) } }
+
+@overflow(wrap)
+pub fn Addr.number(a: Addr) -> u64 { a.raw }
+
+pub extern service Win {
+    fn create_file(path: Option<Addr>, access: u32, share: u32, sec: Option<Addr>, how: u32, flags: u32, template: u64) -> u64 = "CreateFileW"
+    fn read_file(file: Option<Addr>, buf: Option<Addr>, len: u32, got: Option<Addr>, ov: Option<Addr>) -> i32 = "ReadFile"
+    fn write_file(file: Option<Addr>, buf: Option<Addr>, len: u32, mut got: u32, ov: Option<Addr>) -> i32 = "WriteFile"
+    fn write_some(file: Option<Addr>, buf: Option<Addr>, len: u32, wrote: Option<Addr>, ov: Option<Addr>) -> i32 = "WriteFile"
+    fn device_io(file: u64, code: u32, input: Option<Addr>, in_len: u32, output: Option<Addr>, out_len: u32, mut got: u32, ov: Option<Addr>) -> i32 = "DeviceIoControl"
+    fn finish_read(file: u64, ov: Option<Addr>, mut got: u32, wait: i32) -> i32 = "GetOverlappedResult"
+    fn create_event(sec: Option<Addr>, manual: i32, set: i32, name: Option<Addr>) -> u64 = "CreateEventW"
+    fn last_error() -> u32 = "GetLastError"
+    fn alloc(at: Option<Addr>, len: u64, kind: u32, protect: u32) -> Option<Addr> = "VirtualAlloc"
+    fn free(at: Option<Addr>, len: u64, kind: u32) -> i32 = "VirtualFree"
+    fn command_line() -> Option<Addr> = "GetCommandLineW"
+    fn std_handle(which: i32) -> Option<Addr> = "GetStdHandle"
+    fn console_mode(file: Option<Addr>, mut mode: u32) -> i32 = "GetConsoleMode"
+    fn write_console(file: Option<Addr>, text: Option<Addr>, units: u32, mut wrote: u32, zero: Option<Addr>) -> i32 = "WriteConsoleW"
+    fn to_utf8(page: u32, flags: u32, from: Option<Addr>, units: i32, into: Option<Addr>, cap: i32, fallback: Option<Addr>, used: Option<Addr>) -> i32 = "WideCharToMultiByte"
+    fn ticks(mut count: i64) -> i32 = "QueryPerformanceCounter"
+    fn tick_rate(mut rate: i64) -> i32 = "QueryPerformanceFrequency"
+    fn volume(root: Option<Addr>, name: Option<Addr>, name_units: u32, serial: Option<Addr>, longest: Option<Addr>, flags: Option<Addr>, kind: Option<Addr>, kind_units: u32) -> i32 = "GetVolumeInformationW"
+    fn read_some(file: Option<Addr>, buf: Option<Addr>, len: u32, mut got: u32, ov: Option<Addr>) -> i32 = "ReadFile"
+    fn attributes(path: Option<Addr>) -> u32 = "GetFileAttributesW"
+    fn stat(path: Option<Addr>, what: i32, into: Option<Addr>) -> i32 = "GetFileAttributesExW"
+    fn make_folder(path: Option<Addr>, sec: Option<Addr>) -> i32 = "CreateDirectoryW"
+    fn remove_folder(path: Option<Addr>) -> i32 = "RemoveDirectoryW"
+    fn remove_file(path: Option<Addr>) -> i32 = "DeleteFileW"
+    fn move_file(from: Option<Addr>, to: Option<Addr>, how: u32) -> i32 = "MoveFileExW"
+    fn flush(file: u64) -> i32 = "FlushFileBuffers"
+    fn file_time(mut now: u64) = "GetSystemTimeAsFileTime"
+    fn set_error(code: u32) = "SetLastError"
+    fn program_path(module: u64, into: Option<Addr>, units: u32) -> u32 = "GetModuleFileNameW"
+    fn windows_folder(into: Option<Addr>, units: u32) -> u32 = "GetWindowsDirectoryW"
+    fn create_process(app: Option<Addr>, line: Option<Addr>, sec: Option<Addr>, thread_sec: Option<Addr>, inherit: i32, flags: u32, env: Option<Addr>, folder: Option<Addr>, start: Option<Addr>, made: Option<Addr>) -> i32 = "CreateProcessW"
+    fn wait_for(handle: u64, ms: u32) -> u32 = "WaitForSingleObject"
+    fn exit_code(process: u64, mut code: u32) -> i32 = "GetExitCodeProcess"
+    fn open_token(process: u64, access: u32, mut token: u64) -> i32 = "OpenProcessToken"
+    fn token_facts(token: u64, what: i32, into: Option<Addr>, len: u32, mut got: u32) -> i32 = "GetTokenInformation"
+    fn adjust_token(token: u64, all_off: i32, want: Option<Addr>, len: u32, before: Option<Addr>, need: Option<Addr>) -> i32 = "AdjustTokenPrivileges"
+    fn reg_text(key: u64, path: Option<Addr>, name: Option<Addr>, kinds: u32, kind: Option<Addr>, into: Option<Addr>, mut len: u32) -> i32 = "RegGetValueW"
+    fn close(file: u64) -> i32 = "CloseHandle"
+    fn query(file: u64, what: i32, into: Option<Addr>, len: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn query_u64(file: u64, what: i32, mut into: u64, len: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn set(file: u64, what: i32, from: Option<Addr>, len: u32) -> i32 = "SetFileInformationByHandle"
+    fn set_u64(file: u64, what: i32, mut from: u64, len: u32) -> i32 = "SetFileInformationByHandle"
+    fn final_path(file: u64, into: Option<Addr>, units: u32, how: u32) -> u32 = "GetFinalPathNameByHandleW"
+    fn compare(a: Option<Addr>, a_units: i32, b: Option<Addr>, b_units: i32, any_case: i32) -> i32 = "CompareStringOrdinal"
+}
+
+/// Growable zeroed memory that never moves. Address space for the most it may ever hold is set aside up
+/// front, which is free; real memory follows in small steps as `len` grows. So growing copies nothing
+/// and never holds an old and a new block at once.
+@derive(Copy)
+pub struct Vein {
+    pub base: u64
+    priv cap: u64
+    priv live: u64
+    pub len: u64
+}
+
+priv const STEP: u64 = 16_384
+
+@overflow(wrap)
+pub fn Vein.open(cap: u64) -> Vein needs { Win } {
+    let room = (cap + STEP) / STEP * STEP
+    let base = match Win.alloc(.None, room, 0x2000, 1) { .Some(a) => a.raw, .None => 0 }
+    assert base != 0
+    Vein { base, cap: room, live: 0, len: 0 }
+}
+
+/// Memory somebody else owns, such as one record inside a read.
+@overflow(wrap)
+pub fn Vein.over(base: u64, len: u64) -> Vein { Vein { base, cap: len, live: len, len } }
+
+/// The part of `v` from `at` on, `len` bytes long.
+@overflow(wrap)
+pub fn Vein.window(v: Vein, at: u64, len: u64) -> Vein { Vein.over(v.base + at, len) }
+
+/// Adds `n` zero bytes and returns where they start.
+@overflow(wrap)
+pub fn Vein.grow(mut v: Vein, n: u64) -> u64 needs { Win } {
+    let at = v.len
+    let end = at + n
+    if end > v.live {
+        assert end <= v.cap
+        let live = (end + STEP - 1) / STEP * STEP
+        assert Win.alloc(addr(v.base + v.live), live - v.live, 0x1000, 4) is .Some(_)
+        v.live = live
+    }
+    v.len = end
+    at
+}
+
+/// Hands the memory back to Windows.
+@overflow(wrap)
+pub fn Vein.close(v: Vein) needs { Win } { let _ = Win.free(addr(v.base), 0, 0x8000) }
+
+// Reads and writes don't check `at`, which would cost more than the rest of the program. Whoever takes
+// a position or length from the drive checks it first; every other position is one we made ourselves.
+@inline(always)
+@overflow(wrap)
+pub fn Vein.get8(v: Vein, at: u64) -> u8 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u8>(v.base + at).read() }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.get16(v: Vein, at: u64) -> u16 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u16>(v.base + at).read() }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.get32(v: Vein, at: u64) -> u32 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u32>(v.base + at).read() }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.get64(v: Vein, at: u64) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u64>(v.base + at).read() }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.put8(v: Vein, at: u64, x: u8) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u8>(v.base + at).write(x) }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.put16(v: Vein, at: u64, x: u16) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u16>(v.base + at).write(x) }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.put32(v: Vein, at: u64, x: u32) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u32>(v.base + at).write(x) }
+@inline(always)
+@overflow(wrap)
+pub fn Vein.put64(v: Vein, at: u64, x: u64) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(v.base + at).write(x) }
+/// Appends one UTF-16 unit. All text is UTF-16 until it is written out.
+@overflow(wrap)
+pub fn Vein.ink(mut v: Vein, unit: u16) needs { Win, std.Unsafe } {
+    let at = v.grow(2)
+    v.put16(at, unit)
+}
+
+/// Appends all of `from`.
+@overflow(wrap)
+pub fn Vein.append(mut v: Vein, from: Vein) needs { Win, std.Unsafe } {
+    let at = v.grow(from.len)
+    let i: u64 = 0
+    while i < from.len {
+        v.put16(at + i, from.get16(i))
+        i += 2
+    }
+}
+
+/// The address of the text for Windows, with a zero just past its end.
+@overflow(wrap)
+pub fn Vein.sealed(v: Vein) -> Option<Addr> needs { Win, std.Unsafe } {
+    let whole = v
+    whole.ink(0)
+    addr(v.base)
+}
+
+/// Appends plain ASCII text. Pass it literals: choosing between two texts first would copy one, and that
+/// alone links in 7 KB of memory allocator.
+@overflow(wrap)
+pub fn Vein.write(mut v: Vein, s: str) needs { Win, std.Unsafe } {
+    for i in 0..s.len() { v.ink(s.byte(i).to_u16()) }
+}
+
+@overflow(wrap)
+pub fn Vein.write_u64(mut v: Vein, n: u64) needs { Win, std.Unsafe } {
+    let unit: u64 = 1
+    while n / unit >= 10 { unit *= 10 }
+    while unit > 0 {
+        v.ink((48 + n / unit % 10).to_u16())
+        unit = unit / 10
+    }
+}
+
+/// Sends the text to standard output (-11) or standard error (-12) and empties it.
+@overflow(wrap)
+pub fn Vein.spill(mut v: Vein, which: i32) needs { Win, std.Unsafe } {
+    let file = Win.std_handle(which)
+    let mode: u32 = 0
+    let units = v.len / 2
+    if Win.console_mode(file, mut mode) != 0 {
+        let at: u64 = 0
+        while at < units {
+            let n = std.num.min(units - at, 8192)
+            let wrote: u32 = 0
+            if Win.write_console(file, addr(v.base + at * 2), n.to_u32(), mut wrote, .None) == 0 { break }
+            at += n
+        }
+    } else if units > 0 {
+        let bytes = Vein.open(units * 3)
+        let _ = bytes.grow(units * 3)
+        let n = Win.to_utf8(65001, 0, addr(v.base), units.to_i32(), addr(bytes.base), bytes.len.to_i32(), .None, .None)
+        let got: u32 = 0
+        let _ = Win.write_file(file, addr(bytes.base), n.to_u32(), mut got, .None)
+    }
+    v.len = 0
+}

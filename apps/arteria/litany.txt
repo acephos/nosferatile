@@ -1,0 +1,162 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what
+# WinRust has no translation for was translated by a machine and nobody has checked it yet.
+
+Reading drive {0}: ...
+  ru Чтение диска {0}: ...
+  ja ドライブ {0}: を読み込んでいます...
+  pt Lendo a unidade {0}: ...
+  zh 正在读取 {0}: 驱动器…
+  cs Čtu disk {0}: ...
+  es Leyendo la unidad {0}: ...
+  de Laufwerk {0}: wird gelesen ...
+  fr Lecture du lecteur {0}…
+  tr {0} sürücüsü okunuyor: ...
+  tw 正在讀取磁碟機 {0}:…
+  ko {0}: 드라이브를 읽는 중...
+  uk Читання диска {0}: ...
+  ar جارٍ قراءة محرك الأقراص {0}: ...
+  pl Odczytywanie dysku {0}: ...
+
+Click: open folder / show file    Ctrl+click: reveal in Explorer
+  ru Щелчок: открыть папку / показать файл    Ctrl+щелчок: открыть в проводнике
+  ja クリック: フォルダーを開く / ファイルを表示    Ctrl+クリック: エクスプローラーで開く
+  pt Clique: abrir pasta / mostrar arquivo    Ctrl+clique: abrir no Explorer
+  zh 单击：打开文件夹 / 定位文件    Ctrl+单击：在资源管理器中定位
+  cs Kliknutí: otevřít složku / ukázat soubor    Ctrl+kliknutí: ukázat v Průzkumníku
+  es Clic: abrir carpeta / mostrar archivo    Ctrl+clic: mostrar en el Explorador
+  de Klick: Ordner öffnen / Datei anzeigen    Strg+Klick: im Explorer anzeigen
+  fr Clic : ouvrir le dossier / afficher le fichier    Ctrl+clic : afficher dans l’Explorateur
+  tr Tıklama: klasörü aç / dosyayı göster    Ctrl+tıklama: Gezgin'de göster
+  tw 按一下：開啟資料夾／顯示檔案    Ctrl+按一下：在檔案總管中顯示
+  ko 클릭: 폴더 열기 / 파일 표시    Ctrl+클릭: 탐색기에서 표시
+  uk Клік: відкрити теку / показати файл    Ctrl+клік: показати в Провіднику
+  ar النقر: فتح المجلد / عرض الملف    Ctrl+النقر: الإظهار في مستكشف الملفات
+  pl Kliknięcie: otwórz folder / pokaż plik    Ctrl+kliknięcie: pokaż w Eksploratorze
+
+Right click: up
+  ru ПКМ: вверх
+  ja 右クリック: 上へ
+  pt Botão direito: subir
+  zh 右键：上一层
+  cs Pravé tlačítko: nahoru
+  es Clic derecho: subir
+  de Rechtsklick: nach oben
+  fr Clic droit : remonter
+  tr Sağ tıklama: yukarı
+  tw 右鍵：上一層
+  ko 오른쪽 클릭: 위로
+  uk ПКМ: угору
+  ar النقر بزر الماوس الأيمن: إلى الأعلى
+  pl Prawy przycisk: w górę
+
+Right click, {0}: up
+  ru ПКМ, {0}: вверх
+  ja 右クリック、{0}: 上へ
+  pt Botão direito, {0}: subir
+  zh 右键、{0}：上一层
+  cs Pravé tlačítko, {0}: nahoru
+  es Clic derecho, {0}: subir
+  de Rechtsklick, {0}: nach oben
+  fr Clic droit, {0} : remonter
+  tr Sağ tıklama, {0}: yukarı
+  tw 右鍵、{0}：上一層
+  ko 오른쪽 클릭, {0}: 위로
+  uk ПКМ, {0}: угору
+  ar النقر بزر الماوس الأيمن، {0}: إلى الأعلى
+  pl Prawy przycisk, {0}: w górę
+
+{0}: drive
+  ru {0}: диск
+  ja {0}: ドライブ
+  pt {0}: unidade
+  zh {0}：磁盘
+  cs {0}: disk
+  es {0}: unidad
+  de {0}: Laufwerk
+  fr {0} : lecteur
+  tr {0}: sürücü
+  tw {0}：磁碟機
+  ko {0}: 드라이브
+  uk {0}: диск
+  ar {0}: محرك أقراص
+  pl {0}: dysk
+
+{0}: rescan
+  ru {0}: обновить
+  ja {0}: 再スキャン
+  pt {0}: examinar
+  zh {0}：重新扫描
+  cs {0}: načíst znovu
+  es {0}: volver a analizar
+  de {0}: neu einlesen
+  fr {0} : réanalyser
+  tr {0}: yeniden tara
+  tw {0}：重新掃描
+  ko {0}: 다시 검사
+  uk {0}: оновити
+  ar {0}: إعادة الفحص
+  pl {0}: skanuj ponownie
+
+Other
+  ru Остальное
+  ja その他
+  pt Outros
+  zh 其他
+  cs Ostatní
+  es Otros
+  de Sonstige
+  fr Autres
+  tr Diğer
+  tw 其他
+  ko 기타
+  uk Інше
+  ar أخرى
+  pl Pozostałe
+
+Could not open {0} (error {1}); skipped
+  ru не удалось открыть {0} (код {1}); пропущено
+  ja {0} を開けませんでした (エラー {1})。スキップしました
+  pt Não foi possível abrir {0} (erro {1}); ignorado
+  zh 无法打开 {0}（错误 {1}）；已跳过
+  cs Nelze otevřít {0} (chyba {1}); přeskočeno
+  es No se pudo abrir {0} (error {1}); omitido
+  de {0} konnte nicht geöffnet werden (Fehler {1}); übersprungen
+  fr Impossible d’ouvrir {0} (erreur {1}) ; ignoré
+  tr {0} açılamadı (hata {1}); atlandı
+  tw 無法開啟 {0}（錯誤 {1}）；已略過
+  ko {0}을(를) 열 수 없어 건너뜁니다(오류 {1})
+  uk не вдалося відкрити {0} (код {1}); пропущено
+  ar تعذر فتح {0} (الخطأ {1})؛ تم التخطي
+  pl Nie można otworzyć {0} (błąd {1}); pominięto
+
+Arteria needs administrator rights to read the drives, and Windows did not give them.
+  ru Arteria нужны права администратора, чтобы читать диски, а Windows их не дала.
+  ja Arteria はドライブを読み取るために管理者権限が必要ですが、Windows から付与されませんでした。
+  pt O Arteria precisa de direitos de administrador para ler as unidades, e o Windows não os concedeu.
+  zh Arteria 需要管理员权限才能读取磁盘，但 Windows 没有授予。
+  cs Arteria potřebuje ke čtení disků práva správce a systém Windows je neudělil.
+  es Arteria necesita permisos de administrador para leer las unidades y Windows no los concedió.
+  de Arteria benötigt Administratorrechte, um die Laufwerke zu lesen, und Windows hat sie nicht erteilt.
+  fr Arteria a besoin des droits d’administrateur pour lire les lecteurs, mais Windows ne les lui a pas accordés.
+  tr Arteria sürücüleri okumak için yönetici izni istiyor, Windows vermedi.
+  tw Arteria 需要系統管理員權限才能讀取磁碟機，但 Windows 未授予該權限。
+  ko Arteria가 드라이브를 읽으려면 관리자 권한이 필요하지만 Windows가 허용하지 않았습니다.
+  uk Arteria потрібні права адміністратора для читання дисків, але Windows їх не надала.
+  ar يحتاج Arteria إلى صلاحيات المسؤول لقراءة محركات الأقراص، ولم يمنحها Windows.
+  pl Arteria potrzebuje uprawnień administratora, aby odczytać dyski, a Windows ich nie przyznał.
+
+cannot read drive {0}: (error {1})
+  ru не удалось прочитать диск {0}: (ошибка {1})
+  ja ドライブ {0}: を読み取れません (エラー {1})
+  pt não foi possível ler a unidade {0}: (erro {1})
+  zh 无法读取驱动器 {0}: (错误 {1})
+  cs nelze číst disk {0}: (chyba {1})
+  es no se puede leer la unidad {0}: (error {1})
+  de Laufwerk {0}: kann nicht gelesen werden (Fehler {1})
+  fr impossible de lire le lecteur {0}: (erreur {1})
+  tr {0}: sürücüsü okunamıyor (hata {1})
+  tw 無法讀取磁碟機 {0}: (錯誤 {1})
+  ko {0}: 드라이브를 읽을 수 없습니다(오류 {1})
+  uk не вдалося прочитати диск {0}: (помилка {1})
+  ar تعذرت قراءة محرك الأقراص {0}: (خطأ {1})
+  pl nie można odczytać dysku {0}: (błąd {1})

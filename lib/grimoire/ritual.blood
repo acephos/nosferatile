@@ -1,0 +1,1653 @@
+/// Runs what the scribe wrote.
+namespace grimoire
+
+// What can go wrong. Scripts can catch the ones below `W_FATAL`.
+/// The script threw `what` itself, or a function gave it as the reason.
+pub const W_VALUE: u32 = 1
+/// No such function; `what` is its name and what it was given.
+pub const W_CALL: u32 = 2
+pub const W_NAME: u32 = 3
+pub const W_OTHER: u32 = 4
+pub const W_FATAL: u32 = 5
+/// It ran too long.
+pub const W_LONG: u32 = 6
+/// Not wrong: the script asked to end.
+pub const W_EXIT: u32 = 7
+/// Too many functions wait for one another.
+pub const W_DEEP: u32 = 8
+
+/// How many steps a script may take before it counts as stuck.
+priv const FUEL: u64 = 4_000_000
+/// How many functions may wait for one another.
+priv const MOST_CALLS: u64 = 48
+priv const FRAME: u64 = 64
+priv const PILE: u64 = 1_048_576
+priv const TIDY: u64 = 4_194_304
+priv const SEATS: u64 = 64
+
+/// A script that is ready, and everything it keeps between its runs. Several threads may run it, one at a time: the
+/// others wait, or are in the middle of something that takes long.
+@derive(Copy)
+pub struct Book {
+    pub tome: Tome
+    pub den: Den
+    /// From this size on the den is tidied.
+    mark: u64
+    /// The host's own number for this script.
+    pub user: u64
+    /// Values that have to last, such as the functions a script has registered.
+    pub keep: marrow.Vein
+    /// Where the piles are of those who are in the middle of something.
+    seats: marrow.Vein
+}
+
+/// The lock lies before the book.
+priv const LOCK: u64 = 64
+
+@overflow(wrap)
+pub fn open_book(tome: Tome, user: u64) -> u64 needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(1024)
+    let seats = marrow.Vein.open(SEATS * 32)
+    let _ = seats.grow(SEATS * 32)
+    save_book(v.base, Book { tome, den: Den.open(), mark: TIDY, user, keep: marrow.Vein.open(1_048_576), seats })
+    v.base
+}
+
+@overflow(wrap)
+pub fn load_book(at: u64) -> Book needs { std.Unsafe } { std.ffi.Ptr.from_raw<Book>(at + LOCK).read() }
+@overflow(wrap)
+priv fn save_book(at: u64, b: Book) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Book>(at + LOCK).write(b) }
+
+@overflow(wrap)
+pub fn close_book(at: u64) needs { marrow.Win, std.Unsafe } {
+    let b = load_book(at)
+    b.tome.close()
+    b.den.v.close()
+    b.keep.close()
+    b.seats.close()
+    marrow.Vein.over(at, 0).close()
+}
+
+@overflow(wrap)
+pub fn Tome.close(t: Tome) needs { marrow.Win } {
+    t.code.close()
+    t.places.close()
+    t.pool.close()
+    t.ink.close()
+    t.rites.close()
+    t.tables.close()
+}
+
+pub struct Machine {
+    book: u64
+    seat: u64
+    tome: Tome
+    pub den: Den
+    mark: u64
+    pub keep: marrow.Vein
+    pub user: u64
+    pile: marrow.Vein
+    frames: marrow.Vein
+    tries: marrow.Vein
+    pub ink: marrow.Vein
+    desk: marrow.Vein
+    /// The top of the pile and the ground of the function that runs, while they aren't in `run`'s hands.
+    pub sp: u64
+    base: u64
+    fuel: u64
+    /// Functions of ours that wait for functions of the script.
+    pub waiting: u64
+    pub wrong: u32
+    pub what: Val
+    /// Line and column where it went wrong, and of the call in the function that it has come up to by now.
+    pub place: u32
+    now: u32
+    /// The functions that it came through.
+    trail: marrow.Vein
+    /// Where the name of the last of them is kept.
+    frame_name: u64
+    /// The call that is being made.
+    asking: u64
+    /// A path ended early, at nothing.
+    void: bool
+    /// Where an empty value lies.
+    none: u64
+    pub out: Val
+    /// What `this` was at the end of a function that one of ours has called.
+    pub this: Val
+}
+
+/// Sits down to run a script. Waits until nobody else does.
+@overflow(wrap)
+pub fn Machine.open(at: u64) -> Machine needs { marrow.Win, std.Unsafe, Runes } {
+    Runes.lock(at)
+    let b = load_book(at)
+    let seat: u64 = 0
+    while seat + 1 < SEATS && b.seats.get64(seat * 32) != 0 { seat += 1 }
+    let room = std.num.max(PILE, b.tome.deepest.to_u64() * 64)
+    let pile = marrow.Vein.open(room)
+    let _ = pile.grow(room)
+    b.seats.put64(seat * 32, pile.base)
+    let desk = marrow.Vein.open(4096)
+    let _ = desk.grow(512)
+    Machine { book: at, seat, tome: b.tome, den: b.den, mark: b.mark, keep: b.keep, user: b.user, pile, frames: marrow.Vein.open(65_536), tries: marrow.Vein.open(1_048_576), ink: marrow.Vein.open(MOST_TEXT * 8), desk, sp: pile.base + 32, base: pile.base, fuel: FUEL, waiting: 0, wrong: 0, what: nothing(), place: 0, now: 0, trail: marrow.Vein.open(65_536), frame_name: 0, asking: 0, void: false, none: pile.base, out: nothing(), this: nothing() }
+}
+
+/// Gets up again.
+@overflow(wrap)
+pub fn Machine.close(mut m: Machine) needs { marrow.Win, std.Unsafe, Runes } {
+    let b = load_book(m.book)
+    b.seats.put64(m.seat * 32, 0)
+    m.rest_with(b)
+    m.pile.close()
+    m.frames.close()
+    m.tries.close()
+    m.ink.close()
+    m.desk.close()
+    m.trail.close()
+}
+
+@overflow(wrap)
+pub fn Machine.rest_with(m: Machine, b: Book) needs { std.Unsafe, Runes } {
+    let c = b
+    c.den = m.den
+    c.mark = m.mark
+    c.keep = m.keep
+    save_book(m.book, c)
+    Runes.unlock(m.book)
+}
+/// Throws away what nobody can reach any more. Only between two instructions, when nothing is held but on the piles.
+@overflow(wrap)
+pub fn Machine.tidy(mut m: Machine) needs { marrow.Win, std.Unsafe } {
+    let new = Den.open()
+    let seats = load_book(m.book).seats
+    seats.put64(m.seat * 32 + 8, m.sp)
+    seats.put64(m.seat * 32 + 16, m.frames.base)
+    seats.put64(m.seat * 32 + 24, m.frames.len)
+    for i in 0..SEATS {
+        let s = seats.window(i * 32, 32)
+        if s.get64(0) != 0 && s.get64(8) != 0 {
+            m.den.gather(mut new, marrow.Vein.over(s.get64(0), s.get64(8) - s.get64(0)))
+            let f: u64 = 0
+            while f < s.get64(24) {
+                m.den.gather(mut new, marrow.Vein.over(s.get64(16) + f + 40, 16))
+                f += FRAME
+            }
+        }
+    }
+    m.den.gather(mut new, m.keep)
+    m.den.settle(mut new)
+    m.den.v.close()
+    m.den = new
+    m.mark = std.num.max(TIDY, new.v.len * 2)
+}
+
+// Trouble.
+
+@overflow(wrap)
+pub fn Machine.raise(mut m: Machine, kind: u32, what: Val) {
+    if m.wrong != 0 { return }
+    m.wrong = kind
+    m.what = what
+}
+
+/// Something is wrong, in words.
+@overflow(wrap)
+pub fn Machine.oops(mut m: Machine, why: str) needs { marrow.Win, std.Unsafe } { m.raise(W_OTHER, m.den.word(why)) }
+
+@overflow(wrap)
+pub fn Machine.too_large(mut m: Machine, why: str) needs { marrow.Win, std.Unsafe } { m.raise(W_FATAL, m.den.word(why)) }
+
+/// The same with what has been written to `ink`.
+@overflow(wrap)
+pub fn Machine.oops_ink(mut m: Machine, from: u64) needs { marrow.Win, std.Unsafe } {
+    let what = m.den.text(m.ink.window(from, m.ink.len - from))
+    m.ink.len = from
+    m.raise(W_OTHER, what)
+}
+
+/// `why {a} op {b}`
+@overflow(wrap)
+pub fn Machine.oops_two(mut m: Machine, why: str, a: i64, op: str, b: i64) needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    m.ink.write(why)
+    write_int(mut m.ink, a)
+    m.ink.write(op)
+    write_int(mut m.ink, b)
+    m.oops_ink(from)
+}
+
+@overflow(wrap)
+pub fn Machine.wrong_kind(mut m: Machine, v: Val, want: str) needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    m.ink.write("Data type incorrect: ")
+    write_kind(mut m.ink, v)
+    m.ink.write(" (expecting ")
+    m.ink.write(want)
+    m.ink.ink(41)
+    m.oops_ink(from)
+}
+
+/// There is no function `name` for these values.
+@overflow(wrap)
+pub fn Machine.no_call(mut m: Machine, name: marrow.Vein, me: u64, args: u64, n: u32) needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    m.ink.append(name)
+    m.ink.write(" (")
+    if me != 0 { m.write_sort(load(me)) }
+    for i in 0..n.to_u64() {
+        if i > 0 || me != 0 { m.ink.write(", ") }
+        m.write_sort(load(args + i * 16))
+    }
+    m.ink.ink(41)
+    let what = m.den.text(m.ink.window(from, m.ink.len - from))
+    m.ink.len = from
+    m.wrong = 0
+    m.raise(W_CALL, what)
+}
+
+@overflow(wrap)
+pub fn Machine.write_sort(mut m: Machine, v: Val) needs { marrow.Win, std.Unsafe } { if v.kind() == TEXT { m.ink.write("&str | ImmutableString | String") } else { write_kind(mut m.ink, v) } }
+
+/// The line of the script to blame.
+@overflow(wrap)
+pub fn Machine.line(m: Machine) -> u32 { (if m.wrong == W_DEEP { m.now } else { m.place }) >> 12 }
+
+/// What is wrong, as a script gets to see it.
+@overflow(wrap)
+pub fn Machine.write_trouble(mut m: Machine, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Runes } {
+    if m.wrong == W_CALL { out.write("Function not found: ") } else if m.wrong == W_NAME { out.write("Variable not found: ") } else if m.wrong == W_LONG { out.write("Too many operations") } else if m.wrong == W_DEEP { out.write("Stack overflow") }
+    write_val(mut out, m.what)
+}
+
+
+
+/// Notes that the trouble comes out of a function that was called from `ask`.
+@overflow(wrap)
+priv fn Machine.come_up(mut m: Machine, name_at: u64, ask: u64) needs { marrow.Win, std.Unsafe } {
+    if m.trail.len > 60_000 { return }
+    let name = load(name_at).text()
+    m.frame_name = name_at
+    m.trail.write(" (line ")
+    m.trail.write_u64((m.now >> 12).to_u64())
+    m.trail.write(", position ")
+    m.trail.write_u64((m.now & 4095).to_u64())
+    m.trail.ink(41)
+    if name.len > 10 && says(name, "anon$$") { m.trail.write("\nin closure call") } else {
+        m.trail.write("\nin call to function '")
+        m.trail.append(name)
+        m.trail.ink(39)
+    }
+    if ask != 0 { m.now = m.tome.places.get32((ask - m.tome.code.base) / 2) }
+}
+
+/// Takes the frames from `to` on off again, after trouble.
+@overflow(wrap)
+priv fn Machine.fall(mut m: Machine, to: u64) needs { marrow.Win, std.Unsafe } {
+    while m.frames.len > to {
+        m.frames.len -= FRAME
+        let f = m.frames
+        f.len += FRAME
+        let ask = f.get64(f.len - 8)
+        // The script itself is no call.
+        if ask != 0 { m.come_up(m.tome.pool.base + m.tome.rites.get32(f.get64(f.len - 40) * RITE_LEN).to_u64() * 16, ask) }
+    }
+}
+
+/// What went wrong as the value that `catch` gets.
+@overflow(wrap)
+pub fn Machine.trouble(mut m: Machine) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    if m.wrong == W_VALUE { return m.what }
+    let at = m.sp
+    store(at, m.den.chart())
+    let line = (m.now >> 12).to_i64()
+    let column = (m.now & 4095).to_i64()
+    let out = m.ink
+    let from = out.len
+    m.write_trouble(mut out)
+    out.append(m.trail)
+    m.den.set(at, m.den.word("message"), m.den.text(out.window(from, out.len - from)))
+    out.len = from
+    m.ink = out
+    m.den.set(at, m.den.word("line"), whole(line))
+    m.den.set(at, m.den.word("position"), whole(column))
+    if m.trail.len > 0 {
+        m.den.set(at, m.den.word("error"), m.den.word("ErrorInFunctionCall"))
+        m.den.set(at, m.den.word("source"), m.den.word(""))
+        if m.frame_name != 0 { m.den.set(at, m.den.word("function"), load(m.frame_name)) }
+    } else if m.wrong == W_OTHER {
+        let t = m.what.text()
+        m.den.set(at, m.den.word("error"), if says(t, "Array index ") { m.den.word("ErrorArrayBounds") } else if says(t, "String index ") { m.den.word("ErrorStringBounds") } else if says(t, "Bit-field ") { m.den.word("ErrorBitFieldBounds") } else if says(t, "Unknown p") || says(t, "No writable ") { m.den.word("ErrorDotExpr") } else if says(t, "Indexer ") { m.den.word("ErrorIndexingType") } else if says(t, "Data type ") { m.den.word("ErrorMismatchDataType") } else if says(t, "For loop ") { m.den.word("ErrorFor") } else { m.den.word("ErrorArithmetic") })
+    } else if m.wrong == W_CALL {
+        m.den.set(at, m.den.word("error"), m.den.word("ErrorFunctionNotFound"))
+        m.den.set(at, m.den.word("function"), m.what)
+    } else if m.wrong == W_NAME {
+        m.den.set(at, m.den.word("error"), m.den.word("ErrorVariableNotFound"))
+        m.den.set(at, m.den.word("variable"), m.what)
+    }
+    load(at)
+}
+
+// Values and places.
+
+/// Where a variable is. 0 if there is none, which can only be `this`.
+@overflow(wrap)
+pub fn Machine.root_at(mut m: Machine, root: u32) -> u64 needs { marrow.Win, std.Unsafe } {
+    let at = if (root & R_HELD) != 0 { load(m.base + 16).of + 32 + (root & 0xFFFF).to_u64() * 16 } else { m.base + root.to_u64() * 16 }
+    let v = load(at)
+    if v.kind() == CELL { return v.of }
+    if v.kind() == PLACE {
+        m.oops("'this' not bound")
+        return 0
+    }
+    at
+}
+
+/// The value of a variable.
+@overflow(wrap)
+pub fn Machine.value_of(mut m: Machine, root: u32) -> Val needs { marrow.Win, std.Unsafe } {
+    let at = m.root_at(root)
+    if at == 0 { nothing() } else { share(at) }
+}
+
+/// A list's thing number `i`, counted from the end if it is below 0; or a number past the last.
+@inline(always)
+@overflow(wrap)
+priv fn index_in(n: u64, i: i64) -> u64 { if i < 0 { if (0 - i).to_u64() <= n { n - (0 - i).to_u64() } else { std.u64.MAX } } else { i.to_u64() } }
+
+@overflow(wrap)
+pub fn Machine.out_of(mut m: Machine, list: bool, i: i64, n: u64) needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    if list { m.ink.write("Array index ") } else { m.ink.write("String index ") }
+    write_int(mut m.ink, i)
+    m.ink.write(" out of bounds: ")
+    if n == 0 { if list { m.ink.write("array is empty") } else { m.ink.write("string is empty") } } else {
+        m.ink.write("only ")
+        m.ink.write_u64(n)
+        if list { m.ink.write(" element") } else { m.ink.write(" character") }
+        if n > 1 { m.ink.ink(115) }
+        if list { m.ink.write(" in array") } else { m.ink.write(" in string") }
+    }
+    m.oops_ink(from)
+}
+
+@overflow(wrap)
+pub fn Machine.no_index(mut m: Machine, v: Val, key: Val) needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    if (key.tag & PROP) != 0 {
+        m.ink.write("Unknown property '")
+        m.ink.append(key.text())
+        m.ink.write("' - a getter is not registered for type '")
+        write_kind(mut m.ink, v)
+        m.ink.ink(39)
+    } else {
+        m.ink.write("Indexer unavailable: ")
+        write_kind(mut m.ink, v)
+        m.ink.write(" [")
+        write_kind(mut m.ink, key)
+        m.ink.ink(93)
+    }
+    m.oops_ink(from)
+}
+
+/// One step into the value at `at`. What isn't a place but made up on the way is put where the step was. 0 if there is
+/// no such thing.
+@overflow(wrap)
+pub fn Machine.step(mut m: Machine, at: u64, key_at: u64, change: bool) -> u64 needs { marrow.Win, std.Unsafe, Runes } {
+    let v = load(at)
+    let key = load(key_at)
+    let kind = v.kind()
+    let by = key.kind()
+    if kind == LIST && by == WHOLE {
+        let n = v.count()
+        let i = index_in(n, key.int())
+        if i >= n {
+            m.out_of(true, key.int(), n)
+            return 0
+        }
+        let of = if change { m.den.thaw(at, 0).base } else { v.of }
+        return of + i * 16
+    }
+    if (kind == CHART || kind == VIEW) && by == TEXT {
+        let there = false
+        let i = seek(v, key.text(), mut there)
+        if !there {
+            store(m.none, nothing())
+            return m.none
+        }
+        let of = if change && kind == CHART { m.den.thaw(at, 0).base } else { v.of }
+        return of + i + 16
+    }
+    if kind == NOTHING && (key.tag & MAYBE) != 0 {
+        m.void = true
+        store(m.none, nothing())
+        return m.none
+    }
+    if by == TEXT && (key.tag & PROP) != 0 {
+        let getter = ((key.tag >> 16) & 0xFFFF).to_u32()
+        if getter > 0 {
+            let x = m.native(getter - 1, at, 0, 0)
+            if m.wrong == 0 {
+                store(key_at, x)
+                return key_at
+            }
+            if m.wrong != W_CALL { return 0 }
+            m.wrong = 0
+        }
+    } else if kind == TEXT && by == WHOLE {
+        let n = letters(v)
+        let i = index_in(n, key.int())
+        if i >= n {
+            m.out_of(false, key.int(), n)
+            return 0
+        }
+        let p = spot(v, i)
+        store(key_at, rune(letter(v.text(), mut p)))
+        return key_at
+    } else if kind == WHOLE && by == WHOLE {
+        let i = index_in(64, key.int())
+        if i < 64 {
+            store(key_at, truth(((v.of >> i) & 1) != 0))
+            return key_at
+        }
+        m.bit_out(key.int())
+        return 0
+    } else if (kind == TEXT || kind == WHOLE) && (by == SPAN || by == SPAN_TO) {
+        store(key_at, m.native(if kind == TEXT { N_SUB_STRING } else { N_GET_BITS }, at, key_at, 1))
+        return key_at
+    } else if kind == LIST {
+        m.wrong_kind(key, "i64")
+        return 0
+    } else if kind == CHART {
+        m.wrong_kind(key, "string")
+        return 0
+    }
+    m.no_index(v, key)
+    0
+}
+
+/// Follows a path of `k` steps, which lie at `ops`.
+@overflow(wrap)
+pub fn Machine.walk(mut m: Machine, root: u32, k: u32, ops: u64, change: bool) -> u64 needs { marrow.Win, std.Unsafe, Runes } {
+    m.void = false
+    let at = if root == R_TOP { ops - 16 } else { m.root_at(root) }
+    for i in 0..k.to_u64() {
+        if at == 0 || m.void { return at }
+        at = m.step(at, ops + i * 16, change)
+    }
+    at
+}
+
+/// Puts `x` at the end of a path, or does `how` to what is there already.
+@overflow(wrap)
+pub fn Machine.put(mut m: Machine, root: u32, k: u32, ops: u64, x: Val, how: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    let at = m.walk(root, k - 1, ops, true)
+    if at == 0 || m.void { return }
+    let key_at = ops + (k - 1).to_u64() * 16
+    let key = load(key_at)
+    let v = load(at)
+    if v.kind() == CHART && key.kind() == TEXT {
+        let there = false
+        let i = seek(v, key.text(), mut there)
+        if there {
+            let to = m.den.thaw(at, 0).base + i + 16
+            if how == 0 { store(to, x) } else { m.change(to, how, x) }
+        } else if how == 0 {
+            if v.room().len / 32 >= MOST_ITEMS { m.too_large("Size of object map too large") } else { m.den.set(at, Val { tag: key.tag & 0xFFFF_FFFF_0000_02FF, of: key.of }, x) }
+        } else {
+            store(m.none, nothing())
+            m.change(m.none, how, x)
+        }
+        return
+    }
+    if v.kind() == NOTHING && (key.tag & MAYBE) != 0 { return }
+    if v.kind() == TEXT && key.kind() == WHOLE {
+        let n = letters(v)
+        let i = index_in(n, key.int())
+        if i >= n {
+            m.out_of(false, key.int(), n)
+            return
+        }
+        if x.kind() != RUNE || how != 0 {
+            m.wrong_kind(x, "char")
+            return
+        }
+        let from = m.ink.len
+        let a = spot(v, i)
+        let b = a
+        let _ = letter(v.text(), mut b)
+        m.ink.append(v.text().window(0, a))
+        put_letter(mut m.ink, x.of.to_u32())
+        m.ink.append(v.text().window(b, v.text().len - b))
+        store(at, m.den.text(m.ink.window(from, m.ink.len - from)))
+        m.ink.len = from
+        return
+    }
+    if v.kind() == WHOLE && key.kind() == WHOLE && x.kind() == TRUTH && how == 0 && index_in(64, key.int()) < 64 {
+        let bit = 1u64 << index_in(64, key.int())
+        store(at, whole((if x.of != 0 { v.of | bit } else { v.of & (bit ^ 0xFFFF_FFFF_FFFF_FFFF) }).to_i64()))
+        return
+    }
+    if v.kind() == WHOLE && (key.kind() == SPAN || key.kind() == SPAN_TO) && x.kind() == WHOLE && how == 0 {
+        store(m.sp, x)
+        store(m.sp + 16, x)
+        copy_up(m.sp, key_at, 16)
+        let _ = m.native(N_SET_BITS, at, m.sp, 2)
+        return
+    }
+    if v.kind() == LIST && key.kind() != WHOLE && (key.tag & PROP) == 0 {
+        m.wrong_kind(key, "i64")
+        return
+    }
+    if v.kind() != LIST || key.kind() != WHOLE {
+        if (key.tag & PROP) == 0 || how != 0 {
+            m.no_index(v, key)
+            return
+        }
+        let from = m.ink.len
+        m.ink.write("No writable property '")
+        m.ink.append(key.text())
+        m.ink.write("' - a setter is not registered for type '")
+        write_kind(mut m.ink, v)
+        m.ink.write("' to handle '")
+        write_kind(mut m.ink, x)
+        m.ink.ink(39)
+        m.oops_ink(from)
+        return
+    }
+    let to = m.step(at, key_at, true)
+    if to == 0 { return }
+    if how == 0 { store(to, x) } else { m.change(to, how, x) }
+}
+
+/// `+=` and the like for what lies at `at`.
+@overflow(wrap)
+pub fn Machine.change(mut m: Machine, at: u64, how: u32, x: Val) needs { marrow.Win, std.Unsafe, Runes } {
+    let v = load(at)
+    if how == S_ORELSE {
+        if v.kind() == NOTHING { store(at, x) }
+        return
+    }
+    if how == S_PLUS && v.kind() == LIST {
+        if x.kind() == LIST { m.append(at, x) } else if v.count() >= MOST_ITEMS { m.too_large("Size of array/BLOB too large") } else { m.den.push(at, x) }
+        return
+    }
+    if how == S_PLUS && v.kind() == CHART && x.kind() == CHART {
+        m.mix_in(at, x, true)
+        return
+    }
+    let r = m.operate(how, v, x)
+    if m.wrong == 0 { store(at, r) }
+}
+
+/// Appends all of a list to the one at `at`.
+@overflow(wrap)
+pub fn Machine.append(mut m: Machine, at: u64, x: Val) needs { marrow.Win, std.Unsafe } {
+    let n = x.count()
+    if n == 0 { return }
+    let old = load(at).count()
+    if old + n > MOST_ITEMS {
+        m.too_large("Size of array/BLOB too large")
+        return
+    }
+    // Room for all at once, even if it is the same list.
+    let more = m.den.slice(x, 0, n)
+    let v = m.den.thaw(at, n * 16)
+    copy_bytes(v.base + v.len, more.of, n * 16)
+    set_used(v, v.len + n * 16)
+}
+
+/// Puts everything in a map into the one at `at`; what is there already goes only if `over`.
+@overflow(wrap)
+pub fn Machine.mix_in(mut m: Machine, at: u64, x: Val, over: bool) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < x.room().len {
+        let key = load(x.of + i)
+        if over || find(load(at), key.text()) == 0 { m.den.set(at, key, share(x.of + i + 16)) }
+        i += 32
+    }
+    if load(at).room().len / 32 > MOST_ITEMS { m.too_large("Size of object map too large") }
+}
+
+/// The value as text. What isn't text is written to `ink` first.
+@overflow(wrap)
+pub fn Machine.word_of(mut m: Machine, v: Val) -> marrow.Vein needs { marrow.Win, std.Unsafe, Runes } {
+    if v.kind() == TEXT { return v.text() }
+    let from = m.ink.len
+    write_val(mut m.ink, v)
+    m.ink.window(from, m.ink.len - from)
+}
+
+@overflow(wrap)
+pub fn Machine.glue(mut m: Machine, a: Val, b: Val) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let from = m.ink.len
+    let x = a
+    if a.kind() != TEXT { x = m.den.text(m.word_of(a)) }
+    let y = m.word_of(b)
+    let r = x
+    if (x.tag >> 32) + y.len > MOST_TEXT { m.too_large("Length of string too large") } else if y.len > 0 { r = m.den.join(x, y) }
+    m.ink.len = from
+    r
+}
+
+// Reckoning.
+
+@overflow(wrap)
+pub fn Machine.reckon(mut m: Machine, op: u32, a: i64, b: i64) -> Val needs { marrow.Win, std.Unsafe } {
+    if op == S_PLUS {
+        let r = a + b
+        if ((a ^ r) & (b ^ r)) < 0 { m.oops_two("Addition overflow: ", a, " + ", b) }
+        return whole(r)
+    }
+    if op == S_MINUS {
+        let r = a - b
+        if ((a ^ b) & (a ^ r)) < 0 { m.oops_two("Subtraction overflow: ", a, " - ", b) }
+        return whole(r)
+    }
+    if op == S_TIMES {
+        let r = a * b
+        let small = a.to_i32().to_i64() == a && b.to_i32().to_i64() == b
+        if !small && a != 0 && ((a == -1 && b == std.i64.MIN) || (b == -1 && a == std.i64.MIN) || (a != -1 && r / a != b)) { m.oops_two("Multiplication overflow: ", a, " * ", b) }
+        return whole(r)
+    }
+    if op == S_OVER || op == S_MOD {
+        if b == 0 {
+            if op == S_OVER { m.oops_two("Division by zero: ", a, " / ", b) } else { m.oops_two("Modulo division by zero or overflow: ", a, " % ", b) }
+            return nothing()
+        }
+        if b == -1 {
+            if a != std.i64.MIN { return whole(if op == S_OVER { 0 - a } else { 0 }) }
+            if op == S_OVER { m.oops_two("Division overflow: ", a, " / ", b) } else { m.oops_two("Modulo division by zero or overflow: ", a, " % ", b) }
+            return nothing()
+        }
+        return whole(if op == S_OVER { a / b } else { a % b })
+    }
+    if op == S_IS { return truth(a == b) }
+    if op == S_ISNT { return truth(a != b) }
+    if op == S_BELOW { return truth(a < b) }
+    if op == S_UPTO { return truth(a <= b) }
+    if op == S_ABOVE { return truth(a > b) }
+    if op == S_FROM { return truth(a >= b) }
+    if op == S_AND { return whole(a & b) }
+    if op == S_OR { return whole(a | b) }
+    if op == S_XOR { return whole(a ^ b) }
+    if op == S_LEFT || op == S_RIGHT {
+        let left = (op == S_LEFT) == (b >= 0)
+        let n = if b < 0 { 0 - b } else { b }
+        if n >= 64 || n < 0 { return whole(if left || a >= 0 { 0 } else { -1 }) }
+        return whole(if left { a << n } else { a >> n })
+    }
+    if op == S_POWER {
+        if b < 0 {
+            m.oops_two("Integer raised to a negative power: ", a, " ** ", b)
+            return nothing()
+        }
+        let r: i64 = 1
+        if b > 0xFFFF_FFFF {
+            m.oops_two("Exponential overflow: ", a, " ** ", b)
+            return nothing()
+        }
+        if a == 0 || a == 1 || a == -1 { return whole(if b == 0 { 1 } else if a == -1 && b % 2 == 0 { 1 } else { a }) }
+        for _ in 0..b {
+            let was = m.reckon(S_TIMES, r, a)
+            if m.wrong != 0 {
+                m.wrong = 0
+                m.oops_two("Exponential overflow: ", a, " ** ", b)
+                return nothing()
+            }
+            r = was.int()
+        }
+        return whole(r)
+    }
+    m.wrong = W_CALL
+    nothing()
+}
+
+@overflow(wrap)
+pub fn Machine.reckon_real(mut m: Machine, op: u32, x: f64, y: f64) -> Val {
+    if op == S_PLUS { return real(x + y) }
+    if op == S_MINUS { return real(x - y) }
+    if op == S_TIMES { return real(x * y) }
+    if op == S_OVER { return real(x / y) }
+    if op == S_MOD { return real(x % y) }
+    if op == S_POWER { return real(std.f64.pow(x, y)) }
+    if op == S_IS { return truth(close_to(x, y)) }
+    if op == S_ISNT { return truth(!close_to(x, y)) }
+    if op == S_BELOW { return truth(x < y && !close_to(x, y)) }
+    if op == S_UPTO { return truth(x < y || close_to(x, y)) }
+    if op == S_ABOVE { return truth(x > y && !close_to(x, y)) }
+    if op == S_FROM { return truth(x > y || close_to(x, y)) }
+    m.wrong = W_CALL
+    nothing()
+}
+
+/// Does `op` to two values of any kind.
+@overflow(wrap)
+pub fn Machine.operate(mut m: Machine, op: u32, a: Val, b: Val) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let k = a.kind()
+    let l = b.kind()
+    let r = nothing()
+    if k == WHOLE && l == WHOLE { if op == S_SPAN || op == S_SPAN_TO { return m.den.span(if op == S_SPAN { SPAN } else { SPAN_TO }, a.int(), b.int(), 1) } else if op != S_IN && op != S_NOT_IN { r = m.reckon(op, a.int(), b.int()) } else { m.wrong = W_CALL } } else if (k == WHOLE || k == REAL) && (l == WHOLE || l == REAL) { r = m.reckon_real(op, a.float(), b.float()) } else if op == S_IS || op == S_ISNT { return truth(alike(a, b, 0) == (op == S_IS)) } else if op == S_IN || op == S_NOT_IN { r = truth(m.contains(b, a) == (op == S_IN)) } else if op >= S_BELOW && op <= S_FROM {
+        let o: i32 = 2
+        if (k == TEXT || k == RUNE) && (l == TEXT || l == RUNE) && !(k == RUNE && l == RUNE) {
+            let from = m.ink.len
+            let x = m.word_of(a)
+            o = order_text(x, m.word_of(b))
+            m.ink.len = from
+        } else if k == l && (k == TRUTH || k == RUNE || k == MOMENT) { o = if a.of < b.of { -1 } else if a.of == b.of { 0 } else { 1 } } else if k == l && k != NOTHING { m.wrong = W_CALL }
+        r = truth(o != 2 && ((op == S_BELOW && o < 0) || (op == S_UPTO && o <= 0) || (op == S_ABOVE && o > 0) || (op == S_FROM && o >= 0)))
+    } else if op == S_PLUS {
+        if k == TEXT || l == TEXT || (k == RUNE && l == RUNE) { return m.glue(a, b) }
+        if (k == LIST && l == LIST) || (k == CHART && l == CHART) {
+            let at = m.sp
+            store(at, Val { tag: a.tag | FROZEN, of: a.of })
+            if k == LIST { m.append(at, b) } else { m.mix_in(at, b, true) }
+            return load(at)
+        }
+        if k == MOMENT && (l == WHOLE || l == REAL) { return m.later(a, b.float()) }
+        m.wrong = W_CALL
+    } else if op == S_MINUS {
+        if k == TEXT && (l == TEXT || l == RUNE) {
+            let from = m.ink.len
+            let what = m.word_of(b)
+            r = m.replaced(a, what, marrow.Vein.over(0, 0))
+            m.ink.len = from
+            return r
+        }
+        if k == MOMENT && l == MOMENT { return real(m.seconds(a.of.to_i64() - b.of.to_i64())) }
+        if k == MOMENT && (l == WHOLE || l == REAL) { return m.later(a, 0.0 - b.float()) }
+        m.wrong = W_CALL
+    } else if k == TRUTH && l == TRUTH && op >= S_AND && op <= S_XOR { return truth(if op == S_AND { (a.of & b.of) != 0 } else if op == S_OR { (a.of | b.of) != 0 } else { a.of != b.of }) } else { m.wrong = W_CALL }
+    if m.wrong == W_CALL && m.what.kind() == NOTHING {
+        // `+ (i64, bool)`
+        let name = m.den.word("+ - * / % ** << >> & | ^ && || == != < <= > >= ?? .. ..= contains contains")
+        let t = name.text()
+        let at: u64 = 0
+        for _ in S_PLUS..op {
+            while t.get16(at) != 32 { at += 2 }
+            at += 2
+        }
+        let end = at
+        while end < t.len && t.get16(end) != 32 { end += 2 }
+        let pair = m.sp
+        let turned = op == S_IN || op == S_NOT_IN
+        store(pair, if turned { b } else { a })
+        store(pair + 16, if turned { a } else { b })
+        m.no_call(t.window(at, end - at), 0, pair, 2)
+    }
+    r
+}
+
+/// Whether `x` is in `v`.
+@overflow(wrap)
+pub fn Machine.contains(mut m: Machine, v: Val, x: Val) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let k = v.kind()
+    let l = x.kind()
+    if k == LIST {
+        for i in 0..v.count() { if alike(load(v.of + i * 16), x, 0) { return true } }
+        return false
+    }
+    if k == CHART && l == TEXT { return find(v, x.text()) != 0 }
+    if k == TEXT && (l == TEXT || l == RUNE) {
+        let from = m.ink.len
+        let i = seek_text(v.text(), m.word_of(x), 0)
+        m.ink.len = from
+        return i <= v.text().len
+    }
+    if (k == SPAN || k == SPAN_TO) && l == WHOLE {
+        let r = v.room()
+        let to = r.get64(8).to_i64()
+        return x.int() >= r.get64(0).to_i64() && (x.int() < to || (k == SPAN_TO && x.int() == to))
+    }
+    m.wrong = W_CALL
+    false
+}
+
+// Functions.
+
+/// Has the function `f` ready to run. `hole` is where `this` lies, the function's own place comes next, and then the
+/// `n` values it is given. 1: a frame is on. 2: it is done already, and its value lies in the hole. 0: it can't.
+@overflow(wrap)
+pub fn Machine.engage(mut m: Machine, f: Val, hole: u64, n: u32, back: u64) -> u32 needs { marrow.Win, std.Unsafe, Runes } {
+    let args = hole + 32
+    let given = n
+    let idx = load(f.of + 16).of
+    let name = load(f.of).text()
+    let holds: u64 = 0
+    if idx < C_NONE.to_u64() { holds = m.tome.rites.get32(idx * RITE_LEN + 12).to_u64() }
+    let extra = f.count() - 2 - holds
+    if extra > 0 {
+        // Values it was given before come first.
+        copy_up(args + extra * 16, args, n.to_u64() * 16)
+        for i in 0..extra { store(args + i * 16, share(f.of + (2 + holds + i) * 16)) }
+        given = n + extra.to_u32()
+        m.sp += extra * 16
+    }
+    if idx < C_NONE.to_u64() {
+        if m.tome.rites.get32(idx * RITE_LEN + 4) == given {
+            store(hole + 16, f)
+            return if m.enter(idx.to_u32(), hole, hole, back, 0) { 1 } else { 0 }
+        }
+    } else {
+        let r: u64 = RITE_LEN
+        while r < m.tome.rites.len {
+            if m.tome.rites.get32(r + 4) == given && m.tome.rites.get32(r + 16) == 0 && order_text(val_at(m.tome.pool, m.tome.rites.get32(r).to_u64() * 16).text(), name) == 0 { return if m.enter((r / RITE_LEN).to_u32(), hole, hole, back, 0) { 1 } else { 0 } }
+            r += RITE_LEN
+        }
+        let to = reach(name, m.tome.hosts)
+        if to >= C_HOST && to != C_NONE {
+            let x = m.ask_host(to - C_HOST, args, given)
+            if m.wrong != 0 { return 0 }
+            store(hole, x)
+            m.sp = hole + 16
+            return 2
+        }
+        if to != C_NONE && given > 0 {
+            // The first value stands for `this`.
+            store(hole + 16, load(args))
+            let x = m.native(to - C_NATIVE, hole + 16, args + 16, given - 1)
+            if m.wrong == 0 {
+                store(hole, x)
+                m.sp = hole + 16
+                return 2
+            }
+            if m.wrong != W_CALL || m.what.kind() != NOTHING { return 0 }
+        }
+    }
+    m.no_call(name, 0, args, given)
+    0
+}
+
+/// Puts a frame on for a function of the script.
+@overflow(wrap)
+pub fn Machine.enter(mut m: Machine, rite: u32, ground: u64, floor: u64, back: u64, ask: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    if m.frames.len / FRAME + m.waiting > MOST_CALLS || m.sp + m.tome.deepest.to_u64() * 16 > m.pile.base + m.pile.len {
+        m.raise(W_DEEP, nothing())
+        return false
+    }
+    let f = m.frames.grow(FRAME)
+    let v = m.frames
+    v.put64(f, back)
+    v.put64(f + 8, m.base)
+    v.put64(f + 16, floor)
+    v.put64(f + 24, rite.to_u64())
+    v.put64(f + 32, ask)
+    // What `this` was, to see whether it was changed.
+    put_val(v, f + 40, load(ground))
+    v.put64(f + 56, m.asking)
+    m.base = ground
+    true
+}
+
+/// Calls the function that lies at `f` from one of ours, which has put `this`, an empty place and `n` values at `hole`.
+/// Its value is in `out` afterwards, and `this` as it is then in `what_this`.
+@overflow(wrap)
+pub fn Machine.summon(mut m: Machine, f: u64, hole: u64, n: u32) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    m.sp = hole + 32 + n.to_u64() * 16
+    let how = m.engage(load(f), hole, n, 0)
+    if how == 0 { return false }
+    if how == 2 {
+        m.out = load(hole)
+        m.sp = hole
+        return true
+    }
+    m.waiting += 1
+    let asking = m.asking
+    let ok = m.run()
+    m.asking = asking
+    m.waiting -= 1
+    ok
+}
+
+/// Has the host do something.
+@overflow(wrap)
+pub fn Machine.ask_host(mut m: Machine, id: u32, args: u64, n: u32) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    for i in 0..n.to_u64() {
+        let x = load(args + i * 16)
+        if x.kind() == PLACE {
+            // A variable, by its place. The host gets what is in it.
+            let at = m.root_at(x.of.to_u32())
+            if at != 0 { store(args + i * 16, share(at)) }
+        }
+    }
+    let d = Deed { id, n, args, user: m.user, den: m.den, mark: m.mark, ink: m.ink, keep: m.keep, wrong: 0, back: nothing(), book: m.book, seat: m.seat, sp: m.sp, frames: m.frames }
+    d.save(m.desk.base)
+    let _ = Runes.deed(m.desk.base)
+    d = load_deed(m.desk.base)
+    m.den = d.den
+    m.mark = d.mark
+    m.ink = d.ink
+    m.keep = d.keep
+    if d.wrong != 0 {
+        if d.wrong == W_CALL { m.wrong = W_CALL } else { m.raise(d.wrong, d.back) }
+    }
+    d.back
+}
+
+/// What a script asks of the host. The host finds it at the address that its `nf_deed` gets.
+@derive(Copy)
+pub struct Deed {
+    /// The number of the function in the host's list.
+    pub id: u32
+    pub n: u32
+    args: u64
+    pub user: u64
+    pub den: Den
+    mark: u64
+    pub ink: marrow.Vein
+    pub keep: marrow.Vein
+    wrong: u32
+    /// The answer.
+    pub back: Val
+    book: u64
+    seat: u64
+    sp: u64
+    frames: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn load_deed(at: u64) -> Deed needs { std.Unsafe } { std.ffi.Ptr.from_raw<Deed>(at).read() }
+@overflow(wrap)
+pub fn Deed.save(d: Deed, at: u64) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Deed>(at).write(d) }
+/// What the script gave, or nothing.
+@overflow(wrap)
+pub fn Deed.given(d: Deed, i: u32) -> Val needs { std.Unsafe } { if i < d.n { load(d.args + i.to_u64() * 16) } else { nothing() } }
+/// Says no, for a reason.
+@overflow(wrap)
+pub fn Deed.refuse(mut d: Deed, why: Val) {
+    d.wrong = W_VALUE
+    d.back = why
+}
+/// There is no such function for these values.
+@overflow(wrap)
+pub fn Deed.misses(mut d: Deed) { d.wrong = W_CALL }
+
+/// Lets others run the script while the host does something that takes long. Texts of the script may move meanwhile.
+@overflow(wrap)
+pub fn Deed.rest(d: Deed) needs { std.Unsafe, Runes } {
+    let b = load_book(d.book)
+    let s = b.seats.window(d.seat * 32, 32)
+    s.put64(8, d.sp)
+    s.put64(16, d.frames.base)
+    s.put64(24, d.frames.len)
+    b.den = d.den
+    b.mark = d.mark
+    b.keep = d.keep
+    save_book(d.book, b)
+    Runes.unlock(d.book)
+}
+
+@overflow(wrap)
+pub fn Deed.wake(mut d: Deed) needs { std.Unsafe, Runes } {
+    Runes.lock(d.book)
+    let b = load_book(d.book)
+    d.den = b.den
+    d.mark = b.mark
+    d.keep = b.keep
+}
+
+/// Reads JSON for the host. Nothing when the text is something else.
+@overflow(wrap)
+pub fn Deed.read_json(mut d: Deed, t: marrow.Vein) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let b = load_book(d.book)
+    let none = marrow.Vein.over(0, 0)
+    // Nothing is thrown away while it reads, so its values may lie where no script looks.
+    let pile = marrow.Vein.open(1_048_576)
+    let _ = pile.grow(65_536)
+    let m = Machine { book: d.book, seat: d.seat, tome: b.tome, den: d.den, mark: d.mark, keep: d.keep, user: d.user, pile, frames: none, tries: none, ink: d.ink, desk: none, sp: pile.base, base: pile.base, fuel: 0, waiting: 0, wrong: 0, what: nothing(), place: 0, now: 0, trail: none, frame_name: 0, asking: 0, void: false, none: pile.base, out: nothing(), this: nothing() }
+    let v = m.read_json(t)
+    d.den = m.den
+    d.ink = m.ink
+    pile.close()
+    v
+}
+
+/// Runs the script from its top.
+@overflow(wrap)
+pub fn Machine.start(mut m: Machine) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let ground = m.sp
+    store(ground, Val { tag: PLACE, of: 0 })
+    store(ground + 16, nothing())
+    m.sp = ground + 32
+    m.enter(FIRST, ground, ground, 0, 0) && m.run()
+}
+
+/// Calls a function that the script has given the host. `give` first puts on the pile what it is to get.
+@overflow(wrap)
+pub fn Machine.call(mut m: Machine, f: Val, n: u32) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let top = m.sp
+    let hole = top - n.to_u64() * 16
+    // The function goes below, and there has to be room for `this`.
+    copy_up(hole + 48, hole, n.to_u64() * 16)
+    store(hole, f)
+    store(hole + 16, Val { tag: PLACE, of: 0 })
+    store(hole + 32, nothing())
+    let ok = m.summon(hole, hole + 16, n)
+    m.sp = hole
+    // Asking to end is as good as ending.
+    if !ok && m.wrong == W_EXIT {
+        m.out = m.what
+        m.wrong = 0
+        return true
+    }
+    ok
+}
+
+@overflow(wrap)
+pub fn Machine.give(mut m: Machine, x: Val) needs { std.Unsafe } {
+    store(m.sp, x)
+    m.sp += 16
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn code_at(at: u64) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u64>(at).read() }
+
+priv const TRY_LEN: u64 = 32
+
+/// Runs until the function whose frame is on top is done. Its value is in `out` then. `false` when something is wrong
+/// that nobody catches.
+@overflow(wrap)
+pub fn Machine.run(mut m: Machine) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let code = m.tome.code.base
+    let pool = m.tome.pool.base
+    let own = m.frames.len - FRAME
+    let caught = m.tries.len
+    let ip = code + m.tome.rites.get32(m.frames.get64(own + 24) * RITE_LEN + 8).to_u64() * 8
+    let sp = m.sp
+    let base = m.base
+    while true {
+        let from = ip
+        let w = code_at(ip)
+        ip += 8
+        let op = (w & 255).to_u32()
+        let a = ((w >> 8) & 0xFF_FFFF).to_u32()
+        let b = (w >> 32).to_u32()
+        m.fuel -= 1
+        // What is quick to do. Whatever doesn't fit goes on below.
+        if op == I_LOAD {
+            if b < R_HELD {
+                let v = load(base + b.to_u64() * 16)
+                if v.kind() < LIST {
+                    store(sp, v)
+                    sp += 16
+                    continue
+                }
+            }
+        } else if op == I_INT {
+            store(sp, whole(b.to_i32().to_i64()))
+            sp += 16
+            continue
+        } else if op == I_CONST {
+            store(sp, load(pool + b.to_u64() * 16))
+            sp += 16
+            continue
+        } else if op == I_DO_INT {
+            let v = load(sp - 16)
+            if v.tag == WHOLE && a < S_SPAN {
+                let y = b.to_i32().to_i64()
+                let x = v.int()
+                if a == S_PLUS {
+                    let r = x + y
+                    if ((x ^ r) & (y ^ r)) >= 0 {
+                        store(sp - 16, whole(r))
+                        continue
+                    }
+                }
+                let r = m.reckon(a, x, y)
+                if m.wrong == 0 {
+                    store(sp - 16, r)
+                    continue
+                }
+            }
+        } else if op == I_DO {
+            let v = load(sp - 32)
+            let y = load(sp - 16)
+            if v.tag == WHOLE && y.tag == WHOLE && a < S_SPAN {
+                let r = m.reckon(a, v.int(), y.int())
+                if m.wrong == 0 {
+                    sp -= 16
+                    store(sp - 16, r)
+                    continue
+                }
+            }
+        } else if op == I_UNLESS_INT {
+            let v = load(sp - 16)
+            if v.tag == WHOLE {
+                let x = v.int()
+                let y = ((a >> 8) & 0xFFFF).to_u16().to_i16().to_i64()
+                let how = a & 255
+                sp -= 16
+                if !(if how == S_IS { x == y } else if how == S_ISNT { x != y } else if how == S_BELOW { x < y } else if how == S_UPTO { x <= y } else if how == S_ABOVE { x > y } else { x >= y }) { ip = code + b.to_u64() * 8 }
+                continue
+            }
+        } else if op == I_UNLESS {
+            let v = load(sp - 16)
+            if v.tag == TRUTH {
+                sp -= 16
+                if v.of == 0 { ip = code + b.to_u64() * 8 }
+                continue
+            }
+        } else if op == I_JUMP {
+            ip = code + b.to_u64() * 8
+            continue
+        } else if op == I_BACK {
+            ip = code + b.to_u64() * 8
+            if m.fuel < FUEL && m.den.v.len < m.mark { continue }
+        } else if op == I_STORE {
+            if b < R_HELD {
+                let at = base + b.to_u64() * 16
+                if load(at).kind() < CELL {
+                    sp -= 16
+                    store(at, load(sp))
+                    continue
+                }
+            }
+        } else if op == I_CHANGE {
+            if b < R_HELD {
+                let at = base + b.to_u64() * 16
+                let v = load(at)
+                let y = load(sp - 16)
+                if v.tag == WHOLE && y.tag == WHOLE && a != S_ORELSE {
+                    let r = m.reckon(a, v.int(), y.int())
+                    if m.wrong == 0 {
+                        sp -= 16
+                        store(at, r)
+                        continue
+                    }
+                }
+            }
+        } else if op == I_POP {
+            sp -= b.to_u64() * 16
+            continue
+        } else if op == I_SLIDE {
+            let v = load(sp - 16)
+            sp -= b.to_u64() * 16
+            store(sp - 16, v)
+            continue
+        } else if op == I_UNIT {
+            store(sp, nothing())
+            sp += 16
+            continue
+        } else if op == I_HOLE {
+            store(sp, Val { tag: PLACE, of: 0 })
+            sp += 16
+            continue
+        } else if op == I_POINT {
+            store(sp, Val { tag: PLACE, of: b.to_u64() })
+            sp += 16
+            continue
+        } else if op == I_STEP {
+            let at = sp - 48 - a.to_u64() * 16
+            let c = load(at)
+            if c.tag == WHOLE {
+                if c.of == 0 {
+                    ip = code + b.to_u64() * 8
+                    continue
+                }
+                let p = load(at + 16)
+                store(at, Val { tag: WHOLE, of: c.of - 1 })
+                store(at + 16, whole(p.int() + 1))
+                if a != 0 { store(at + 48, whole(load(at + 48).int() + 1)) }
+                if load(at + 32).kind() == CELL { store(load(at + 32).of, p) } else { store(at + 32, p) }
+                continue
+            }
+        } else if op == I_GET_INDEX {
+            let v = load(base + a.to_u64() * 16)
+            let i = load(sp - 16)
+            if v.kind() == LIST && i.tag == WHOLE {
+                let r = v.room()
+                if i.of < r.len / 16 {
+                    let x = val_at(r, i.of * 16)
+                    if x.kind() < LIST {
+                        store(sp - 16, x)
+                        continue
+                    }
+                }
+            }
+        }
+        // All the rest.
+        m.sp = sp
+        if m.fuel >= FUEL { m.raise(W_LONG, nothing()) } else if m.den.v.len >= m.mark && (op == I_BACK || op == I_CALL || op == I_ASK) { m.tidy() }
+        if m.wrong != 0 {} else if op == I_LOAD {
+            store(sp, m.value_of(b))
+            sp += 16
+        } else if op == I_MOVE {
+            let v = load(base + b.to_u64() * 16)
+            store(sp, if v.kind() == CELL { share(v.of) } else { v })
+            sp += 16
+        } else if op == I_STORE {
+            let at = m.root_at(b)
+            sp -= 16
+            if at != 0 { store(at, load(sp)) }
+        } else if op == I_CHANGE {
+            let at = m.root_at(b)
+            sp -= 16
+            if at != 0 { m.change(at, a, load(sp)) }
+        } else if op == I_DO {
+            sp -= 16
+            store(sp - 16, m.operate(a, load(sp - 16), load(sp)))
+        } else if op == I_DO_INT { store(sp - 16, m.operate(a, load(sp - 16), whole(b.to_i32().to_i64()))) } else if op == I_UNLESS_INT {
+            let r = m.operate(a & 255, load(sp - 16), whole(((a >> 8) & 0xFFFF).to_u16().to_i16().to_i64()))
+            sp -= 16
+            if m.wrong == 0 && r.of == 0 { ip = code + b.to_u64() * 8 }
+        } else if op == I_UNLESS || op == I_TRUTH { if load(sp - 16).kind() != TRUTH { m.wrong_kind(load(sp - 16), "bool") } } else if op == I_IF_ANY {
+            if load(sp - 16).kind() != NOTHING { ip = code + b.to_u64() * 8 } else { sp -= 16 }
+        } else if op == I_NOT || op == I_NEG || op == I_POSITIVE {
+            let v = load(sp - 16)
+            if op == I_NOT && v.kind() == TRUTH { store(sp - 16, truth(v.of == 0)) } else if op == I_NOT && a == 1 { m.wrong_kind(v, "bool") } else if op != I_NOT && v.kind() == REAL { if op == I_NEG { store(sp - 16, real(flip(v.float()))) } } else if op != I_NOT && v.kind() == WHOLE {
+                if op == I_NEG {
+                    if v.int() == std.i64.MIN { m.oops("Negation overflow: --9223372036854775808") }
+                    store(sp - 16, whole(0 - v.int()))
+                }
+            } else {
+                let name = if op == I_NOT { m.den.text(m.sign(33)) } else if op == I_NEG { m.den.text(m.sign(45)) } else { m.den.text(m.sign(43)) }
+                m.no_call(name.text(), 0, sp - 16, 1)
+            }
+        } else if op == I_LIST {
+            let n = b.to_u64()
+            let v = m.den.list(n, n)
+            sp -= n * 16
+            copy_bytes(v.of, sp, n * 16)
+            store(sp, v)
+            sp += 16
+            if n > MOST_ITEMS { m.too_large("Size of array/BLOB too large") }
+        } else if op == I_CHART {
+            store(sp, m.den.chart())
+            let i = sp - b.to_u64() * 32
+            let k = i
+            while k < sp {
+                m.den.set(sp, load(k), load(k + 16))
+                k += 32
+            }
+            store(i, load(sp))
+            sp = i + 16
+        } else if op == I_JOIN {
+            let start = m.ink.len
+            let i = sp - b.to_u64() * 16
+            let k = i
+            while k < sp {
+                write_val(mut m.ink, load(k))
+                k += 16
+            }
+            if m.ink.len - start > MOST_TEXT { m.too_large("Length of string too large") } else { store(i, m.den.text(m.ink.window(start, m.ink.len - start))) }
+            m.ink.len = start
+            sp = i + 16
+        } else if op == I_GET {
+            let ops = sp - a.to_u64() * 16
+            let at = m.walk(b, a, ops, false)
+            sp = if b == R_TOP { ops - 16 } else { ops }
+            if at != 0 { store(sp, share(at)) }
+            sp += 16
+        } else if op == I_GET_NAME {
+            let at = m.root_at(a)
+            store(sp, load(pool + b.to_u64() * 16))
+            if at != 0 { at = m.step(at, sp, false) }
+            if at != 0 { store(sp, share(at)) }
+            sp += 16
+        } else if op == I_GET_INDEX {
+            let at = m.root_at(a)
+            if at != 0 { at = m.step(at, sp - 16, false) }
+            if at != 0 { store(sp - 16, share(at)) }
+        } else if op == I_MAYBE { store(sp - 16, Val { tag: load(sp - 16).tag | MAYBE, of: load(sp - 16).of }) } else if op == I_SET {
+            let k = a & 255
+            let ops = sp - 16 - k.to_u64() * 16
+            m.put(b, k, ops, load(sp - 16), a >> 8)
+            sp = if b == R_TOP { ops - 16 } else { ops }
+        } else if op == I_CALL || op == I_ASK {
+            let to = (code_at(ip) & 0xFFFF_FFFF).to_u32()
+            let root = (code_at(ip) >> 32).to_u32()
+            ip += 8
+            m.asking = from
+            let start = if op == I_CALL { m.obey(b, a, to, ip) } else { m.obey_of(b, a, to, root, from) }
+            sp = m.sp
+            if start != 0 {
+                base = m.base
+                ip = start
+            }
+        } else if op == I_WEAVE {
+            let at = if (b & R_HELD) != 0 { load(base + 16).of + 32 + (b & 0xFFFF).to_u64() * 16 } else { base + b.to_u64() * 16 }
+            if load(at).kind() != CELL {
+                let cell = m.den.carve(CELL, 16, 16)
+                store(cell, load(at))
+                store(at, Val { tag: CELL, of: cell })
+            }
+            store(sp, load(at))
+            sp += 16
+        } else if op == I_CLOSURE {
+            let n = a.to_u64()
+            let of = m.den.carve(RITE, 32 + n * 16, 32 + n * 16)
+            store(of, load(pool + m.tome.rites.get32(b.to_u64() * RITE_LEN).to_u64() * 16))
+            store(of + 16, whole(b.to_i64()))
+            sp -= n * 16
+            copy_bytes(of + 32, sp, n * 16)
+            store(sp, Val { tag: RITE, of })
+            sp += 16
+        } else if op == I_RETURN {
+            let x = load(sp - 16)
+            let f = m.frames.window(m.frames.len - FRAME, FRAME)
+            let back = f.get64(0)
+            while m.tries.len > caught && m.tries.get64(m.tries.len - 8) >= m.frames.len { m.tries.len -= TRY_LEN }
+            let this = load(base)
+            if this.kind() == CELL { this = share(this.of) }
+            m.base = f.get64(8)
+            if f.get64(32) != 0 && (this.of != f.get64(48) || this.kind() != (f.get64(40) & 255)) {
+                // A method has changed what it was called on.
+                let ask = f.get64(32)
+                let k = ((code_at(ask) >> 16) & 255).to_u32()
+                let at = m.walk((code_at(ask + 8) >> 32).to_u32(), k, base - k.to_u64() * 16, true)
+                if at != 0 && !m.void { store(at, this) }
+            }
+            base = m.base
+            sp = f.get64(16)
+            m.frames.len -= FRAME
+            if back == 0 {
+                m.out = x
+                m.this = this
+                m.sp = sp
+                return true
+            }
+            store(sp, x)
+            sp += 16
+            ip = back
+        } else if op == I_THROW {
+            sp -= 16
+            m.raise(W_VALUE, load(sp))
+        } else if op == I_TRY {
+            let h = m.tries.grow(TRY_LEN)
+            m.tries.put64(h, code + b.to_u64() * 8)
+            m.tries.put64(h + 8, sp)
+            m.tries.put64(h + 16, base)
+            m.tries.put64(h + 24, m.frames.len)
+        } else if op == I_TRIED { m.tries.len -= b.to_u64() * TRY_LEN } else if op == I_WALK {
+            m.set_out()
+            sp = m.sp
+            store(sp, nothing())
+            store(sp + 16, whole(-1))
+            sp += 16 + a.to_u64() * 16
+        } else if op == I_STEP {
+            let at = sp - 48 - a.to_u64() * 16
+            let x = nothing()
+            if m.next_of(at, mut x) {
+                if a != 0 { store(at + 48, whole(load(at + 48).int() + 1)) }
+                if load(at + 32).kind() == CELL { store(load(at + 32).of, x) } else { store(at + 32, x) }
+            } else { ip = code + b.to_u64() * 8 }
+        } else if op == I_SWITCH { ip = code + m.look_up((b & 0x7FFF_FFFF).to_u64() * 8, load(sp - 16), a).to_u64() * 8 } else if op == I_NAME {
+            let name = load(pool + b.to_u64() * 16)
+            let x = if a == 0 { m.rite_named(name, false) } else { nothing() }
+            if x.kind() == NOTHING { m.raise(W_NAME, name) }
+            store(sp, x)
+            sp += 16
+        }
+        if m.wrong == 0 { continue }
+        if m.place == 0 {
+            m.place = m.tome.places.get32((from - code) / 2)
+            m.now = m.place
+            m.trail.len = 0
+        } else if op == I_CALL || op == I_ASK {
+            // It comes from a function that one of ours has called.
+            let name = m.tome.pool.base + b.to_u64() * 16
+            if !marrow.is(load(name).text(), "call") { m.come_up(name, from) }
+        }
+        if m.wrong < W_FATAL && m.tries.len > caught {
+            let h = m.tries.len - TRY_LEN
+            m.tries.len = h
+            sp = m.tries.get64(h + 8)
+            base = m.tries.get64(h + 16)
+            m.fall(m.tries.get64(h + 24))
+            m.base = base
+            m.sp = sp
+            store(sp, m.trouble())
+            sp += 16
+            ip = m.tries.get64(h)
+            m.wrong = 0
+            m.what = nothing()
+            m.place = 0
+            continue
+        }
+        m.base = m.frames.get64(own + 8)
+        m.sp = m.frames.get64(own + 16)
+        m.fall(own)
+        m.tries.len = caught
+        return false
+    }
+    false
+}
+
+/// A text of one letter, for a moment.
+@overflow(wrap)
+pub fn Machine.sign(mut m: Machine, c: u16) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    m.ink.ink(c)
+    m.ink.len -= 2
+    m.ink.window(m.ink.len, 2)
+}
+
+/// `f(..)`, with `n` values on the pile. Returns where to go on if that is in a function of the script.
+@overflow(wrap)
+pub fn Machine.obey(mut m: Machine, name: u32, n: u32, to: u32, back: u64) -> u64 needs { marrow.Win, std.Unsafe, Runes } {
+    let args = m.sp - n.to_u64() * 16
+    let hole = args - 32
+    if to < C_NATIVE { return if m.enter(to, hole, hole, back, 0) { m.start_of(to) } else { 0 } }
+    let x = nothing()
+    if to == C_NONE { m.wrong = W_CALL } else if to >= C_HOST { x = m.ask_host(to - C_HOST, args, n) } else {
+        let id = to - C_NATIVE
+        let me = args
+        let root: u32 = R_TOP
+        if n > 0 && load(args).kind() == PLACE {
+            // The variable itself, which some functions change.
+            root = load(args).of.to_u32()
+            me = m.root_at(root)
+        }
+        if me != 0 {
+            if n > 1 && calls_back(id, args + 16, n - 1) {
+                store(hole, share(me))
+                x = m.native(id, hole, args + 16, n - 1)
+                if m.wrong == 0 && id >= FIRST_CHANGER && root != R_TOP { store(m.root_at(root), load(hole)) }
+                me = hole
+            } else { x = m.native(id, if n == 0 { 0 } else { me }, args + 16, if n == 0 { 0 } else { n - 1 }) }
+            if m.wrong == W_CALL && m.what.kind() == NOTHING { store(args, load(me)) }
+        }
+    }
+    if m.wrong == W_CALL && m.what.kind() == NOTHING {
+        for i in 0..n.to_u64() { if load(args + i * 16).kind() == PLACE {
+            let at = m.root_at(load(args + i * 16).of.to_u32())
+            if at != 0 { store(args + i * 16, load(at)) }
+        } }
+        m.no_call(val_at(m.tome.pool, name.to_u64() * 16).text(), 0, args, n)
+    }
+    store(hole, x)
+    m.sp = hole + 16
+    0
+}
+
+@overflow(wrap)
+pub fn Machine.start_of(m: Machine, rite: u32) -> u64 needs { std.Unsafe } { m.tome.code.base + m.tome.rites.get32(rite.to_u64() * RITE_LEN + 8).to_u64() * 8 }
+
+/// `x.f(..)`. `ask` is the instruction.
+@overflow(wrap)
+pub fn Machine.obey_of(mut m: Machine, name: u32, a: u32, to: u32, root: u32, ask: u64) -> u64 needs { marrow.Win, std.Unsafe, Runes } {
+    let n = a & 255
+    let k = (a >> 8) & 255
+    let args = m.sp - n.to_u64() * 16
+    let hole = args - 32
+    let ops = hole - k.to_u64() * 16
+    let floor = if root == R_TOP { ops - 16 } else { ops }
+    let word = val_at(m.tome.pool, name.to_u64() * 16).text()
+    let native = to >= C_NATIVE && to < C_HOST
+    let id = to - C_NATIVE
+    let back = native && calls_back(id, args, n)
+    let at = m.walk(root, k, ops, native && id > N_CALL && !back)
+    let x = nothing()
+    if at == 0 { return 0 }
+    let me = load(at)
+    let changes = native && changer(id, me.kind(), back)
+    if m.void || (me.kind() == NOTHING && (a & A_MAYBE) != 0) {
+        store(floor, x)
+        m.sp = floor + 16
+        return 0
+    }
+    // Something made up on the way is no place to put anything back to.
+    let made_up = at >= ops && at < hole || (root == R_TOP && at == ops - 16)
+    let rite = to
+    let f = nothing()
+    if me.kind() == CHART {
+        let there = find(me, word)
+        if there != 0 && load(there).kind() == RITE { f = share(there) }
+    }
+    if native && id == N_CALL && me.kind() == RITE && f.kind() == NOTHING { f = me } else if f.kind() != NOTHING { store(hole, share(at)) }
+    if f.kind() == RITE {
+        let how = m.engage(f, hole, n, ask + 16)
+        if how == 0 { return 0 }
+        if how == 1 {
+            let top = m.frames.len - FRAME
+            m.frames.put64(top + 16, floor)
+            if load(hole).kind() != PLACE && !made_up { m.frames.put64(top + 32, ask) }
+            return m.start_of(m.frames.get32(top + 24))
+        }
+        store(floor, load(hole))
+        m.sp = floor + 16
+        return 0
+    }
+    if (a & A_OWNED) != 0 {
+        // One for just this kind of `this` comes first.
+        let from = m.ink.len
+        write_kind(mut m.ink, me)
+        let kind = m.ink.window(from, m.ink.len - from)
+        let r: u64 = RITE_LEN
+        while r < m.tome.rites.len {
+            let owner = m.tome.rites.get32(r + 16)
+            if owner != 0 && m.tome.rites.get32(r) == name && m.tome.rites.get32(r + 4) == n {
+                let o = val_at(m.tome.pool, (owner - 1).to_u64() * 16).text()
+                if order_text(o, kind) == 0 || (me.kind() == WHOLE && marrow.is(o, "int")) || (me.kind() == REAL && marrow.is(o, "float")) { rite = (r / RITE_LEN).to_u32() }
+            }
+            r += RITE_LEN
+        }
+        m.ink.len = from
+    }
+    if rite < C_NATIVE {
+        store(hole, share(at))
+        store(hole + 16, nothing())
+        return if m.enter(rite, hole, floor, ask + 16, if made_up { 0 } else { ask }) { m.start_of(rite) } else { 0 }
+    }
+    if changes && (a & A_FIXED) != 0 {
+        let from = m.ink.len
+        m.ink.write("Non-pure method '")
+        m.ink.append(word)
+        m.ink.write("' cannot be called on constant")
+        m.oops_ink(from)
+        return 0
+    }
+    if changes && id == N_SPLIT && !made_up { at = m.walk(root, k, ops, true) }
+    let of = at
+    if to == C_NONE { m.wrong = W_CALL } else if to >= C_HOST {
+        store(hole + 16, share(at))
+        x = m.ask_host(to - C_HOST, hole + 16, n + 1)
+        of = hole + 16
+    } else if back {
+        store(hole, share(at))
+        of = hole
+        x = m.native(id, hole, args, n)
+        if m.wrong == 0 && changes && !made_up {
+            at = m.walk(root, k, ops, true)
+            if at != 0 { store(at, load(hole)) }
+        }
+    } else { x = m.native(id, at, args, n) }
+    if m.wrong == W_CALL && m.what.kind() == NOTHING { m.no_call(word, of, args, n) }
+    store(floor, x)
+    m.sp = floor + 16
+    0
+}
+
+/// A function of the script by its name, or if `any`, one of ours, too.
+@overflow(wrap)
+pub fn Machine.rite_named(mut m: Machine, name: Val, any: bool) -> Val needs { marrow.Win, std.Unsafe } {
+    let r: u64 = RITE_LEN
+    let to: u64 = C_NONE.to_u64()
+    let known = false
+    while r < m.tome.rites.len && !known {
+        known = order_text(val_at(m.tome.pool, m.tome.rites.get32(r).to_u64() * 16).text(), name.text()) == 0
+        r += RITE_LEN
+    }
+    if !known && !any { return nothing() }
+    let of = m.den.carve(RITE, 32, 32)
+    store(of, name)
+    // Which one it is depends on how many values it is given, so the name counts.
+    store(of + 16, Val { tag: WHOLE, of: to })
+    Val { tag: RITE, of }
+}
+
+/// Makes what is on top ready to be walked through, and puts on it how far that is.
+@overflow(wrap)
+pub fn Machine.set_out(mut m: Machine) needs { marrow.Win, std.Unsafe } {
+    let at = m.sp - 16
+    let v = load(at)
+    let k = v.kind()
+    let first: i64 = 0
+    if k == SPAN || k == SPAN_TO {
+        let r = v.room()
+        first = r.get64(0).to_i64()
+        let to = r.get64(8).to_i64()
+        let n: u64 = if k == SPAN { if to > first { (to - first).to_u64() } else { 0 } } else if to >= first { (to - first).to_u64() + 1 } else { 0 }
+        store(at, Val { tag: WHOLE, of: n })
+    } else if k == STEPS { first = v.room().get64(0).to_i64() } else if k != LIST && k != TEXT { m.oops("For loop expects iterable type") }
+    store(at + 16, whole(first))
+    m.sp = at + 32
+}
+
+/// The next of what lies at `at`.
+@overflow(wrap)
+pub fn Machine.next_of(m: Machine, at: u64, mut x: Val) -> bool needs { std.Unsafe } {
+    let v = load(at)
+    let p = load(at + 16)
+    let k = v.kind()
+    if k == LIST {
+        if p.of >= v.count() { return false }
+        x = share(v.of + p.of * 16)
+        store(at + 16, whole(p.int() + 1))
+        return true
+    }
+    if k == TEXT {
+        let i = p.of
+        if i >= v.text().len { return false }
+        x = rune(letter(v.text(), mut i))
+        store(at + 16, whole(i.to_i64()))
+        return true
+    }
+    let r = v.room()
+    let to = r.get64(8).to_i64()
+    let step = r.get64(16).to_i64()
+    if (step > 0 && p.int() >= to) || (step < 0 && p.int() <= to) { return false }
+    x = p
+    store(at + 16, whole(p.int() + step))
+    true
+}
+
+/// Where a `switch` goes on for a value, among the cases from number `least` on.
+@overflow(wrap)
+pub fn Machine.look_up(m: Machine, t: u64, v: Val, least: u32) -> u32 needs { std.Unsafe } {
+    let tables = m.tome.tables
+    let mask = tables.get32(t).to_u64()
+    let ranges = tables.get32(t + 8).to_u64()
+    let places = t + 16 + ranges * 24
+    let i = hash_val(v) & mask
+    let known = false
+    while true {
+        let p = places + i * 24
+        let n = tables.get32(p + 16)
+        if n == 0 { break }
+        let x = val_at(tables, p)
+        if x.kind() == v.kind() && (if v.kind() == TEXT { x.tag >> 32 == v.tag >> 32 && order_text(x.text(), v.text()) == 0 } else { x.of == v.of }) {
+            known = true
+            if n > least { return tables.get32(p + 20) }
+        }
+        i = (i + 1) & mask
+    }
+    if !known && v.kind() == WHOLE {
+        for r in 0..ranges {
+            let p = t + 16 + r * 24
+            if v.int() >= tables.get64(p).to_i64() && v.int() < tables.get64(p + 8).to_i64() && tables.get32(p + 16) > least { return tables.get32(p + 20) }
+        }
+    }
+    tables.get32(t + 4)
+}

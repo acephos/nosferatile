@@ -1,0 +1,423 @@
+/// What the stores do while their windows stay awake: fetching lists, mods and apps, looking at them before anybody
+/// gets to use them, and putting them where they belong. Each of these runs in a thread of its own and sends the window
+/// a parcel when it is done.
+namespace familiar
+
+/// Where the lists and the mods are.
+priv const STOREHOUSE: str = "https://raw.githubusercontent.com/HuhDept/WinRust/main/"
+priv const GITHUB: str = "https://raw.githubusercontent.com/"
+/// Whoever has the other half of this key may call a mod checked.
+priv const MODERATORS: str = "2ffea97da86e818345b090cd5e3e13da95b39e8ef505266a60831aabb0ab1959"
+
+// Which of the windows.
+pub const S_MODS: u32 = 0
+pub const S_APPS: u32 = 1
+pub const S_PLAINT: u32 = 2
+
+// More errands.
+pub const PARLOUR: u32 = 19
+pub const STOCK_UP: u32 = 20
+pub const BRING: u32 = 21
+pub const CHART: u32 = 22
+pub const SETTLE: u32 = 23
+
+// What the store's window hears of them.
+/// The lists: whether they came (1) and are signed (2); then the list, and what was signed.
+pub const STOCK: u32 = 0x8040
+/// A mod's file: how it went, its name, and its bytes or what is wrong with it.
+pub const LANDED: u32 = 0x8041
+/// What an app wants to be allowed.
+pub const CHARTED: u32 = 0x8042
+/// An app has been installed (1), or why not.
+pub const SETTLED: u32 = 0x8043
+
+// How a mod came.
+pub const WELL: u32 = 0
+pub const NOT_THERE: u32 = 1
+pub const CHANGED: u32 = 2
+pub const BROKEN: u32 = 3
+
+// How long to wait, in seconds, and for how much.
+priv const SOON: u64 = 15
+priv const LATE: u64 = 120
+priv const PAGE: u64 = 16_777_216
+priv const FREIGHT: u64 = 2_000_000_000
+
+/// Fetches a page of text. Its `base` is 0 when it didn't come, or isn't text.
+@overflow(wrap)
+priv fn fetch_page(url: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Servants, Limbs, Hands } {
+    let v = marrow.Vein.open(PAGE + 1_048_576)
+    if fetch(url, false, SOON, PAGE, mut v) && sound(v) { return v }
+    v.close()
+    marrow.Vein.over(0, 0)
+}
+
+@overflow(wrap)
+priv fn fetch_ours(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Servants, Limbs, Hands } {
+    let url = marrow.Vein.open(1024)
+    url.write(STOREHOUSE)
+    url.write(name)
+    let v = fetch_page(url)
+    url.close()
+    v
+}
+
+/// The bytes that these digits stand for.
+@overflow(wrap)
+priv fn from_digits(v: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i + 1 < v.len {
+        let at = out.grow(1)
+        out.put8(at, worth(v.get8(i)) << 4 | worth(v.get8(i + 1)))
+        i += 2
+    }
+}
+@overflow(wrap)
+priv fn worth(c: u8) -> u8 { if c >= 48 && c <= 57 { c - 48 } else if (c | 32) >= 97 && (c | 32) <= 102 { (c | 32) - 87 } else { 0 } }
+
+/// Whether the moderators signed this list.
+@overflow(wrap)
+pub fn vouched(list: marrow.Vein, sig: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, signet.Wax } {
+    let digits = marrow.Vein.open(256)
+    litany.scrawl(mut digits, MODERATORS)
+    let key = marrow.Vein.open(256)
+    from_digits(digits, mut key)
+    let bytes = marrow.Vein.open(sig.len + 256)
+    from_digits(litany.trim(sig), mut bytes)
+    let yes = signet.genuine(list, bytes, key)
+    for v in [digits, key, bytes] { v.close() }
+    yes
+}
+
+@overflow(wrap)
+priv fn answer(window: u64, m: u32, how: u32, text: marrow.Vein, more: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let q = parcel(0, how, 0, text, more)
+    if visage.Gui.post(window, m, 0, q.base) == 0 { q.close() }
+}
+
+/// Fetches the lists of a store.
+@overflow(wrap)
+priv fn stock_up(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Ravens, Servants, Limbs, Hands, signet.Wax } {
+    let none = marrow.Vein.over(0, 0)
+    if p.get32(HOW) == S_APPS {
+        let list = fetch_ours("store/index.txt")
+        answer(window, STOCK, if list.base != 0 { 1 } else { 0 }, list, none)
+        litany.furl(list)
+        return
+    }
+    let list = fetch_ours("mods/index.txt")
+    let signed = none
+    let sig = none
+    let how: u32 = 0
+    if list.base != 0 {
+        how = 1
+        // Without them the mods are still there, but nobody has checked them.
+        signed = fetch_ours("mods/verified.txt")
+        if signed.base != 0 { sig = fetch_ours("mods/verified.sig") }
+        if sig.base != 0 && vouched(signed, sig) { how = 3 }
+    }
+    answer(window, STOCK, how, list, signed)
+    for v in [list, signed, sig] { litany.furl(v) }
+}
+
+/// Whether bytes add up to these 64 digits.
+@overflow(wrap)
+priv fn adds_up(raw: marrow.Vein, sum: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, signet.Wax } {
+    let v = marrow.Vein.open(256)
+    let ok = sum.len == 128 && signet.digest(raw, false, mut v)
+    if ok {
+        for i in 0..64u64 {
+            let half = v.get8(i / 2) >> (if i % 2 == 0 { 4 } else { 0 }) & 15
+            if lowly(sum.get16(i * 2)) != (if half < 10 { 48 + half } else { 87 + half }).to_u16() { ok = false }
+        }
+    }
+    v.close()
+    ok
+}
+
+/// Fetches a mod and looks at it: the parcel has its file's name, and what its bytes add up to if somebody signed that.
+@overflow(wrap)
+priv fn bring(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Ravens, Servants, Limbs, Hands, signet.Wax, grimoire.Runes } {
+    let file = first_in(p)
+    let sum = second_in(p)
+    let url = marrow.Vein.open(4096)
+    url.write(STOREHOUSE)
+    url.write("mods/")
+    url.append(file)
+    let raw = fetch_page(url)
+    url.close()
+    let why = marrow.Vein.open(8_000_000)
+    let how = WELL
+    if raw.base == 0 { how = NOT_THERE } else if sum.len > 0 && !adds_up(raw, sum) { how = CHANGED } else if marrow.ends(file, ".rhai") {
+        let src = legible(raw)
+        scrutinise(src, mut why).close()
+        src.close()
+        if why.len > 0 { how = BROKEN }
+    }
+    answer(window, LANDED, how, file, if how == WELL { raw } else { why })
+    litany.furl(raw)
+    why.close()
+}
+
+/// Fetches an app's charter as it was when somebody approved it.
+@overflow(wrap)
+priv fn fetch_charter(w: Wares, mut into: Wares, mut claims: Flock) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Servants, Limbs, Hands } {
+    let none = marrow.Vein.over(0, 0)
+    if w.text(0, W_REPO).len == 0 || w.text(0, W_COMMIT).len == 0 { return none }
+    let url = marrow.Vein.open(65_536)
+    url.write(GITHUB)
+    url.append(w.text(0, W_REPO))
+    url.ink(47)
+    url.append(w.text(0, W_COMMIT))
+    url.write("/winrust.toml")
+    let raw = fetch_page(url)
+    url.close()
+    if raw.base == 0 || read_charter(raw, mut into, mut claims) { return raw }
+    raw.close()
+    none
+}
+
+/// Finds out what an app wants to be allowed. The parcel has its line of the list.
+@overflow(wrap)
+priv fn chart(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Ravens, Servants, Limbs, Hands } {
+    let w = Wares.new()
+    let own = Wares.new()
+    let claims = Flock.new()
+    w.read_apps(first_in(p))
+    let out = marrow.Vein.open(1_048_576)
+    let raw = fetch_charter(w, mut own, mut claims)
+    if raw.base != 0 {
+        let words = litany.Litany.open()
+        write_claims(words, claims, mut out)
+        words.close()
+    }
+    answer(window, CHARTED, if raw.base != 0 { 1 } else { 0 }, w.text(0, W_NAME), out)
+    litany.furl(raw)
+    out.close()
+    claims.close()
+    own.close()
+    w.close()
+}
+
+@overflow(wrap)
+priv fn settle(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Ravens, Servants, Limbs, Hands, signet.Wax } {
+    let w = Wares.new()
+    w.read_apps(first_in(p))
+    let why = marrow.Vein.open(1_048_576)
+    install(w, mut why)
+    answer(window, SETTLED, if why.len == 0 { 1 } else { 0 }, w.text(0, W_NAME), why)
+    why.close()
+    w.close()
+}
+
+/// Installs the first of `w` for this user alone. What is wrong goes into `why`.
+@overflow(wrap)
+priv fn install(w: Wares, mut why: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Ravens, Servants, Limbs, Hands, signet.Wax } {
+    if w.text(0, W_REPO).len == 0 {
+        why.write("missing repo")
+        return
+    }
+    let own = Wares.new()
+    let claims = Flock.new()
+    let charter = fetch_charter(w, mut own, mut claims)
+    claims.close()
+    if charter.base == 0 { why.write("could not fetch manifest") } else {
+        let url = own.text(0, W_FILE)
+        if !marrow.same(own.text(0, W_SUM), w.text(0, W_SUM)) || !equal(last_part(url), w.text(0, W_FILE)) { why.write("manifest does not match the pinned index entry") } else {
+            let list = fetch_ours("store/deny.txt")
+            // Whoever doesn't know what is forbidden leaves it alone.
+            if list.base == 0 { why.write("could not fetch the deny list") } else if denied(list, w.text(0, W_COMMIT), own.text(0, W_SUM)) { why.write("project is on the deny list") } else {
+                let raw = marrow.Vein.open(FREIGHT + 1_048_576)
+                if !fetch(url, true, LATE, FREIGHT, mut raw) { why.write("download failed") } else if !adds_up(raw, own.text(0, W_SUM)) { why.write("download hash does not match the manifest") } else if !app_name(w.text(0, W_NAME)) { why.write("unsafe project name") } else { house(w.text(0, W_NAME), url, raw, charter, mut why) }
+                raw.close()
+            }
+            litany.furl(list)
+        }
+    }
+    litany.furl(charter)
+    own.close()
+}
+
+/// The folder of an app, or a place beside for the version to come or the one before.
+@overflow(wrap)
+pub fn berth(name: marrow.Vein, beside: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = marrow.Vein.open(131_072)
+    let home = litany.whereabouts("LOCALAPPDATA")
+    // Without the usual limit for a path's length.
+    if home.len > 4 && home.get16(2) == 58 { v.write("\\\\?\\") }
+    v.append(home)
+    v.write("\\WinRust\\store")
+    v.write(beside)
+    v.ink(92)
+    v.append(pared(name))
+    home.close()
+    v
+}
+
+/// Makes every folder on the way to a path, but not its last part.
+@overflow(wrap)
+priv fn make_way(path: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(path.len + 64)
+    let i: u64 = 0
+    // After `\\?\` and the drive.
+    while i < path.len {
+        let c = path.get16(i)
+        if c == 92 && i > 12 { let _ = marrow.Win.make_folder(v.sealed(), .None) }
+        v.ink(c)
+        i += 2
+    }
+    v.close()
+}
+
+/// Deletes a folder with all that is in it, though never what a link leads to. Says what stayed.
+@overflow(wrap)
+pub fn raze_folder(path: marrow.Vein, mut why: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Servants } {
+    let code: u32 = 0
+    let place = true_place(path, mut code)
+    let r = Remains { count: 0, lines: marrow.Vein.open(4_194_304), files: 0, bytes: 0 }
+    let ok = true
+    if place.len > 0 { doom(place, mut r) } else if code != 2 && code != 3 {
+        write_error(code, mut why)
+        ok = false
+    }
+    if r.count > 0 {
+        ok = false
+        let first = r.lines.window(0, first_of(r.lines, 10))
+        why.append(first.window(2, first.len - 2))
+    }
+    r.lines.close()
+    place.close()
+    ok
+}
+
+/// Puts an app into its folder, all at once: until then the version before stays.
+@overflow(wrap)
+priv fn house(name: marrow.Vein, url: marrow.Vein, raw: marrow.Vein, charter: marrow.Vein, mut why: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Servants, Hands } {
+    let home = berth(name, "")
+    let stage = berth(name, "-new")
+    let old = berth(name, "-old")
+    defer home.close()
+    defer stage.close()
+    defer old.close()
+    for v in [home, stage, old] { make_way(v) }
+    if !raze_folder(stage, mut why) || !raze_folder(old, mut why) { return }
+    let _ = marrow.Win.make_folder(stage.sealed(), .None)
+    let path = marrow.Vein.open(262_144)
+    let ok = false
+    if raw.len > 2 && raw.get8(0) == 80 && raw.get8(1) == 75 { ok = unpack(raw, stage, mut path, mut why) } else {
+        path.append(stage)
+        path.ink(92)
+        write_last_part(url, mut path)
+        ok = lay(path, raw, mut why)
+    }
+    if ok {
+        path.len = 0
+        path.append(stage)
+        path.write("\\winrust.toml")
+        ok = lay(path, charter, mut why)
+    }
+    path.close()
+    if ok {
+        let had = marrow.Win.attributes(home.sealed()) != std.u32.MAX
+        if had && marrow.Win.move_file(home.sealed(), old.sealed(), 0) == 0 {
+            // Something in it runs, as a rule.
+            write_error(marrow.Win.last_error(), mut why)
+        } else if marrow.Win.move_file(stage.sealed(), home.sealed(), 0) == 0 {
+            write_error(marrow.Win.last_error(), mut why)
+            if had { let _ = marrow.Win.move_file(old.sealed(), home.sealed(), 0) }
+        }
+    }
+    // What can't go now goes next time.
+    let nobody = marrow.Vein.open(1_048_576)
+    let _ = raze_folder(stage, mut nobody)
+    let _ = raze_folder(old, mut nobody)
+    nobody.close()
+}
+
+/// Writes a new file.
+@overflow(wrap)
+priv fn lay(path: marrow.Vein, raw: marrow.Vein, mut why: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Servants } {
+    let file = marrow.Win.create_file(path.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    let got: u32 = 0
+    let ok = file != std.u64.MAX && (raw.len == 0 || marrow.Win.write_file(marrow.addr(file), marrow.addr(raw.base), raw.len.to_u32(), mut got, .None) != 0)
+    if !ok { write_error(marrow.Win.last_error(), mut why) }
+    if file != std.u64.MAX { let _ = marrow.Win.close(file) }
+    ok
+}
+
+/// Whether four bytes are `PK` and these two.
+@inline(always)
+@overflow(wrap)
+priv fn marked(zip: marrow.Vein, at: u64, sign: u32) -> bool needs { std.Unsafe } { at + 4 <= zip.len && (zip.get16(at).to_u32() | zip.get16(at + 2).to_u32() << 16) == sign }
+
+/// A number of four bytes that may lie anywhere.
+@inline(always)
+@overflow(wrap)
+priv fn four(zip: marrow.Vein, at: u64) -> u64 needs { std.Unsafe } { zip.get16(at).to_u64() | zip.get16(at + 2).to_u64() << 16 }
+
+/// Unpacks an archive into a folder. What would land outside of it is left out.
+@overflow(wrap)
+pub fn unpack(zip: marrow.Vein, folder: marrow.Vein, mut path: marrow.Vein, mut why: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Servants, Hands } {
+    // Its list of contents is at the end, before a remark of any length.
+    let end = zip.len
+    let found = false
+    while !found && end >= 22 {
+        found = marked(zip, end - 22, 0x0605_4B50)
+        end -= 1
+    }
+    let room = marrow.Vein.open(ichor.BENCH + 256)
+    let _ = room.grow(ichor.BENCH)
+    let part = marrow.Vein.open(FREIGHT + 1_048_576)
+    let name = marrow.Vein.open(262_144)
+    let ok = found
+    let at: u64 = 0
+    let left: u64 = 0
+    if ok {
+        end -= 21
+        left = zip.get16(end + 10).to_u64()
+        at = four(zip, end + 16)
+    }
+    while ok && left > 0 {
+        left -= 1
+        ok = at + 46 <= zip.len && marked(zip, at, 0x0201_4B50)
+        if !ok { break }
+        let how = zip.get16(at + 10)
+        let size = four(zip, at + 20)
+        let full = four(zip, at + 24)
+        let units = zip.get16(at + 28).to_u64()
+        let local = four(zip, at + 42)
+        let bytes = zip.window(at + 46, units)
+        let hidden = (zip.get16(at + 8) & 1) != 0
+        at += 46 + units + zip.get16(at + 30).to_u64() + zip.get16(at + 32).to_u64()
+        ok = at <= zip.len && local + 30 <= zip.len && marked(zip, local, 0x0403_4B50) && !hidden && (how == 0 || how == 8)
+        if !ok || units == 0 { continue }
+        let from = local + 30 + zip.get16(local + 26).to_u64() + zip.get16(local + 28).to_u64()
+        ok = from + size <= zip.len && full < FREIGHT
+        if !ok { break }
+        name.len = 0
+        // Names are UTF-8, or in the letters of the first PCs.
+        if sound(bytes) { litany.widen(bytes, mut name) } else {
+            let _ = name.grow(units * 2)
+            name.len = Hands.from_utf8(437, 0, marrow.addr(bytes.base), units.to_i32(), marrow.addr(name.base), units.to_i32()).to_u64() * 2
+        }
+        path.len = 0
+        path.append(folder)
+        path.ink(92)
+        if !write_inner_path(name, mut path) { continue }
+        make_way(path)
+        if bytes.get8(units - 1) == 47 || bytes.get8(units - 1) == 92 {
+            let _ = marrow.Win.make_folder(path.sealed(), .None)
+            continue
+        }
+        let raw = zip.window(from, size)
+        if how == 8 {
+            part.len = 0
+            ok = ichor.inflate(raw, room, FREIGHT, mut part) && part.len == full
+            raw = part
+        }
+        if ok && !lay(path, raw, mut why) { ok = false }
+    }
+    if !ok && why.len == 0 { why.write("invalid Zip archive") }
+    for v in [room, part, name] { v.close() }
+    ok
+}

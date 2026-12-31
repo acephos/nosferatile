@@ -1,0 +1,471 @@
+/// Gathers file sizes into their folders while the table streams past.
+///
+/// Only folders are remembered. A file adds its size to its folder at once and is then forgotten,
+/// unless it is among the largest so far.
+namespace marrow
+
+/// Slot of the drive's root folder.
+priv const ROOT_SLOT: u64 = 5
+/// Slot of `$BadClus`, whose size is the whole drive.
+priv const BAD_CLUS_SLOT: u64 = 8
+priv const PAGE: u64 = 256
+
+/// Folder: parent u32, name u32 (0 until its own record is seen), bytes u64.
+priv const DIR: u64 = 16
+/// Piece of a file spread over several records: own slot u32, main slot u32, parent u32, name u32,
+/// bytes u64, is_dir u8, name rank u8.
+priv const SHARD: u64 = 32
+/// Ranked entry: bytes u64, slot u32, folder u32, name u32.
+priv const RANK: u64 = 24
+
+@derive(Copy)
+pub struct Clot {
+    /// Folder number by slot, in pages of `PAGE` slots so that empty stretches cost nothing. `pages`
+    /// holds each page's place in `ids` plus one, or 0 when it has no folders.
+    priv pages: Vein
+    priv ids: Vein
+    priv dirs: Vein
+    /// Names: length u8, 1 when stored as one byte per character or 2 as UTF-16, then the text.
+    priv names: Vein
+    priv shards: Vein
+    priv root: u32
+    pub files: Podium
+    pub folders: Podium
+    /// Every file, when asked to keep them: folder u32, name u32, bytes u64. Else empty.
+    pub hoard: Vein
+    priv hoarding: bool
+    pub named: u64
+    pub total: u64
+}
+
+@overflow(wrap)
+pub fn Clot.new(slots: u64, top: u64, hoarding: bool) -> Clot needs { Win, std.Unsafe } {
+    let most = std.num.min(top, slots)
+    let c = Clot {
+        pages: Vein.open((slots / PAGE + 1) * 4),
+        ids: Vein.open((slots / PAGE + 1) * PAGE * 4),
+        dirs: Vein.open((slots + 2) * DIR),
+        names: Vein.open(slots * 64 + 1_048_576),
+        shards: Vein.open(slots * SHARD),
+        root: 0,
+        files: Podium { v: Vein.open(most * RANK), most },
+        folders: Podium { v: Vein.open(most * RANK), most },
+        hoard: Vein.open(if hoarding { slots * 16 } else { 0 }),
+        hoarding,
+        named: 0,
+        total: 0,
+    }
+    let _ = c.pages.grow((slots / PAGE + 1) * 4)
+    // Folder 0 means "none", and name 0 "not seen yet".
+    let _ = c.dirs.grow(DIR)
+    let _ = c.names.grow(2)
+    c.root = c.dir_id(ROOT_SLOT)
+    c
+}
+
+/// Takes in one record. `r` is the raw record its name still lives in.
+@overflow(wrap)
+pub fn Clot.add(mut c: Clot, slot: u64, cell: Cell, r: Vein) needs { Win, std.Unsafe } {
+    let bytes = if slot == BAD_CLUS_SLOT { 0 } else { cell.bytes }
+    if cell.base != 0 || cell.has_list {
+        let at = c.shards.grow(SHARD)
+        c.shards.put32(at, slot.to_u32())
+        c.shards.put32(at + 4, (if cell.base != 0 { cell.base } else { slot }).to_u32())
+        c.shards.put32(at + 8, cell.parent.to_u32())
+        c.shards.put32(at + 12, c.keep_name(r, cell))
+        c.shards.put64(at + 16, bytes)
+        c.shards.put8(at + 24, if cell.is_dir { 1 } else { 0 })
+        c.shards.put8(at + 25, cell.name_rank)
+        return
+    }
+    if cell.name_rank == 0 { return }
+    c.named += 1
+    if cell.is_dir {
+        let name = c.keep_name(r, cell)
+        c.add_dir(slot, cell.parent, bytes, name)
+        return
+    }
+    let dir = c.dir_id(cell.parent)
+    c.pour(dir, bytes)
+    if c.hoarding { c.lay_by(dir, c.keep_name(r, cell), bytes) } else if c.files.wants(bytes, slot.to_u32()) {
+        let name = c.keep_name(r, cell)
+        c.files.offer(Ranked { bytes, slot: slot.to_u32(), dir, name })
+    }
+}
+
+@overflow(wrap)
+priv fn Clot.lay_by(mut c: Clot, dir: u32, name: u32, bytes: u64) needs { Win, std.Unsafe } {
+    if bytes == 0 { return }
+    let at = c.hoard.grow(16)
+    c.hoard.put32(at, dir)
+    c.hoard.put32(at + 4, name)
+    c.hoard.put64(at + 8, bytes)
+}
+
+/// Copies a name out of its record. Plain ASCII takes one byte per character.
+@overflow(wrap)
+priv fn Clot.keep_name(mut c: Clot, r: Vein, cell: Cell) -> u32 needs { Win, std.Unsafe } {
+    if cell.name_rank == 0 { return 0 }
+    let mix: u16 = 0
+    for i in 0..cell.name_len { mix = mix | r.get16(cell.name_at + i * 2) }
+    let width: u64 = if mix < 128 { 1 } else { 2 }
+    let at = c.names.grow(2 + cell.name_len * width)
+    c.names.put8(at, cell.name_len.to_u8())
+    c.names.put8(at + 1, width.to_u8())
+    for i in 0..cell.name_len {
+        let unit = r.get16(cell.name_at + i * 2)
+        if width == 1 { c.names.put8(at + 2 + i, unit.to_u8()) } else { c.names.put16(at + 2 + i * 2, unit) }
+    }
+    at.to_u32()
+}
+
+/// The folder at `slot`, making a blank one when a child turns up before it.
+@overflow(wrap)
+priv fn Clot.dir_id(mut c: Clot, slot: u64) -> u32 needs { Win, std.Unsafe } {
+    let page = slot / PAGE * 4
+    if page >= c.pages.len { return 0 }
+    if c.pages.get32(page) == 0 {
+        let at = c.ids.grow(PAGE * 4)
+        c.pages.put32(page, (at / (PAGE * 4) + 1).to_u32())
+    }
+    let at = ((c.pages.get32(page).to_u64() - 1) * PAGE + slot % PAGE) * 4
+    let id = c.ids.get32(at)
+    if id != 0 { return id }
+    let fresh = (c.dirs.grow(DIR) / DIR).to_u32()
+    c.ids.put32(at, fresh)
+    fresh
+}
+
+@overflow(wrap)
+priv fn Clot.pour(c: Clot, dir: u32, bytes: u64) needs { std.Unsafe } {
+    let at = dir.to_u64() * DIR + 8
+    c.dirs.put64(at, c.dirs.get64(at) + bytes)
+}
+
+@overflow(wrap)
+priv fn Clot.add_dir(mut c: Clot, slot: u64, parent: u64, bytes: u64, name: u32) needs { Win, std.Unsafe } {
+    let up = c.dir_id(parent)
+    let id = c.dir_id(slot)
+    c.dirs.put32(id.to_u64() * DIR, up)
+    c.dirs.put32(id.to_u64() * DIR + 4, name)
+    c.pour(id, bytes)
+}
+
+@overflow(wrap)
+pub fn Clot.up(c: Clot, id: u32) -> u32 needs { std.Unsafe } { c.dirs.get32(id.to_u64() * DIR) }
+@overflow(wrap)
+pub fn Clot.seen(c: Clot, id: u32) -> bool needs { std.Unsafe } { c.dirs.get32(id.to_u64() * DIR + 4) != 0 }
+
+/// Joins split files, adds every folder into the ones above it and ranks the result.
+@overflow(wrap)
+pub fn Clot.finish(mut c: Clot, depth: u64) needs { Win, std.Unsafe } {
+    c.join_shards()
+    let n = (c.dirs.len / DIR).to_u32()
+    // Peel the tree from its leaves: a folder is poured into its parent once nothing is left below it.
+    // Folders caught in a loop are never leaves, so they can neither hang this nor count.
+    let below = Vein.open(n.to_u64() * 4)
+    let _ = below.grow(n.to_u64() * 4)
+    for i in 1..n {
+        if i == c.root || !c.seen(i) { continue }
+        let at = c.up(i).to_u64() * 4
+        below.put32(at, below.get32(at) + 1)
+    }
+    for i in 1..n {
+        let id = i
+        while id != 0 && id != c.root && c.seen(id) && below.get32(id.to_u64() * 4) == 0 {
+            let up = c.up(id)
+            below.put32(id.to_u64() * 4, std.u32.MAX)
+            let left = below.get32(up.to_u64() * 4) - 1
+            below.put32(up.to_u64() * 4, left)
+            c.pour(up, c.dirs.get64(id.to_u64() * DIR + 8))
+            id = up
+        }
+    }
+    below.close()
+    c.total = c.dirs.get64(c.root.to_u64() * DIR + 8)
+    for i in 1..n {
+        let bytes = c.dirs.get64(i.to_u64() * DIR + 8)
+        if i == c.root || bytes == 0 || !c.folders.wants(bytes, i) { continue }
+        let level = c.level(i)
+        if level == 0 || level > depth { continue }
+        c.folders.offer(Ranked { bytes, slot: i, dir: c.up(i), name: c.dirs.get32(i.to_u64() * DIR + 4) })
+    }
+    c.files.settle()
+    c.folders.settle()
+}
+
+/// Steps from folder `id` up to the root; 0 when it never gets there.
+@overflow(wrap)
+priv fn Clot.level(c: Clot, id: u32) -> u64 needs { std.Unsafe } {
+    let at = id
+    let up: u64 = 0
+    while at != c.root {
+        if at == 0 || !c.seen(at) || up > 4096 { return 0 }
+        at = c.up(at)
+        up += 1
+    }
+    up
+}
+
+/// Puts files back together whose attributes are spread over several records. A split file goes by its
+/// best name; among equals, the one in the lowest slot.
+@overflow(wrap)
+priv fn Clot.join_shards(mut c: Clot) needs { Win, std.Unsafe } {
+    sort_shards(c.shards)
+    let at: u64 = 0
+    while at < c.shards.len {
+        let slot = c.shards.get32(at + 4)
+        let whole = Ranked { slot }
+        let parent: u32 = 0
+        let rank: u8 = 0
+        let is_dir = false
+        let found = false
+        while at < c.shards.len && c.shards.get32(at + 4) == slot {
+            whole.bytes += c.shards.get64(at + 16)
+            if c.shards.get32(at) == slot {
+                found = true
+                is_dir = c.shards.get8(at + 24) != 0
+            }
+            if c.shards.get8(at + 25) > rank {
+                rank = c.shards.get8(at + 25)
+                parent = c.shards.get32(at + 8)
+                whole.name = c.shards.get32(at + 12)
+            }
+            at += SHARD
+        }
+        if !found || rank == 0 { continue }
+        c.named += 1
+        if is_dir {
+            c.add_dir(slot.to_u64(), parent.to_u64(), whole.bytes, whole.name)
+            continue
+        }
+        whole.dir = c.dir_id(parent.to_u64())
+        c.pour(whole.dir, whole.bytes)
+        if c.hoarding { c.lay_by(whole.dir, whole.name, whole.bytes) } else if c.files.wants(whole.bytes, slot) { c.files.offer(whole) }
+    }
+}
+
+/// Main slot first, then own slot.
+@overflow(wrap)
+priv fn shard_key(v: Vein, i: u64) -> u64 needs { std.Unsafe } { v.get64(i * SHARD) >> 32 << 32 | v.get32(i * SHARD).to_u64() }
+
+/// Heap sort: in place, and never slow whatever the order.
+@overflow(wrap)
+priv fn sort_shards(v: Vein) needs { std.Unsafe } {
+    let n = v.len / SHARD
+    let left = n / 2
+    let end = n
+    while end > 1 {
+        if left > 0 { left -= 1 } else {
+            end -= 1
+            swap(v, 0, end * SHARD, SHARD)
+        }
+        let i = left
+        while i * 2 + 1 < end {
+            let kid = i * 2 + 1
+            if kid + 1 < end && shard_key(v, kid) < shard_key(v, kid + 1) { kid += 1 }
+            if shard_key(v, i) >= shard_key(v, kid) { break }
+            swap(v, i * SHARD, kid * SHARD, SHARD)
+            i = kid
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn swap(v: Vein, a: u64, b: u64, size: u64) needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < size {
+        let x = v.get64(a + i)
+        v.put64(a + i, v.get64(b + i))
+        v.put64(b + i, x)
+        i += 8
+    }
+}
+
+/// A ranked file or folder. `dir` is the folder it sits in.
+@derive(Copy)
+pub struct Ranked { pub bytes: u64 = 0, pub slot: u32 = 0, pub dir: u32 = 0, pub name: u32 = 0 }
+
+/// The largest entries so far, as a heap with the smallest of them on top.
+@derive(Copy)
+pub struct Podium { priv v: Vein, priv most: u64 }
+
+@overflow(wrap)
+pub fn Podium.new(most: u64) -> Podium needs { Win } { Podium { v: Vein.open(most * RANK), most } }
+
+/// Empties it for another use.
+@overflow(wrap)
+pub fn Podium.clear(mut p: Podium) { p.v.len = 0 }
+
+@overflow(wrap)
+pub fn Podium.len(p: Podium) -> u64 { p.v.len / RANK }
+
+@overflow(wrap)
+pub fn Podium.at(p: Podium, i: u64) -> Ranked needs { std.Unsafe } {
+    let at = i * RANK
+    Ranked { bytes: p.v.get64(at), slot: p.v.get32(at + 8), dir: p.v.get32(at + 12), name: p.v.get32(at + 16) }
+}
+
+@overflow(wrap)
+priv fn Podium.set(p: Podium, i: u64, x: Ranked) needs { std.Unsafe } {
+    let at = i * RANK
+    p.v.put64(at, x.bytes)
+    p.v.put32(at + 8, x.slot)
+    p.v.put32(at + 12, x.dir)
+    p.v.put32(at + 16, x.name)
+}
+
+/// Whether a new entry would make it onto the podium.
+@overflow(wrap)
+priv fn Podium.wants(p: Podium, bytes: u64, slot: u32) -> bool needs { std.Unsafe } {
+    if p.len() < p.most { return true }
+    p.most > 0 && smaller(p.at(0), Ranked { bytes, slot })
+}
+
+/// Ties go to the lower slot.
+@overflow(wrap)
+priv fn smaller(a: Ranked, b: Ranked) -> bool { a.bytes < b.bytes || (a.bytes == b.bytes && a.slot > b.slot) }
+
+@overflow(wrap)
+pub fn Podium.offer(mut p: Podium, x: Ranked) needs { Win, std.Unsafe } {
+    if p.len() == p.most {
+        p.sink(x, p.most)
+        return
+    }
+    let i = p.v.grow(RANK) / RANK
+    while i > 0 && smaller(x, p.at((i - 1) / 2)) {
+        p.set(i, p.at((i - 1) / 2))
+        i = (i - 1) / 2
+    }
+    p.set(i, x)
+}
+
+/// Replaces the top of a heap of `n` with `x`.
+@overflow(wrap)
+priv fn Podium.sink(p: Podium, x: Ranked, n: u64) needs { std.Unsafe } {
+    let i: u64 = 0
+    while i * 2 + 1 < n {
+        let kid = i * 2 + 1
+        if kid + 1 < n && smaller(p.at(kid + 1), p.at(kid)) { kid += 1 }
+        if !smaller(p.at(kid), x) { break }
+        p.set(i, p.at(kid))
+        i = kid
+    }
+    p.set(i, x)
+}
+
+/// Sorts the heap, largest first.
+@overflow(wrap)
+pub fn Podium.settle(p: Podium) needs { std.Unsafe } {
+    let n = p.len()
+    while n > 1 {
+        n -= 1
+        let last = p.at(n)
+        p.set(n, p.at(0))
+        p.sink(last, n)
+    }
+}
+
+/// The drive's top folder.
+@overflow(wrap)
+pub fn Clot.top(c: Clot) -> u32 { c.root }
+
+/// The size of folder `id` with everything below it, once `finish` is done.
+@overflow(wrap)
+pub fn Clot.weight(c: Clot, id: u32) -> u64 needs { std.Unsafe } { c.dirs.get64(id.to_u64() * DIR + 8) }
+@overflow(wrap)
+pub fn Clot.name_of(c: Clot, id: u32) -> u32 needs { std.Unsafe } { c.dirs.get32(id.to_u64() * DIR + 4) }
+
+/// Appends one name as it is.
+@overflow(wrap)
+pub fn Clot.say(c: Clot, name: u32, mut out: Vein) needs { Win, std.Unsafe } {
+    let at = name.to_u64()
+    let wide = c.names.get8(at + 1) == 2
+    for i in 0..c.names.get8(at).to_u64() {
+        out.ink(if wide { c.names.get16(at + 2 + i * 2) } else { c.names.get8(at + 2 + i).to_u16() })
+    }
+}
+
+/// Hands back what only reading needed, once `finish` is done.
+@overflow(wrap)
+pub fn Clot.settle(c: Clot) needs { Win } {
+    c.pages.close()
+    c.ids.close()
+    c.shards.close()
+    c.files.v.close()
+    c.folders.v.close()
+}
+
+/// Hands back the rest, after `settle`.
+@overflow(wrap)
+pub fn Clot.close(c: Clot) needs { Win } {
+    c.dirs.close()
+    c.names.close()
+    c.hoard.close()
+}
+
+/// How many folder numbers there are; the first real one is 1.
+@overflow(wrap)
+pub fn Clot.count(c: Clot) -> u32 { (c.dirs.len / DIR).to_u32() }
+
+/// Whether folder `id` goes by the ASCII name `want`, in any case.
+@overflow(wrap)
+pub fn Clot.called(c: Clot, id: u32, want: str) -> bool needs { std.Unsafe } {
+    let at = c.dirs.get32(id.to_u64() * DIR + 4).to_u64()
+    if at == 0 || c.names.get8(at).to_u64() != want.len() || c.names.get8(at + 1) != 1 { return false }
+    for i in 0..want.len() {
+        let b = c.names.get8(at + 2 + i)
+        if (if b >= 65 && b <= 90 { b + 32 } else { b }) != want.byte(i) { return false }
+    }
+    true
+}
+
+/// Appends the path of folder `id` without its drive. `false` when it hangs in the air.
+@overflow(wrap)
+pub fn Clot.write_folder(c: Clot, id: u32, mut out: Vein) -> bool needs { Win, std.Unsafe } {
+    if c.level(id) == 0 { return false }
+    c.write_tail(Ranked { dir: c.up(id), name: c.dirs.get32(id.to_u64() * DIR + 4) }, false, mut out)
+    true
+}
+
+/// Appends the full path of `x`, such as `D:\Games\save.dat`.
+@overflow(wrap)
+pub fn Clot.write_path(c: Clot, x: Ranked, drive: u8, json: bool, mut out: Vein) needs { Win, std.Unsafe } {
+    out.ink(drive.to_u16())
+    out.ink(58)
+    c.write_tail(x, json, mut out)
+}
+
+/// Appends the path of `x` without its drive.
+@overflow(wrap)
+pub fn Clot.write_tail(c: Clot, x: Ranked, json: bool, mut out: Vein) needs { Win, std.Unsafe } {
+    let steps = if x.dir == c.root { 0 } else { c.level(x.dir) }
+    while steps > 0 {
+        steps -= 1
+        let at = x.dir
+        for _ in 0..steps { at = c.up(at) }
+        c.write_name(c.dirs.get32(at.to_u64() * DIR + 4), json, mut out)
+    }
+    c.write_name(x.name, json, mut out)
+}
+
+@overflow(wrap)
+priv fn Clot.write_name(c: Clot, name: u32, json: bool, mut out: Vein) needs { Win, std.Unsafe } {
+    let at = name.to_u64()
+    out.ink(92)
+    if json { out.ink(92) }
+    let wide = c.names.get8(at + 1) == 2
+    for i in 0..c.names.get8(at).to_u64() {
+        let unit = if wide { c.names.get16(at + 2 + i * 2) } else { c.names.get8(at + 2 + i).to_u16() }
+        if json && (unit == 34 || unit == 92) {
+            out.ink(92)
+            out.ink(unit)
+        } else if json && unit < 32 {
+            out.write("\\u00")
+            out.ink(48 + unit / 16)
+            out.ink(unit % 16 + if unit % 16 < 10 { 48 } else { 87 })
+        } else {
+            out.ink(unit)
+        }
+    }
+}

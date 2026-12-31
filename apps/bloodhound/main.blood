@@ -1,0 +1,267 @@
+/// The command: asks the services, or reads the drives itself when there are none.
+namespace bloodhound
+
+@overflow(wrap)
+priv fn usage(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    litany.Litany.open().tell(mut out, "usage: bloodhound [-d X] <term>...   |   bloodhound [-d X] --serve")
+    out.write("\n  bloodhound text:<...> [*.ext ...] [C:\\folder]\n  bloodhound --install [--allow SID] [--dry]   |   bloodhound --uninstall [--dry]\n  bloodhound [-d X] --bench <...>\n")
+    out.spill(-12)
+}
+
+@overflow(wrap)
+priv fn complain(drive: u8, w: marrow.Wound, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let shut = false
+    let code = match w {
+        .Open { code } => {
+            shut = true
+            code
+        }
+        .NotNtfs { code } => code
+        .Read { code } => code
+        // Windows' own number for a damaged file table.
+        .Layout => 1392
+    }
+    let d = letter(drive)
+    let n = marrow.Vein.open(64)
+    n.write_u64(code.to_u64())
+    let words = litany.Litany.open()
+    if shut { words.chant(mut out, "cannot open {0}: (error {1}). Run from an elevated (admin) shell; volume must be NTFS.", d, n) } else { words.chant(mut out, "cannot read drive {0}: (error {1})", d, n) }
+    out.ink(10)
+    out.spill(-12)
+}
+
+/// Whether this can be a user's number: `S-1-` and then digits and dashes only.
+@overflow(wrap)
+priv fn is_sid(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    for i in 4..v.len / 2 { if v.get16(i * 2) != 45 && (v.get16(i * 2) < 48 || v.get16(i * 2) > 57) { return false } }
+    v.len > 16 && marrow.starts(v, "s-1-")
+}
+
+@overflow(wrap)
+priv fn bench(drive: u8, line: marrow.Vein, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Text, litany.Choir } {
+    let rate: i64 = 1
+    let t0: i64 = 0
+    let t1: i64 = 0
+    let _ = marrow.Win.tick_rate(mut rate)
+    let _ = marrow.Win.ticks(mut t0)
+    let r = try track(drive)
+    match move r {
+        .Err(w) => {
+            complain(drive, w, mut out)
+            1
+        }
+        .Ok(s) => {
+            let _ = marrow.Win.ticks(mut t1)
+            out.write_u64(s.main.count)
+            out.write(" names and ")
+            out.write_u64(s.stray.count)
+            out.write(" second ones in ")
+            out.write_u64(((t1 - t0) * 1000 / rate).to_u64())
+            out.write(" ms, ")
+            out.write_u64(s.weight() / 1024)
+            out.write(" KB\n")
+            for _ in 0..9u32 {
+                let _ = marrow.Win.ticks(mut t0)
+                let a = answer(s, line)
+                let _ = marrow.Win.ticks(mut t1)
+                out.write_u64(a.get64(8))
+                out.write(" hits in ")
+                out.write_u64(((t1 - t0) * 1_000_000 / rate).to_u64())
+                out.write(" us\n")
+                a.close()
+            }
+            out.spill(-11)
+            0
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, Pipe, Text, Lair, litany.Choir, ichor.Depths, ichor.Leash } {
+        let line = marrow.command_line()
+        let out = marrow.Vein.open(268_435_456)
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let drive: u8 = 0
+        let who = marrow.Vein.over(0, 0)
+        let serving = false
+        let timing = false
+        let moving: u8 = 0
+        let dry = false
+        // Options come first; the rest is the question as it was typed.
+        while true {
+            let was = at
+            let w = marrow.next_word(line, mut at)
+            if marrow.one_of(w, "-d") {
+                let d = marrow.next_word(line, mut at)
+                let c: u16 = if d.len == 2 || (d.len == 4 && d.get16(2) == 58) { d.get16(0) & 0xFFDF } else { 0 }
+                if c < 65 || c > 90 {
+                    usage(mut out)
+                    return 2
+                }
+                drive = c.to_u8()
+            } else if marrow.one_of(w, "--serve") { serving = true } else if marrow.one_of(w, "--allow") { who = marrow.next_word(line, mut at) } else if marrow.one_of(w, "--bench") { timing = true } else if marrow.one_of(w, "--install") { moving = 1 } else if marrow.one_of(w, "--uninstall") { moving = 2 } else if moving != 0 && marrow.one_of(w, "--dry") { dry = true } else {
+                at = was
+                break
+            }
+        }
+        if who.len > 0 && !is_sid(who) || (moving != 0 && at < line.len) {
+            usage(mut out)
+            return 2
+        }
+        if moving == 1 { return settle_in(who, dry, mut out) }
+        if moving == 2 { return move_out(dry, mut out) }
+        if serving && drive != 0 {
+            let r = try serve(drive, who)
+            if r is .Err(w) { complain(drive, w, mut out) }
+            return 1
+        }
+        let typed = line.window(at, line.len - at)
+        if !serving && !timing {
+            // Quotes only hold words together here.
+            let words = marrow.Vein.open(typed.len + 64)
+            let i: u64 = 0
+            while i < typed.len {
+                let w = marrow.next_word(typed, mut i)
+                if words.len > 0 && w.len > 0 { words.ink(32) }
+                words.append(w)
+            }
+            let c = ichor.crave(words)
+            if c.phrase.len > 0 { return delve(c, mut out) }
+        }
+        let question = marrow.Vein.open(typed.len + 65_536)
+        question.append(typed)
+        question.ink(10)
+        ichor.bans(mut question)
+        let q = scan(typed)
+        if serving || q.empty() {
+            usage(mut out)
+            return 2
+        }
+        if timing { return bench(if drive == 0 { 67 } else { drive }, question, mut out) }
+        // All at once, so the drives work side by side.
+        let calls = marrow.Vein.open(4096)
+        let _ = calls.grow(26 * 32)
+        let any = false
+        for i in 0..26u64 {
+            if drive == 0 || drive.to_u64() == 65 + i {
+                let c = ichor.call((65 + i).to_u8(), question)
+                calls.put64(i * 32, c)
+                if c != 0 { any = true }
+            }
+        }
+        let bad = false
+        for i in 0..26u64 {
+            let reply = marrow.Vein.over(0, 0)
+            let c = calls.get64(i * 32)
+            let letter = (65 + i).to_u8()
+            if c != 0 {
+                reply = ichor.listen(c)
+                if reply.len == 0 { bad = true }
+            } else if !any && (if drive == 0 { fixed(letter) } else { drive == letter }) {
+                let r = try track(letter)
+                match move r {
+                    .Ok(s) => { reply = answer(s, question) }
+                    .Err(w) => {
+                        // Among all drives, those of another kind are nothing to complain about.
+                        if !(w is .NotNtfs { code: _ }) || drive != 0 {
+                            complain(letter, w, mut out)
+                            bad = true
+                        }
+                    }
+                }
+            }
+            calls.put64(i * 32 + 8, reply.base + 16)
+            calls.put64(i * 32 + 16, reply.base + if reply.len == 0 { 16 } else { reply.len })
+            if reply.len != 0 { calls.put64(i * 32 + 24, reply.get64(8)) }
+        }
+        merge(calls, q.page, mut out)
+        out.spill(-11)
+        if bad { 1 } else { 0 }
+    }
+}
+
+/// Whether there is a built-in drive with this letter.
+@overflow(wrap)
+priv fn fixed(letter: u8) -> bool needs { marrow.Win, std.Unsafe, Pipe } {
+    if (Pipe.drives() >> (letter - 65).to_u32() & 1) == 0 { return false }
+    let root = marrow.Vein.open(64)
+    root.ink(letter.to_u16())
+    root.write(":\\")
+    let yes = Pipe.drive_kind(root.sealed()) == 3
+    root.close()
+    yes
+}
+
+/// Writes the wanted page of all drives' answers, best first.
+@overflow(wrap)
+priv fn merge(calls: marrow.Vein, page: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let total: u64 = 0
+    for i in 0..26u64 { total += calls.get64(i * 32 + 24) }
+    let n: u64 = 0
+    while n < page * PAGE {
+        let best = NOWHERE
+        let which: u64 = 0
+        for i in 0..26u64 {
+            let at = calls.get64(i * 32 + 8)
+            if at < calls.get64(i * 32 + 16) {
+                let key = marrow.Vein.over(at, 16).get64(0)
+                if key < best {
+                    best = key
+                    which = i
+                }
+            }
+        }
+        if best == NOWHERE { return }
+        let at = calls.get64(which * 32 + 8)
+        let len = marrow.Vein.over(at, 16).get64(8)
+        if n >= (page - 1) * PAGE {
+            out.append(marrow.Vein.over(at + 16, len))
+            out.ink(10)
+        }
+        calls.put64(which * 32 + 8, at + (16 + len + 7) / 8 * 8)
+        n += 1
+    }
+    if total > n {
+        out.write("... ")
+        out.write_u64(total - n)
+        out.write(" more (page:")
+        out.write_u64(page + 1)
+        out.write(")\n")
+    }
+}
+
+/// Searches inside files.
+@overflow(wrap)
+priv fn delve(c: ichor.Craving, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Pipe, Text, ichor.Depths, ichor.Leash, litany.Choir } {
+    let drive = (c.folder.get16(0) & 0xDF).to_u8()
+    let under = ichor.folder_number(c.folder)
+    if under == 0 { return 0 }
+    let line = marrow.Vein.open(c.kinds.len + 131_072)
+    line.ink(2)
+    line.write_u64(under)
+    line.ink(32)
+    line.append(c.kinds)
+    line.write("\n.git\nnode_modules\n")
+    // A folder that was named is searched as asked; in the user's own, this is only what programs keep there.
+    if !c.named { line.write("AppData\n") }
+    ichor.bans(mut line)
+    let pipe = ichor.call(drive, line)
+    let reply = marrow.Vein.over(0, 0)
+    if pipe != 0 { reply = ichor.listen(pipe) } else {
+        let r = try track(drive)
+        match move r {
+            .Ok(s) => { reply = answer(s, line) }
+            .Err(w) => { complain(drive, w, mut out) }
+        }
+    }
+    if reply.len == 0 { return 1 }
+    let hits = ichor.devour(reply.window(16, reply.len - 16), reply.get64(8), c.phrase, drive, 0)
+    for i in 0..hits.len / 16 {
+        out.append(marrow.Vein.over(hits.get64(i * 16), hits.get64(i * 16 + 8)))
+        out.ink(10)
+    }
+    out.spill(-11)
+    0
+}

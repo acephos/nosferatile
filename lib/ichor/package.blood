@@ -1,0 +1,15 @@
+/// `ichor`: what flows inside files. Gets the text out of them, and searches it.
+Package {
+    name: "ichor"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "NtQueryInformationByName", "NtOpenFile", "LCMapStringEx", "MultiByteToWideChar", "GetEnvironmentVariableW",
+        "CreateThread", "WaitForMultipleObjects", "GetActiveProcessorCount",
+        "CreateFileMappingW", "MapViewOfFile", "UnmapViewOfFile",
+        "SetFilePointerEx", "GetTickCount64", "WaitNamedPipeW", "GetLogicalDrives", "GetSecurityInfo", "IsWellKnownSid", "LocalFree", "nf_next", "nf_lap", "nf_lap_at",
+    ], common: Link { c_sources: ["hinge.c"] }, windows: Link { libs: ["ntdll", "advapi32"] } }
+}

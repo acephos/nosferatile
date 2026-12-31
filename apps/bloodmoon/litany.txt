@@ -1,0 +1,354 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what
+# WinRust has no translation for was translated by a machine and nobody has checked it yet.
+
+Open a picture with this program, or drop one here
+  ru Откройте фото этой программой или перетащите его сюда
+  ja このプログラムで画像を開くか、ここにドロップしてください
+  pt Abra uma imagem com este programa ou solte uma aqui
+  zh 用它打开一张图片，或把图片拖到这里
+  cs Otevřete obrázek v tomto programu nebo ho sem přetáhněte
+  es Abre una imagen con este programa o suéltala aquí
+  de Öffnen Sie ein Bild mit diesem Programm oder ziehen Sie eines hierher
+  fr Ouvrez une image avec ce programme ou déposez-la ici
+  tr Bu programla bir resim aç veya buraya sürükle
+  tw 使用此程式開啟圖片，或將圖片拖曳至此
+  ko 이 프로그램으로 사진을 열거나 여기에 끌어다 놓으세요
+  uk Відкрийте фото цією програмою або перетягніть його сюди
+  ar افتح صورة بهذا البرنامج، أو أفلت واحدة هنا
+  pl Otwórz obraz w tym programie lub upuść go tutaj
+
+No pictures in this folder
+  ru В этой папке нет изображений
+  ja このフォルダーに画像はありません
+  pt Não há imagens nesta pasta
+  zh 此文件夹中没有图片
+  cs V této složce nejsou žádné obrázky
+  es No hay imágenes en esta carpeta
+  de Keine Bilder in diesem Ordner
+  fr Aucune image dans ce dossier
+  tr Bu klasörde resim yok
+  tw 此資料夾中沒有圖片
+  ko 이 폴더에 사진이 없습니다
+  uk У цій папці немає зображень
+  ar لا توجد صور في هذا المجلد
+  pl Brak obrazów w tym folderze
+
+no decoder on this PC knows its format
+  ru на этом компьютере нет декодера для такого формата
+  ja この PC にはこの形式のデコーダーがありません
+  pt nenhum decodificador neste PC conhece o formato
+  zh 此电脑上没有支持该格式的解码器
+  cs žádný dekodér v tomto počítači nezná jeho formát
+  es ningún decodificador de este equipo conoce su formato
+  de kein Decoder auf diesem PC kennt das Format
+  fr aucun décodeur de ce PC ne connaît son format
+  tr bu bilgisayarda bu biçimi tanıyan bir kod çözücü yok
+  tw 這部電腦上沒有支援該格式的解碼器
+  ko 이 PC에 이 형식을 지원하는 디코더가 없습니다
+  uk на цьому комп’ютері немає декодера для такого формату
+  ar لا يوجد على هذا الكمبيوتر برنامج فك ترميز يعرف تنسيقها
+  pl żaden dekoder na tym komputerze nie zna tego formatu
+
+the file is damaged
+  ru файл повреждён
+  ja ファイルが壊れています
+  pt o arquivo está danificado
+  zh 文件已损坏
+  cs soubor je poškozený
+  es el archivo está dañado
+  de die Datei ist beschädigt
+  fr le fichier est endommagé
+  tr dosya bozuk
+  tw 檔案已損毀
+  ko 파일이 손상되었습니다
+  uk файл пошкоджено
+  ar الملف تالف
+  pl plik jest uszkodzony
+
+it is not there any more
+  ru его там больше нет
+  ja もう存在しません
+  pt ela não está mais lá
+  zh 它已不在原处
+  cs už tam není
+  es ya no está ahí
+  de es ist nicht mehr da
+  fr elle n’est plus là
+  tr artık orada değil
+  tw 它已不在原處
+  ko 더 이상 그 위치에 없습니다
+  uk його там більше немає
+  ar لم تعد موجودة هناك
+  pl już go tam nie ma
+
+Windows does not allow it
+  ru Windows не разрешает
+  ja Windows が許可していません
+  pt o Windows não permite
+  zh Windows 不允许
+  cs systém Windows to nedovoluje
+  es Windows no lo permite
+  de Windows erlaubt es nicht
+  fr Windows ne l’autorise pas
+  tr Windows izin vermiyor
+  tw Windows 不允許
+  ko Windows에서 허용하지 않습니다
+  uk Windows не дозволяє
+  ar لا يسمح Windows بذلك
+  pl system Windows na to nie pozwala
+
+Cannot open this picture: {0}
+  ru Не удалось открыть это изображение: {0}
+  ja この画像を開けません: {0}
+  pt Não foi possível abrir esta imagem: {0}
+  zh 无法打开这张图片：{0}
+  cs Tento obrázek nelze otevřít: {0}
+  es No se puede abrir esta imagen: {0}
+  de Dieses Bild kann nicht geöffnet werden: {0}
+  fr Impossible d’ouvrir cette image : {0}
+  tr Bu resim açılamadı: {0}
+  tw 無法開啟此圖片：{0}
+  ko 이 사진을 열 수 없습니다: {0}
+  uk Не вдалося відкрити це зображення: {0}
+  ar تعذّر فتح هذه الصورة: {0}
+  pl Nie można otworzyć tego obrazu: {0}
+
+Previous picture
+  ru Предыдущее фото
+  ja 前の画像
+  pt Foto anterior
+  zh 上一张
+  cs Předchozí obrázek
+  es Imagen anterior
+  de Vorheriges Bild
+  fr Image précédente
+  tr Önceki resim
+  tw 上一張相片
+  ko 이전 사진
+  uk Попереднє фото
+  ar الصورة السابقة
+  pl Poprzednie zdjęcie
+
+Rotate clockwise
+  ru Повернуть по часовой
+  ja 右に回転
+  pt Girar no sentido horário
+  zh 顺时针旋转
+  cs Otočit po směru hodinových ručiček
+  es Girar a la derecha
+  de Nach rechts drehen
+  fr Pivoter vers la droite
+  tr Sağa döndür
+  tw 順時針旋轉
+  ko 시계 방향으로 회전
+  uk Повернути за годинниковою
+  ar التدوير باتجاه عقارب الساعة
+  pl Obróć w prawo
+
+Print
+  ru Печать
+  ja 印刷
+  pt Imprimir
+  zh 打印
+  cs Tisk
+  es Imprimir
+  de Drucken
+  fr Imprimer
+  tr Yazdır
+  tw 列印
+  ko 인쇄
+  uk Друк
+  ar طباعة
+  pl Drukuj
+
+Next picture
+  ru Следующее фото
+  ja 次の画像
+  pt Próxima foto
+  zh 下一张
+  cs Další obrázek
+  es Imagen siguiente
+  de Nächstes Bild
+  fr Image suivante
+  tr Sonraki resim
+  tw 下一張相片
+  ko 다음 사진
+  uk Наступне фото
+  ar الصورة التالية
+  pl Następne zdjęcie
+
+Copy\tCtrl+C
+  ru Копировать\tCtrl+C
+  ja コピー\tCtrl+C
+  pt Copiar\tCtrl+C
+  zh 复制\tCtrl+C
+  cs Kopírovat\tCtrl+C
+  es Copiar\tCtrl+C
+  de Kopieren\tStrg+C
+  fr Copier\tCtrl+C
+  tr Kopyala\tCtrl+C
+  tw 複製\tCtrl+C
+  ko 복사\tCtrl+C
+  uk Копіювати\tCtrl+C
+  ar نسخ\tCtrl+C
+  pl Kopiuj\tCtrl+C
+
+Open file location
+  ru Открыть расположение файла
+  ja ファイルの場所を開く
+  pt Abrir local do arquivo
+  zh 打开文件所在的位置
+  cs Otevřít umístění souboru
+  es Abrir ubicación del archivo
+  de Dateispeicherort öffnen
+  fr Ouvrir l’emplacement du fichier
+  tr Dosya konumunu aç
+  tw 開啟檔案位置
+  ko 파일 위치 열기
+  uk Відкрити розташування файлу
+  ar فتح موقع الملف
+  pl Otwórz lokalizację pliku
+
+Set as desktop background
+  ru Сделать фоновым изображением рабочего стола
+  ja デスクトップの背景に設定
+  pt Definir como plano de fundo da área de trabalho
+  zh 设置为桌面背景
+  cs Nastavit jako pozadí plochy
+  es Establecer como fondo de escritorio
+  de Als Desktophintergrund festlegen
+  fr Choisir comme arrière-plan du Bureau
+  tr Masaüstü arka planı olarak ayarla
+  tw 設定為桌面背景
+  ko 바탕 화면 배경으로 설정
+  uk Зробити фоновим зображенням робочого стола
+  ar تعيين كخلفية لسطح المكتب
+  pl Ustaw jako tło pulpitu
+
+Actual size
+  ru Реальный размер
+  ja 実際のサイズ
+  pt Tamanho real
+  zh 实际大小
+  cs Skutečná velikost
+  es Tamaño real
+  de Tatsächliche Größe
+  fr Taille réelle
+  tr Gerçek boyut
+  tw 實際大小
+  ko 실제 크기
+  uk Реальний розмір
+  ar الحجم الفعلي
+  pl Rzeczywisty rozmiar
+
+Fit to window
+  ru По размеру окна
+  ja ウィンドウに合わせる
+  pt Ajustar à janela
+  zh 适应窗口
+  cs Přizpůsobit oknu
+  es Ajustar a la ventana
+  de An Fenster anpassen
+  fr Ajuster à la fenêtre
+  tr Pencereye sığdır
+  tw 符合視窗大小
+  ko 창에 맞춤
+  uk За розміром вікна
+  ar ملاءمة النافذة
+  pl Dopasuj do okna
+
+Rotate counter-clockwise
+  ru Повернуть против часовой
+  ja 左に回転
+  pt Girar no sentido anti-horário
+  zh 逆时针旋转
+  cs Otočit proti směru hodinových ručiček
+  es Girar a la izquierda
+  de Nach links drehen
+  fr Pivoter vers la gauche
+  tr Sola döndür
+  tw 逆時針旋轉
+  ko 시계 반대 방향으로 회전
+  uk Повернути проти годинникової
+  ar التدوير عكس اتجاه عقارب الساعة
+  pl Obróć w lewo
+
+Slide show\tF5
+  ru Слайд-шоу\tF5
+  ja スライド ショー\tF5
+  pt Apresentação de slides\tF5
+  zh 幻灯片放映\tF5
+  cs Prezentace\tF5
+  es Presentación\tF5
+  de Diashow\tF5
+  fr Diaporama\tF5
+  tr Slayt gösterisi\tF5
+  tw 投影片放映\tF5
+  ko 슬라이드 쇼\tF5
+  uk Слайд-шоу\tF5
+  ar عرض الشرائح\tF5
+  pl Pokaz slajdów\tF5
+
+Exit full screen\tF11
+  ru Выйти из полноэкранного режима\tF11
+  ja 全画面表示を終了\tF11
+  pt Sair da tela cheia\tF11
+  zh 退出全屏\tF11
+  cs Ukončit režim celé obrazovky\tF11
+  es Salir de pantalla completa\tF11
+  de Vollbild beenden\tF11
+  fr Quitter le plein écran\tF11
+  tr Tam ekrandan çık\tF11
+  tw 結束全螢幕\tF11
+  ko 전체 화면 종료\tF11
+  uk Вийти з повноекранного режиму\tF11
+  ar إنهاء ملء الشاشة\tF11
+  pl Zamknij pełny ekran\tF11
+
+Full screen\tF11
+  ru Во весь экран\tF11
+  ja 全画面表示\tF11
+  pt Tela cheia\tF11
+  zh 全屏\tF11
+  cs Celá obrazovka\tF11
+  es Pantalla completa\tF11
+  de Vollbild\tF11
+  fr Plein écran\tF11
+  tr Tam ekran\tF11
+  tw 全螢幕\tF11
+  ko 전체 화면\tF11
+  uk На весь екран\tF11
+  ar ملء الشاشة\tF11
+  pl Pełny ekran\tF11
+
+Delete the picture
+  ru Удалить фото
+  ja 画像を削除
+  pt Excluir foto
+  zh 删除图片
+  cs Odstranit obrázek
+  es Eliminar la imagen
+  de Bild löschen
+  fr Supprimer l’image
+  tr Resmi sil
+  tw 刪除相片
+  ko 사진 삭제
+  uk Видалити фото
+  ar حذف الصورة
+  pl Usuń zdjęcie
+
+Could not print the picture.
+  ru Не удалось распечатать изображение.
+  ja 画像を印刷できませんでした。
+  pt Não foi possível imprimir a imagem.
+  zh 无法打印图片。
+  cs Obrázek se nepodařilo vytisknout.
+  es No se pudo imprimir la imagen.
+  de Das Bild konnte nicht gedruckt werden.
+  fr Impossible d’imprimer l’image.
+  tr Resim yazdırılamadı.
+  tw 無法列印圖片。
+  ko 사진을 인쇄하지 못했습니다.
+  uk Не вдалося надрукувати зображення.
+  ar تعذّرت طباعة الصورة.
+  pl Nie udało się wydrukować obrazu.

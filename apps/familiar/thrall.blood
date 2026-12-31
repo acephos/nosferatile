@@ -1,0 +1,1054 @@
+/// The threads behind the window. One stays and answers every search; another fetches icons; and whatever may take long,
+/// such as asking a sleeping drive or starting a program, gets a thread of its own. They share nothing: what one
+/// thread knows and another needs is handed over by its address, in a message.
+namespace familiar
+
+pub extern service Servants {
+    fn myself() -> u32 = "GetCurrentThreadId"
+    fn clock() -> u64 = "GetTickCount64"
+    fn shell(what: Option<marrow.Addr>) -> i32 = "ShellExecuteExW"
+    fn look_of(path: u64, attributes: u32, into: Option<marrow.Addr>, len: u32, how: u32) -> u64 = "SHGetFileInfoW"
+    fn seek_out(place: u64, name: Option<marrow.Addr>, ending: Option<marrow.Addr>, units: u32, into: Option<marrow.Addr>, part: u64) -> u32 = "SearchPathW"
+    fn local_time(into: Option<marrow.Addr>) = "GetLocalTime"
+    fn file_work(what: Option<marrow.Addr>) -> i32 = "SHFileOperationW"
+    fn explain(how: u32, from: u64, code: u32, language: u32, into: Option<marrow.Addr>, units: u32, args: u64) -> u32 = "FormatMessageW"
+}
+
+// What the window hears.
+pub const BROUGHT: u32 = 0x8001
+pub const ICON: u32 = 0x8002
+/// More is known for Run than when it was asked.
+pub const LEARNED: u32 = 0x8003
+pub const LOST: u32 = 0x8004
+/// Which drives have no index, and how an attempt to make one went: 1 well, 2 badly, and 4 that there was one.
+pub const LACKS: u32 = 0x8005
+/// How deleting something forever goes.
+pub const DOOM: u32 = 0x8006
+// What the lasting thread hears.
+pub const ASK: u32 = 0x8010
+pub const OPENING: u32 = 0x8011
+priv const GATHERED: u32 = 0x8012
+priv const PROGRAMS: u32 = 0x8013
+priv const FOLDER: u32 = 0x8014
+pub const REVISE: u32 = 0x8015
+priv const CAUGHT: u32 = 0x8016
+pub const DRESS: u32 = 0x8017
+pub const DROP_IT: u32 = 0x8018
+/// The commands that mods have now, and whether any has rows for a search.
+pub const VOWS: u32 = 0x8019
+/// The search has gone.
+pub const SHUT: u32 = 0x801A
+/// Rows from mods.
+pub const GLEANED: u32 = 0x801B
+/// A mod's command, for the thread that keeps the mods.
+pub const BIDDING: u32 = 0x801C
+/// A mod came or went, with what it wants to have run at once.
+pub const HAUNT: u32 = 0x801D
+// What the thread for icons hears.
+pub const FETCH: u32 = 0x8020
+
+// Errands.
+pub const SERVE: u32 = 0
+pub const PAINTER: u32 = 1
+priv const GATHER: u32 = 2
+priv const LIST_PROGRAMS: u32 = 3
+priv const READ_FOLDER: u32 = 4
+priv const MISS: u32 = 5
+priv const HUNT: u32 = 6
+pub const OPEN: u32 = 7
+pub const RUN: u32 = 8
+pub const BIN: u32 = 9
+pub const SAY: u32 = 10
+pub const PROWL: u32 = 11
+pub const WEIGH: u32 = 12
+pub const EXECUTE: u32 = 13
+pub const SWEEP: u32 = 14
+pub const VISIT: u32 = 18
+
+// How to run a line.
+pub const AS_ADMIN: u32 = 1
+/// Was typed into Run: goes to the history, and may also be the name of an app.
+pub const TYPED_IN: u32 = 2
+
+// A parcel: what kind of errand, and how to do it; whose window and which lasting thread; the lengths of two texts; a
+// number that makes the errand stop when somebody sets it; and which search it is for. The texts follow.
+priv const KIND: u64 = 0
+pub const HOW: u64 = 4
+priv const WINDOW: u64 = 8
+priv const MASTER: u64 = 16
+priv const LEN: u64 = 24
+priv const MORE: u64 = 32
+priv const HALT: u64 = 40
+pub const TICKET: u64 = 48
+priv const BODY: u64 = 64
+
+/// How long an answer waits for mods, in milliseconds.
+priv const PATIENCE: u64 = 40
+
+/// The most files one search shows.
+priv const MOST_FILES: u64 = 200
+
+@overflow(wrap)
+pub fn parcel(kind: u32, how: u32, ticket: u64, text: marrow.Vein, more: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(text.len + more.len + 256)
+    let _ = v.grow(BODY)
+    v.put32(KIND, kind)
+    v.put32(HOW, how)
+    v.put64(LEN, text.len)
+    v.put64(MORE, more.len)
+    v.put64(TICKET, ticket)
+    v.append(text)
+    v.append(more)
+    v
+}
+
+@overflow(wrap)
+pub fn parcel_at(at: u64) -> marrow.Vein { marrow.Vein.over(at, BODY) }
+@overflow(wrap)
+pub fn first_in(p: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { p.window(BODY, p.get64(LEN)) }
+@overflow(wrap)
+pub fn second_in(p: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { p.window(BODY + p.get64(LEN), p.get64(MORE)) }
+
+/// Gives the parcel to a new thread, which then owns it. Returns the thread's number, or 0.
+@overflow(wrap)
+pub fn send_off(p: marrow.Vein, window: u64, master: u32) -> u32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    p.put64(WINDOW, window)
+    p.put32(MASTER, master)
+    let id = marrow.Vein.open(16)
+    let _ = id.grow(16)
+    let t = visage.Gui.thread(0, 0, visage.Gui.errand_at(), p.base, 0, marrow.addr(id.base))
+    let n = id.get32(0)
+    id.close()
+    if t == 0 {
+        p.close()
+        return 0
+    }
+    let _ = marrow.Win.close(t)
+    n
+}
+
+/// Posts a parcel to a thread, or drops it when nobody takes it.
+@overflow(wrap)
+pub fn hand_to(thread: u32, m: u32, p: marrow.Vein) needs { marrow.Win, visage.Gui } { if visage.Gui.post_thread(thread, m, 0, p.base) == 0 { p.close() } }
+
+@c_fn("nf_errand")
+@overflow(wrap)
+pub fn nf_errand(at: u64) -> u32 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, ichor.Depths, ichor.Leash, Glyphs, Rites, Sigils, Census, Servants, Limbs, Crypts, grimoire.Runes, Hands, Bells, Ravens, visage.Brushes, Pens, signet.Wax } {
+        let p = parcel_at(at)
+        let kind = p.get32(KIND)
+        let window = p.get64(WINDOW)
+        let master = p.get32(MASTER)
+        if kind == SWEEP {
+            // Whoever waits for this thread puts the parcel away.
+            sweep(p)
+            return 0
+        }
+        // Windows' objects for files want a thread of this kind.
+        if kind != MISS && kind != HUNT { let _ = visage.Gui.com(0, 2) }
+        if kind == PERFORM {
+            // The parcel goes back.
+            perform(p, master)
+            return 0
+        }
+        if kind == SERVE { serve(window) } else if kind == VIGIL { keep_vigil(window, master) } else if kind == PARLOUR { keep_parlour(p, window, master) } else if kind == STOCK_UP { stock_up(p, window) } else if kind == BRING { bring(p, window) } else if kind == CHART { chart(p, window) } else if kind == SETTLE { settle(p, window) } else if kind == READ_MODS { read_mods(p, window, master) } else if kind == VISIT {
+            let what = marrow.Vein.open(first_in(p).len + 64)
+            what.append(first_in(p))
+            let _ = visage.Gui.run(0, .None, what.sealed(), .None, .None, 1)
+            what.close()
+        } else if kind == PAINTER { fetch_icons(window) } else if kind == GATHER {
+            let c = Coven.new()
+            c.gather()
+            let box_ = marrow.Vein.open(256)
+            let _ = box_.grow(256)
+            std.ffi.MutPtr.from_raw<Coven>(box_.base).write(c)
+            hand_to(master, GATHERED, box_)
+        } else if kind == LIST_PROGRAMS || kind == READ_FOLDER {
+            let f = Flock.new()
+            if kind == LIST_PROGRAMS {
+                read_programs(mut f)
+                f.sort(0, f.count())
+                f.thin()
+            } else {
+                let path = marrow.Vein.open(1_048_576)
+                expand(first_in(p), mut path)
+                read_folder(path, mut f, false)
+                path.close()
+            }
+            let box_ = parcel(0, 0, 0, first_in(p), marrow.Vein.over(0, 0))
+            std.ffi.MutPtr.from_raw<Flock>(box_.grow(64) + box_.base).write(f)
+            hand_to(master, if kind == READ_FOLDER { FOLDER } else { PROGRAMS }, box_)
+        } else if kind == MISS { miss(p, window) } else if kind == HUNT {
+            hunt(p, window)
+            // Somebody may still want to stop it, so the lasting thread puts the parcel away.
+            hand_to(master, CAUGHT, p)
+            return 0
+        } else if kind == OPEN { open_row(first_in(p), p.get32(HOW)) } else if kind == RUN { run_line(first_in(p), p.get32(HOW), master) } else if kind == BIN { bin(first_in(p)) } else if kind == SAY {
+            let words = litany.Litany.open()
+            tell_box(words, first_in(p))
+            words.close()
+        } else if kind == WEIGH { judge(p, window) } else if kind == EXECUTE { execute(p, window) } else if kind == PROWL {
+            let drive = p.get32(HOW)
+            let how: u64 = 0
+            if drive != 0 { how = enlist(window, drive.to_u8()) }
+            let lacks = prowl()
+            if how == 1 && (lacks >> (drive - 65).to_u64() & 1) != 0 { how = 2 }
+            let _ = visage.Gui.post(window, LACKS, lacks, if drive != 0 { how | 4 } else { 0 })
+        }
+        p.close()
+        0
+    }
+}
+
+/// What the lasting thread keeps.
+@derive(Copy)
+priv struct Thrall {
+    window: u64
+    me: u32
+    lore: Lore
+    coven: Coven
+    /// When the apps were read last, and whether somebody is at it.
+    fresh: u64
+    gathering: bool
+    listing: bool
+    comma: bool
+    /// The folder whose entries were asked for last.
+    asked: marrow.Vein
+    /// The parcel of the search inside files that is under way, or 0.
+    prey: u64
+    /// The thread that keeps the mods, their commands, and whether any wants to hear of searches.
+    vigil: u32
+    vows: marrow.Vein
+    seekers: bool
+    /// The last search, when the mods got it, and the rows they had for it: 0 until they have come.
+    question: marrow.Vein
+    ticket: u64
+    sought: u64
+    gleaned: u64
+    /// Mods are none of an administrator's business: anybody can write them.
+    lofty: bool
+}
+
+@overflow(wrap)
+priv fn serve(window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ichor.Depths, ichor.Leash, Glyphs, Rites, Sigils, Census, Servants, Limbs } {
+    let nothing = marrow.Vein.over(0, 0)
+    let words = litany.Litany.open()
+    let t = Thrall {
+        window, me: Servants.myself(), lore: Lore { words, history: nothing, programs: Flock.new(), known: read_lore(words), folder: marrow.Vein.open(1_048_576), entries: Flock.new() },
+        coven: Coven.new(), fresh: Servants.clock(), gathering: false, listing: false, comma: comma_here(), asked: marrow.Vein.open(1_048_576), prey: 0,
+        vigil: 0, vows: nothing, seekers: false, question: marrow.Vein.open(1_048_576), ticket: 0, sought: 0, gleaned: 0, lofty: lofty(),
+    }
+    t.gather()
+    t.look_out()
+    let msg = marrow.Vein.open(64)
+    let _ = msg.grow(64)
+    let at = marrow.addr(msg.base)
+    while visage.Gui.next_message(at, 0, 0, 0) > 0 {
+        if msg.get64(0) != 0 {
+            let _ = visage.Gui.dispatch(at)
+            continue
+        }
+        let m = msg.get32(8)
+        let how = msg.get64(16)
+        let load = msg.get64(24)
+        if m == ASK {
+            // Whoever types fast only wants the answer to the last letter.
+            while visage.Gui.peek_message(at, 0, ASK, ASK, 1) != 0 {
+                parcel_at(load).close()
+                load = msg.get64(24)
+            }
+            t.stop_hunt()
+            t.answer(parcel_at(load))
+            parcel_at(load).close()
+        } else { t.hear(m, how, load) }
+    }
+}
+
+@overflow(wrap)
+priv fn Thrall.send(t: Thrall, kind: u32, text: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } { let _ = send_off(parcel(kind, 0, 0, text, marrow.Vein.over(0, 0)), t.window, t.me) }
+
+@overflow(wrap)
+priv fn Thrall.gather(mut t: Thrall) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if t.gathering { return }
+    t.gathering = true
+    t.send(GATHER, marrow.Vein.over(0, 0))
+}
+
+/// Has the mods read, again if somebody already keeps them. Without mods there is nobody.
+@overflow(wrap)
+priv fn Thrall.look_out(mut t: Thrall) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    if t.lofty { return }
+    if t.vigil != 0 { let _ = visage.Gui.post_thread(t.vigil, RELOAD, 0, 0) } else if haunted() {
+        let none = marrow.Vein.over(0, 0)
+        t.vigil = send_off(parcel(VIGIL, 0, 0, none, none), t.window, t.me)
+    }
+}
+
+/// Tells the mods that the search has come or gone.
+@overflow(wrap)
+priv fn Thrall.tell_card(t: Thrall, open: u64) needs { visage.Gui } { if t.vigil != 0 { let _ = visage.Gui.post_thread(t.vigil, CARD, open, 0) } }
+
+/// Drops the rows that mods had for the search before.
+@overflow(wrap)
+priv fn Thrall.forget_rows(mut t: Thrall) needs { marrow.Win } {
+    if t.gleaned != 0 { Litter.at(t.gleaned).close() }
+    t.gleaned = 0
+}
+
+/// Waits a moment for the mods' rows. Whoever is slower gets theirs shown later.
+@overflow(wrap)
+priv fn Thrall.await_rows(mut t: Thrall) needs { marrow.Win, std.Unsafe, visage.Gui, Servants, Limbs } {
+    let msg = marrow.Vein.open(64)
+    let _ = msg.grow(64)
+    let at = marrow.addr(msg.base)
+    while t.gleaned == 0 {
+        if visage.Gui.peek_message(at, 0, GLEANED, GLEANED, 1) != 0 {
+            t.take_rows(msg.get64(16), msg.get64(24))
+            continue
+        }
+        let past = Servants.clock() - t.sought
+        // The next letter has been typed: nobody wants this answer.
+        if past >= PATIENCE || visage.Gui.peek_message(at, 0, ASK, ASK, 0) != 0 { break }
+        let _ = Limbs.await_any(0, 0, 0, (PATIENCE - past).to_u32(), 8)
+    }
+    msg.close()
+}
+
+@overflow(wrap)
+priv fn Thrall.take_rows(mut t: Thrall, ticket: u64, rows: u64) needs { marrow.Win } {
+    if ticket != t.ticket || t.gleaned != 0 { Litter.at(rows).close() } else { t.gleaned = rows }
+}
+
+@overflow(wrap)
+priv fn Thrall.stop_hunt(t: Thrall) needs { std.Unsafe } { if t.prey != 0 { parcel_at(t.prey).put32(HALT, 1) } }
+
+@overflow(wrap)
+priv fn Thrall.hear(mut t: Thrall, m: u32, how: u64, load: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ichor.Depths, ichor.Leash, Glyphs, Census, Servants, Limbs } {
+    let p = parcel_at(load)
+    if m == OPENING {
+        t.comma = comma_here()
+        // Something may have been installed meanwhile.
+        if Servants.clock() - t.fresh > 30_000 { t.gather() }
+        t.look_out()
+        t.tell_card(how ^ 1)
+        t.asked.len = 0
+        t.lore.folder.len = 0
+        if how != 0 && !t.listing {
+            t.listing = true
+            t.send(LIST_PROGRAMS, t.asked)
+        }
+    } else if m == GATHERED {
+        t.coven.close()
+        t.coven = std.ffi.Ptr.from_raw<Coven>(load).read()
+        t.fresh = Servants.clock()
+        t.gathering = false
+        p.close()
+    } else if m == PROGRAMS || m == FOLDER {
+        let text = first_in(p)
+        let f = std.ffi.Ptr.from_raw<Flock>(load + BODY + text.len).read()
+        if m == PROGRAMS {
+            t.lore.programs.close()
+            t.lore.programs = f
+            t.listing = false
+        } else if equal(text, t.asked) {
+            t.lore.entries.close()
+            t.lore.entries = f
+            t.lore.folder.len = 0
+            t.lore.folder.append(text)
+        } else { f.close() }
+        p.close()
+        let _ = visage.Gui.post(t.window, LEARNED, 0, 0)
+    } else if m == REVISE {
+        let h = p.get32(HOW)
+        if !revise(h >> 8, h & 255, first_in(p), second_in(p)) && h == (PINNED << 8 | FLIP) {
+            let v = marrow.Vein.open(4096)
+            t.lore.words.tell(mut v, "Cannot save the pin")
+            t.send(SAY, v)
+            v.close()
+        }
+        p.close()
+    } else if m == CAUGHT {
+        if t.prey == load { t.prey = 0 }
+        p.close()
+    } else if m == DROP_IT { t.stop_hunt() } else if m == SHUT { t.tell_card(0) } else if m == VOWS {
+        litany.furl(t.vows)
+        t.vows = marrow.Vein.open(first_in(p).len + 64)
+        t.vows.append(first_in(p))
+        t.seekers = p.get32(HOW) != 0
+        p.close()
+    } else if m == HAUNT {
+        let had = t.vigil != 0
+        t.look_out()
+        // Whoever begins to keep the mods runs these anyway.
+        if had && !t.lofty {
+            let at: u64 = 0
+            let name = marrow.Vein.over(0, 0)
+            let cmd = name
+            while true {
+                let kind = next_spell(first_in(p), mut at, mut name, mut cmd)
+                if kind == 99 { break }
+                if kind == 2 { t.send(RUN, cmd) }
+            }
+        }
+        p.close()
+    } else if m == BIDDING { if t.vigil != 0 { hand_to(t.vigil, BID, p) } else { p.close() } } else if m == GLEANED {
+        t.take_rows(how, load)
+        if t.gleaned == load && Litter.at(load).count() > 0 {
+            // They come late: the same answer once more, with them in it.
+            let out = Litter.new()
+            out.v.put64(TURN, t.ticket)
+            t.search(pared(t.question), mut out)
+            if visage.Gui.post(t.window, BROUGHT, t.ticket, out.v.base) == 0 { out.close() }
+        }
+    } else if m == DRESS {
+        t.lore.words.close()
+        t.lore.known.close()
+        t.lore.words = litany.Litany.open()
+        t.lore.known = read_lore(t.lore.words)
+    }
+}
+
+@overflow(wrap)
+priv fn Thrall.answer(mut t: Thrall, p: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ichor.Depths, ichor.Leash, Glyphs, Census, Servants, Limbs } {
+    let typed = first_in(p)
+    t.forget_rows()
+    t.ticket = p.get64(TICKET)
+    let out = Litter.new()
+    out.v.put64(TURN, p.get64(TICKET))
+    out.v.put64(MODE, p.get32(HOW).to_u64())
+    let text = pared(typed)
+    if p.get32(HOW) != 0 {
+        let start = typed.window(0, 0)
+        let folder = typed_folder(typed, mut start)
+        if folder.len > 0 && !equal(folder, t.asked) {
+            // Letters typed after it only choose among its entries.
+            t.asked.len = 0
+            t.asked.append(folder)
+            t.send(READ_FOLDER, folder)
+        }
+        t.lore.history = relics(RAN)
+        t.lore.suggest(typed, mut out)
+        litany.furl(t.lore.history)
+    } else if text.len == 0 {
+        let all = relics(OPENED)
+        let more = marrow.Vein.over(0, 0)
+        let path = marrow.Vein.open(262_144)
+        let at: u64 = 0
+        for _ in 0..30u32 {
+            let line = next_relic(OPENED, all, mut at, mut more)
+            if line.len == 0 { break }
+            path.len = 0
+            litany.widen(line, mut path)
+            t.put_file(path, false, mut out)
+        }
+        litany.furl(all)
+        path.len = 0
+        for i in 0..out.count() {
+            path.append(out.text(i, ACT))
+            path.ink(10)
+        }
+        // They are shown at once; those that are gone leave when the drives have answered.
+        if path.len > 0 { let _ = send_off(parcel(MISS, 0, p.get64(TICKET), path, more), t.window, t.me) }
+        path.close()
+    } else if marrow.starts(text, "text:") {
+        let c = ichor.crave(text)
+        t.hint(if c.phrase.len == 0 { 0 } else { 1 }, mut out)
+        if c.phrase.len > 0 {
+            let q = parcel(HUNT, 0, p.get64(TICKET), text, marrow.Vein.over(0, 0))
+            t.prey = q.base
+            if send_off(q, t.window, t.me) == 0 { t.prey = 0 }
+        }
+        c.kinds.close()
+        c.folder.close()
+    } else {
+        if t.seekers {
+            t.question.len = 0
+            t.question.append(typed)
+            t.sought = Servants.clock()
+            hand_to(t.vigil, SEEK, parcel(0, 0, t.ticket, typed, typed.window(0, 0)))
+        }
+        t.search(text, mut out)
+    }
+    if visage.Gui.post(t.window, BROUGHT, p.get64(TICKET), out.v.base) == 0 { out.close() }
+}
+
+/// A row that only says something about searching inside files.
+@overflow(wrap)
+priv fn Thrall.hint(t: Thrall, which: u32, mut out: Litter) needs { marrow.Win, std.Unsafe } { hint(t.lore.words, which, mut out) }
+
+@overflow(wrap)
+priv fn hint(words: litany.Litany, which: u32, mut out: Litter) needs { marrow.Win, std.Unsafe } {
+    out.start(AN_ACT, 0xE721)
+    out.turn(ACT)
+    if which == 0 { words.tell(mut out.v, "Type the text to find inside files") } else if which == 1 { words.tell(mut out.v, "Reading files…") } else if which == 2 { words.tell(mut out.v, "Nothing found") } else { words.tell(mut out.v, "The search service does not answer") }
+    out.turn(TITLE)
+    out.v.write("text:phrase *.rs C:\\folder")
+    out.turn(SUBTITLE)
+}
+
+/// Whether it is a shortcut in a Start menu, and so an app.
+@overflow(wrap)
+priv fn in_menu(path: marrow.Vein) -> bool needs { std.Unsafe } { marrow.ends(path, ".lnk") && marrow.holds(path, "\\start menu\\programs\\") }
+
+/// A row for a file, a folder or an app's shortcut.
+@overflow(wrap)
+priv fn Thrall.put_file(t: Thrall, path: marrow.Vein, pinned: bool, mut out: Litter) needs { litany.Choir, marrow.Win, std.Unsafe } { put_file(t.lore.words, path, pinned, mut out) }
+
+@overflow(wrap)
+priv fn put_file(words: litany.Litany, path: marrow.Vein, pinned: bool, mut out: Litter) needs { litany.Choir, marrow.Win, std.Unsafe } {
+    let app = in_menu(path)
+    let cut = last_of(path, 92)
+    out.start(if app { AN_APP } else { A_FILE }, 0)
+    out.v.append(path)
+    out.turn(ACT)
+    if app { write_name(stem(path), mut out.v) } else { out.v.append(if cut == path.len { path } else { path.window(cut + 2, path.len - cut - 2) }) }
+    out.turn(TITLE)
+    if pinned { put_pin(words, mut out) }
+    if app { words.tell(mut out.v, "Application") } else if cut < path.len { out.v.append(path.window(0, cut)) }
+    out.turn(SUBTITLE)
+}
+
+@overflow(wrap)
+priv fn put_pin(words: litany.Litany, mut out: Litter) needs { marrow.Win, std.Unsafe } {
+    words.tell(mut out.v, "Pinned")
+    out.v.write("  ")
+    out.v.ink(0xB7)
+    out.v.write("  ")
+}
+
+/// Whether the name has every word of the search in it. `*` stands for any letters, `?` for one.
+@overflow(wrap)
+pub fn suits(name: marrow.Vein, text: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    let at: u64 = 0
+    while at < text.len {
+        let rest = text.window(at, text.len - at)
+        let word = rest.window(0, first_of(rest, 32))
+        at += word.len + 2
+        if word.len == 0 { continue }
+        if first_of(word, 42) < word.len || first_of(word, 63) < word.len { if !wild(name, word) { return false } } else if !has(name, word) { return false }
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn wild(name: marrow.Vein, mask: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    let k: u64 = 0
+    let star = NOWHERE
+    let from: u64 = 0
+    while i < name.len {
+        if k < mask.len && mask.get16(k) == 42 {
+            star = k
+            from = i
+            k += 2
+        } else if k < mask.len && (mask.get16(k) == 63 || marrow.same(mask.window(k, 2), name.window(i, 2))) {
+            i += 2
+            k += 2
+        } else if star != NOWHERE {
+            // The last star takes one more letter.
+            from += 2
+            i = from
+            k = star + 2
+        } else { return false }
+    }
+    while k < mask.len && mask.get16(k) == 42 { k += 2 }
+    k == mask.len
+}
+
+/// Pinned things first, then apps, then answers that need no search, then files.
+@overflow(wrap)
+priv fn Thrall.search(mut t: Thrall, text: marrow.Vein, mut out: Litter) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ichor.Depths, ichor.Leash, Glyphs, Census, Servants, Limbs } {
+    let question = marrow.Vein.open(text.len + 131_072)
+    question.append(text)
+    question.ink(10)
+    ichor.bans(mut question)
+    let pack = ichor.unleash(question)
+    if ichor.catch_of(pack) == 0 {
+        // Perhaps the other keyboard layout was on.
+        let other = turned(text)
+        if !equal(other, text) {
+            ichor.kennel(pack)
+            question.len = 0
+            question.append(other)
+            question.ink(10)
+            ichor.bans(mut question)
+            pack = ichor.unleash(question)
+        }
+        other.close()
+    }
+    question.close()
+    let files = Flock.new()
+    while files.count() < MOST_FILES {
+        let path = ichor.pluck(pack)
+        if path.len == 0 { break }
+        files.join(path, 0)
+    }
+    ichor.kennel(pack)
+    let pins = relics(PINNED)
+    let used = relics(USED)
+    let taken = marrow.Vein.open(4096)
+    let order = marrow.Vein.open(65_536)
+    t.coven.rank(text, files, used, mut taken, mut order)
+    litany.furl(used)
+    if pins.len > 0 {
+        for i in 0..files.count() {
+            if taken.get8(i) == 0 && among(PINNED, pins, files.name(i)) {
+                t.put_file(files.name(i), true, mut out)
+                taken.put8(i, 1)
+            }
+        }
+        // The services may have left some out, but what is pinned is wanted.
+        let path = marrow.Vein.open(262_144)
+        let more = marrow.Vein.over(0, 0)
+        let at: u64 = 0
+        while out.count() < 40 {
+            let line = next_relic(PINNED, pins, mut at, mut more)
+            if line.len == 0 { break }
+            path.len = 0
+            litany.widen(line, mut path)
+            if app_id(path).len > 0 || !suits(stem(path), text) || out.holds(path) || in_menu(path) && t.coven.behind(path) != NOWHERE { continue }
+            if marrow.Win.attributes(path.sealed()) != std.u32.MAX { t.put_file(path, true, mut out) }
+        }
+        path.close()
+        for i in 0..order.len / 8 { if among(PINNED, pins, t.row_of(order.get64(i * 8), files)) { t.put_app(order.get64(i * 8), files, true, mut out) } }
+    }
+    for i in 0..order.len / 8 {
+        let row = t.row_of(order.get64(i * 8), files)
+        if pins.len == 0 || !out.holds(row) { t.put_app(order.get64(i * 8), files, false, mut out) }
+    }
+    foretell(t.lore.words, t.lore.known, t.vows, text, t.comma, mut out)
+    if t.seekers {
+        t.await_rows()
+        if t.gleaned != 0 { for i in 0..Litter.at(t.gleaned).count() { out.copy_in(Litter.at(t.gleaned), i) } }
+    }
+    for i in 0..files.count() { if taken.get8(i) == 0 { t.put_file(files.name(i), false, mut out) } }
+    litany.furl(pins)
+    files.close()
+    taken.close()
+    order.close()
+}
+
+@overflow(wrap)
+priv fn Thrall.row_of(t: Thrall, x: u64, files: Flock) -> marrow.Vein needs { std.Unsafe } { if (x & FROM_DRIVE) != 0 { files.name(x ^ FROM_DRIVE) } else { t.coven.row(x) } }
+
+@overflow(wrap)
+priv fn Thrall.put_app(t: Thrall, x: u64, files: Flock, pinned: bool, mut out: Litter) needs { litany.Choir, marrow.Win, std.Unsafe } {
+    let row = t.row_of(x, files)
+    out.start(AN_APP, 0)
+    out.v.append(row)
+    out.turn(ACT)
+    write_name(if (x & FROM_DRIVE) != 0 { stem(row) } else { t.coven.name(x) }, mut out.v)
+    out.turn(TITLE)
+    if pinned { put_pin(t.lore.words, mut out) }
+    t.lore.words.tell(mut out.v, "Application")
+    out.turn(SUBTITLE)
+}
+
+/// Tells the window which of these files are certainly gone.
+@overflow(wrap)
+priv fn miss(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Sigils } {
+    let all = first_in(p)
+    let lost = marrow.Vein.open(all.len + 64)
+    let at: u64 = 0
+    while at < all.len {
+        let rest = all.window(at, all.len - at)
+        let path = rest.window(0, first_of(rest, 10))
+        at += path.len + 2
+        if gone(path) {
+            lost.append(path)
+            lost.ink(10)
+        }
+    }
+    if lost.len > 0 {
+        let q = parcel(0, 0, p.get64(TICKET), lost, marrow.Vein.over(0, 0))
+        if visage.Gui.post(window, LOST, 0, q.base) == 0 { q.close() }
+    }
+    lost.close()
+}
+
+/// Searches inside files and shows what it has found so far. The first search may have to read a drive for minutes.
+@overflow(wrap)
+priv fn hunt(p: marrow.Vein, window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ichor.Depths, ichor.Leash } {
+    let words = litany.Litany.open()
+    let c = ichor.crave(first_in(p))
+    let under = ichor.folder_number(c.folder)
+    let line = marrow.Vein.open(c.kinds.len + 131_072)
+    line.ink(2)
+    line.write_u64(under)
+    line.ink(32)
+    line.append(c.kinds)
+    line.write("\n.git\nnode_modules\n")
+    if !c.named { line.write("AppData\n") }
+    ichor.bans(mut line)
+    let pipe: u64 = 0
+    let drive = (c.folder.get16(0) & 0xDF).to_u8()
+    if under != 0 { pipe = ichor.call(drive, line) }
+    line.close()
+    let reply = if pipe != 0 { ichor.listen(pipe) } else { marrow.Vein.over(0, 0) }
+    let hits = Flock.new()
+    if reply.len >= 16 {
+        let left = reply.get64(8)
+        let at: u64 = 16
+        // Half a second of work at a time, more or less.
+        let some: u64 = 8192
+        while left > 0 && hits.count() < ichor.HELPING && p.get32(HALT) == 0 {
+            let n = std.num.min(left, some)
+            let end = at
+            for _ in 0..n { end += (reply.get32(end).to_u64() + 9) / 4 * 4 }
+            let found = ichor.devour(reply.window(at, end - at), n, c.phrase, drive, p.base + HALT)
+            for i in 0..found.len / 16 { if hits.count() < ichor.HELPING { hits.join(marrow.Vein.over(found.get64(i * 16), found.get64(i * 16 + 8)), 0) } }
+            left -= n
+            at = end
+            if found.len > 0 && left > 0 { show_prey(words, p, window, hits) }
+            found.close()
+        }
+    }
+    if p.get32(HALT) == 0 {
+        if hits.count() > 0 { show_prey(words, p, window, hits) } else {
+            let out = Litter.new()
+            out.v.put64(TURN, p.get64(TICKET))
+            hint(words, if reply.len >= 16 { 2 } else { 3 }, mut out)
+            if visage.Gui.post(window, BROUGHT, p.get64(TICKET), out.v.base) == 0 { out.close() }
+        }
+    }
+    hits.close()
+    litany.furl(reply)
+    c.kinds.close()
+    c.folder.close()
+    words.close()
+}
+
+@overflow(wrap)
+priv fn show_prey(words: litany.Litany, p: marrow.Vein, window: u64, hits: Flock) needs { litany.Choir, marrow.Win, std.Unsafe, visage.Gui } {
+    let out = Litter.new()
+    out.v.put64(TURN, p.get64(TICKET))
+    for i in 0..hits.count() { put_file(words, hits.name(i), false, mut out) }
+    if visage.Gui.post(window, BROUGHT, p.get64(TICKET), out.v.base) == 0 { out.close() }
+}
+
+/// Fetches icons as they are asked for.
+@overflow(wrap)
+priv fn fetch_icons(window: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Servants } {
+    let msg = marrow.Vein.open(64)
+    let _ = msg.grow(64)
+    while visage.Gui.next_message(marrow.addr(msg.base), 0, 0, 0) > 0 {
+        if msg.get64(0) != 0 || msg.get32(8) != FETCH {
+            let _ = visage.Gui.dispatch(marrow.addr(msg.base))
+            continue
+        }
+        let p = parcel_at(msg.get64(24))
+        let icon = icon_of(first_in(p), p.get32(HOW) != 0)
+        if visage.Gui.post(window, ICON, p.get64(TICKET), icon) == 0 { return }
+        p.close()
+    }
+}
+
+/// The large icon of a file, an app or, with `line`, of what a command starts. 0 without one.
+@overflow(wrap)
+priv fn icon_of(what: marrow.Vein, line: bool) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Servants } {
+    let path = marrow.Vein.open(1_048_576)
+    if line {
+        let all = marrow.Vein.open(1_048_576)
+        expand(what, mut all)
+        let args = what.window(0, 0)
+        path.append(split(all, true, mut args))
+        all.close()
+        if path.len > 0 && !placed(path) { locate(mut path) }
+    } else { path.append(what) }
+    let facts = marrow.Vein.open(4096)
+    let _ = facts.grow(1024)
+    let icon: u64 = 0
+    if path.len > 0 {
+        let _ = path.sealed()
+        let parsed = marrow.starts(path, "shell:|ms-settings:|::")
+        if parsed {
+            let item: u64 = 0
+            if visage.Gui.parse(path.sealed(), 0, mut item, 0, .None) >= 0 && item != 0 {
+                if Servants.look_of(item, 0, marrow.addr(facts.base), 696, 0x108) != 0 { icon = facts.get64(0) }
+                visage.Gui.com_free(item)
+            }
+        } else {
+            if Servants.look_of(path.base, 0, marrow.addr(facts.base), 696, 0x100) != 0 { icon = facts.get64(0) }
+            // What isn't there still has the icon of its kind.
+            if icon == 0 && Servants.look_of(path.base, 0x80, marrow.addr(facts.base), 696, 0x110) != 0 { icon = facts.get64(0) }
+        }
+    }
+    facts.close()
+    path.close()
+    icon
+}
+
+/// Puts the full path in place of a program's bare name, as Windows would find it.
+@overflow(wrap)
+priv fn locate(mut name: marrow.Vein) needs { marrow.Win, std.Unsafe, Servants } {
+    let full = marrow.Vein.open(131_072)
+    let _ = full.grow(65_536)
+    let ending = marrow.Vein.open(64)
+    ending.write(".exe")
+    full.len = Servants.seek_out(0, name.sealed(), ending.sealed(), 32_768, marrow.addr(full.base), 0).to_u64() * 2
+    if full.len == 0 {
+        let key = marrow.Vein.open(name.len + 512)
+        key.write("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\")
+        key.append(name)
+        if !marrow.ends(name, ".exe") { key.write(".exe") }
+        for root in 0x8000_0001..0x8000_0003u64 {
+            let len: u32 = 65_000
+            // A text, with what is between % signs filled in.
+            if full.len == 0 && marrow.Win.reg_text(root | 0xFFFF_FFFF_0000_0000, key.sealed(), .None, 6, .None, marrow.addr(full.base), mut len) == 0 { full.len = std.num.max(len.to_u64(), 2) - 2 }
+        }
+        key.close()
+    }
+    if full.len > 0 && full.len < 65_536 {
+        name.len = 0
+        name.append(unquoted(full))
+    }
+    full.close()
+    ending.close()
+}
+
+/// WinRust's own file manager, where it is installed; with `chosen`, only if it is to stand in for Explorer.
+@overflow(wrap)
+priv fn steward(chosen: bool) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.stronghold()
+    if v.len > 0 { v.write("\\rust-explorer\\rust-explorer.exe") }
+    if v.len == 0 || marrow.Win.attributes(v.sealed()) == std.u32.MAX || (chosen && visage.registry(0xFFFF_FFFF_8000_0001, "Software\\rs-shell", "ReplaceExplorer", 0) != 1) { v.len = 0 }
+    v
+}
+
+/// Has it show a folder, or with `select` a file in its folder.
+@overflow(wrap)
+priv fn guide(steward: marrow.Vein, path: marrow.Vein, select: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    let line = marrow.Vein.open(steward.len + path.len + 256)
+    line.ink(34)
+    line.append(steward)
+    line.write("\" ")
+    if select { line.write("--select ") }
+    line.ink(34)
+    line.append(path)
+    // A backslash before the last quote would make it part of the path.
+    if path.len > 0 && path.get16(path.len - 2) == 92 { line.ink(92) }
+    line.ink(34)
+    let ok = marrow.launch(line, 0, 0) == 0
+    line.close()
+    ok
+}
+
+@overflow(wrap)
+priv fn is_folder(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(path.len + 64)
+    v.append(path)
+    let kind = marrow.Win.attributes(v.sealed())
+    v.close()
+    kind != std.u32.MAX && (kind & 16) != 0
+}
+
+/// Starts something the way Explorer would. Returns Windows' error, 0 for none.
+@overflow(wrap)
+priv fn start(file: marrow.Vein, args: marrow.Vein, admin: bool, mask: u32, home: bool) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, Servants } {
+    let name = marrow.Vein.open(file.len + 64)
+    name.append(file)
+    let _ = name.sealed()
+    let rest = marrow.Vein.open(args.len + 64)
+    rest.append(args)
+    let _ = rest.sealed()
+    let verb = marrow.Vein.open(64)
+    if admin { verb.write("runas") } else { verb.write("open") }
+    let _ = verb.sealed()
+    let folder = litany.whereabouts("USERPROFILE")
+    let _ = folder.sealed()
+    let e = marrow.Vein.open(256)
+    let _ = e.grow(112)
+    e.put32(0, 112)
+    e.put32(4, mask)
+    // A search result is opened with whatever its kind's usual verb is, and not always `open`.
+    if admin || home { e.put64(16, verb.base) }
+    e.put64(24, name.base)
+    if args.len > 0 { e.put64(32, rest.base) }
+    if home && folder.len > 0 { e.put64(40, folder.base) }
+    e.put32(48, 1)
+    let code: u32 = 0
+    if Servants.shell(marrow.addr(e.base)) == 0 { code = std.num.max(marrow.Win.last_error(), 1) }
+    for v in [name, rest, verb, folder, e] { v.close() }
+    code
+}
+
+/// Opens a row of the search: 0 as it is, 1 in its folder, 2 as administrator.
+@overflow(wrap)
+priv fn open_row(row: marrow.Vein, how: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Sigils, Servants } {
+    let nothing = marrow.Vein.over(0, 0)
+    let id = app_id(row)
+    if id.len > 0 {
+        if activate(id) { return }
+        let program = program_path(id)
+        let _ = start(if program.len > 0 { program } else { row }, nothing, false, 0x100, false)
+        program.close()
+        return
+    }
+    if how == 2 {
+        let _ = start(row, nothing, true, 0x100, false)
+        return
+    }
+    let rust = steward(false)
+    if how == 1 { if rust.len == 0 || !guide(rust, row, true) { visage.show_in_folder(row) } } else if rust.len == 0 || !is_folder(row) || !guide(rust, row, false) { let _ = start(row, nothing, false, 0x100, false) }
+    rust.close()
+}
+
+/// Whether this is Explorer itself, which then only shows a folder.
+@overflow(wrap)
+priv fn is_explorer(file: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if marrow.one_of(file, "explorer|explorer.exe") { return true }
+    let v = litany.whereabouts("windir")
+    v.write("\\explorer.exe")
+    let yes = marrow.same(v, file)
+    v.close()
+    yes
+}
+
+@overflow(wrap)
+priv fn unquoted(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let x = pared(v)
+    while x.len > 0 && x.get16(0) == 34 { x = x.window(2, x.len - 2) }
+    while x.len > 0 && x.get16(x.len - 2) == 34 { x.len -= 2 }
+    x
+}
+
+/// Gives folders, and this PC, to the file manager that stands in for Explorer. `false` when it is none of its business.
+@overflow(wrap)
+priv fn entrust(file: marrow.Vein, args: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let rust = steward(true)
+    defer rust.close()
+    if rust.len == 0 { return false }
+    if args.len == 0 {
+        if marrow.one_of(file, "shell:mycomputerfolder|::{20d04fe0-3aea-1069-a2d8-08002b30309d}|shell:::{20d04fe0-3aea-1069-a2d8-08002b30309d}") {
+            let v = marrow.Vein.open(256)
+            v.write("shell:MyComputerFolder")
+            let ok = guide(rust, v, false)
+            v.close()
+            return ok
+        }
+        return placed(file) && !addressed(file) && is_folder(file) && guide(rust, file, false)
+    }
+    if !is_explorer(file) { return false }
+    let cut = first_of(args, 44)
+    if cut < args.len {
+        let verb = args.window(0, cut)
+        let target = unquoted(args.window(cut + 2, args.len - cut - 2))
+        if marrow.one_of(verb, "/select") { return there(target, false) && !is_folder(target) && guide(rust, target, true) }
+        if marrow.one_of(verb, "/e|/n") { return is_folder(target) && guide(rust, target, false) }
+    }
+    let target = unquoted(args)
+    is_folder(target) && guide(rust, target, false)
+}
+
+/// Runs a line as the Run box does.
+@overflow(wrap)
+priv fn run_line(line: marrow.Vein, how: u32, master: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Sigils, Servants } {
+    let all = marrow.Vein.open(1_048_576)
+    expand(line, mut all)
+    let args = all.window(0, 0)
+    let file = split(all, true, mut args)
+    let name = marrow.Vein.open(file.len + 65_536)
+    let rest = marrow.Vein.open(file.len + args.len + 64)
+    let admin = (how & AS_ADMIN) != 0
+    // Control panel pages are found and shown by the control panel.
+    if marrow.ends(file, ".cpl") && file.len > 8 && !placed(file) {
+        name.write("control.exe")
+        rest.append(file)
+        if args.len > 0 { rest.ink(32) }
+        rest.append(args)
+    } else {
+        if marrow.one_of(file, "notepad|notepad.exe") {
+            // The bare name may lead to another editor, which Windows starts in its place.
+            let v = litany.whereabouts("SystemRoot")
+            v.write("\\System32\\notepad.exe")
+            name.append(v)
+            v.close()
+        } else { name.append(file) }
+        rest.append(args)
+    }
+    let code: u32 = 0
+    if admin && !exalted(file) { code = 1223 } else if admin || !entrust(name, rest) {
+        code = start(name, rest, admin, 0x500, true)
+        // It may be an app that has no program Windows would find.
+        if code == 2 && !admin && (how & TYPED_IN) != 0 && start_by_name(pared(line)) { code = 0 }
+    }
+    if code == 0 && (how & TYPED_IN) != 0 { hand_to(master, REVISE, parcel(0, RAN << 8 | FIRST, 0, pared(line), marrow.Vein.over(0, 0))) }
+    // 1223: the user said no.
+    if code != 0 && code != 1223 {
+        let words = litany.Litany.open()
+        let v = marrow.Vein.open(file.len + 65_536)
+        if admin {
+            v.append(file)
+            v.ink(10)
+            write_error(code, mut v)
+        } else { words.chant(mut v, "Windows cannot find '{0}'. Make sure you typed the name correctly, and then try again.", file, file) }
+        tell_box(words, v)
+        v.close()
+        words.close()
+    }
+    for v in [all, name, rest] { v.close() }
+}
+
+@overflow(wrap)
+priv fn start_by_name(name: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Glyphs, Sigils, Servants } {
+    if name.len == 0 || placed(name) { return false }
+    let c = Coven.new()
+    c.gather()
+    let i = c.called(name)
+    if i != NOWHERE { open_row(c.row(i), 0) }
+    c.close()
+    i != NOWHERE
+}
+
+/// Writes what Windows says about an error.
+@overflow(wrap)
+pub fn write_error(code: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Servants } {
+    let at = out.grow(4096)
+    out.len = at + Servants.explain(0x1200, 0, code, 0, marrow.addr(out.base + at), 2000, 0).to_u64() * 2
+    while out.len > at && blank(out.get16(out.len - 2)) { out.len -= 2 }
+}
+
+/// An error, for everybody to see.
+@overflow(wrap)
+pub fn tell_box(words: litany.Litany, text: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let title = marrow.Vein.open(1024)
+    words.tell(mut title, "WinRust Search")
+    // The text may be a part of something, with no room for the zero that Windows wants after it.
+    let said = marrow.Vein.open(text.len + 64)
+    said.append(text)
+    let _ = visage.Gui.box_up(0, said.sealed(), title.sealed(), 0x5_0010)
+    said.close()
+    title.close()
+}
+
+/// Moves a file to the recycle bin.
+@overflow(wrap)
+priv fn bin(path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Servants } {
+    let from = marrow.Vein.open(path.len + 64)
+    from.append(path)
+    // The list of files ends with two zeros.
+    from.ink(0)
+    let _ = from.sealed()
+    let what = marrow.Vein.open(64)
+    let _ = what.grow(56)
+    what.put32(8, 3)
+    what.put64(16, from.base)
+    // Windows still asks before it deletes something for good that is too large for the bin.
+    what.put16(32, 0x444)
+    let code = Servants.file_work(marrow.addr(what.base))
+    if code != 0 || what.get32(36) != 0 {
+        let words = litany.Litany.open()
+        let v = marrow.Vein.open(4096)
+        let n = marrow.Vein.open(64)
+        n.write_u64(code.to_u32().to_u64())
+        words.tell(mut v, "Cannot delete")
+        v.write(":\n")
+        words.chant(mut v, "Recycle Bin refused it (code {0})", n, n)
+        tell_box(words, v)
+        v.close()
+        n.close()
+        words.close()
+    }
+    from.close()
+    what.close()
+}

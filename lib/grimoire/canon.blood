@@ -1,0 +1,1200 @@
+/// The functions every script has: those of texts, lists, maps and numbers.
+namespace grimoire
+
+pub const NATIVES: str = "len bytes is_empty chars to_chars floor ceiling round int fraction is_nan is_finite is_infinite is_zero is_odd is_even abs sign bits start end is_inclusive is_exclusive elapsed name is_anonymous sec secs min mins hour hours to_string to_debug type_of to_upper to_lower sub_string starts_with ends_with index_of contains split_rev to_int to_float to_hex to_octal to_binary get keys values map filter reduce reduce_rev zip find find_map some all order order_by order_desc extract to_json parse_json parse_int parse_float sin cos tan sinh cosh tanh asin acos atan asinh acosh atanh hypot sqrt exp ln log E PI to_degrees to_radians max range get_bit get_bits timestamp Fn curry is_def_fn is_shared exit sleep split call push append insert pad pop shift remove clear truncate chop reverse splice dedup sort sort_by sort_desc drain retain for_each crop trim replace make_upper make_lower set mixin fill_with set_bit set_bits"
+/// Those that are also read without brackets.
+pub const GETTERS: str = "len bytes is_empty chars floor ceiling round int fraction is_nan is_finite is_infinite is_zero is_odd is_even bits start end is_inclusive is_exclusive elapsed name is_anonymous sec secs min mins hour hours"
+pub const N_LEN: u32 = 0
+pub const N_BYTES: u32 = 1
+pub const N_IS_EMPTY: u32 = 2
+pub const N_CHARS: u32 = 3
+pub const N_TO_CHARS: u32 = 4
+pub const N_FLOOR: u32 = 5
+pub const N_CEILING: u32 = 6
+pub const N_ROUND: u32 = 7
+pub const N_INT: u32 = 8
+pub const N_FRACTION: u32 = 9
+pub const N_IS_NAN: u32 = 10
+pub const N_IS_FINITE: u32 = 11
+pub const N_IS_INFINITE: u32 = 12
+pub const N_IS_ZERO: u32 = 13
+pub const N_IS_ODD: u32 = 14
+pub const N_IS_EVEN: u32 = 15
+pub const N_ABS: u32 = 16
+pub const N_SIGN: u32 = 17
+pub const N_BITS: u32 = 18
+pub const N_START: u32 = 19
+pub const N_END: u32 = 20
+pub const N_IS_INCLUSIVE: u32 = 21
+pub const N_IS_EXCLUSIVE: u32 = 22
+pub const N_ELAPSED: u32 = 23
+pub const N_NAME: u32 = 24
+pub const N_IS_ANONYMOUS: u32 = 25
+pub const N_SEC: u32 = 26
+pub const N_SECS: u32 = 27
+pub const N_MIN: u32 = 28
+pub const N_MINS: u32 = 29
+pub const N_HOUR: u32 = 30
+pub const N_HOURS: u32 = 31
+pub const N_TO_STRING: u32 = 32
+pub const N_TO_DEBUG: u32 = 33
+pub const N_TYPE_OF: u32 = 34
+pub const N_TO_UPPER: u32 = 35
+pub const N_TO_LOWER: u32 = 36
+pub const N_SUB_STRING: u32 = 37
+pub const N_STARTS_WITH: u32 = 38
+pub const N_ENDS_WITH: u32 = 39
+pub const N_INDEX_OF: u32 = 40
+pub const N_CONTAINS: u32 = 41
+pub const N_SPLIT_REV: u32 = 42
+pub const N_TO_INT: u32 = 43
+pub const N_TO_FLOAT: u32 = 44
+pub const N_TO_HEX: u32 = 45
+pub const N_TO_OCTAL: u32 = 46
+pub const N_TO_BINARY: u32 = 47
+pub const N_GET: u32 = 48
+pub const N_KEYS: u32 = 49
+pub const N_VALUES: u32 = 50
+pub const N_MAP: u32 = 51
+pub const N_FILTER: u32 = 52
+pub const N_REDUCE: u32 = 53
+pub const N_REDUCE_REV: u32 = 54
+pub const N_ZIP: u32 = 55
+pub const N_FIND: u32 = 56
+pub const N_FIND_MAP: u32 = 57
+pub const N_SOME: u32 = 58
+pub const N_ALL: u32 = 59
+pub const N_ORDER: u32 = 60
+pub const N_ORDER_BY: u32 = 61
+pub const N_ORDER_DESC: u32 = 62
+pub const N_EXTRACT: u32 = 63
+pub const N_TO_JSON: u32 = 64
+pub const N_PARSE_JSON: u32 = 65
+pub const N_PARSE_INT: u32 = 66
+pub const N_PARSE_FLOAT: u32 = 67
+pub const N_SIN: u32 = 68
+pub const N_COS: u32 = 69
+pub const N_TAN: u32 = 70
+pub const N_SINH: u32 = 71
+pub const N_COSH: u32 = 72
+pub const N_TANH: u32 = 73
+pub const N_ASIN: u32 = 74
+pub const N_ACOS: u32 = 75
+pub const N_ATAN: u32 = 76
+pub const N_ASINH: u32 = 77
+pub const N_ACOSH: u32 = 78
+pub const N_ATANH: u32 = 79
+pub const N_HYPOT: u32 = 80
+pub const N_SQRT: u32 = 81
+pub const N_EXP: u32 = 82
+pub const N_LN: u32 = 83
+pub const N_LOG: u32 = 84
+pub const N_E: u32 = 85
+pub const N_PI: u32 = 86
+pub const N_TO_DEGREES: u32 = 87
+pub const N_TO_RADIANS: u32 = 88
+pub const N_MAX: u32 = 89
+pub const N_RANGE: u32 = 90
+pub const N_GET_BIT: u32 = 91
+pub const N_GET_BITS: u32 = 92
+pub const N_TIMESTAMP: u32 = 93
+pub const N_FN: u32 = 94
+pub const N_CURRY: u32 = 95
+pub const N_IS_DEF_FN: u32 = 96
+pub const N_IS_SHARED: u32 = 97
+pub const N_EXIT: u32 = 98
+pub const N_SLEEP: u32 = 99
+pub const N_SPLIT: u32 = 100
+pub const N_CALL: u32 = 101
+pub const N_PUSH: u32 = 102
+pub const N_APPEND: u32 = 103
+pub const N_INSERT: u32 = 104
+pub const N_PAD: u32 = 105
+pub const N_POP: u32 = 106
+pub const N_SHIFT: u32 = 107
+pub const N_REMOVE: u32 = 108
+pub const N_CLEAR: u32 = 109
+pub const N_TRUNCATE: u32 = 110
+pub const N_CHOP: u32 = 111
+pub const N_REVERSE: u32 = 112
+pub const N_SPLICE: u32 = 113
+pub const N_DEDUP: u32 = 114
+pub const N_SORT: u32 = 115
+pub const N_SORT_BY: u32 = 116
+pub const N_SORT_DESC: u32 = 117
+pub const N_DRAIN: u32 = 118
+pub const N_RETAIN: u32 = 119
+pub const N_FOR_EACH: u32 = 120
+pub const N_CROP: u32 = 121
+pub const N_TRIM: u32 = 122
+pub const N_REPLACE: u32 = 123
+pub const N_MAKE_UPPER: u32 = 124
+pub const N_MAKE_LOWER: u32 = 125
+pub const N_SET: u32 = 126
+pub const N_MIXIN: u32 = 127
+pub const N_FILL_WITH: u32 = 128
+pub const N_SET_BIT: u32 = 129
+pub const N_SET_BITS: u32 = 130
+/// From this one on they change what they are called on.
+pub const FIRST_CHANGER: u32 = N_CALL
+
+/// Whether a function's first value is always a function, so that a text is the name of one.
+@overflow(wrap)
+priv fn wants_rite(id: u32) -> bool { id == N_MAP || id == N_FILTER || id == N_REDUCE || id == N_REDUCE_REV || id == N_SOME || id == N_ALL || id == N_SORT || id == N_DEDUP || id == N_DRAIN || id == N_RETAIN }
+
+/// Whether a function gets to call one of the script's.
+@overflow(wrap)
+pub fn calls_back(id: u32, args: u64, n: u32) -> bool needs { std.Unsafe } {
+    if n > 0 && load(args).kind() == TEXT && wants_rite(id) { return true }
+    for i in 0..n.to_u64() { if load(args + i * 16).kind() == RITE { return id != N_PUSH && id != N_INSERT && id != N_SET && id != N_CONTAINS && id != N_PAD && id != N_CURRY && id != N_GET } }
+    false
+}
+
+/// Whether a function changes this kind of value.
+@overflow(wrap)
+pub fn changer(id: u32, kind: u64, back: bool) -> bool {
+    if id == N_CALL { return back }
+    if id == N_SPLIT { return kind == LIST }
+    id >= FIRST_CHANGER
+}
+
+/// The thing is only ever `this`.
+priv const STAYS: u64 = 99
+
+/// Calls a function for one of the things in a list: the way that fits what it takes. `n` values lie at `hole` + 32, `more` of
+/// them only for functions that want them; `x` may be `this` or go to position `pos` of the values.
+@overflow(wrap)
+pub fn Machine.ring(mut m: Machine, f: u64, hole: u64, x: Val, pos: u64, n: u64, more: u64) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let g = load(f)
+    let first = n - more
+    let idx = load(g.of + 16).of
+    let takes: u64 = 99
+    if idx < C_NONE.to_u64() { takes = m.tome.rites.get32(idx * RITE_LEN + 4).to_u64() + 2 + m.tome.rites.get32(idx * RITE_LEN + 12).to_u64() - g.count() } else {
+        let name = load(g.of).text()
+        let r: u64 = RITE_LEN
+        while r < m.tome.rites.len {
+            if order_text(val_at(m.tome.pool, m.tome.rites.get32(r).to_u64() * 16).text(), name) == 0 && m.tome.rites.get32(r + 16) == 0 {
+                let t = m.tome.rites.get32(r + 4).to_u64() + 2 - g.count()
+                if t == first || (takes != first && t == first + 1) || takes == 99 { takes = t }
+            }
+            r += RITE_LEN
+        }
+    }
+    let args = hole + 32
+    store(hole, x)
+    store(hole + 16, nothing())
+    let k = first
+    if pos == STAYS { k = if takes == 0 { 0 } else { 1 } } else if takes != first && x.kind() != PLACE {
+        copy_up(args + pos * 16 + 16, args + pos * 16, (n - pos) * 16)
+        store(args + pos * 16, x)
+        store(hole, Val { tag: PLACE, of: 0 })
+        k = if takes == first + 1 || takes == 99 { first + 1 } else { n + 1 }
+    } else if takes == n { k = n }
+    m.summon(f, hole, k.to_u32())
+}
+
+/// The same for thing number `i` of a list, whose answer is a yes or a no.
+@overflow(wrap)
+pub fn Machine.says(mut m: Machine, f: u64, hole: u64, x: Val, i: u64) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    store(hole + 32, whole(i.to_i64()))
+    m.ring(f, hole, x, 0, 1, 1) && m.out.kind() == TRUTH && m.out.of != 0
+}
+
+/// Which part of `n` things is meant: by a range, or by where it starts and how long it is.
+@overflow(wrap)
+priv fn piece_of(args: u64, k: u32, n: u64, mut len: u64) -> u64 needs { std.Unsafe } {
+    let a = load(args)
+    let from: i64 = 0
+    let to = n.to_i64()
+    if a.kind() == SPAN || a.kind() == SPAN_TO {
+        let r = a.room()
+        from = std.num.max(r.get64(0).to_i64(), 0)
+        to = std.num.max(r.get64(8).to_i64(), 0)
+        if a.kind() == SPAN_TO { to += 1 }
+    } else {
+        from = a.int()
+        if from < 0 { from = std.num.max(from + n.to_i64(), 0) }
+        if k > 1 {
+            let l = load(args + 16).int()
+            to = if l <= 0 { from } else if l >= n.to_i64() { n.to_i64() } else { from + l }
+        }
+    }
+    from = std.num.min(from, n.to_i64())
+    to = std.num.min(to, n.to_i64())
+    len = if to > from { (to - from).to_u64() } else { 0 }
+    from.to_u64()
+}
+
+@overflow(wrap)
+priv fn is_piece(args: u64, k: u32) -> bool needs { std.Unsafe } {
+    let a = load(args).kind()
+    if k == 1 { a == SPAN || a == SPAN_TO || a == WHOLE } else { k == 2 && a == WHOLE && load(args + 16).kind() == WHOLE }
+}
+
+/// Where `what` is in a text, from `at` on; past the end if it isn't.
+@overflow(wrap)
+pub fn seek_text(t: marrow.Vein, what: marrow.Vein, at: u64) -> u64 needs { std.Unsafe } {
+    let i = at
+    while i + what.len <= t.len {
+        let k: u64 = 0
+        while k < what.len && t.get16(i + k) == what.get16(k) { k += 2 }
+        if k >= what.len { return i }
+        i += 2
+    }
+    std.u64.MAX
+}
+
+/// The text with something else in every place where `what` is.
+@overflow(wrap)
+pub fn Machine.replaced(mut m: Machine, v: Val, what: marrow.Vein, by: marrow.Vein) -> Val needs { marrow.Win, std.Unsafe } {
+    let t = v.text()
+    let from = m.ink.len
+    let at: u64 = 0
+    if what.len == 0 { return v }
+    while true {
+        let i = seek_text(t, what, at)
+        if i > t.len { break }
+        m.ink.append(t.window(at, i - at))
+        m.ink.append(by)
+        at = i + what.len
+        if m.ink.len - from > MOST_TEXT {
+            m.too_large("Length of string too large")
+            break
+        }
+    }
+    let r = v
+    if at > 0 {
+        m.ink.append(t.window(at, t.len - at))
+        r = m.den.text(m.ink.window(from, m.ink.len - from))
+    }
+    m.ink.len = from
+    r
+}
+
+/// Whether `b` comes before `a`: by what the function at `how` says, or if there is none, as it is natural.
+@overflow(wrap)
+pub fn Machine.before(mut m: Machine, a: Val, b: Val, how: u64, down: bool, hole: u64) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    if how != 0 {
+        store(hole, Val { tag: PLACE, of: 0 })
+        store(hole + 16, nothing())
+        store(hole + 32, b)
+        store(hole + 48, a)
+        if !m.summon(how, hole, 2) { return false }
+        return (m.out.kind() == WHOLE && m.out.int() < 0) || (m.out.kind() == TRUTH && m.out.of != 0)
+    }
+    let x = if down { a } else { b }
+    let y = if down { b } else { a }
+    let k = x.kind()
+    if k == WHOLE { x.int() < y.int() } else if k == REAL { x.float() < y.float() } else if k == TEXT { order_text(x.text(), y.text()) < 0 } else { x.of < y.of }
+}
+
+/// Puts a list in order. Things that are alike stay as they were.
+@overflow(wrap)
+pub fn Machine.sort(mut m: Machine, list: Val, how: u64, down: bool) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let n = list.count()
+    if n < 2 { return list }
+    if how == 0 {
+        let k = load(list.of).kind()
+        if k == NOTHING || (k > TEXT && k != MOMENT) {
+            m.oops("Function not found: elements of this type cannot be sorted")
+            return list
+        }
+        for i in 1..n { if load(list.of + i * 16).kind() != k {
+            m.oops("Function not found: elements of different types cannot be sorted")
+            return list
+        } }
+    }
+    let s = m.sp
+    store(s, m.den.slice(list, 0, n))
+    store(s + 16, m.den.list(n, n))
+    m.sp = s + 32
+    let hole = s + 32
+    let width: u64 = 1
+    while width < n {
+        let lo: u64 = 0
+        while lo < n {
+            let mid = std.num.min(lo + width, n)
+            let hi = std.num.min(mid + width, n)
+            let i = lo
+            let j = mid
+            for k in lo..hi {
+                let right = i >= mid
+                if !right && j < hi {
+                    right = m.before(load(load(s).of + i * 16), load(load(s).of + j * 16), how, down, hole)
+                    if m.wrong != 0 { return nothing() }
+                }
+                store(load(s + 16).of + k * 16, load(load(s).of + (if right { j } else { i }) * 16))
+                if right { j += 1 } else { i += 1 }
+            }
+            lo = hi
+        }
+        let x = load(s)
+        store(s, load(s + 16))
+        store(s + 16, x)
+        width *= 2
+    }
+    load(s)
+}
+
+@overflow(wrap)
+pub fn Machine.now(m: Machine) -> i64 needs { std.Unsafe, Runes } {
+    let ticks: i64 = 0
+    let _ = Runes.ticks(mut ticks)
+    ticks
+}
+
+@overflow(wrap)
+pub fn Machine.seconds(m: Machine, ticks: i64) -> f64 needs { std.Unsafe, Runes } {
+    let each: i64 = 1
+    let _ = Runes.pace(mut each)
+    ticks.to_f64() / each.to_f64()
+}
+
+@overflow(wrap)
+pub fn Machine.later(m: Machine, a: Val, seconds: f64) -> Val needs { std.Unsafe, Runes } {
+    let each: i64 = 1
+    let _ = Runes.pace(mut each)
+    Val { tag: MOMENT, of: (a.of.to_i64() + (seconds * each.to_f64()).to_i64()).to_u64() }
+}
+
+/// A text in big or small letters.
+@overflow(wrap)
+pub fn Machine.cased(mut m: Machine, v: Val, big: bool) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let t = v.text()
+    if t.len == 0 { return v }
+    let from = m.ink.len
+    let _ = m.ink.grow(t.len * 3 + 16)
+    let n = Runes.map_text(marrow.addr(m.desk.base + 4000), if big { 0x200 } else { 0x100 }, marrow.addr(t.base), (t.len / 2).to_i32(), marrow.addr(m.ink.base + from), (t.len * 3 / 2).to_i32(), .None, .None, 0)
+    let r = m.den.text(m.ink.window(from, n.to_u64() * 2))
+    m.ink.len = from
+    // Windows leaves this one alone.
+    if big {
+        m.ink.write("SS")
+        m.ink.ink(0xDF)
+        r = m.replaced(r, m.ink.window(from + 4, 2), m.ink.window(from, 4))
+        m.ink.len = from
+    }
+    r
+}
+
+@overflow(wrap)
+pub fn Machine.part_of(mut m: Machine, v: Val, i: u64, n: u64) -> Val needs { marrow.Win, std.Unsafe } {
+    let a = spot(v, i)
+    let b = if n == 0 { a } else { spot(v, i + n) }
+    m.den.text(v.text().window(a, b - a))
+}
+
+/// The function with number `id`, for the value at `me` and `n` more at `args`. If there is none for such values, `wrong` is
+/// `W_CALL` and nothing else is said.
+@overflow(wrap)
+pub fn Machine.native(mut m: Machine, id: u32, me: u64, args: u64, n: u32) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    if me == 0 {
+        if id == N_E { return real(2.718281828459045) }
+        if id == N_PI { return real(3.141592653589793) }
+        if id == N_TIMESTAMP { return Val { tag: MOMENT, of: m.now().to_u64() } }
+        if id == N_EXIT {
+            m.raise(W_EXIT, nothing())
+            return nothing()
+        }
+        m.wrong = W_CALL
+        return nothing()
+    }
+    let v = load(me)
+    let k = v.kind()
+    let x = if n > 0 { load(args) } else { nothing() }
+    let l = x.kind()
+    if l == TEXT && (k == LIST || k == CHART) && wants_rite(id) {
+        x = m.rite_named(x, true)
+        l = RITE
+        store(args, x)
+    }
+    if n == 0 {
+        if id == N_TO_STRING {
+            let t = m.ink.len
+            let r = if k == TEXT { v } else { m.den.text(m.word_of(v)) }
+            m.ink.len = t
+            return r
+        }
+        if id == N_TO_DEBUG {
+            let from = m.ink.len
+            write_plain(mut m.ink, v, 1)
+            let r = m.den.text(m.ink.window(from, m.ink.len - from))
+            m.ink.len = from
+            return r
+        }
+        if id == N_TYPE_OF {
+            let from = m.ink.len
+            write_kind(mut m.ink, v)
+            let r = m.den.text(m.ink.window(from, m.ink.len - from))
+            m.ink.len = from
+            return r
+        }
+        if id == N_IS_SHARED { return truth(false) }
+        if id == N_EXIT {
+            m.raise(W_EXIT, share(me))
+            return nothing()
+        }
+    }
+    if id == N_CALL {
+        // `f.call(..)`, or `x.call(f, ..)`, for which `x` is `this`.
+        let own = k != RITE && l == RITE
+        if k == RITE || own {
+            let hole = m.sp
+            let more = if own { n - 1 } else { n }
+            store(hole, if own { v } else { Val { tag: PLACE, of: 0 } })
+            store(hole + 16, nothing())
+            for i in 0..more.to_u64() { store(hole + 32 + i * 16, load(args + (i + if own { 1 } else { 0 }) * 16)) }
+            if m.summon(if own { args } else { me }, hole, more) && own { store(me, m.this) }
+            return m.out
+        }
+    } else if k == TEXT { return m.native_text(id, me, v, args, x, n) } else if k == LIST { return m.native_list(id, me, v, args, x, n) } else if k == CHART { return m.native_chart(id, me, v, args, x, n) } else if k == WHOLE || k == REAL { return m.native_number(id, me, v, args, x, n) } else if k == RUNE {
+        if n == 0 {
+            if id == N_TO_INT { return whole(v.int()) }
+            if id == N_TO_UPPER || id == N_TO_LOWER || id == N_MAKE_UPPER || id == N_MAKE_LOWER {
+                let from = m.ink.len
+                put_letter(mut m.ink, v.of.to_u32())
+                let t = m.cased(m.den.text(m.ink.window(from, m.ink.len - from)), id == N_TO_UPPER || id == N_MAKE_UPPER)
+                m.ink.len = from
+                let at: u64 = 0
+                let r = rune(letter(t.text(), mut at))
+                if id < FIRST_CHANGER { return r }
+                store(me, r)
+                return nothing()
+            }
+        } else if n == 1 && l == RUNE && (id == N_MIN || id == N_MAX) { return if (v.of < x.of) == (id == N_MIN) { v } else { x } }
+    } else if k == SPAN || k == SPAN_TO {
+        let r = v.room()
+        if id == N_CONTAINS && n == 1 && l == WHOLE { return truth(m.contains(v, x)) }
+        if n == 0 {
+            if id == N_START { return whole(r.get64(0).to_i64()) }
+            if id == N_END { return whole(r.get64(8).to_i64()) }
+            if id == N_IS_EMPTY { return truth(if k == SPAN { r.get64(0).to_i64() >= r.get64(8).to_i64() } else { r.get64(0).to_i64() > r.get64(8).to_i64() }) }
+            if id == N_IS_INCLUSIVE || id == N_IS_EXCLUSIVE { return truth((k == SPAN_TO) == (id == N_IS_INCLUSIVE)) }
+        }
+        if id == N_RANGE && n == 1 && l == WHOLE && x.int() != 0 { return m.den.span(STEPS, r.get64(0).to_i64(), r.get64(8).to_i64() + if k == SPAN_TO { 1 } else { 0 }, x.int()) }
+    } else if k == MOMENT { if id == N_ELAPSED && n == 0 { return real(m.seconds(m.now() - v.of.to_i64())) } } else if k == RITE {
+        let named = load(v.of + 16).of == C_NONE.to_u64()
+        if id == N_NAME && n == 0 { return load(v.of) }
+        if id == N_IS_ANONYMOUS && n == 0 { return truth(!named) }
+        if id == N_CURRY {
+            let old = v.count()
+            let of = m.den.carve(RITE, (old + n.to_u64()) * 16, (old + n.to_u64()) * 16)
+            copy_bytes(of, v.of, old * 16)
+            for i in 0..n.to_u64() { store(of + (old + i) * 16, share(args + i * 16)) }
+            return Val { tag: RITE, of }
+        }
+    }
+    m.wrong = W_CALL
+    nothing()
+}
+
+@overflow(wrap)
+pub fn Machine.native_text(mut m: Machine, id: u32, me: u64, v: Val, args: u64, x: Val, n: u32) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let t = v.text()
+    let l = x.kind()
+    let wordy_x = l == TEXT || l == RUNE
+    let from = m.ink.len
+    let r = nothing()
+    // What a changing function makes of the text.
+    let new = nothing()
+    let y = if n > 1 { load(args + 16) } else { nothing() }
+    if n == 0 {
+        if id == N_LEN { return whole(letters(v).to_i64()) }
+        if id == N_IS_EMPTY { return truth(t.len == 0) }
+        if id == N_BYTES { return whole(narrow_len(t).to_i64()) }
+        if id == N_CHARS || id == N_TO_CHARS {
+            let list = m.den.list(letters(v), 0)
+            let at: u64 = 0
+            for i in 0..list.count() { store(list.of + i * 16, rune(letter(t, mut at))) }
+            if list.count() > MOST_ITEMS { m.too_large("Size of array/BLOB too large") }
+            return list
+        }
+        if id == N_TO_UPPER || id == N_TO_LOWER { return m.cased(v, id == N_TO_UPPER) }
+        if id == N_MAKE_UPPER || id == N_MAKE_LOWER { new = m.cased(v, id == N_MAKE_UPPER) } else if id == N_TRIM {
+            let a: u64 = 0
+            let b = t.len
+            while a < b && blank(t.get16(a)) { a += 2 }
+            while b > a && blank(t.get16(b - 2)) { b -= 2 }
+            new = m.den.text(t.window(a, b - a))
+        } else if id == N_CLEAR { new = m.den.word("") } else if id == N_POP {
+            let all = letters(v)
+            if all == 0 { return nothing() }
+            let at = spot(v, all - 1)
+            new = m.den.text(t.window(0, at))
+            r = rune(letter(t, mut at))
+        } else if id == N_SPLIT {
+            store(m.sp, m.den.list(0, 8))
+            let at: u64 = 0
+            while at < t.len {
+                while at < t.len && blank(t.get16(at)) { at += 2 }
+                let a = at
+                while at < t.len && !blank(t.get16(at)) { at += 2 }
+                if at > a { m.den.push(m.sp, m.den.text(t.window(a, at - a))) }
+            }
+            if t.len == 0 { m.den.push(m.sp, v) }
+            return load(m.sp)
+        } else if id == N_PARSE_INT { return m.parse_whole(t, 10) } else if id == N_PARSE_FLOAT {
+            let f: f64 = 0.0
+            let a: u64 = 0
+            let b = t.len
+            while a < b && blank(t.get16(a)) { a += 2 }
+            while b > a && blank(t.get16(b - 2)) { b -= 2 }
+            if read_real(t.window(a, b - a), mut f) { return real(f) }
+            m.ink.write("Error parsing floating-point number '")
+            m.ink.append(t)
+            if a == b { m.ink.write("': cannot parse float from empty string") } else { m.ink.write("': invalid float literal") }
+            m.oops_ink(from)
+            return r
+        } else if id == N_PARSE_JSON { return m.read_json(t) } else if id == N_FN {
+            if t.len == 0 || !wordy(t.get16(0)) || (t.get16(0) >= 48 && t.get16(0) <= 57) {
+                m.ink.write("Function not found: ")
+                m.ink.append(t)
+                m.oops_ink(from)
+                return r
+            }
+            return m.rite_named(v, true)
+        } else {
+            m.wrong = W_CALL
+            return r
+        }
+        store(me, new)
+        return r
+    }
+    if id == N_CONTAINS && n == 1 && wordy_x { return truth(m.contains(v, x)) }
+    if (id == N_STARTS_WITH || id == N_ENDS_WITH) && n == 1 && wordy_x {
+        let w = m.word_of(x)
+        m.ink.len = from
+        if w.len > t.len { return truth(false) }
+        return truth(order_text(t.window(if id == N_STARTS_WITH { 0 } else { t.len - w.len }, w.len), w) == 0)
+    }
+    if id == N_INDEX_OF && wordy_x && (n == 1 || (n == 2 && y.kind() == WHOLE)) {
+        let all = letters(v)
+        let at: u64 = 0
+        if n == 2 {
+            if y.int() >= all.to_i64() { return whole(-1) }
+            at = if y.int() < 0 && (0 - y.int()).to_u64() > all { 0 } else { spot(v, index_in(all, y.int())) }
+        }
+        let i = seek_text(t, m.word_of(x), at)
+        m.ink.len = from
+        return whole(if i > t.len { -1 } else { letters(Val { tag: (v.tag & 0xFFFF_FFFF) | i << 32, of: v.of }).to_i64() })
+    }
+    if id == N_GET && n == 1 && l == WHOLE {
+        let all = letters(v)
+        let i = index_in(all, x.int())
+        if i >= all { return r }
+        let at = spot(v, i)
+        return rune(letter(t, mut at))
+    }
+    if (id == N_SUB_STRING || id == N_CROP || id == N_CHARS) && is_piece(args, n) {
+        let len: u64 = 0
+        let i = piece_of(args, n, letters(v), mut len)
+        let part = m.part_of(v, i, len)
+        if id == N_SUB_STRING { return part }
+        store(if id == N_CROP { me } else { m.sp }, part)
+        return if id == N_CROP { r } else { m.native_text(N_CHARS, m.sp, part, 0, r, 0) }
+    }
+    if id == N_SPLIT && n == 1 && l == WHOLE {
+        let all = letters(v)
+        let i = std.num.min(if x.int() < 0 && (0 - x.int()).to_u64() > all { 0 } else { index_in(all, x.int()) }, all)
+        store(m.sp, m.den.list(0, 2))
+        // An oddity of the original's.
+        if x.int() == 0 { i = all }
+        m.den.push(m.sp, m.part_of(v, 0, i))
+        m.den.push(m.sp, m.part_of(v, i, all - i))
+        return load(m.sp)
+    }
+    if (id == N_SPLIT || id == N_SPLIT_REV) && wordy_x && (n == 1 || (n == 2 && y.kind() == WHOLE)) {
+        let most: u64 = if n == 2 { std.num.max(y.int(), 1).to_u64() } else { std.u64.MAX }
+        store(m.sp, m.den.list(0, 8))
+        let w = m.word_of(x)
+        if id == N_SPLIT {
+            let at: u64 = 0
+            let k: u64 = 1
+            // Between all letters, and before the first and after the last.
+            let next: u64 = if w.len == 0 { 0 } else { seek_text(t, w, 0) }
+            while k < most && next <= t.len && m.wrong == 0 {
+                m.den.push(m.sp, m.den.text(t.window(at, next - at)))
+                at = next + w.len
+                if w.len == 0 {
+                    if at >= t.len {
+                        next = std.u64.MAX
+                    } else { let _ = letter(t, mut next) }
+                } else { next = seek_text(t, w, at) }
+                k += 1
+                if k > MOST_ITEMS { m.too_large("Size of array/BLOB too large") }
+            }
+            m.den.push(m.sp, m.den.text(t.window(at, t.len - at)))
+        } else {
+            let end = t.len
+            let k: u64 = 1
+            let at = t.len
+            while k < most && at >= w.len && w.len > 0 && m.wrong == 0 {
+                if order_text(t.window(at - w.len, w.len), w) == 0 {
+                    m.den.push(m.sp, m.den.text(t.window(at, end - at)))
+                    at -= w.len
+                    end = at
+                    k += 1
+                    if k > MOST_ITEMS { m.too_large("Size of array/BLOB too large") }
+                } else { at -= 2 }
+                if at == 0 { break }
+            }
+            m.den.push(m.sp, m.den.text(t.window(0, end)))
+        }
+        m.ink.len = from
+        return load(m.sp)
+    }
+    if (id == N_MIN || id == N_MAX) && n == 1 && l == TEXT { return if (order_text(t, x.text()) < 0) == (id == N_MIN) { v } else { x } }
+    if id == N_PARSE_INT && n == 1 && l == WHOLE {
+        if x.int() < 2 || x.int() > 36 {
+            m.ink.write("Invalid radix: '")
+            write_int(mut m.ink, x.int())
+            m.ink.ink(39)
+            m.oops_ink(from)
+            return r
+        }
+        return m.parse_whole(t, x.of)
+    }
+    if id == N_IS_DEF_FN && n == 1 && l == WHOLE {
+        let i: u64 = RITE_LEN
+        while i < m.tome.rites.len {
+            if m.tome.rites.get32(i + 4).to_u64() == x.of && m.tome.rites.get32(i + 16) == 0 && order_text(val_at(m.tome.pool, m.tome.rites.get32(i).to_u64() * 16).text(), t) == 0 { return truth(true) }
+            i += RITE_LEN
+        }
+        return truth(false)
+    }
+    // Those that change the text.
+    if id == N_APPEND && n == 1 { new = m.glue(v, x) } else if id == N_REMOVE && n == 1 && wordy_x {
+        let w = m.word_of(x)
+        new = m.replaced(v, w, marrow.Vein.over(0, 0))
+    } else if id == N_REPLACE && n == 2 && wordy_x && (y.kind() == TEXT || y.kind() == RUNE) {
+        let w = m.word_of(x)
+        new = m.replaced(v, w, m.word_of(y))
+    } else if id == N_TRUNCATE && n == 1 && l == WHOLE { new = m.part_of(v, 0, if x.int() <= 0 { 0 } else { std.num.min(x.of, letters(v)) }) } else if id == N_POP && n == 1 && l == WHOLE {
+        let all = letters(v)
+        let k = if x.int() <= 0 { 0 } else { std.num.min(x.of, all) }
+        r = m.part_of(v, all - k, k)
+        new = m.part_of(v, 0, all - k)
+    } else if id == N_PAD && n == 2 && l == WHOLE && (y.kind() == TEXT || y.kind() == RUNE) {
+        let all = letters(v)
+        let w = m.word_of(y)
+        new = v
+        if x.int() > all.to_i64() && w.len > 0 {
+            if x.of > MOST_TEXT / 2 {
+                m.too_large("Length of string too large")
+                return r
+            }
+            let start = m.ink.len
+            m.ink.append(t)
+            let at: u64 = 0
+            for _ in all..x.of {
+                put_letter(mut m.ink, letter(w, mut at))
+                if at >= w.len { at = 0 }
+            }
+            new = m.den.text(m.ink.window(start, m.ink.len - start))
+        }
+    } else if id == N_SET && n == 2 && l == WHOLE && y.kind() == RUNE {
+        let all = letters(v)
+        let i = index_in(all, x.int())
+        if i >= all { return r }
+        let a = spot(v, i)
+        let b = a
+        let _ = letter(t, mut b)
+        m.ink.append(t.window(0, a))
+        put_letter(mut m.ink, y.of.to_u32())
+        m.ink.append(t.window(b, t.len - b))
+        new = m.den.text(m.ink.window(from, m.ink.len - from))
+    } else {
+        m.wrong = W_CALL
+        return r
+    }
+    m.ink.len = from
+    if m.wrong == 0 { store(me, new) }
+    r
+}
+
+/// How long a text is in UTF-8.
+@overflow(wrap)
+pub fn narrow_len(t: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < t.len {
+        let c = t.get16(i)
+        n += if c < 0x80 { 1 } else if c < 0x800 { 2 } else if (c & 0xF800) == 0xD800 { 2 } else { 3 }
+        i += 2
+    }
+    n
+}
+
+@overflow(wrap)
+pub fn Machine.parse_whole(mut m: Machine, t: marrow.Vein, base: u64) -> Val needs { marrow.Win, std.Unsafe } {
+    let i: i64 = 0
+    let a: u64 = 0
+    let b = t.len
+    while a < b && blank(t.get16(a)) { a += 2 }
+    while b > a && blank(t.get16(b - 2)) { b -= 2 }
+    if read_int(t.window(a, b - a), base, mut i) { return whole(i) }
+    let from = m.ink.len
+    m.ink.write("Error parsing integer number '")
+    m.ink.append(t)
+    if a >= b { m.ink.write("': cannot parse integer from empty string") } else {
+        let digits = true
+        let k = if t.get16(a) == 45 || t.get16(a) == 43 { a + 2 } else { a }
+        if k == b { digits = false }
+        while k < b {
+            let c = t.get16(k).to_u64()
+            let d = if c >= 48 && c <= 57 { c - 48 } else if (c | 32) >= 97 && (c | 32) <= 122 { (c | 32) - 87 } else { 99 }
+            if d >= base { digits = false }
+            k += 2
+        }
+        if !digits { m.ink.write("': invalid digit found in string") } else if t.get16(a) == 45 { m.ink.write("': number too small to fit in target type") } else { m.ink.write("': number too large to fit in target type") }
+    }
+    m.oops_ink(from)
+    nothing()
+}
+
+@overflow(wrap)
+pub fn Machine.native_list(mut m: Machine, id: u32, me: u64, v: Val, args: u64, x: Val, n: u32) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let all = v.count()
+    let l = x.kind()
+    let r = nothing()
+    if n == 0 {
+        if id == N_LEN { return whole(all.to_i64()) }
+        if id == N_IS_EMPTY { return truth(all == 0) }
+        if id == N_POP || id == N_SHIFT {
+            if all == 0 { return r }
+            let i = if id == N_POP { all - 1 } else { 0 }
+            let last = share(v.of + i * 16)
+            m.den.cut(me, i, 1)
+            return last
+        }
+        if id == N_CLEAR {
+            store(me, m.den.list(0, 0))
+            return r
+        }
+        if id == N_REVERSE {
+            let w = m.den.thaw(me, 0)
+            for i in 0..all / 2 {
+                let a = val_at(w, i * 16)
+                put_val(w, i * 16, val_at(w, (all - 1 - i) * 16))
+                put_val(w, (all - 1 - i) * 16, a)
+            }
+            return r
+        }
+        if id == N_SORT || id == N_SORT_DESC || id == N_ORDER || id == N_ORDER_DESC {
+            let new = m.sort(v, 0, id == N_SORT_DESC || id == N_ORDER_DESC)
+            if m.wrong != 0 { return r }
+            if id < FIRST_CHANGER { return new }
+            store(me, new)
+            return r
+        }
+        if id == N_DEDUP { return m.dedup(me, 0) }
+    }
+    let y = if n > 1 { load(args + 16) } else { r }
+    let hole = m.sp + 64
+    if n == 1 {
+        if id == N_PUSH || id == N_APPEND {
+            if id == N_APPEND && l != LIST { m.wrong = W_CALL } else { m.change(me, S_PLUS, if id == N_PUSH { r } else { x }) }
+            // A list in a list is pushed as it is.
+            if id == N_PUSH && m.wrong == 0 { store(load(me).of + all * 16, share(args)) }
+            return r
+        }
+        if id == N_CONTAINS { return truth(m.contains(v, x)) }
+        if (id == N_GET || id == N_REMOVE) && l == WHOLE {
+            let i = index_in(all, x.int())
+            if i >= all { return r }
+            let it = share(v.of + i * 16)
+            if id == N_REMOVE { m.den.cut(me, i, 1) }
+            return it
+        }
+        if (id == N_TRUNCATE || id == N_CHOP) && l == WHOLE {
+            let keep = if x.int() < 0 { 0 } else { std.num.min(x.of, all) }
+            m.den.cut(me, if id == N_CHOP { 0 } else { keep }, all - keep)
+            return r
+        }
+        if id == N_SPLIT && l == WHOLE {
+            let i = if x.int() < 0 { if (0 - x.int()).to_u64() > all { 0 } else { all - (0 - x.int()).to_u64() } } else { std.num.min(x.of, all) }
+            let rest = m.den.slice(v, i, all - i)
+            m.den.cut(me, i, all - i)
+            return rest
+        }
+        if (id == N_SORT || id == N_SORT_BY || id == N_ORDER_BY) && l == RITE {
+            let new = m.sort(share(me), args, false)
+            if m.wrong != 0 { return r }
+            if id == N_ORDER_BY { return new }
+            store(me, new)
+            return r
+        }
+        if id == N_DEDUP && l == RITE { return m.dedup(me, args) }
+        if (id == N_REDUCE || id == N_REDUCE_REV) && l == RITE { return m.reduce(me, args, hole, r, id == N_REDUCE_REV) }
+    }
+    if id == N_INDEX_OF && (n == 1 || (n == 2 && y.kind() == WHOLE)) {
+        let i: u64 = 0
+        if n == 2 {
+            if y.int() >= all.to_i64() { return whole(-1) }
+            i = if y.int() < 0 && (0 - y.int()).to_u64() > all { 0 } else { index_in(all, y.int()) }
+        }
+        while i < all {
+            if l == RITE { if m.says(args, hole, share(load(me).of + i * 16), i) { return whole(i.to_i64()) } } else if alike(load(v.of + i * 16), x, 0) { return whole(i.to_i64()) }
+            if m.wrong != 0 { return r }
+            i += 1
+        }
+        return whole(-1)
+    }
+    if (id == N_FIND || id == N_FIND_MAP || id == N_SOME || id == N_ALL || id == N_MAP || id == N_FILTER || id == N_FOR_EACH) && l == RITE && (n == 1 || (n == 2 && y.kind() == WHOLE && (id == N_FIND || id == N_FIND_MAP))) {
+        let i: u64 = 0
+        if n == 2 { i = if y.int() < 0 && (0 - y.int()).to_u64() > all { 0 } else { index_in(all, y.int()) } }
+        // What it makes of them comes together on the pile.
+        let out = m.sp
+        store(out, if id == N_MAP { m.den.list(all, all) } else { m.den.list(0, 8) })
+        store(out + 16, r)
+        store(out + 32, r)
+        store(out + 48, r)
+        while i < load(me).count() {
+            let it = share(load(me).of + i * 16)
+            store(hole + 32, whole(i.to_i64()))
+            if !m.ring(args, hole, it, if id == N_FOR_EACH { STAYS } else { 0 }, 1, 1) { return r }
+            let yes = m.out.kind() == TRUTH && m.out.of != 0
+            if id == N_MAP { store(load(out).of + i * 16, m.out) } else if id == N_FILTER { if yes { m.den.push(out, share(load(me).of + i * 16)) } } else if id == N_FIND { if yes { return share(load(me).of + i * 16) } } else if id == N_FIND_MAP { if m.out.kind() != NOTHING { return m.out } } else if id == N_SOME { if yes { return truth(true) } } else if id == N_ALL { if !yes { return truth(false) } } else if m.this.kind() != PLACE { store(m.den.thaw(me, 0).base + i * 16, m.this) }
+            i += 1
+        }
+        if id == N_MAP || id == N_FILTER { return load(out) }
+        return if id == N_SOME { truth(false) } else if id == N_ALL { truth(true) } else { r }
+    }
+    if (id == N_REDUCE || id == N_REDUCE_REV) && n == 2 && l == RITE {
+        return m.reduce(me, args, hole, y, id == N_REDUCE_REV)
+    }
+    if id == N_ZIP && n == 2 && l == LIST && y.kind() == RITE {
+        let k = std.num.min(all, x.count())
+        let out = m.sp
+        store(out, m.den.list(k, k))
+        store(out + 16, r)
+        store(out + 32, r)
+        store(out + 48, r)
+        for i in 0..k {
+            store(hole + 32, share(load(me).of + i * 16))
+            store(hole + 48, share(load(args).of + i * 16))
+            store(hole + 64, whole(i.to_i64()))
+            if !m.ring(args + 16, hole, Val { tag: PLACE, of: 0 }, 0, 3, 1) { return r }
+            store(load(out).of + i * 16, m.out)
+        }
+        return load(out)
+    }
+    if (id == N_EXTRACT || id == N_DRAIN || id == N_RETAIN) && is_piece(args, n) {
+        let len: u64 = 0
+        let i = piece_of(args, n, all, mut len)
+        let part = m.den.slice(v, i, len)
+        if id == N_EXTRACT { return part }
+        if id == N_DRAIN {
+            m.den.cut(me, i, len)
+            return part
+        }
+        let rest = m.den.slice(v, 0, i)
+        store(m.sp, rest)
+        m.append(m.sp, m.den.slice(v, i + len, all - i - len))
+        store(me, part)
+        return load(m.sp)
+    }
+    if (id == N_DRAIN || id == N_RETAIN) && n == 1 && l == RITE {
+        // Those that the function says yes to, and the others.
+        let out = m.sp
+        store(out, m.den.list(0, 8))
+        store(out + 16, m.den.list(0, 8))
+        store(out + 32, r)
+        store(out + 48, r)
+        for i in 0..all {
+            let yes = m.says(args, hole, share(load(me).of + i * 16), i)
+            if m.wrong != 0 { return r }
+            m.den.push(if yes { out } else { out + 16 }, share(load(me).of + i * 16))
+        }
+        store(me, load(if id == N_DRAIN { out + 16 } else { out }))
+        return load(if id == N_DRAIN { out } else { out + 16 })
+    }
+    if n == 2 && l == WHOLE && (id == N_INSERT || id == N_SET) {
+        let i = if x.int() < 0 && (0 - x.int()).to_u64() > all { 0 } else { index_in(all, x.int()) }
+        if id == N_SET {
+            if i < all && !(x.int() < 0 && (0 - x.int()).to_u64() > all) { store(m.den.thaw(me, 0).base + i * 16, share(args + 16)) }
+            return r
+        }
+        if all >= MOST_ITEMS { m.too_large("Size of array/BLOB too large") } else { store(m.den.part(me, std.num.min(i, all), 1), share(args + 16)) }
+        return r
+    }
+    if n == 2 && l == WHOLE && id == N_PAD {
+        if x.int() > MOST_ITEMS.to_i64() { m.too_large("Size of array/BLOB too large") } else if x.int() > all.to_i64() {
+            let at = m.den.part(me, all, x.of - all)
+            for i in 0..x.of - all { store(at + i * 16, share(args + 16)) }
+        }
+        return r
+    }
+    if id == N_SPLICE && ((n == 2 && y.kind() == LIST && l != WHOLE && is_piece(args, 1)) || (n == 3 && load(args + 32).kind() == LIST && is_piece(args, 2))) {
+        let len: u64 = 0
+        let i = piece_of(args, n - 1, all, mut len)
+        let new = load(args + (n - 1).to_u64() * 16)
+        if all - len + new.count() > MOST_ITEMS {
+            m.too_large("Size of array/BLOB too large")
+            return r
+        }
+        let copy = m.den.slice(new, 0, new.count())
+        if len > 0 { m.den.cut(me, i, len) }
+        copy_bytes(m.den.part(me, i, copy.count()), copy.of, copy.count() * 16)
+        return r
+    }
+    m.wrong = W_CALL
+    r
+}
+
+@overflow(wrap)
+pub fn Machine.reduce(mut m: Machine, me: u64, f: u64, hole: u64, start: Val, back: bool) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let sum = start
+    let n = load(me).count()
+    for i in 0..4 { store(hole - 64 + i * 16, nothing()) }
+    for i in 0..n {
+        let k = if back { n - 1 - i } else { i }
+        store(hole + 32, sum)
+        store(hole + 48, whole(k.to_i64()))
+        if !m.ring(f, hole, share(load(me).of + k * 16), 1, 2, 1) { return nothing() }
+        sum = m.out
+    }
+    sum
+}
+
+/// Leaves out what is like the thing before it.
+@overflow(wrap)
+pub fn Machine.dedup(mut m: Machine, me: u64, f: u64) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let out = m.sp
+    store(out, m.den.list(0, 8))
+    let hole = out + 16
+    for i in 0..load(me).count() {
+        let same = false
+        if i > 0 {
+            let last = share(load(out).of + (load(out).count() - 1) * 16)
+            let it = share(load(me).of + i * 16)
+            if f == 0 { same = alike(last, it, 0) } else {
+                store(hole, Val { tag: PLACE, of: 0 })
+                store(hole + 16, nothing())
+                store(hole + 32, it)
+                store(hole + 48, last)
+                if !m.summon(f, hole, 2) { return nothing() }
+                same = m.out.kind() == TRUTH && m.out.of != 0
+            }
+        }
+        if !same { m.den.push(out, share(load(me).of + i * 16)) }
+    }
+    store(me, load(out))
+    nothing()
+}
+
+@overflow(wrap)
+pub fn Machine.native_chart(mut m: Machine, id: u32, me: u64, v: Val, args: u64, x: Val, n: u32) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let l = x.kind()
+    let all = v.room().len / 32
+    let r = nothing()
+    if n == 0 {
+        if id == N_LEN { return whole(all.to_i64()) }
+        if id == N_IS_EMPTY { return truth(all == 0) }
+        if id == N_CLEAR {
+            store(me, m.den.chart())
+            return r
+        }
+        if id == N_KEYS || id == N_VALUES {
+            let list = m.den.list(all, all)
+            for i in 0..all { store(list.of + i * 16, share(v.of + i * 32 + if id == N_KEYS { 0 } else { 16 })) }
+            return list
+        }
+        if id == N_TO_JSON {
+            let from = m.ink.len
+            write_json(mut m.ink, v, 0)
+            if m.ink.len - from > MOST_TEXT { m.too_large("Length of string too large") } else { r = m.den.text(m.ink.window(from, m.ink.len - from)) }
+            m.ink.len = from
+            return r
+        }
+    } else if n == 1 && l == TEXT {
+        let at = find(v, x.text())
+        if id == N_CONTAINS { return truth(at != 0) }
+        if id == N_GET || id == N_REMOVE {
+            if at == 0 { return r }
+            r = share(at)
+            if id == N_REMOVE {
+                let i = at - 16 - v.of
+                let w = m.den.thaw(me, 0)
+                copy_bytes(w.base + i, w.base + i + 32, w.len - i - 32)
+                set_used(w, w.len - 32)
+            }
+            return r
+        }
+    } else if n == 1 && l == CHART {
+        if id == N_MIXIN || id == N_FILL_WITH {
+            m.mix_in(me, x, id == N_MIXIN)
+            return r
+        }
+    } else if n == 1 && l == RITE && (id == N_MAP || id == N_FILTER || id == N_DRAIN || id == N_RETAIN) {
+        // Those that the function says yes to, and the others.
+        let out = m.sp
+        store(out, m.den.chart())
+        store(out + 16, m.den.chart())
+        let hole = out + 32
+        let i: u64 = 0
+        while i < load(me).room().len {
+            let at = load(me).of + i
+            store(hole + 32, load(at))
+            // `this` is the value, and the function may want it after the key.
+            if !m.ring(args, hole, share(at + 16), 1, 1, 0) { return r }
+            at = load(me).of + i
+            if id == N_MAP { m.den.set(out, load(at), m.out) } else { m.den.set(if m.out.kind() == TRUTH && m.out.of != 0 { out } else { out + 16 }, load(at), share(at + 16)) }
+            i += 32
+        }
+        if id == N_MAP || id == N_FILTER { return load(out) }
+        store(me, load(if id == N_DRAIN { out + 16 } else { out }))
+        return load(if id == N_DRAIN { out } else { out + 16 })
+    } else if n == 2 && id == N_SET && l == TEXT {
+        if all >= MOST_ITEMS { m.too_large("Size of object map too large") } else { m.den.set(me, x, share(args + 16)) }
+        return r
+    }
+    m.wrong = W_CALL
+    r
+}
+
+@overflow(wrap)
+pub fn Machine.native_number(mut m: Machine, id: u32, me: u64, v: Val, args: u64, x: Val, n: u32) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let k = v.kind()
+    let l = x.kind()
+    let f = v.float()
+    let i = v.int()
+    let int = k == WHOLE
+    let r = nothing()
+    if n == 0 {
+        if id >= N_SEC && id <= N_HOURS {
+            let by: i64 = if id <= N_SECS { 1 } else if id <= N_MINS { 60 } else { 3600 }
+            return if int { whole(i * by) } else { real(f * by.to_f64()) }
+        }
+        if id == N_TO_FLOAT || id == N_PARSE_FLOAT { return real(f) }
+        if id == N_TO_INT || id == N_PARSE_INT {
+            if int { return v }
+            if id == N_TO_INT {
+                if f < 9223372036854775807.0 && f > -9223372036854775808.0 { return whole(f.to_i64()) }
+                let from = m.ink.len
+                m.ink.write("Integer overflow: to_int(")
+                write_real(mut m.ink, f, true)
+                m.ink.ink(41)
+                m.oops_ink(from)
+                return r
+            }
+        }
+        if id == N_SLEEP {
+            m.oops("sleep is disabled")
+            return r
+        }
+        if id == N_IS_ZERO { return truth(if int { i == 0 } else { f == 0.0 }) }
+        if id == N_ABS {
+            if !int { return real(std.f64.abs(f)) }
+            if i == std.i64.MIN { m.oops("Negation overflow: --9223372036854775808") }
+            return whole(if i < 0 { 0 - i } else { i })
+        }
+        if id == N_SIGN { return whole(if int { if i > 0 { 1 } else if i < 0 { -1 } else { 0 } } else if f == 0.0 { 0 } else if std.f64.is_nan(f) { 0 } else if f > 0.0 { 1 } else { -1 }) }
+        if int {
+            if id == N_IS_ODD { return truth((i & 1) != 0) }
+            if id == N_IS_EVEN { return truth((i & 1) == 0) }
+            if id == N_TO_HEX || id == N_TO_OCTAL || id == N_TO_BINARY {
+                let by: u64 = if id == N_TO_HEX { 4 } else if id == N_TO_OCTAL { 3 } else { 1 }
+                let from = m.ink.len
+                let digits: u64 = 1
+                while digits * by < 64 && v.of >> (digits * by) != 0 { digits += 1 }
+                while digits > 0 {
+                    digits -= 1
+                    m.ink.ink(hex(((v.of >> (digits * by)) & ((1u64 << by) - 1)).to_u16()))
+                }
+                r = m.den.text(m.ink.window(from, m.ink.len - from))
+                m.ink.len = from
+                return r
+            }
+            if id == N_BITS {
+                let list = m.den.list(64, 64)
+                for b in 0..64u64 { store(list.of + b * 16, truth(((v.of >> b) & 1) != 0)) }
+                return list
+            }
+        } else {
+            if id == N_FLOOR { return real(std.f64.floor(f)) }
+            if id == N_CEILING { return real(0.0 - std.f64.floor(0.0 - f)) }
+            if id == N_ROUND { return real(std.f64.round(f)) }
+            if id == N_INT { return real(std.f64.trunc(f)) }
+            if id == N_FRACTION { return real(f - std.f64.trunc(f)) }
+            if id == N_IS_NAN { return truth(std.f64.is_nan(f)) }
+            if id == N_IS_FINITE { return truth(std.f64.is_finite(f)) }
+            if id == N_IS_INFINITE { return truth(!std.f64.is_finite(f) && !std.f64.is_nan(f)) }
+            if id == N_SIN { return real(std.f64.sin(f)) }
+            if id == N_COS { return real(std.f64.cos(f)) }
+            if id == N_TAN { return real(std.f64.tan(f)) }
+            if id == N_SINH { return real(std.f64.sinh(f)) }
+            if id == N_COSH { return real(std.f64.cosh(f)) }
+            if id == N_TANH { return real(std.f64.tanh(f)) }
+            if id == N_ASIN { return real(std.f64.asin(f)) }
+            if id == N_ACOS { return real(std.f64.acos(f)) }
+            if id == N_ATAN { return real(std.f64.atan(f)) }
+            if id == N_ASINH { let y = std.f64.abs(f)
+                let z = 1.0 / y
+                let r = Runes.log_one(y + y / (std.f64.hypot(1.0, z) + z))
+                return real(if f < 0.0 { flip(r) } else { r }) }
+            if id == N_ACOSH { return real(std.f64.ln(f + std.f64.sqrt(f - 1.0) * std.f64.sqrt(f + 1.0))) }
+            if id == N_ATANH { return real(0.5 * Runes.log_one(2.0 * f / (1.0 - f))) }
+            if id == N_SQRT { return real(std.f64.sqrt(f)) }
+            if id == N_EXP { return real(std.f64.exp(f)) }
+            if id == N_LN { return real(std.f64.ln(f)) }
+            if id == N_LOG { return real(std.f64.log10(f)) }
+            if id == N_TO_DEGREES { return real(f * 57.29577951308232) }
+            if id == N_TO_RADIANS { return real(f * 0.017453292519943295) }
+        }
+    } else if n == 1 && (l == WHOLE || l == REAL) {
+        if id == N_MIN || id == N_MAX {
+            if int && l == WHOLE { return if (i < x.int()) == (id == N_MIN) { v } else { x } }
+            return real(if id == N_MIN { std.f64.min(f, x.float()) } else { std.f64.max(f, x.float()) })
+        }
+        if (id == N_HYPOT || id == N_ATAN || id == N_LOG) && (int || l != REAL) {
+            m.wrong = W_CALL
+            return r
+        }
+        if id == N_HYPOT { return real(std.f64.hypot(f, x.float())) }
+        if id == N_ATAN { return real(std.f64.atan2(f, x.float())) }
+        if id == N_LOG { return real(std.f64.ln(f) / std.f64.ln(x.float())) }
+        if id == N_RANGE && int && l == WHOLE { return m.den.span(STEPS, i, x.int(), 1) }
+        if id == N_GET_BIT && int && l == WHOLE {
+            let b = index_in(64, x.int())
+            if b < 64 { return truth(((v.of >> b) & 1) != 0) }
+            m.bit_out(x.int())
+            return r
+        }
+    } else if n == 2 && id == N_RANGE && int && l == WHOLE && load(args + 16).kind() == WHOLE {
+        let step = load(args + 16).int()
+        if step == 0 {
+            m.oops("In call to function 'range': step value cannot be zero")
+            return r
+        }
+        return m.den.span(STEPS, i, x.int(), step)
+    } else if n == 2 && id == N_SET_BIT && int && l == WHOLE && load(args + 16).kind() == TRUTH {
+        let b = index_in(64, x.int())
+        if b < 64 {
+            let bit = 1u64 << b
+            store(me, whole((if load(args + 16).of != 0 { v.of | bit } else { v.of & (bit ^ 0xFFFF_FFFF_FFFF_FFFF) }).to_i64()))
+        } else { m.bit_out(x.int()) }
+        return r
+    }
+    let more: u32 = if id == N_SET_BITS { 1 } else { 0 }
+    if (id == N_GET_BITS || id == N_SET_BITS) && int && n > more && is_piece(args, n - more) && (n - more == 2 || l != WHOLE) {
+        let len: u64 = 0
+        let from = piece_of(args, n - more, 64, mut len)
+        let mask = if len >= 64 { 0xFFFF_FFFF_FFFF_FFFFu64 } else { (1u64 << len) - 1 }
+        if id == N_GET_BITS { return whole(if len == 0 { 0 } else { ((v.of >> from) & mask).to_i64() }) }
+        let y = load(args + (n - 1).to_u64() * 16)
+        if len > 0 && y.kind() == WHOLE { store(me, whole(((v.of & ((mask << from) ^ 0xFFFF_FFFF_FFFF_FFFF)) | ((y.of & mask) << from)).to_i64())) }
+        return r
+    }
+    m.wrong = W_CALL
+    r
+}
+
+@overflow(wrap)
+pub fn Machine.bit_out(mut m: Machine, i: i64) needs { marrow.Win, std.Unsafe } {
+    let from = m.ink.len
+    m.ink.write("Bit-field index ")
+    write_int(mut m.ink, i)
+    m.ink.write(" out of bounds: only 64 bits in bit-field")
+    m.oops_ink(from)
+}

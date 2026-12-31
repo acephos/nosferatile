@@ -1,0 +1,3762 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what
+# WinRust has no translation for was translated by a machine and nobody has checked it yet.
+
+registry entry/registry entries
+  ru запись/записи/записей
+  ja エントリ
+  pt entrada/entradas
+  zh 个注册表项
+  cs položka registru/položky registru/položek registru
+  es entrada del registro/entradas del registro
+  de Registrierungseintrag/Registrierungseinträge
+  fr entrée du registre/entrées du registre
+  tr kayıt defteri girdisi
+  tw 個登錄檔項目
+  ko 개 레지스트리 항목
+  uk запис/записи/записів
+  ar إدخال واحد في السجل/إدخالان في السجل/إدخالات في السجل/إدخالًا في السجل/إدخال في السجل
+  pl wpis rejestru/wpisy rejestru/wpisów rejestru
+
+file/files
+  ru файл/файла/файлов
+  ja ファイル
+  pt arquivo/arquivos
+  zh 个文件
+  cs soubor/soubory/souborů
+  es archivo/archivos
+  de Datei/Dateien
+  fr fichier/fichiers
+  tr dosya
+  tw 個檔案
+  ko 개 파일
+  uk файл/файли/файлів
+  ar ملف واحد/ملفان/ملفات/ملفًا/ملف
+  pl plik/pliki/plików
+
+Delete forever?
+  ru Удалить навсегда?
+  ja 完全に削除しますか?
+  pt Excluir para sempre?
+  zh 永久删除？
+  cs Odstranit navždy?
+  es ¿Eliminar para siempre?
+  de Endgültig löschen?
+  fr Supprimer définitivement ?
+  tr Kalıcı olarak silinsin mi?
+  tw 永久刪除？
+  ko 영구적으로 삭제할까요?
+  uk Видалити назавжди?
+  ar الحذف نهائيًا؟
+  pl Usunąć na zawsze?
+
+No registry entries point to it.
+  ru В реестре нет записей, указывающих на него.
+  ja これを指すレジストリ エントリはありません。
+  pt Nenhuma entrada do registro aponta para ele.
+  zh 没有指向它的注册表项。
+  cs Žádné položky registru na to neodkazují.
+  es Ninguna entrada del registro apunta a él.
+  de Keine Registrierungseinträge verweisen darauf.
+  fr Aucune entrée du registre ne pointe vers cet élément.
+  tr Buna işaret eden kayıt defteri girdisi yok.
+  tw 沒有指向它的登錄項目。
+  ko 이 항목을 가리키는 레지스트리 항목이 없습니다.
+  uk У реєстрі немає записів, які вказують на нього.
+  ar لا توجد إدخالات سجل تشير إليه.
+  pl Żadne wpisy rejestru na to nie wskazują.
+
+{0} point to it and will be removed:
+  ru {0} указывают на него и будут удалены:
+  ja {0} がこれを指しており、削除されます:
+  pt {0} apontam para ele e serão removidas:
+  zh {0} 指向它，将被删除：
+  cs Odkazuje na to a bude odstraněno: {0}
+  es {0} apuntan a él y se eliminarán:
+  de {0} verweisen darauf und werden entfernt:
+  fr {0} y font référence et seront supprimées :
+  tr {0} buna işaret ediyor ve kaldırılacak:
+  tw {0}指向它，將會被移除：
+  ko {0}이 이 항목을 가리키며 삭제됩니다:
+  uk {0} вказують на нього та будуть видалені:
+  ar يشير {0} إليه وسيتم إزالته:
+  pl Wskazują na to i zostaną usunięte: {0}
+
++ {0} more
+  ru + ещё {0}
+  ja ほか {0} 件
+  pt + {0} mais
+  zh 另有 {0} 项
+  cs + další: {0}
+  es + {0} más
+  de + {0} weitere
+  fr + {0} de plus
+  tr + {0} tane daha
+  tw 另有 {0} 項
+  ko 외 {0}개
+  uk + ще {0}
+  ar + {0} أخرى
+  pl + jeszcze {0}
+
+Files skip the Recycle Bin and cannot be restored.
+  ru Файлы минуют корзину, восстановить их будет нельзя.
+  ja ファイルはごみ箱を経由せず、復元できません。
+  pt Os arquivos não vão para a Lixeira e não podem ser restaurados.
+  zh 文件不会进入回收站，且无法恢复。
+  cs Soubory se nepřesouvají do koše a nelze je obnovit.
+  es Los archivos no pasan por la Papelera y no se pueden restaurar.
+  de Dateien umgehen den Papierkorb und können nicht wiederhergestellt werden.
+  fr Les fichiers ne passent pas par la Corbeille et ne peuvent pas être restaurés.
+  tr Dosyalar Geri Dönüşüm Kutusu'na uğramaz; geri getirilemez.
+  tw 檔案將略過資源回收筒且無法還原。
+  ko 파일은 휴지통을 거치지 않으며 복원할 수 없습니다.
+  uk Файли оминають Кошик, відновити їх буде неможливо.
+  ar تتجاوز الملفات سلة المحذوفات ولا يمكن استعادتها.
+  pl Pliki omijają Kosz i nie można ich przywrócić.
+
+Files skip the Recycle Bin. Registry entries are saved to a .reg backup first.
+  ru Файлы минуют корзину. Записи реестра сначала сохраняются в резервную копию .reg.
+  ja ファイルはごみ箱を経由しません。レジストリ エントリは先に .reg バックアップへ保存されます。
+  pt Os arquivos não vão para a Lixeira. As entradas do registro são salvas antes em um backup .reg.
+  zh 文件不会进入回收站。注册表项会先保存为 .reg 备份。
+  cs Soubory se nepřesouvají do koše. Položky registru se nejprve uloží do zálohy .reg.
+  es Los archivos no pasan por la Papelera. Antes, las entradas del registro se guardan en una copia .reg.
+  de Dateien umgehen den Papierkorb. Registrierungseinträge werden zuvor in einer .reg-Sicherung gespeichert.
+  fr Les fichiers ne passent pas par la Corbeille. Les entrées du registre sont d’abord enregistrées dans une sauvegarde .reg.
+  tr Dosyalar Geri Dönüşüm Kutusu'na uğramaz. Önce kayıt defteri girdileri .reg dosyasına yedeklenir.
+  tw 檔案將略過資源回收筒。登錄項目會先儲存為 .reg 備份。
+  ko 파일은 휴지통을 거치지 않습니다. 레지스트리 항목은 먼저 .reg 백업에 저장됩니다.
+  uk Файли оминають Кошик. Записи реєстру спочатку зберігаються до резервної копії .reg.
+  ar تتجاوز الملفات سلة المحذوفات. تُحفظ إدخالات السجل أولًا في نسخة احتياطية .reg.
+  pl Pliki omijają Kosz. Wpisy rejestru są najpierw zapisywane w kopii zapasowej .reg.
+
+Some files are still there
+  ru Часть файлов осталась
+  ja 一部のファイルが残っています
+  pt Alguns arquivos ainda estão lá
+  zh 仍有部分文件未删除
+  cs Některé soubory zůstaly
+  es Algunos archivos siguen ahí
+  de Einige Dateien sind noch vorhanden
+  fr Certains fichiers sont toujours présents
+  tr Bazı dosyalar hâlâ duruyor
+  tw 仍有部分檔案存在
+  ko 일부 파일이 남아 있습니다
+  uk Частина файлів залишилася
+  ar ما زالت بعض الملفات موجودة
+  pl Niektóre pliki nadal istnieją
+
+item/items
+  ru элемент/элемента/элементов
+  ja 項目
+  pt item/itens
+  zh 个项目
+  cs položka/položky/položek
+  es elemento/elementos
+  de Element/Elemente
+  fr élément/éléments
+  tr öğe
+  tw 個項目
+  ko 개 항목
+  uk елемент/елементи/елементів
+  ar عنصر واحد/عنصران/عناصر/عنصرًا/عنصر
+  pl element/elementy/elementów
+
+{0} could not be removed (in use or access denied):
+  ru {0} не удалось удалить (используется или нет доступа):
+  ja {0} を削除できませんでした（使用中またはアクセス拒否）:
+  pt {0} não puderam ser removidos (em uso ou acesso negado):
+  zh {0} 无法删除（正在使用或拒绝访问）：
+  cs Nelze odstranit (používá se nebo byl odepřen přístup): {0}
+  es No se pudieron quitar {0} (en uso o acceso denegado):
+  de Nicht entfernbar: {0} (in Verwendung oder Zugriff verweigert):
+  fr {0} n’a pas pu être supprimé (utilisé ou accès refusé) :
+  tr {0} kaldırılamadı (kullanımda veya erişim reddedildi):
+  tw 無法移除 {0}（使用中或存取被拒）：
+  ko {0}을 삭제할 수 없습니다(사용 중이거나 액세스 거부됨):
+  uk {0} не вдалося видалити (використовується або немає доступу):
+  ar بقي {0} دون إزالة (قيد الاستخدام أو رُفض الوصول):
+  pl Nie udało się usunąć: {0} (w użyciu lub odmowa dostępu):
+
+... and {0} more
+  ru … и ещё {0}
+  ja …ほか {0} 件
+  pt ... e mais {0}
+  zh ……另有 {0} 项
+  cs … a další: {0}
+  es ... y {0} más
+  de … und {0} weitere
+  fr … et {0} de plus
+  tr ... ve {0} tane daha
+  tw ……另有 {0} 項
+  ko … 외 {0}개
+  uk … і ще {0}
+  ar ... و{0} أخرى
+  pl ... i jeszcze {0}
+
+The registry was not touched. Close the program using them and try again.
+  ru Реестр не тронут. Закройте использующую их программу и попробуйте снова.
+  ja レジストリは変更していません。使用中のプログラムを閉じて、もう一度お試しください。
+  pt O registro não foi alterado. Feche o programa que os usa e tente de novo.
+  zh 未改动注册表。请关闭正在使用它们的程序后重试。
+  cs Registr nebyl změněn. Zavřete program, který je používá, a zkuste to znovu.
+  es No se tocó el registro. Cierra el programa que los usa y vuelve a intentarlo.
+  de Die Registrierung wurde nicht verändert. Schließen Sie das Programm, das sie verwendet, und versuchen Sie es erneut.
+  fr Le registre n’a pas été modifié. Fermez le programme qui les utilise, puis réessayez.
+  tr Kayıt defterine dokunulmadı. Bunları kullanan programı kapatıp tekrar deneyin.
+  tw 登錄檔未被更動。請關閉正在使用它們的程式後再試一次。
+  ko 레지스트리는 변경되지 않았습니다. 사용 중인 프로그램을 닫고 다시 시도하세요.
+  uk Реєстр не змінено. Закрийте програму, що їх використовує, і спробуйте знову.
+  ar لم يُمس السجل. أغلق البرنامج الذي يستخدمها وحاول مرة أخرى.
+  pl Rejestr pozostał nienaruszony. Zamknij program, który ich używa, i spróbuj ponownie.
+
+{0} removed ({1})
+  ru {0} удалено ({1})
+  ja {0} 削除しました ({1})
+  pt {0} removidos ({1})
+  zh 已删除 {0}（{1}）
+  cs Odstraněno: {0} ({1})
+  es Eliminación completa: {0} ({1})
+  de {0} entfernt ({1})
+  fr {0} supprimé ({1})
+  tr {0} kaldırıldı ({1})
+  tw 已移除 {0}（{1}）
+  ko {0} 삭제됨({1})
+  uk {0} видалено ({1})
+  ar أُزيل {0} ({1})
+  pl Usunięto: {0} ({1})
+
+Registry left as is: the backup could not be written ({0}).
+  ru Реестр не тронут: не удалось записать копию ({0}).
+  ja レジストリはそのままです: バックアップを書き込めませんでした ({0}).
+  pt Registro mantido: não foi possível gravar o backup ({0}).
+  zh 注册表未改动：备份写入失败（{0}）。
+  cs Registr zůstal beze změny: zálohu nelze zapsat ({0}).
+  es El registro se dejó como estaba: no se pudo escribir la copia de seguridad ({0}).
+  de Registrierung unverändert: Die Sicherung konnte nicht geschrieben werden ({0}).
+  fr Registre inchangé : impossible d’écrire la sauvegarde ({0}).
+  tr Kayıt defteri olduğu gibi bırakıldı: yedek yazılamadı ({0}).
+  tw 登錄檔未更動：無法寫入備份（{0}）。
+  ko 레지스트리를 그대로 두었습니다. 백업을 쓸 수 없습니다({0}).
+  uk Реєстр не змінено: не вдалося записати копію ({0}).
+  ar تُرك السجل كما هو: تعذرت كتابة النسخة الاحتياطية ({0}).
+  pl Rejestr pozostawiono bez zmian: nie udało się zapisać kopii zapasowej ({0}).
+
+No registry entries pointed to it.
+  ru В реестре нет записей, указывающих на него.
+  ja これを指すレジストリ エントリはありません。
+  pt Nenhuma entrada do registro apontava para ele.
+  zh 没有指向它的注册表项。
+  cs Žádné položky registru na to neodkazovaly.
+  es Ninguna entrada del registro apuntaba a él.
+  de Keine Registrierungseinträge verwiesen darauf.
+  fr Aucune entrée du registre ne pointait vers cet élément.
+  tr Buna işaret eden kayıt defteri girdisi yok.
+  tw 沒有指向它的登錄項目。
+  ko 이 항목을 가리키는 레지스트리 항목이 없었습니다.
+  uk У реєстрі не було записів, які вказували на нього.
+  ar لم تكن هناك إدخالات سجل تشير إليه.
+  pl Żadne wpisy rejestru na to nie wskazywały.
+
+{0} removed
+  ru Удалено: {0}
+  ja {0} 削除
+  pt {0} removidas
+  zh 已删除 {0}
+  cs Odstraněno: {0}
+  es Eliminación completa: {0}
+  de {0} entfernt
+  fr {0} supprimé
+  tr {0} kaldırıldı
+  tw 已移除 {0}
+  ko {0} 삭제됨
+  uk Видалено: {0}
+  ar أُزيل {0}
+  pl Usunięto: {0}
+
+{0} need administrator rights and were left in place
+  ru {0} требуют прав администратора и оставлены как есть
+  ja {0} は管理者権限が必要なため残しました
+  pt {0} exigem direitos de administrador e foram mantidas
+  zh {0} 需要管理员权限，已保留
+  cs Vyžaduje práva správce a zůstalo na místě: {0}
+  es {0} necesitan permisos de administrador y se dejaron en su lugar
+  de Für {0} sind Administratorrechte erforderlich, sie blieben unverändert
+  fr {0} nécessitent des droits administrateur et n’ont pas été supprimés
+  tr {0} için yönetici izni gerekiyor; oldukları yerde bırakıldılar
+  tw {0} 需要系統管理員權限，已保留於原處
+  ko {0}은 관리자 권한이 필요하여 그대로 두었습니다
+  uk {0} потребують прав адміністратора і залишені без змін
+  ar يحتاج {0} إلى حقوق المسؤول وتُرك في مكانه
+  pl Wymagają uprawnień administratora i pozostały na miejscu: {0}
+
+Deleted
+  ru Удалено
+  ja 削除しました
+  pt Excluído
+  zh 已删除
+  cs Odstraněno
+  es Eliminado
+  de Gelöscht
+  fr Supprimé
+  tr Silindi
+  tw 已刪除
+  ko 삭제됨
+  uk Видалено
+  ar تم الحذف
+  pl Usunięto
+
+Deleted, registry kept
+  ru Удалено, реестр сохранён
+  ja 削除しました（レジストリは保持）
+  pt Excluído, registro mantido
+  zh 已删除，注册表保留
+  cs Odstraněno, registr zachován
+  es Eliminado; registro conservado
+  de Gelöscht, Registrierung beibehalten
+  fr Supprimé, registre conservé
+  tr Silindi, kayıt defteri korundu
+  tw 已刪除，保留登錄檔
+  ko 삭제됨, 레지스트리는 유지됨
+  uk Видалено, реєстр збережено
+  ar حُذف، واحتُفظ بالسجل
+  pl Usunięto, rejestr zachowano
+
+Backup (double-click to restore): {0}
+  ru Копия (двойной щелчок — восстановить): {0}
+  ja バックアップ（ダブルクリックで復元）: {0}
+  pt Backup (clique duplo para restaurar): {0}
+  zh 备份（双击可还原）：{0}
+  cs Záloha (dvojitým kliknutím obnovíte): {0}
+  es Copia de seguridad (doble clic para restaurar): {0}
+  de Sicherung (Doppelklick zum Wiederherstellen): {0}
+  fr Sauvegarde (double-cliquez pour restaurer) : {0}
+  tr Yedek (geri yüklemek için çift tıklayın): {0}
+  tw 備份（按兩下即可還原）：{0}
+  ko 백업(두 번 클릭하면 복원): {0}
+  uk Копія (подвійне клацання — відновити): {0}
+  ar النسخة الاحتياطية (انقر نقرًا مزدوجًا للاستعادة): {0}
+  pl Kopia zapasowa (kliknij dwukrotnie, aby przywrócić): {0}
+
+Checking what will be removed…
+  ru Проверяю, что будет удалено…
+  ja 削除される内容を確認しています…
+  pt Verificando o que será removido…
+  zh 正在检查要删除的内容…
+  cs Zjišťuje se, co bude odstraněno…
+  es Comprobando qué se eliminará…
+  de Es wird geprüft, was entfernt wird …
+  fr Vérification des éléments à supprimer…
+  tr Nelerin kaldırılacağı kontrol ediliyor…
+  tw 正在檢查將移除的項目…
+  ko 삭제될 항목을 확인하는 중…
+  uk Перевіряю, що буде видалено…
+  ar جارٍ التحقق مما سيتم إزالته…
+  pl Sprawdzanie, co zostanie usunięte…
+
+Counting files and searching the registry. Nothing is deleted yet.
+  ru Считаю файлы и ищу записи в реестре. Пока ничего не удалено.
+  ja ファイルを数え、レジストリを検索しています。まだ何も削除していません。
+  pt Contando arquivos e procurando no registro. Nada foi excluído ainda.
+  zh 正在统计文件并搜索注册表，尚未删除任何内容。
+  cs Počítají se soubory a prohledává se registr. Zatím se nic neodstraňuje.
+  es Contando archivos y buscando en el registro. Todavía no se elimina nada.
+  de Dateien werden gezählt und die Registrierung wird durchsucht. Noch wird nichts gelöscht.
+  fr Comptage des fichiers et recherche dans le registre. Rien n’a encore été supprimé.
+  tr Dosyalar sayılıyor, kayıt defteri aranıyor. Henüz hiçbir şey silinmedi.
+  tw 正在統計檔案並搜尋登錄檔，尚未刪除任何項目。
+  ko 파일을 세고 레지스트리를 검색하는 중입니다. 아직 아무것도 삭제되지 않았습니다.
+  uk Рахую файли та шукаю записи в реєстрі. Поки нічого не видалено.
+  ar جارٍ عدّ الملفات والبحث في السجل. لم يُحذف شيء بعد.
+  pl Liczenie plików i przeszukiwanie rejestru. Nic jeszcze nie usunięto.
+
+Deleting…
+  ru Удаляю…
+  ja 削除しています…
+  pt Excluindo…
+  zh 正在删除…
+  cs Odstraňuje se…
+  es Eliminando…
+  de Wird gelöscht …
+  fr Suppression…
+  tr Siliniyor…
+  tw 正在刪除…
+  ko 삭제하는 중…
+  uk Видаляю…
+  ar جارٍ الحذف…
+  pl Usuwanie…
+
+Esc hides this card; the result waits until you open search again.
+  ru Esc скроет карточку; результат появится при следующем открытии поиска.
+  ja Esc でこのカードを閉じます。結果は次回検索を開いたときに表示されます。
+  pt Esc oculta este cartão; o resultado aparece na próxima vez que abrir a pesquisa.
+  zh 按 Esc 隐藏此卡片，结果会在下次打开搜索时显示。
+  cs Esc skryje tuto kartu; výsledek počká, až znovu otevřete vyhledávání.
+  es Esc oculta esta tarjeta; el resultado espera hasta la próxima vez que abras la búsqueda.
+  de Esc blendet diese Karte aus; das Ergebnis erscheint beim nächsten Öffnen der Suche.
+  fr Échap masque cette fenêtre ; le résultat s’affichera à la prochaine ouverture de la recherche.
+  tr Esc bu kartı gizler; sonuç aramayı bir sonraki açışında görünür.
+  tw 按 Esc 隱藏此卡片；結果將在下次開啟搜尋時顯示。
+  ko Esc를 누르면 이 카드가 숨겨집니다. 결과는 검색을 다시 열 때 표시됩니다.
+  uk Esc приховає картку; результат з'явиться під час наступного відкриття пошуку.
+  ar يخفي Esc هذه البطاقة؛ وتنتظر النتيجة حتى تفتح البحث مجددًا.
+  pl Esc ukrywa tę kartę; wynik czeka, aż ponownie otworzysz wyszukiwanie.
+
+Esc hides this card; the result waits for the next {0}.
+  ru Esc скроет карточку; результат появится при следующем {0}.
+  ja Esc でこのカードを閉じます。結果は次回の {0} で表示されます。
+  pt Esc oculta este cartão; o resultado aparece no próximo {0}.
+  zh 按 Esc 隐藏此卡片，结果会在下次 {0} 时显示。
+  cs Esc skryje tuto kartu; výsledek počká na další stisk {0}.
+  es Esc oculta esta tarjeta; el resultado espera al próximo {0}.
+  de Esc blendet diese Karte aus; das Ergebnis erscheint beim nächsten {0}.
+  fr Échap masque cette fenêtre ; le résultat s’affichera au prochain {0}.
+  tr Esc bu kartı gizler; sonucu sonraki {0} açılışında görürsün.
+  tw 按 Esc 隱藏此卡片；結果將在下次按下 {0} 時顯示。
+  ko Esc를 누르면 이 카드가 숨겨집니다. 결과는 다음 {0} 때 표시됩니다.
+  uk Esc приховає картку; результат з'явиться під час наступного {0}.
+  ar يخفي Esc هذه البطاقة؛ وتنتظر النتيجة {0} التالية.
+  pl Esc ukrywa tę kartę; wynik czeka na następne {0}.
+
+This is a protected system location.
+  ru Это защищённое системное расположение.
+  ja これは保護されたシステムの場所です。
+  pt Este é um local protegido do sistema.
+  zh 这是受保护的系统位置。
+  cs Toto je chráněné systémové umístění.
+  es Esta es una ubicación protegida del sistema.
+  de Dies ist ein geschützter Systemspeicherort.
+  fr Cet emplacement système est protégé.
+  tr Burası korumalı bir sistem konumu.
+  tw 這是受保護的系統位置。
+  ko 보호된 시스템 위치입니다.
+  uk Це захищене системне розташування.
+  ar هذا موقع نظام محمي.
+  pl To chroniona lokalizacja systemowa.
+
+Cancel
+  ru Отмена
+  ja キャンセル
+  pt Cancelar
+  zh 取消
+  cs Zrušit
+  es Cancelar
+  de Abbrechen
+  fr Annuler
+  tr İptal
+  tw 取消
+  ko 취소
+  uk Скасувати
+  ar إلغاء الأمر
+  pl Anuluj
+
+Delete forever
+  ru Удалить навсегда
+  ja 完全に削除
+  pt Excluir para sempre
+  zh 永久删除
+  cs Odstranit navždy
+  es Eliminar para siempre
+  de Endgültig löschen
+  fr Supprimer définitivement
+  tr Kalıcı sil
+  tw 永久刪除
+  ko 영구 삭제
+  uk Видалити назавжди
+  ar الحذف نهائيًا
+  pl Usuń na zawsze
+
+Close
+  ru Закрыть
+  ja 閉じる
+  pt Fechar
+  zh 关闭
+  cs Zavřít
+  es Cerrar
+  de Schließen
+  fr Fermer
+  tr Kapat
+  tw 關閉
+  ko 닫기
+  uk Закрити
+  ar إغلاق
+  pl Zamknij
+
+Show backup
+  ru Показать копию
+  ja バックアップを表示
+  pt Mostrar backup
+  zh 显示备份
+  cs Zobrazit zálohu
+  es Mostrar copia
+  de Sicherung anzeigen
+  fr Afficher la sauvegarde
+  tr Yedeği göster
+  tw 顯示備份
+  ko 백업 표시
+  uk Показати копію
+  ar إظهار النسخة الاحتياطية
+  pl Pokaż kopię zapasową
+
+WinRust mod store
+  ru Магазин модов WinRust
+  ja WinRust MOD ストア
+  pt Loja de mods da WinRust
+  zh WinRust 模组商店
+  cs Obchod s mody WinRust
+  es Tienda de mods de WinRust
+  de WinRust Mod-Store
+  fr Boutique de mods WinRust
+  tr WinRust mod mağazası
+  tw WinRust 模組商店
+  ko WinRust 모드 스토어
+  uk Магазин модів WinRust
+  ar متجر إضافات WinRust
+  pl Sklep z modami WinRust
+
+WinRust app store
+  ru Магазин приложений WinRust
+  ja WinRust アプリストア
+  pt Loja de apps da WinRust
+  zh WinRust 应用商店
+  cs Obchod s aplikacemi WinRust
+  es Tienda de apps de WinRust
+  de WinRust App-Store
+  fr Boutique d’applications WinRust
+  tr WinRust uygulama mağazası
+  tw WinRust 應用程式商店
+  ko WinRust 앱 스토어
+  uk Магазин застосунків WinRust
+  ar متجر تطبيقات WinRust
+  pl Sklep z aplikacjami WinRust
+
+Report an issue
+  ru Сообщить о проблеме
+  ja 問題を報告
+  pt Reportar problema
+  zh 报告问题
+  cs Nahlásit problém
+  es Informar de un problema
+  de Problem melden
+  fr Signaler un problème
+  tr Sorun bildir
+  tw 回報問題
+  ko 문제 신고
+  uk Повідомити про проблему
+  ar الإبلاغ عن مشكلة
+  pl Zgłoś problem
+
+Local mod
+  ru Локальный мод
+  ja ローカル MOD
+  pt Mod local
+  zh 本地模组
+  cs Místní mod
+  es Mod local
+  de Lokaler Mod
+  fr Mod local
+  tr Yerel mod
+  tw 本機模組
+  ko 로컬 모드
+  uk Локальний мод
+  ar تعديل محلي
+  pl Mod lokalny
+
+Not checked
+  ru Не проверено
+  ja 未確認
+  pt Não verificado
+  zh 未审核
+  cs Neověřeno
+  es Sin revisar
+  de Nicht geprüft
+  fr Non vérifié
+  tr Kontrol edilmedi
+  tw 未審核
+  ko 확인 안 됨
+  uk Не перевірено
+  ar لم تُفحص
+  pl Niesprawdzony
+
+Reviewed
+  ru Проверено
+  ja レビュー済み
+  pt Revisado
+  zh 已审核
+  cs Zkontrolováno
+  es Revisado
+  de Geprüft
+  fr Vérifié
+  tr İncelendi
+  tw 已審核
+  ko 검토됨
+  uk Перевірено
+  ar تمت مراجعته
+  pl Sprawdzone
+
+✓ Checked
+  ru ✓ Проверено
+  ja ✓ 確認済み
+  pt ✓ Verificado
+  zh ✓ 已审核
+  cs ✓ Ověřeno
+  es ✓ Revisado
+  de ✓ Geprüft
+  fr ✓ Vérifié
+  tr ✓ Kontrol edildi
+  tw ✓ 已審核
+  ko ✓ 확인됨
+  uk ✓ Перевірено
+  ar ✓ فُحصت
+  pl ✓ Sprawdzony
+
+Script
+  ru Скрипт
+  ja スクリプト
+  pt Script
+  zh 脚本
+  cs Skript
+  es Script
+  de Skript
+  fr Script
+  tr Betik
+  tw 指令碼
+  ko 스크립트
+  uk Скрипт
+  ar برنامج نصي
+  pl Skrypt
+
+Commands
+  ru Команды
+  ja コマンド
+  pt Comandos
+  zh 命令
+  cs Příkazy
+  es Comandos
+  de Befehle
+  fr Commandes
+  tr Komutlar
+  tw 命令
+  ko 명령
+  uk Команди
+  ar الأوامر
+  pl Polecenia
+
+Installed
+  ru Установлен
+  ja インストール済み
+  pt Instalado
+  zh 已安装
+  cs Nainstalováno
+  es Instalado
+  de Installiert
+  fr Installé
+  tr Yüklü
+  tw 已安裝
+  ko 설치됨
+  uk Установлено
+  ar المثبتة
+  pl Zainstalowany
+
+All
+  ru Все
+  ja すべて
+  pt Todos
+  zh 全部
+  cs Vše
+  es Todos
+  de Alle
+  fr Tout
+  tr Tümü
+  tw 全部
+  ko 전체
+  uk Усі
+  ar الكل
+  pl Wszystkie
+
+{0} mods  ·  {1} installed
+  ru Модов: {0}  ·  установлено: {1}
+  ja MOD {0} 個  ·  インストール済み {1} 個
+  pt {0} mods  ·  {1} instalados
+  zh {0} 个模组  ·  已安装 {1} 个
+  cs Modů: {0}  ·  nainstalováno: {1}
+  es {0} mods  ·  {1} instalados
+  de {0} Mods  ·  {1} installiert
+  fr {0} mods  ·  {1} installés
+  tr {0} mod · {1} yüklü
+  tw {0} 個模組  ·  已安裝 {1} 個
+  ko 모드 {0}개  ·  {1}개 설치됨
+  uk Модів: {0}  ·  встановлено: {1}
+  ar {0} إضافة  ·  {1} مثبتة
+  pl Mody: {0}  ·  zainstalowane: {1}
+
+{0} approved projects
+  ru Одобренных проектов: {0}
+  ja 承認済みプロジェクト {0} 件
+  pt {0} projetos aprovados
+  zh {0} 个已批准的项目
+  cs Schválené projekty: {0}
+  es {0} proyectos aprobados
+  de {0} freigegebene Projekte
+  fr {0} projets approuvés
+  tr {0} onaylanmış proje
+  tw {0} 個已核准的專案
+  ko 승인된 프로젝트 {0}개
+  uk Схвалених проєктів: {0}
+  ar {0} مشروع معتمد
+  pl Zatwierdzone projekty: {0}
+
+(whole entry)
+  ru (весь раздел)
+  ja （キー全体）
+  pt (chave inteira)
+  zh （整个项）
+  cs (celý klíč)
+  es (clave completa)
+  de (gesamter Schlüssel)
+  fr (clé entière)
+  tr (anahtarın tamamı)
+  tw （整個機碼）
+  ko (키 전체)
+  uk (увесь розділ)
+  ar (الإدخال كاملًا)
+  pl (cały wpis)
+
+(Default)
+  ru (По умолчанию)
+  ja （既定）
+  pt (Padrão)
+  zh （默认值）
+  cs (Výchozí)
+  es (Predeterminado)
+  de (Standard)
+  fr (Par défaut)
+  tr (Varsayılan)
+  tw （預設值）
+  ko (기본값)
+  uk (За замовчуванням)
+  ar (افتراضي)
+  pl (Domyślna)
+
+Bug
+  ru Ошибка
+  ja バグ
+  pt Erro
+  zh 错误
+  cs Chyba
+  es Error
+  de Fehler
+  fr Bogue
+  tr Hata
+  tw 錯誤
+  ko 버그
+  uk Помилка
+  ar خطأ برمجي
+  pl Błąd
+
+Idea
+  ru Идея
+  ja アイデア
+  pt Ideia
+  zh 想法
+  cs Nápad
+  es Idea
+  de Idee
+  fr Idée
+  tr Fikir
+  tw 想法
+  ko 아이디어
+  uk Ідея
+  ar فكرة
+  pl Pomysł
+
+Question
+  ru Вопрос
+  ja 質問
+  pt Pergunta
+  zh 问题
+  cs Otázka
+  es Pregunta
+  de Frage
+  fr Question
+  tr Soru
+  tw 問題
+  ko 질문
+  uk Питання
+  ar سؤال
+  pl Pytanie
+
+{0} from WinRust
+  ru {0}: сообщение из WinRust
+  ja WinRust からの {0}
+  pt {0} da WinRust
+  zh 来自 WinRust 的{0}
+  cs {0} z WinRust
+  es {0} de WinRust
+  de {0} aus WinRust
+  fr {0} depuis WinRust
+  tr WinRust’tan {0}
+  tw 來自 WinRust 的{0}
+  ko WinRust에서 보낸 {0}
+  uk {0} з WinRust
+  ar {0} من WinRust
+  pl {0} z WinRust
+
+WinRust Search
+  ru Поиск WinRust
+  ja WinRust 検索
+  pt Pesquisa WinRust
+  zh WinRust 搜索
+  cs Vyhledávání WinRust
+  es Búsqueda de WinRust
+  de WinRust-Suche
+  fr Recherche WinRust
+  tr WinRust Arama
+  tw WinRust 搜尋
+  ko WinRust 검색
+  uk Пошук WinRust
+  ar بحث WinRust
+  pl Wyszukiwanie WinRust
+
+Shortcut {0} is already in use by another program
+  ru Горячая клавиша {0} занята другой программой
+  ja ショートカット {0} は他のプログラムで使用中です
+  pt O atalho {0} já está em uso por outro programa
+  zh 快捷键 {0} 已被其他程序占用
+  cs Zkratku {0} už používá jiný program
+  es El atajo {0} ya lo usa otro programa
+  de Das Tastenkürzel {0} wird bereits von einem anderen Programm verwendet
+  fr Le raccourci {0} est déjà utilisé par un autre programme
+  tr {0} kısayolu başka bir program tarafından kullanılıyor
+  tw 快速鍵 {0} 已被其他程式使用
+  ko {0} 단축키는 다른 프로그램에서 이미 사용 중입니다
+  uk Гаряча клавіша {0} зайнята іншою програмою
+  ar الاختصار {0} قيد الاستخدام بالفعل من برنامج آخر
+  pl Skrót {0} jest już używany przez inny program
+
+A name cannot be empty or contain \\ / : * ? \" < > |
+  ru Имя не может быть пустым или содержать \\ / : * ? \" < > |
+  ja 名前を空にしたり \\ / : * ? \" < > | を含めたりすることはできません
+  pt O nome não pode ficar vazio nem conter \\ / : * ? \" < > |
+  zh 名称不能为空，也不能包含 \\ / : * ? \" < > |
+  cs Název nesmí být prázdný ani obsahovat \\ / : * ? \" < > |
+  es El nombre no puede estar vacío ni contener \\ / : * ? \" < > |
+  de Ein Name darf nicht leer sein und \\ / : * ? \" < > | nicht enthalten
+  fr Un nom ne peut pas être vide ni contenir \\ / : * ? \" < > |
+  tr Ad boş olamaz ve \\ / : * ? \" < > | içeremez
+  tw 名稱不能空白，也不能包含 \\ / : * ? \" < > |
+  ko 이름은 비워 둘 수 없으며 \\ / : * ? \" < > | 문자를 포함할 수 없습니다
+  uk Назва не може бути порожньою або містити \\ / : * ? \" < > |
+  ar لا يمكن أن يكون الاسم فارغًا أو أن يحتوي على \\ / : * ؟ \" < > |
+  pl Nazwa nie może być pusta ani zawierać znaków \\ / : * ? \" < > |
+
+Cannot rename
+  ru Не удалось переименовать
+  ja 名前を変更できません
+  pt Não foi possível renomear
+  zh 无法重命名
+  cs Nelze přejmenovat
+  es No se puede cambiar el nombre
+  de Umbenennen nicht möglich
+  fr Impossible de renommer
+  tr Yeniden adlandırılamadı
+  tw 無法重新命名
+  ko 이름을 바꿀 수 없습니다
+  uk Не вдалося перейменувати
+  ar تعذر إعادة التسمية
+  pl Nie można zmienić nazwy
+
+Create a system task to index file names on {0}: now and at every Windows startup?
+  ru Создать системную задачу для индексации имён файлов на {0}: сейчас и при каждом запуске Windows?
+  ja 今すぐ、また Windows の起動時に毎回、{0}: のファイル名を索引化するシステムタスクを作成しますか？
+  pt Criar uma tarefa do sistema para indexar os nomes dos arquivos de {0}: agora e a cada inicialização do Windows?
+  zh 要创建系统任务，现在及每次 Windows 启动时为 {0}: 上的文件名建立索引吗？
+  cs Vytvořit systémovou úlohu pro indexování názvů souborů na {0}: nyní a při každém spuštění Windows?
+  es ¿Crear una tarea del sistema para indexar los nombres de archivo de {0}: ahora y en cada inicio de Windows?
+  de Systemaufgabe erstellen, um Dateinamen auf {0}: jetzt und bei jedem Windows-Start zu indizieren?
+  fr Créer une tâche système pour indexer les noms de fichiers sur {0}: maintenant et à chaque démarrage de Windows ?
+  tr {0}: üzerindeki dosya adlarını şimdi ve her Windows başlangıcında dizine eklemek için sistem görevi oluşturulsun mu?
+  tw 要新增系統排程，現在及每次 Windows 開機時為 {0}: 的檔名建立索引嗎？
+  ko 지금과 Windows 시작 시마다 {0}:의 파일 이름을 인덱싱하는 시스템 작업을 만드시겠습니까?
+  uk Створити системне завдання для індексації назв файлів на {0}: зараз і під час кожного запуску Windows?
+  ar هل تريد إنشاء مهمة نظام لفهرسة أسماء الملفات على {0}: الآن وعند كل بدء تشغيل لـ Windows؟
+  pl Utworzyć zadanie systemowe indeksujące nazwy plików na {0}: teraz i przy każdym uruchomieniu systemu Windows?
+
+Task started. Search again in a few minutes.
+  ru Задача запущена. Повторите поиск через несколько минут.
+  ja タスクを開始しました。数分後にもう一度検索してください。
+  pt Tarefa iniciada. Pesquise novamente em alguns minutos.
+  zh 任务已启动。请在几分钟后重新搜索。
+  cs Úloha byla spuštěna. Zkuste hledat znovu za několik minut.
+  es Tarea iniciada. Vuelve a buscar en unos minutos.
+  de Aufgabe gestartet. In einigen Minuten erneut suchen.
+  fr Tâche démarrée. Relancez la recherche dans quelques minutes.
+  tr Görev başlatıldı. Birkaç dakika sonra tekrar arayın.
+  tw 已啟動索引排程，請稍候幾分鐘再搜尋。
+  ko 작업을 시작했습니다. 몇 분 후에 다시 검색하세요.
+  uk Завдання запущено. Повторіть пошук за кілька хвилин.
+  ar بدأت المهمة. أعد البحث بعد بضع دقائق.
+  pl Zadanie uruchomione. Wyszukaj ponownie za kilka minut.
+
+Could not start indexing. Check the rust-search installation and Task Scheduler.
+  ru Не удалось запустить индексацию. Проверьте установку rust-search и планировщик заданий.
+  ja インデックス作成を開始できません。rust-search のインストールとタスク スケジューラを確認してください。
+  pt Falha ao iniciar a indexação. Verifique a instalação do rust-search e o Agendador de Tarefas.
+  zh 无法启动索引。请检查 rust-search 的安装和任务计划程序。
+  cs Nelze spustit indexaci. Zkontrolujte instalaci rust-search a Plánovač úloh.
+  es No se pudo iniciar la indexación. Revisa la instalación de rust-search y el Programador de tareas.
+  de Indizierung fehlgeschlagen. Installation von rust-search und Aufgabenplanung prüfen.
+  fr Impossible de démarrer l’indexation. Vérifiez l’installation de rust-search et le Planificateur de tâches.
+  tr Dizin oluşturma başlatılamadı. rust-search kurulumunu ve Görev Zamanlayıcı’yı denetleyin.
+  tw 無法啟動索引。請檢查 rust-search 安裝狀態和工作排程器。
+  ko 인덱싱을 시작할 수 없습니다. rust-search 설치와 작업 스케줄러를 확인하세요.
+  uk Не вдалося запустити індексацію. Перевірте встановлення rust-search і планувальник завдань.
+  ar تعذر بدء الفهرسة. تحقق من تثبيت rust-search وجدولة المهام.
+  pl Nie udało się rozpocząć indeksowania. Sprawdź instalację rust-search i Harmonogram zadań.
+
+No results
+  ru Нет результатов
+  ja 結果なし
+  pt Nada encontrado
+  zh 无结果
+  cs Žádné výsledky
+  es Sin resultados
+  de Keine Ergebnisse
+  fr Aucun résultat
+  tr Sonuç yok
+  tw 無結果
+  ko 검색 결과가 없습니다
+  uk Немає результатів
+  ar لا توجد نتائج
+  pl Brak wyników
+
+Type a program, folder, document or website
+  ru Программа, папка, документ или сайт
+  ja プログラム、フォルダー、ドキュメント、Web サイトを入力
+  pt Digite um programa, pasta, documento ou site
+  zh 键入程序、文件夹、文档或网站
+  cs Zadejte program, složku, dokument nebo web
+  es Escribe un programa, carpeta, documento o sitio web
+  de Programm, Ordner, Dokument oder Website eingeben
+  fr Saisissez le nom d’un programme, dossier, document ou site web
+  tr Program, klasör, belge veya web sitesi yaz
+  tw 輸入程式、資料夾、文件或網站
+  ko 프로그램, 폴더, 문서 또는 웹사이트 입력
+  uk Програма, тека, документ або сайт
+  ar اكتب برنامجًا أو مجلدًا أو مستندًا أو موقعًا إلكترونيًا
+  pl Wpisz program, folder, dokument lub stronę
+
+Files, apps, commands  ·  mods opens the mod store
+  ru Файлы, приложения, команды  ·  mods — магазин модов
+  ja ファイル、アプリ、コマンド  ·  mods で MOD ストア
+  pt Arquivos, apps, comandos  ·  mods abre a loja de mods
+  zh 文件、应用、命令  ·  输入 mods 打开模组商店
+  cs Soubory, aplikace, příkazy  ·  mods otevře obchod s mody
+  es Archivos, apps, comandos  ·  «mods» abre la tienda de mods
+  de Dateien, Apps, Befehle  ·  mods öffnet den Mod-Store
+  fr Fichiers, applications, commandes · « mods » ouvre la boutique de mods
+  tr Dosyalar, uygulamalar, komutlar · mod mağazası için mods yazın
+  tw 檔案、應用程式、命令  ·  輸入 mods 開啟模組商店
+  ko 파일, 앱, 명령어 · mods 입력 시 모드 스토어 열기
+  uk Файли, програми, команди  ·  mods — магазин модів
+  ar الملفات والتطبيقات والأوامر  ·  يفتح mods متجر الإضافات
+  pl Pliki, aplikacje, polecenia  ·  mods otwiera sklep z modami
+
+↵ run     Ctrl+Shift+↵ as administrator     Tab complete     Esc close
+  ru ↵ выполнить     Ctrl+Shift+↵ от администратора     Tab дополнить     Esc закрыть
+  ja ↵ 実行     Ctrl+Shift+↵ 管理者として実行     Tab 補完     Esc 閉じる
+  pt ↵ executar     Ctrl+Shift+↵ como administrador     Tab completar     Esc fechar
+  zh ↵ 运行     Ctrl+Shift+↵ 以管理员身份运行     Tab 补全     Esc 关闭
+  cs ↵ spustit     Ctrl+Shift+↵ jako správce     Tab doplnit     Esc zavřít
+  es ↵ ejecutar     Ctrl+Shift+↵ como administrador     Tab completar     Esc cerrar
+  de ↵ ausführen     Strg+Umschalt+↵ als Administrator     Tab vervollständigen     Esc schließen
+  fr ↵ exécuter     Ctrl+Shift+↵ en tant qu’administrateur     Tab compléter     Esc fermer
+  tr ↵ çalıştır     Ctrl+Shift+↵ yönetici olarak     Tab tamamla     Esc kapat
+  tw ↵ 執行     Ctrl+Shift+↵ 以系統管理員身分執行     Tab 自動完成     Esc 關閉
+  ko ↵ 실행     Ctrl+Shift+↵ 관리자 권한으로     Tab 자동 완성     Esc 닫기
+  uk ↵ виконати     Ctrl+Shift+↵ від адміністратора     Tab доповнити     Esc закрити
+  ar ↵ تشغيل     Ctrl+Shift+↵ كمسؤول     Tab إكمال     Esc إغلاق
+  pl ↵ uruchom     Ctrl+Shift+↵ jako administrator     Tab uzupełnij     Esc zamknij
+
+Type the new name     ↵ rename     Esc cancel
+  ru Новое имя     ↵ переименовать     Esc отмена
+  ja 新しい名前     ↵ 名前の変更     Esc キャンセル
+  pt Novo nome     ↵ renomear     Esc cancelar
+  zh 新名称     ↵ 重命名     Esc 取消
+  cs Zadejte nový název     ↵ přejmenovat     Esc zrušit
+  es Escribe el nombre nuevo     ↵ cambiar nombre     Esc cancelar
+  de Neuen Namen eingeben     ↵ umbenennen     Esc abbrechen
+  fr Saisissez le nouveau nom     ↵ renommer     Esc annuler
+  tr Yeni adı yaz     ↵ yeniden adlandır     Esc iptal
+  tw 輸入新名稱     ↵ 重新命名     Esc 取消
+  ko 새 이름 입력     ↵ 이름 바꾸기     Esc 취소
+  uk Введіть нову назву     ↵ перейменувати     Esc скасувати
+  ar اكتب الاسم الجديد     ↵ إعادة التسمية     Esc إلغاء
+  pl Wpisz nową nazwę     ↵ zmień nazwę     Esc anuluj
+
+Recent
+  ru Недавние
+  ja 最近
+  pt Recentes
+  zh 最近打开
+  cs Nedávné
+  es Recientes
+  de Zuletzt geöffnet
+  fr Récents
+  tr Son kullanılanlar
+  tw 最近開啟
+  ko 최근 항목
+  uk Нещодавні
+  ar الأخيرة
+  pl Ostatnie
+
+{0} select     ↵ open     Ctrl+↵ folder     {1} menu     Esc close
+  ru {0} выбор     ↵ открыть     Ctrl+↵ папка     {1} меню     Esc закрыть
+  ja {0} 選択     ↵ 開く     Ctrl+↵ フォルダー     {1} メニュー     Esc 閉じる
+  pt {0} selecionar     ↵ abrir     Ctrl+↵ pasta     {1} menu     Esc fechar
+  zh {0} 选择     ↵ 打开     Ctrl+↵ 文件夹     {1} 菜单     Esc 关闭
+  cs {0} vybrat     ↵ otevřít     Ctrl+↵ složka     {1} nabídka     Esc zavřít
+  es {0} seleccionar     ↵ abrir     Ctrl+↵ carpeta     {1} menú     Esc cerrar
+  de {0} auswählen     ↵ öffnen     Strg+↵ Ordner     {1} Menü     Esc schließen
+  fr {0} sélectionner     ↵ ouvrir     Ctrl+↵ dossier     menu {1}     Esc fermer
+  tr {0} seç     ↵ aç     Ctrl+↵ klasör     {1} menüsü     Esc kapat
+  tw {0} 選擇     ↵ 開啟     Ctrl+↵ 資料夾     {1} 選單     Esc 關閉
+  ko {0} 선택     ↵ 열기     Ctrl+↵ 폴더     {1} 메뉴     Esc 닫기
+  uk {0} вибір     ↵ відкрити     Ctrl+↵ тека     {1} меню     Esc закрити
+  ar {0} تحديد     ↵ فتح     Ctrl+↵ مجلد     {1} للقائمة     Esc إغلاق
+  pl {0} wybierz     ↵ otwórz     Ctrl+↵ folder     {1} menu     Esc zamknij
+
+result/results
+  ru результат/результата/результатов
+  ja 件
+  pt resultado/resultados
+  zh 个结果
+  cs výsledek/výsledky/výsledků
+  es resultado/resultados
+  de Ergebnis/Ergebnisse
+  fr résultat/résultats
+  tr sonuç
+  tw 筆結果
+  ko 개 결과
+  uk результат/результати/результатів
+  ar نتيجة واحدة/نتيجتان/نتائج/نتيجةً/نتيجة
+  pl wynik/wyniki/wyników
+
+Not indexed: {0}
+  ru Нет индекса для {0}
+  ja インデックス未作成のドライブ {0}
+  pt Sem índice: {0}
+  zh 尚未建立索引的驱动器：{0}
+  cs Bez indexu: {0}
+  es Sin índice: {0}
+  de Nicht indiziert: {0}
+  fr Sans index : {0}
+  tr Dizine eklenmedi: {0}
+  tw 尚未建立索引的磁碟機：{0}
+  ko 인덱스 없음: {0}
+  uk Без індексу: {0}
+  ar غير مفهرس: {0}
+  pl Brak indeksu: {0}
+
+Reinstall rust-search
+  ru Переустановите rust-search
+  ja rust-search を再インストールしてください
+  pt Reinstale o rust-search
+  zh 请重新安装 rust-search
+  cs Přeinstalujte rust-search
+  es Reinstala rust-search
+  de rust-search neu installieren
+  fr Réinstallez rust-search
+  tr rust-search uygulamasını yeniden yükleyin
+  tw 請重新安裝 rust-search
+  ko rust-search를 다시 설치하세요
+  uk Перевстановіть rust-search
+  ar أعد تثبيت rust-search
+  pl Zainstaluj ponownie rust-search
+
+Index a drive
+  ru Добавить диск в индекс
+  ja ドライブにインデックスを作成
+  pt Indexar unidade
+  zh 为驱动器创建索引
+  cs Indexovat disk
+  es Indexar unidad
+  de Laufwerk indizieren
+  fr Indexer un lecteur
+  tr Sürücüyü dizine ekle
+  tw 為磁碟機建立索引
+  ko 드라이브 색인
+  uk Індексувати диск
+  ar فهرسة محرك أقراص
+  pl Indeksuj dysk
+
+Open
+  ru Открыть
+  ja 開く
+  pt Abrir
+  zh 打开
+  cs Otevřít
+  es Abrir
+  de Öffnen
+  fr Ouvrir
+  tr Aç
+  tw 開啟
+  ko 열기
+  uk Відкрити
+  ar فتح
+  pl Otwórz
+
+Run as administrator
+  ru Запуск от имени администратора
+  ja 管理者として実行
+  pt Executar como administrador
+  zh 以管理员身份运行
+  cs Spustit jako správce
+  es Ejecutar como administrador
+  de Als Administrator ausführen
+  fr Exécuter en tant qu’administrateur
+  tr Yönetici olarak çalıştır
+  tw 以系統管理員身分執行
+  ko 관리자 권한으로 실행
+  uk Запуск від імені адміністратора
+  ar تشغيل كمسؤول
+  pl Uruchom jako administrator
+
+Show in folder
+  ru Показать в папке
+  ja フォルダーで表示
+  pt Mostrar na pasta
+  zh 在文件夹中显示
+  cs Zobrazit ve složce
+  es Mostrar en la carpeta
+  de Im Ordner anzeigen
+  fr Afficher dans le dossier
+  tr Klasörde göster
+  tw 在資料夾中顯示
+  ko 폴더에서 보기
+  uk Показати в теці
+  ar إظهار في المجلد
+  pl Pokaż w folderze
+
+Copy as path
+  ru Копировать как путь
+  ja パスとしてコピー
+  pt Copiar como caminho
+  zh 复制文件地址
+  cs Kopírovat jako cestu
+  es Copiar como ruta
+  de Als Pfad kopieren
+  fr Copier en tant que chemin d’accès
+  tr Yol olarak kopyala
+  tw 複製為路徑
+  ko 경로로 복사
+  uk Копіювати як шлях
+  ar نسخ كمسار
+  pl Kopiuj jako ścieżkę
+
+Remove from Start
+  ru Убрать из Пуска
+  ja スタートから削除
+  pt Remover do Iniciar
+  zh 从开始菜单移除
+  cs Odebrat z nabídky Start
+  es Quitar de Inicio
+  de Aus Start entfernen
+  fr Retirer de Démarrer
+  tr Başlat'tan kaldır
+  tw 從開始功能表移除
+  ko 시작에서 제거
+  uk Прибрати з Пуску
+  ar الإزالة من ابدأ
+  pl Usuń z menu Start
+
+Add to Start
+  ru Добавить в Пуск
+  ja スタートに追加
+  pt Adicionar ao Iniciar
+  zh 添加到开始菜单
+  cs Přidat do nabídky Start
+  es Agregar a Inicio
+  de Zum Startmenü hinzufügen
+  fr Ajouter à Démarrer
+  tr Başlat'a ekle
+  tw 新增至開始功能表
+  ko 시작 메뉴에 추가
+  uk Додати до Пуску
+  ar الإضافة إلى ابدأ
+  pl Dodaj do menu Start
+
+Unpin from search
+  ru Открепить в поиске
+  ja 検索のピン留めを外す
+  pt Desafixar da busca
+  zh 取消搜索置顶
+  cs Odepnout z vyhledávání
+  es Dejar de fijar en la búsqueda
+  de Aus der Suche lösen
+  fr Désépingler de la recherche
+  tr Aramadaki sabitlemeyi kaldır
+  tw 取消搜尋置頂
+  ko 검색 고정 해제
+  uk Відкріпити з пошуку
+  ar إلغاء التثبيت من البحث
+  pl Odepnij od wyszukiwania
+
+Pin to top of search
+  ru Закрепить вверху поиска
+  ja 検索の先頭にピン留め
+  pt Fixar no topo da busca
+  zh 在搜索中置顶
+  cs Připnout nahoru ve vyhledávání
+  es Fijar al principio de la búsqueda
+  de In der Suche oben anheften
+  fr Épingler en haut de la recherche
+  tr Aramada en üste sabitle
+  tw 在搜尋中置頂
+  ko 검색 결과 맨 위에 고정
+  uk Закріпити вгорі пошуку
+  ar التثبيت في أعلى البحث
+  pl Przypnij na górze wyszukiwania
+
+Rename
+  ru Переименовать
+  ja 名前の変更
+  pt Renomear
+  zh 重命名
+  cs Přejmenovat
+  es Cambiar nombre
+  de Umbenennen
+  fr Renommer
+  tr Yeniden adlandır
+  tw 重新命名
+  ko 이름 바꾸기
+  uk Перейменувати
+  ar إعادة تسمية
+  pl Zmień nazwę
+
+Move to Recycle Bin
+  ru В корзину
+  ja ごみ箱に移動
+  pt Mover para a Lixeira
+  zh 移动到回收站
+  cs Přesunout do koše
+  es Mover a la Papelera de reciclaje
+  de In den Papierkorb verschieben
+  fr Déplacer vers la Corbeille
+  tr Geri Dönüşüm Kutusu'na taşı
+  tw 移至資源回收筒
+  ko 휴지통으로 이동
+  uk У Кошик
+  ar النقل إلى سلة المحذوفات
+  pl Przenieś do Kosza
+
+Delete forever + clean registry
+  ru Удалить навсегда и очистить реестр
+  ja 完全に削除してレジストリを整理
+  pt Excluir para sempre e limpar o registro
+  zh 永久删除并清理注册表
+  cs Odstranit navždy + vyčistit registr
+  es Eliminar para siempre + limpiar el registro
+  de Endgültig löschen + Registrierung bereinigen
+  fr Supprimer définitivement et nettoyer le registre
+  tr Kalıcı sil + kayıt defterini temizle
+  tw 永久刪除並清理登錄檔
+  ko 영구 삭제 + 레지스트리 정리
+  uk Видалити назавжди й очистити реєстр
+  ar الحذف نهائيًا + تنظيف السجل
+  pl Usuń na zawsze + wyczyść rejestr
+
+Opens GitHub with a filled-in template
+  ru Откроет GitHub с заполненным шаблоном
+  ja テンプレート付きで GitHub を開く
+  pt Abre o GitHub com um modelo preenchido
+  zh 打开 GitHub 并填写模板
+  cs Otevře GitHub s předvyplněnou šablonou
+  es Abre GitHub con una plantilla rellenada
+  de Öffnet GitHub mit einer ausgefüllten Vorlage
+  fr Ouvre GitHub avec un modèle prérempli
+  tr GitHub’ı doldurulmuş bir şablonla açar
+  tw 開啟 GitHub 並填入範本
+  ko 채워진 템플릿으로 GitHub를 엽니다
+  uk Відкриє GitHub із заповненим шаблоном
+  ar يفتح GitHub مع قالب معبّأ
+  pl Otwiera GitHub z wypełnionym szablonem
+
+App store
+  ru Магазин приложений
+  ja アプリストア
+  pt Loja de apps
+  zh 应用商店
+  cs Obchod s aplikacemi
+  es Tienda de apps
+  de App-Store
+  fr Boutique d’applications
+  tr Uygulama mağazası
+  tw 應用程式商店
+  ko 앱 스토어
+  uk Магазин застосунків
+  ar متجر التطبيقات
+  pl Sklep z aplikacjami
+
+Approved WinRust projects
+  ru Одобренные проекты WinRust
+  ja 承認済み WinRust プロジェクト
+  pt Projetos WinRust aprovados
+  zh 已批准的 WinRust 项目
+  cs Schválené projekty WinRust
+  es Proyectos aprobados de WinRust
+  de Freigegebene WinRust-Projekte
+  fr Projets WinRust approuvés
+  tr Onaylanmış WinRust projeleri
+  tw 已核准的 WinRust 專案
+  ko 승인된 WinRust 프로젝트
+  uk Схвалені проєкти WinRust
+  ar مشاريع WinRust المعتمدة
+  pl Zatwierdzone projekty WinRust
+
+Open the mod store
+  ru Открыть магазин модов
+  ja MOD ストアを開く
+  pt Abrir a loja de mods
+  zh 打开模组商店
+  cs Otevřít obchod s mody
+  es Abrir la tienda de mods
+  de Mod-Store öffnen
+  fr Ouvrir la boutique de mods
+  tr Mod mağazasını aç
+  tw 開啟模組商店
+  ko 모드 스토어 열기
+  uk Відкрити магазин модів
+  ar فتح متجر الإضافات
+  pl Otwórz sklep z modami
+
+Features from the community, checked by a moderator
+  ru Фишки от сообщества, проверенные модератором
+  ja コミュニティ製の機能、モデレーター確認済み
+  pt Recursos da comunidade, verificados por um moderador
+  zh 社区制作的功能，经审核员审核
+  cs Funkce od komunity, ověřené moderátorem
+  es Funciones de la comunidad, revisadas por un moderador
+  de Funktionen aus der Community, von einem Moderator geprüft
+  fr Fonctionnalités proposées par la communauté et vérifiées par un modérateur
+  tr Topluluk özellikleri, moderatör kontrolünden geçmiş
+  tw 社群製作的功能，經審核員審查
+  ko 커뮤니티가 만들고 관리자가 확인한 기능
+  uk Фішки від спільноти, перевірені модератором
+  ar ميزات من المجتمع، فحصها مشرف
+  pl Funkcje od społeczności, sprawdzone przez moderatora
+
+Mods folder
+  ru Папка модов
+  ja MOD フォルダー
+  pt Pasta de mods
+  zh 模组文件夹
+  cs Složka s mody
+  es Carpeta de mods
+  de Mods-Ordner
+  fr Dossier des mods
+  tr Mod klasörü
+  tw 模組資料夾
+  ko 모드 폴더
+  uk Тека модів
+  ar مجلد الإضافات
+  pl Folder modów
+
+Make your own mod
+  ru Сделать свой мод
+  ja 自分の MOD を作る
+  pt Criar seu próprio mod
+  zh 制作自己的模组
+  cs Vytvořte si vlastní mod
+  es Crea tu propio mod
+  de Eigenen Mod erstellen
+  fr Créez votre propre mod
+  tr Kendi modunu yap
+  tw 製作自己的模組
+  ko 나만의 모드 만들기
+  uk Створити власний мод
+  ar إنشاء إضافتك الخاصة
+  pl Zrób własnego moda
+
+The format and how to add it to the store
+  ru Формат и как добавить его в магазин
+  ja 形式とストアへの追加方法
+  pt O formato e como adicioná-lo à loja
+  zh 格式以及如何加入商店
+  cs Formát a jak mod přidat do obchodu
+  es El formato y cómo añadirlo a la tienda
+  de Das Format und wie man ihn zum Store hinzufügt
+  fr Le format et la procédure pour l’ajouter à la boutique
+  tr Biçim ve mağazaya ekleme rehberi
+  tw 格式與如何新增至商店
+  ko 형식과 스토어에 추가하는 방법
+  uk Формат і як додати його до крамниці
+  ar التنسيق وكيفية إضافته إلى المتجر
+  pl Format i sposób dodania do sklepu
+
+Calculator · ↵ copy · Shift+↵ copy equation
+  ru Калькулятор · ↵ результат · Shift+↵ выражение
+  ja 電卓 · ↵ コピー · Shift+↵ 式をコピー
+  pt Calculadora · ↵ copiar · Shift+↵ copiar equação
+  zh 计算器 · ↵ 复制 · Shift+↵ 复制算式
+  cs Kalkulačka · ↵ kopírovat · Shift+↵ kopírovat výraz
+  es Calculadora · ↵ copiar · Shift+↵ copiar operación
+  de Rechner · ↵ kopieren · Shift+↵ Gleichung kopieren
+  fr Calculatrice · ↵ copier · Shift+↵ copier le calcul
+  tr Hesap makinesi · ↵ kopyala · Shift+↵ işlemi kopyala
+  tw 小算盤 · ↵ 複製 · Shift+↵ 複製算式
+  ko 계산기 · ↵ 복사 · Shift+↵ 수식 복사
+  uk Калькулятор · ↵ результат · Shift+↵ вираз
+  ar الآلة الحاسبة · ↵ نسخ · Shift+↵ نسخ المعادلة
+  pl Kalkulator · ↵ kopiuj · Shift+↵ kopiuj działanie
+
+End {0}
+  ru Завершить {0}
+  ja {0} を終了
+  pt Encerrar {0}
+  zh 结束 {0}
+  cs Ukončit {0}
+  es Finalizar {0}
+  de {0} beenden
+  fr Fin {0}
+  tr {0} işlemini sonlandır
+  tw 結束 {0}
+  ko {0} 끝내기
+  uk Завершити {0}
+  ar إنهاء {0}
+  pl Zakończ {0}
+
+Mod  ·  {0}
+  ru Мод  ·  {0}
+  ja MOD  ·  {0}
+  pt Mod  ·  {0}
+  zh 模组  ·  {0}
+  cs Mod  ·  {0}
+  es Mod  ·  {0}
+  de Mod  ·  {0}
+  fr Mod  ·  {0}
+  tr Mod · {0}
+  tw 模組  ·  {0}
+  ko 모드  ·  {0}
+  uk Мод  ·  {0}
+  ar إضافة  ·  {0}
+  pl Mod  ·  {0}
+
+clipboard: read and change
+  ru буфер обмена: читать и менять
+  ja クリップボード: 読み取りと変更
+  pt área de transferência: ler e alterar
+  zh 剪贴板：读取和修改
+  cs schránka: čtení a změny
+  es portapapeles: leer y cambiar
+  de Zwischenablage: lesen und ändern
+  fr presse-papiers : lire et modifier
+  tr pano: oku ve değiştir
+  tw 剪貼簿：讀取與修改
+  ko 클립보드: 읽기 및 변경
+  uk буфер обміну: читати та змінювати
+  ar الحافظة: القراءة والتغيير
+  pl schowek: odczyt i zmiana
+
+windows: see, switch, move and close
+  ru окна: видеть, переключать, двигать и закрывать
+  ja ウィンドウ: 表示、切り替え、移動、閉じる
+  pt janelas: ver, alternar, mover e fechar
+  zh 窗口：查看、切换、移动和关闭
+  cs okna: zobrazení, přepínání, přesouvání a zavírání
+  es ventanas: ver, cambiar, mover y cerrar
+  de Fenster: ansehen, wechseln, verschieben und schließen
+  fr fenêtres : afficher, basculer, déplacer et fermer
+  tr pencereler: gör, değiştir, taşı ve kapat
+  tw 視窗：檢視、切換、移動與關閉
+  ko 창: 보기, 전환, 이동 및 닫기
+  uk вікна: бачити, перемикати, переміщувати й закривати
+  ar النوافذ: العرض والتبديل والنقل والإغلاق
+  pl okna: podgląd, przełączanie, przenoszenie i zamykanie
+
+system: CPU, memory, battery, volume and media
+  ru система: процессор, память, батарея, громкость и музыка
+  ja システム: CPU、メモリ、バッテリー、音量、メディア
+  pt sistema: CPU, memória, bateria, volume e mídia
+  zh 系统：CPU、内存、电池、音量和媒体
+  cs systém: procesor, paměť, baterie, hlasitost a média
+  es sistema: CPU, memoria, batería, volumen y multimedia
+  de System: CPU, Arbeitsspeicher, Akku, Lautstärke und Medien
+  fr système : processeur, mémoire, batterie, volume et médias
+  tr sistem: CPU, bellek, pil, ses ve medya
+  tw 系統：CPU、記憶體、電池、音量與媒體
+  ko 시스템: CPU, 메모리, 배터리, 볼륨 및 미디어
+  uk система: процесор, пам'ять, батарея, гучність і медіа
+  ar النظام: وحدة المعالجة المركزية والذاكرة والبطارية ومستوى الصوت والوسائط
+  pl system: procesor, pamięć, bateria, głośność i multimedia
+
+keyboard: press keys and type text, text expansions
+  ru клавиатура: нажимать клавиши и печатать текст, сокращения
+  ja キーボード: キー入力と文字入力、テキスト展開
+  pt teclado: pressionar teclas e digitar texto, expansões
+  zh 键盘：按键和输入文字、文本扩展
+  cs klávesnice: stisk kláves a psaní textu, textové zkratky
+  es teclado: pulsar teclas, escribir texto y expansiones de texto
+  de Tastatur: Tasten drücken und Text eingeben, Textkürzel
+  fr clavier : appuyer sur des touches, saisir du texte et développer du texte
+  tr klavye: tuşlara bas, yazı yaz, metin genişlet
+  tw 鍵盤：按鍵與輸入文字、文字擴展
+  ko 키보드: 키 누르기와 텍스트 입력, 상용구
+  uk клавіатура: натискати клавіші та вводити текст, скорочення
+  ar لوحة المفاتيح: ضغط المفاتيح وكتابة النص وتوسيعات النص
+  pl klawiatura: naciskanie klawiszy i wpisywanie tekstu, rozwijanie skrótów tekstowych
+
+network: only {0}
+  ru сеть: только {0}
+  ja ネットワーク: {0} のみ
+  pt rede: apenas {0}
+  zh 网络：仅 {0}
+  cs síť: pouze {0}
+  es red: solo {0}
+  de Netzwerk: nur {0}
+  fr réseau : uniquement {0}
+  tr ağ: yalnızca {0}
+  tw 網路：僅限 {0}
+  ko 네트워크: {0}만
+  uk мережа: лише {0}
+  ar الشبكة: {0} فقط
+  pl sieć: tylko {0}
+
+syntax error: {0}
+  ru ошибка в записи: {0}
+  ja 構文エラー: {0}
+  pt erro de sintaxe: {0}
+  zh 语法错误：{0}
+  cs chyba syntaxe: {0}
+  es error de sintaxis: {0}
+  de Syntaxfehler: {0}
+  fr erreur de syntaxe : {0}
+  tr Sözdizimi hatası: {0}
+  tw 語法錯誤：{0}
+  ko 구문 오류: {0}
+  uk помилка синтаксису: {0}
+  ar خطأ في بناء الجملة: {0}
+  pl błąd składni: {0}
+
+line {0}: 
+  ru строка {0}: 
+  ja {0} 行目: 
+  pt linha {0}: 
+  zh 第 {0} 行：
+  cs řádek {0}: 
+  es línea {0}:
+  de Zeile {0}: 
+  fr ligne {0} : 
+  tr satır {0}: 
+  tw 第 {0} 行：
+  ko {0}번째 줄: 
+  uk рядок {0}: 
+  ar السطر {0}: 
+  pl wiersz {0}: 
+
+`{0}` was called with the wrong arguments
+  ru `{0}` вызвана с неподходящими аргументами
+  ja `{0}` の引数が正しくありません
+  pt `{0}` foi chamada com argumentos errados
+  zh `{0}` 的参数不对
+  cs `{0}` byla volána se špatnými argumenty
+  es `{0}` se llamó con argumentos incorrectos
+  de `{0}` wurde mit falschen Argumenten aufgerufen
+  fr `{0}` a été appelée avec des arguments incorrects
+  tr `{0}` yanlış parametrelerle çağrıldı
+  tw 呼叫 `{0}` 的參數錯誤
+  ko `{0}`의 인수가 잘못되었습니다
+  uk `{0}` викликано з невідповідними аргументами
+  ar استُدعي `{0}` بوسائط خاطئة
+  pl `{0}` wywołano z nieprawidłowymi argumentami
+
+unknown function `{0}` — did you mean `{1}`?
+  ru неизвестная функция `{0}` — может быть, `{1}`?
+  ja 不明な関数 `{0}` — `{1}` のことですか?
+  pt função desconhecida `{0}` — você quis dizer `{1}`?
+  zh 未知函数 `{0}`——是不是 `{1}`？
+  cs neznámá funkce `{0}` — nemysleli jste `{1}`?
+  es función desconocida `{0}`: ¿quisiste decir `{1}`?
+  de unbekannte Funktion `{0}` — meinten Sie `{1}`?
+  fr fonction inconnue `{0}` — vouliez-vous dire `{1}` ?
+  tr `{0}` işlevi bilinmiyor; `{1}` demek istemiş olabilir misin?
+  tw 未知函式 `{0}`——您是指 `{1}` 嗎？
+  ko 알 수 없는 함수 `{0}` — 혹시 `{1}`인가요?
+  uk невідома функція `{0}` — можливо, `{1}`?
+  ar دالة غير معروفة `{0}` — هل تقصد `{1}`؟
+  pl nieznana funkcja `{0}` — czy chodziło o `{1}`?
+
+unknown function `{0}`
+  ru неизвестная функция `{0}`
+  ja 不明な関数 `{0}`
+  pt função desconhecida `{0}`
+  zh 未知函数 `{0}`
+  cs neznámá funkce `{0}`
+  es función desconocida `{0}`
+  de unbekannte Funktion `{0}`
+  fr fonction inconnue `{0}`
+  tr `{0}` işlevi bilinmiyor
+  tw 未知函式 `{0}`
+  ko 알 수 없는 함수 `{0}`
+  uk невідома функція `{0}`
+  ar دالة غير معروفة `{0}`
+  pl nieznana funkcja `{0}`
+
+unknown variable `{0}`
+  ru неизвестная переменная `{0}`
+  ja 不明な変数 `{0}`
+  pt variável desconhecida `{0}`
+  zh 未知变量 `{0}`
+  cs neznámá proměnná `{0}`
+  es variable desconocida `{0}`
+  de unbekannte Variable `{0}`
+  fr variable inconnue `{0}`
+  tr `{0}` değişkeni bilinmiyor
+  tw 未知變數 `{0}`
+  ko 알 수 없는 변수 `{0}`
+  uk невідома змінна `{0}`
+  ar متغير غير معروف `{0}`
+  pl nieznana zmienna `{0}`
+
+the mod ran too long (an endless loop?) and was stopped
+  ru мод работает слишком долго (бесконечный цикл?) и остановлен
+  ja MOD の実行が長すぎるため停止しました (無限ループ?)
+  pt o mod rodou tempo demais (um loop infinito?) e foi parado
+  zh 模组运行太久（死循环？），已停止
+  cs mod běžel příliš dlouho (nekonečná smyčka?) a byl zastaven
+  es el mod tardó demasiado (¿un bucle infinito?) y se detuvo
+  de Der Mod lief zu lange (Endlosschleife?) und wurde angehalten
+  fr le mod a pris trop de temps (boucle infinie ?) et a été interrompu
+  tr Mod çok uzun çalıştı (sonsuz döngü mü?) ve durduruldu
+  tw 模組執行過久（無窮迴圈？），已停止執行
+  ko 모드가 너무 오래 실행되어(무한 루프?) 중지되었습니다
+  uk мод працює занадто довго (нескінченний цикл?) і його зупинено
+  ar عملت الإضافة مدة طويلة جدًا (حلقة لا نهائية؟) وأُوقفت
+  pl mod działał zbyt długo (nieskończona pętla?) i został zatrzymany
+
+Could not download the mod {0}. Check the internet connection.
+  ru Не удалось скачать мод {0}. Проверьте подключение к интернету.
+  ja MOD {0} をダウンロードできませんでした。インターネット接続を確認してください。
+  pt Não foi possível baixar o mod {0}. Verifique a conexão com a internet.
+  zh 无法下载模组 {0}。请检查网络连接。
+  cs Mod {0} se nepodařilo stáhnout. Zkontrolujte připojení k internetu.
+  es No se pudo descargar el mod {0}. Revisa la conexión a internet.
+  de Der Mod {0} konnte nicht heruntergeladen werden. Prüfen Sie die Internetverbindung.
+  fr Impossible de télécharger le mod {0}. Vérifiez votre connexion Internet.
+  tr {0} modu indirilemedi. İnternet bağlantını kontrol et.
+  tw 無法下載模組 {0}。請檢查網路連線。
+  ko 모드 {0}을(를) 다운로드하지 못했습니다. 인터넷 연결을 확인하세요.
+  uk Не вдалося завантажити мод {0}. Перевірте підключення до інтернету.
+  ar تعذر تنزيل الإضافة {0}. تحقق من اتصال الإنترنت.
+  pl Nie udało się pobrać moda {0}. Sprawdź połączenie z internetem.
+
+The mod {0} changed after the moderator checked it and will not be installed.
+  ru Мод {0} изменён после проверки модератором и не будет установлен.
+  ja MOD {0} はモデレーターの確認後に変更されているため、インストールしません。
+  pt O mod {0} mudou depois da verificação do moderador e não será instalado.
+  zh 模组 {0} 在审核后被修改过，不会安装。
+  cs Mod {0} se od ověření moderátorem změnil a nebude nainstalován.
+  es El mod {0} cambió después de que el moderador lo revisara y no se instalará.
+  de Der Mod {0} wurde nach der Prüfung durch den Moderator geändert und wird nicht installiert.
+  fr Le mod {0} a été modifié après sa vérification par un modérateur et ne sera pas installé.
+  tr {0} modu, moderatörün incelemesinden sonra değişmiş; yüklenmeyecek.
+  tw 模組 {0} 在審核人員檢查後已遭修改，因此不會安裝。
+  ko 모드 {0}은(는) 관리자가 확인한 뒤 변경되어 설치되지 않습니다.
+  uk Мод {0} змінено після перевірки модератором, тому його не буде встановлено.
+  ar تغيّرت الإضافة {0} بعد أن فحصها المشرف ولن يتم تثبيتها.
+  pl Mod {0} zmienił się po sprawdzeniu przez moderatora i nie zostanie zainstalowany.
+
+The mod {0} has an error:\n{1}
+  ru Мод {0} содержит ошибку:\n{1}
+  ja MOD {0} にエラーがあります:\n{1}
+  pt O mod {0} tem um erro:\n{1}
+  zh 模组 {0} 有错误：\n{1}
+  cs V modu {0} je chyba:\n{1}
+  es El mod {0} tiene un error:\n{1}
+  de Der Mod {0} enthält einen Fehler:\n{1}
+  fr Le mod {0} contient une erreur :\n{1}
+  tr {0} modunda hata var:\n{1}
+  tw 模組 {0} 發生錯誤：\n{1}
+  ko 모드 {0}에 오류가 있습니다:\n{1}
+  uk Мод {0} містить помилку:\n{1}
+  ar في الإضافة {0} خطأ:\n{1}
+  pl Mod {0} zawiera błąd:\n{1}
+
+Install the mod {0}?
+  ru Установить мод {0}?
+  ja MOD {0} をインストールしますか?
+  pt Instalar o mod {0}?
+  zh 安装模组 {0}？
+  cs Nainstalovat mod {0}?
+  es ¿Instalar el mod {0}?
+  de Mod {0} installieren?
+  fr Installer le mod {0} ?
+  tr {0} modu yüklensin mi?
+  tw 安裝模組 {0}？
+  ko 모드 {0}을(를) 설치할까요?
+  uk Установити мод {0}?
+  ar تثبيت الإضافة {0}؟
+  pl Zainstalować moda {0}?
+
+✓ Checked by a WinRust moderator
+  ru ✓ Проверено модератором WinRust
+  ja ✓ WinRust モデレーターが確認済み
+  pt ✓ Verificado por um moderador da WinRust
+  zh ✓ 已由 WinRust 审核员审核
+  cs ✓ Ověřeno moderátorem WinRust
+  es ✓ Revisado por un moderador de WinRust
+  de ✓ Von einem WinRust-Moderator geprüft
+  fr ✓ Vérifié par un modérateur WinRust
+  tr ✓ WinRust moderatörü tarafından kontrol edildi
+  tw ✓ 已由 WinRust 審核人員檢查
+  ko ✓ WinRust 관리자가 확인함
+  uk ✓ Перевірено модератором WinRust
+  ar ✓ فحصها مشرف WinRust
+  pl ✓ Sprawdzony przez moderatora WinRust
+
+⚠ Not checked by a moderator: install only if you trust the author
+  ru ⚠ Не проверено модератором: ставьте, только если доверяете автору
+  ja ⚠ モデレーター未確認: 作者を信頼できる場合のみインストールしてください
+  pt ⚠ Não verificado por um moderador: instale só se confiar no autor
+  zh ⚠ 未经审核：仅在信任作者时安装
+  cs ⚠ Neověřeno moderátorem: instalujte jen tehdy, pokud autorovi věříte
+  es ⚠ Sin revisar por un moderador: instálalo solo si confías en el autor
+  de ⚠ Nicht von einem Moderator geprüft: Installieren Sie ihn nur, wenn Sie dem Autor vertrauen
+  fr ⚠ Non vérifié par un modérateur : installez-le uniquement si vous faites confiance à son auteur
+  tr ⚠ Moderatör kontrolünden geçmedi: yalnızca yazara güveniyorsan yükle
+  tw ⚠ 未經審核人員檢查：僅在信任作者時安裝
+  ko ⚠ 관리자가 확인하지 않음: 제작자를 신뢰하는 경우에만 설치하세요
+  uk ⚠ Не перевірено модератором: установлюйте, лише якщо довіряєте автору
+  ar ⚠ لم يفحصها مشرف: لا تثبّتها إلا إذا كنت تثق بالمؤلف
+  pl ⚠ Niesprawdzony przez moderatora: instaluj tylko, jeśli ufasz autorowi
+
+not a mod
+  ru это не мод
+  ja MOD ではありません
+  pt não é um mod
+  zh 不是模组
+  cs není to mod
+  es no es un mod
+  de kein Mod
+  fr n’est pas un mod
+  tr bir mod değil
+  tw 不是模組
+  ko 모드가 아닙니다
+  uk це не мод
+  ar ليست إضافة
+  pl to nie jest mod
+
+It runs, with your normal rights:
+  ru Он запускает с вашими обычными правами:
+  ja 通常の権限で次を実行します:
+  pt Ele executa, com seus direitos normais:
+  zh 它会以你的普通权限运行：
+  cs S vašimi běžnými právy spouští:
+  es Ejecuta, con tus permisos normales:
+  de Wird mit Ihren normalen Rechten ausgeführt:
+  fr Il s’exécute avec vos droits habituels :
+  tr Normal kullanıcı izninle çalışır:
+  tw 它將以您的一般權限執行：
+  ko 일반 사용자 권한으로 다음을 실행합니다:
+  uk Він запускає з вашими звичайними правами:
+  ar يعمل بحقوقك العادية:
+  pl Uruchamia, z Twoimi zwykłymi uprawnieniami:
+
+hotkey:
+  ru клавиши:
+  ja ホットキー:
+  pt atalho:
+  zh 快捷键：
+  cs klávesová zkratka:
+  es atajo:
+  de Hotkey:
+  fr raccourci clavier :
+  tr kısayol:
+  tw 快速鍵：
+  ko 단축키:
+  uk клавіші:
+  ar مفتاح الاختصار:
+  pl skrót:
+
+command:
+  ru команда:
+  ja コマンド:
+  pt comando:
+  zh 命令：
+  cs příkaz:
+  es comando:
+  de Befehl:
+  fr commande :
+  tr komut:
+  tw 命令：
+  ko 명령:
+  uk команда:
+  ar الأمر:
+  pl polecenie:
+
+at logon:
+  ru при входе:
+  ja ログオン時:
+  pt ao entrar:
+  zh 登录时：
+  cs při přihlášení:
+  es al iniciar sesión:
+  de bei der Anmeldung:
+  fr à l’ouverture de session :
+  tr oturum açınca:
+  tw 登入時：
+  ko 로그인 시:
+  uk під час входу:
+  ar عند تسجيل الدخول:
+  pl przy logowaniu:
+
+Author:
+  ru Автор:
+  ja 作者:
+  pt Autor:
+  zh 作者：
+  cs Autor:
+  es Autor:
+  de Autor:
+  fr Auteur :
+  tr Yazar:
+  tw 作者：
+  ko 제작자:
+  uk Автор:
+  ar المؤلف:
+  pl Autor:
+
+Asks for no permissions: only its own hotkeys, commands and messages.
+  ru Разрешений не просит: только свои хоткеи, команды и уведомления.
+  ja 権限は不要です: 自分のホットキー、コマンド、通知のみ。
+  pt Não pede permissões: só os próprios atalhos, comandos e mensagens.
+  zh 不需要任何权限：只有自己的快捷键、命令和提示。
+  cs Nežádá žádná oprávnění: jen vlastní klávesové zkratky, příkazy a zprávy.
+  es No pide permisos: solo sus propios atajos, comandos y mensajes.
+  de Verlangt keine Berechtigungen: nur eigene Hotkeys, Befehle und Meldungen.
+  fr Ne demande aucune autorisation : uniquement ses propres raccourcis clavier, commandes et messages.
+  tr İzin istemiyor: yalnızca kendi kısayolları, komutları ve mesajları.
+  tw 不需要任何權限：僅使用自身的快速鍵、命令與訊息。
+  ko 권한을 요청하지 않습니다: 자체 단축키, 명령, 메시지만 사용합니다.
+  uk Дозволів не запитує: лише власні гарячі клавіші, команди та сповіщення.
+  ar لا يطلب أي أذونات: اختصاراته وأوامره ورسائله فقط.
+  pl Nie prosi o żadne uprawnienia: tylko własne skróty, polecenia i komunikaty.
+
+Asks for:
+  ru Просит разрешения:
+  ja 必要な権限:
+  pt Pede permissão para:
+  zh 需要的权限：
+  cs Žádá o:
+  es Pide:
+  de Verlangt:
+  fr Demande les autorisations suivantes :
+  tr İstenen izinler:
+  tw 要求權限：
+  ko 요청하는 권한:
+  uk Запитує дозволи:
+  ar يطلب:
+  pl Prosi o:
+
+Script mods run in the WinRust sandbox: they cannot start programs or touch your files.
+  ru Скрипт-мод работает в песочнице WinRust: не запускает программы и не трогает ваши файлы.
+  ja スクリプト MOD は WinRust のサンドボックスで動作し、プログラムの起動やファイルへのアクセスはできません。
+  pt Mods de script rodam na sandbox da WinRust: não iniciam programas nem mexem nos seus arquivos.
+  zh 脚本模组在 WinRust 沙盒中运行：不能启动程序，也碰不到你的文件。
+  cs Skriptové mody běží v izolovaném prostředí WinRust: nemohou spouštět programy ani sahat na vaše soubory.
+  es Los mods de script se ejecutan en el entorno aislado de WinRust: no pueden abrir programas ni tocar tus archivos.
+  de Skript-Mods laufen in der WinRust-Sandbox: Sie können keine Programme starten und nicht auf Ihre Dateien zugreifen.
+  fr Les mods scriptés s’exécutent dans l’environnement isolé de WinRust : ils ne peuvent ni lancer de programmes ni accéder à vos fichiers.
+  tr Betik modları WinRust sandbox'ında çalışır: program başlatamaz veya dosyalarına dokunamaz.
+  tw 指令碼模組在 WinRust 沙箱中執行：無法啟動程式，也無法存取您的檔案。
+  ko 스크립트 모드는 WinRust 샌드박스에서 실행됩니다: 프로그램을 시작하거나 파일을 건드릴 수 없습니다.
+  uk Скрипт-мод працює в пісочниці WinRust: не запускає програми і не чіпає ваші файли.
+  ar تعمل إضافات البرامج النصية في بيئة WinRust المعزولة: لا تستطيع بدء البرامج أو المساس بملفاتك.
+  pl Mody skryptowe działają w piaskownicy WinRust: nie mogą uruchamiać programów ani ruszać Twoich plików.
+
+Remove the mod {0}?
+  ru Удалить мод {0}?
+  ja MOD {0} を削除しますか?
+  pt Remover o mod {0}?
+  zh 移除模组 {0}？
+  cs Odebrat mod {0}?
+  es ¿Quitar el mod {0}?
+  de Mod {0} entfernen?
+  fr Supprimer le mod {0} ?
+  tr {0} modu kaldırılsın mı?
+  tw 移除模組 {0}？
+  ko 모드 {0}을(를) 제거할까요?
+  uk Видалити мод {0}?
+  ar إزالة الإضافة {0}؟
+  pl Usunąć moda {0}?
+
+Install {0}?
+  ru Установить {0}?
+  ja {0} をインストールしますか?
+  pt Instalar {0}?
+  zh 安装 {0}？
+  cs Nainstalovat {0}?
+  es ¿Instalar {0}?
+  de {0} installieren?
+  fr Installer {0} ?
+  tr {0} yüklensin mi?
+  tw 安裝 {0}？
+  ko {0}을(를) 설치할까요?
+  uk Установити {0}?
+  ar تثبيت {0}؟
+  pl Zainstalować {0}?
+
+Claimed permissions: {0}
+  ru Заявленные разрешения: {0}
+  ja 申告された権限: {0}
+  pt Permissões declaradas: {0}
+  zh 声明的权限：{0}
+  cs Deklarovaná oprávnění: {0}
+  es Permisos declarados: {0}
+  de Angegebene Berechtigungen: {0}
+  fr Autorisations déclarées : {0}
+  tr Bildirilen izinler: {0}
+  tw 宣告的權限：{0}
+  ko 선언된 권한: {0}
+  uk Заявлені дозволи: {0}
+  ar الأذونات المعلنة: {0}
+  pl Deklarowane uprawnienia: {0}
+
+\"Reviewed\" is not a safety guarantee; permissions are claims by the author.
+  ru «Проверено» — не гарантия безопасности; разрешения заявлены автором.
+  ja 「レビュー済み」は安全を保証するものではありません。権限は作者の申告です。
+  pt \"Revisado\" não é uma garantia de segurança; as permissões são declarações do autor.
+  zh “已审核”不是安全保证；权限由作者声明。
+  cs „Zkontrolováno“ není zárukou bezpečnosti; oprávnění uvádí autor.
+  es «Revisado» no es una garantía de seguridad; los permisos son afirmaciones del autor.
+  de „Geprüft“ ist keine Sicherheitsgarantie; Berechtigungen sind Angaben des Autors.
+  fr « Vérifié » n’est pas une garantie de sécurité ; les autorisations sont déclarées par l’auteur.
+  tr \"İncelendi\" bir güvenlik garantisi değildir; izinler yazarın beyanıdır.
+  tw 「已審核」不保證安全；權限由作者宣告。
+  ko \"검토됨\"은 안전을 보장하지 않습니다. 권한은 작성자의 주장입니다.
+  uk «Перевірено» — не гарантія безпеки; дозволи заявлені автором.
+  ar «تمت مراجعته» ليس ضمانًا للأمان؛ الأذونات ادعاءات من المؤلف.
+  pl „Sprawdzone” nie jest gwarancją bezpieczeństwa; uprawnienia to deklaracja autora.
+
+Installing…
+  ru Установка…
+  ja インストール中…
+  pt Instalando…
+  zh 安装中…
+  cs Instaluji…
+  es Instalando…
+  de Wird installiert…
+  fr Installation…
+  tr Yükleniyor…
+  tw 安裝中…
+  ko 설치 중…
+  uk Встановлення…
+  ar جارٍ التثبيت…
+  pl Instalowanie…
+
+Install failed: {0}
+  ru Не удалось установить: {0}
+  ja インストールに失敗しました: {0}
+  pt Falha na instalação: {0}
+  zh 安装失败：{0}
+  cs Instalace selhala: {0}
+  es Error de instalación: {0}
+  de Installation fehlgeschlagen: {0}
+  fr Échec de l’installation : {0}
+  tr Yükleme başarısız: {0}
+  tw 安裝失敗：{0}
+  ko 설치 실패: {0}
+  uk Не вдалося встановити: {0}
+  ar فشل التثبيت: {0}
+  pl Instalacja nie powiodła się: {0}
+
+Remove {0}?
+  ru Удалить {0}?
+  ja {0} を削除しますか?
+  pt Remover {0}?
+  zh 移除 {0}？
+  cs Odebrat {0}?
+  es ¿Quitar {0}?
+  de {0} entfernen?
+  fr Supprimer {0} ?
+  tr {0} kaldırılsın mı?
+  tw 移除 {0}？
+  ko {0}을(를) 제거할까요?
+  uk Видалити {0}?
+  ar إزالة {0}؟
+  pl Usunąć {0}?
+
+This only deletes the program's folder:
+  ru Будет удалена только папка программы:
+  ja 削除されるのはプログラムのフォルダーだけです:
+  pt Isto exclui apenas a pasta do programa:
+  zh 这只会删除该程序的文件夹：
+  cs Tím se odstraní jen složka programu:
+  es Esto solo elimina la carpeta del programa:
+  de Dabei wird nur der Ordner des Programms gelöscht:
+  fr Cela supprime uniquement le dossier du programme :
+  tr Bu yalnızca programın klasörünü siler:
+  tw 這只會刪除該程式的資料夾：
+  ko 프로그램 폴더만 삭제됩니다:
+  uk Буде видалено лише папку програми:
+  ar سيؤدي هذا إلى حذف مجلد البرنامج فقط:
+  pl Spowoduje to usunięcie tylko folderu programu:
+
+If the program added anything to Windows (auto-start, menu entries), first close it and run its own uninstaller from that folder: it is deleted too.
+  ru Если программа добавила что-то в Windows (автозапуск, пункты меню), сначала закройте её и запустите её собственный деинсталлятор из этой папки: он удалится вместе с ней.
+  ja プログラムが Windows に何か (自動起動、メニュー項目) を追加した場合は、先にプログラムを終了し、このフォルダーにある専用のアンインストーラーを実行してください。アンインストーラーも一緒に削除されます。
+  pt Se o programa adicionou algo ao Windows (início automático, itens de menu), primeiro feche-o e execute o desinstalador dele nessa pasta: ele também será excluído.
+  zh 如果该程序向 Windows 添加了内容（自动启动、菜单项），请先关闭它，并运行该文件夹中它自带的卸载程序：卸载程序也会一并删除。
+  cs Pokud program něco přidal do Windows (automatické spouštění, položky nabídky), nejprve ho zavřete a spusťte z této složky jeho vlastní odinstalátor: odstraní se také.
+  es Si el programa añadió algo a Windows (inicio automático, entradas de menú), primero ciérralo y ejecuta su propio desinstalador desde esa carpeta: también se eliminará.
+  de Wenn das Programm etwas zu Windows hinzugefügt hat (Autostart, Menüeinträge), schließen Sie es zuerst und führen Sie sein eigenes Deinstallationsprogramm aus diesem Ordner aus: Es wird mit gelöscht.
+  fr Si le programme a ajouté des éléments à Windows (démarrage automatique, entrées de menu), fermez-le d’abord et lancez son propre programme de désinstallation depuis ce dossier : il sera supprimé aussi.
+  tr Program Windows'a bir şey eklediyse (otomatik başlatma, menü öğeleri), önce programı kapatın ve bu klasördeki kendi kaldırma aracını çalıştırın: o da silinir.
+  tw 如果該程式在 Windows 中新增了內容（自動啟動、選單項目），請先關閉它，並執行該資料夾中它自己的解除安裝程式：解除安裝程式也會一併刪除。
+  ko 프로그램이 Windows에 추가한 항목(자동 시작, 메뉴 항목)이 있으면 먼저 프로그램을 닫고 이 폴더에 있는 자체 제거 프로그램을 실행하세요. 제거 프로그램도 함께 삭제됩니다.
+  uk Якщо програма додала щось у Windows (автозапуск, пункти меню), спершу закрийте її та запустіть її власний деінсталятор із цієї папки: він видалиться разом із нею.
+  ar إذا أضاف البرنامج شيئًا إلى Windows (التشغيل التلقائي، عناصر القائمة)، فأغلقه أولًا وشغّل أداة إلغاء التثبيت الخاصة به من هذا المجلد، لأنها ستُحذف معه.
+  pl Jeśli program dodał coś do Windows (autostart, pozycje menu), najpierw go zamknij i uruchom jego własny deinstalator z tego folderu: on też zostanie usunięty.
+
+Remove failed: {0}
+  ru Не удалось удалить: {0}
+  ja 削除に失敗しました: {0}
+  pt Falha ao remover: {0}
+  zh 移除失败：{0}
+  cs Odebrání se nezdařilo: {0}
+  es Error al quitar: {0}
+  de Entfernen fehlgeschlagen: {0}
+  fr Échec de la suppression : {0}
+  tr Kaldırma başarısız: {0}
+  tw 移除失敗：{0}
+  ko 제거 실패: {0}
+  uk Не вдалося видалити: {0}
+  ar فشلت الإزالة: {0}
+  pl Nie udało się usunąć: {0}
+
+Issue from WinRust store
+  ru Проблема из магазина модов WinRust
+  ja WinRust MOD ストアからの報告
+  pt Problema da loja de mods da WinRust
+  zh 来自 WinRust 模组商店的问题
+  cs Problém z obchodu s mody WinRust
+  es Problema de la tienda de mods de WinRust
+  de Problem aus dem WinRust Mod-Store
+  fr Problème depuis la boutique de mods WinRust
+  tr WinRust mod mağazasından sorun
+  tw 來自 WinRust 模組商店的問題
+  ko WinRust 모드 스토어에서 보낸 문제
+  uk Проблема з магазину модів WinRust
+  ar مشكلة من متجر WinRust
+  pl Zgłoszenie ze sklepu WinRust
+
+Issue from WinRust app store
+  ru Проблема из магазина приложений WinRust
+  ja WinRust アプリストアからの報告
+  pt Problema da loja de apps da WinRust
+  zh 来自 WinRust 应用商店的问题
+  cs Problém z obchodu s aplikacemi WinRust
+  es Problema de la tienda de apps de WinRust
+  de Problem aus dem WinRust App-Store
+  fr Problème depuis la boutique d’applications WinRust
+  tr WinRust uygulama mağazasından sorun
+  tw 來自 WinRust 應用程式商店的問題
+  ko WinRust 앱 스토어에서 보낸 문제
+  uk Проблема з магазину застосунків WinRust
+  ar مشكلة من متجر تطبيقات WinRust
+  pl Zgłoszenie ze sklepu z aplikacjami WinRust
+
+Checking…
+  ru Проверка…
+  ja 確認中…
+  pt Verificando…
+  zh 正在检查…
+  cs Kontroluji…
+  es Comprobando…
+  de Wird geprüft…
+  fr Vérification…
+  tr Denetleniyor…
+  tw 檢查中…
+  ko 확인 중…
+  uk Перевірка…
+  ar جارٍ التحقق…
+  pl Sprawdzanie…
+
+Program
+  ru Программа
+  ja プログラム
+  pt Programa
+  zh 程序
+  cs Program
+  es Programa
+  de Programm
+  fr Programme
+  tr Program
+  tw 程式
+  ko 프로그램
+  uk Програма
+  ar البرنامج
+  pl Program
+
+Run
+  ru Выполнить
+  ja 実行
+  pt Executar
+  zh 运行
+  cs Spustit
+  es Ejecutar
+  de Ausführen
+  fr Exécuter
+  tr Çalıştır
+  tw 執行
+  ko 실행
+  uk Виконати
+  ar تشغيل
+  pl Uruchom
+
+Cannot save the pin
+  ru Не удалось сохранить закрепление
+  ja ピン留めを保存できません
+  pt Não foi possível salvar o item fixado
+  zh 无法保存固定项
+  cs Připnutí nelze uložit
+  es No se puede guardar el anclaje
+  de Anheften kann nicht gespeichert werden
+  fr Impossible d’enregistrer l’épingle
+  tr Sabitleme kaydedilemedi
+  tw 無法儲存釘選項目
+  ko 고정을 저장할 수 없습니다
+  uk Не вдалося зберегти закріплення
+  ar تعذر حفظ التثبيت
+  pl Nie można zapisać przypięcia
+
+Type the text to find inside files
+  ru Введите текст для поиска в файлах
+  ja ファイル内で探すテキストを入力
+  pt Digite o texto a procurar nos arquivos
+  zh 输入要在文件中查找的文字
+  cs Zadejte text, který se má hledat v souborech
+  es Escribe el texto que buscar en los archivos
+  de Text eingeben, der in Dateien gesucht wird
+  fr Saisissez le texte à chercher dans les fichiers
+  tr Dosyaların içinde aranacak metni yazın
+  tw 輸入要在檔案中尋找的文字
+  ko 파일에서 찾을 텍스트를 입력하세요
+  uk Введіть текст для пошуку у файлах
+  ar اكتب النص المراد العثور عليه داخل الملفات
+  pl Wpisz tekst do znalezienia w plikach
+
+Reading files…
+  ru Читаю файлы…
+  ja ファイルを読み取り中…
+  pt Lendo arquivos…
+  zh 正在读取文件…
+  cs Čtení souborů…
+  es Leyendo archivos…
+  de Dateien werden gelesen…
+  fr Lecture des fichiers…
+  tr Dosyalar okunuyor…
+  tw 正在讀取檔案…
+  ko 파일을 읽는 중…
+  uk Читаю файли…
+  ar جارٍ قراءة الملفات…
+  pl Odczytywanie plików…
+
+Nothing found
+  ru Ничего не найдено
+  ja 見つかりません
+  pt Nada encontrado
+  zh 未找到任何内容
+  cs Nic nenalezeno
+  es No se encontró nada
+  de Nichts gefunden
+  fr Aucun résultat
+  tr Hiçbir şey bulunamadı
+  tw 找不到任何內容
+  ko 결과 없음
+  uk Нічого не знайдено
+  ar لم يتم العثور على شيء
+  pl Nic nie znaleziono
+
+The search service does not answer
+  ru Служба поиска не отвечает
+  ja 検索サービスが応答しません
+  pt O serviço de busca não responde
+  zh 搜索服务无响应
+  cs Vyhledávací služba neodpovídá
+  es El servicio de búsqueda no responde
+  de Der Suchdienst antwortet nicht
+  fr Le service de recherche ne répond pas
+  tr Arama hizmeti yanıt vermiyor
+  tw 搜尋服務沒有回應
+  ko 검색 서비스가 응답하지 않습니다
+  uk Служба пошуку не відповідає
+  ar خدمة البحث لا تستجيب
+  pl Usługa wyszukiwania nie odpowiada
+
+Application
+  ru Приложение
+  ja アプリケーション
+  pt Aplicativo
+  zh 应用
+  cs Aplikace
+  es Aplicación
+  de Anwendung
+  fr Application
+  tr Uygulama
+  tw 應用程式
+  ko 앱
+  uk Програма
+  ar التطبيق
+  pl Aplikacja
+
+Pinned
+  ru Закреплено
+  ja ピン留め済み
+  pt Fixado
+  zh 已置顶
+  cs Připnuto
+  es Fijado
+  de Angeheftet
+  fr Épinglé
+  tr Sabitlendi
+  tw 已置頂
+  ko 고정됨
+  uk Закріплено
+  ar المثبتة
+  pl Przypięte
+
+Windows cannot find '{0}'. Make sure you typed the name correctly, and then try again.
+  ru Не удалось найти «{0}». Проверьте имя и попробуйте ещё раз.
+  ja Windows が '{0}' を見つけられません。名前が正しいか確認して、もう一度お試しください。
+  pt O Windows não encontrou '{0}'. Verifique se digitou o nome corretamente e tente novamente.
+  zh Windows 找不到“{0}”。请检查名称拼写是否正确，然后重试。
+  cs Systém Windows nemůže najít '{0}'. Zkontrolujte, zda jste název zadali správně, a zkuste to znovu.
+  es Windows no encuentra «{0}». Asegúrate de que escribiste bien el nombre y vuelve a intentarlo.
+  de Windows kann „{0}“ nicht finden. Stellen Sie sicher, dass Sie den Namen richtig eingegeben haben, und versuchen Sie es erneut.
+  fr Windows ne trouve pas « {0} ». Vérifiez que le nom est correct, puis réessayez.
+  tr Windows '{0}' öğesini bulamıyor. Adı doğru yazdığınızdan emin olup tekrar deneyin.
+  tw Windows 找不到「{0}」。請確定您輸入的名稱正確，然後再試一次。
+  ko '{0}'을(를) 찾을 수 없습니다. 이름을 올바르게 입력했는지 확인한 다음 다시 시도하세요.
+  uk Не вдалося знайти «{0}». Перевірте ім'я та спробуйте ще раз.
+  ar لا يستطيع Windows العثور على '{0}'. تأكد من كتابة الاسم بصورة صحيحة، ثم حاول مرة أخرى.
+  pl System Windows nie może odnaleźć „{0}”. Upewnij się, że nazwa została wpisana poprawnie, i spróbuj ponownie.
+
+Cannot delete
+  ru Не удалось удалить
+  ja 削除できません
+  pt Não foi possível excluir
+  zh 无法删除
+  cs Nelze odstranit
+  es No se puede eliminar
+  de Löschen nicht möglich
+  fr Suppression impossible
+  tr Silinemedi
+  tw 無法刪除
+  ko 삭제할 수 없습니다
+  uk Не вдалося видалити
+  ar تعذر الحذف
+  pl Nie można usunąć
+
+Recycle Bin refused it (code {0})
+  ru Корзина не приняла файл (код {0})
+  ja ごみ箱が受け付けませんでした (コード {0})
+  pt A Lixeira recusou (código {0})
+  zh 回收站拒绝了该项目（代码 {0}）
+  cs Koš to odmítl (kód {0})
+  es La Papelera lo rechazó (código {0})
+  de Der Papierkorb hat die Datei abgelehnt (Code {0})
+  fr La Corbeille l’a refusé (code {0})
+  tr Geri Dönüşüm Kutusu reddetti (kod {0})
+  tw 資源回收筒拒絕了（代碼 {0}）
+  ko 휴지통에서 거부했습니다(코드 {0})
+  uk Кошик не прийняв файл (код {0})
+  ar رفضته سلة المحذوفات (الرمز {0})
+  pl Kosz odrzucił element (kod {0})
+
+none declared
+  ru не заявлены
+  ja 申告なし
+  pt nenhuma declarada
+  zh 未声明
+  cs žádná deklarovaná
+  es ninguno declarado
+  de keine angegeben
+  fr aucune déclarée
+  tr bildirilmedi
+  tw 未宣告
+  ko 선언되지 않음
+  uk не заявлені
+  ar غير معلنة
+  pl brak deklaracji
+
+The mod {0} did not load:\n{1}
+  ru Мод {0} не загружен:\n{1}
+  ja MOD {0} を読み込めませんでした:\n{1}
+  pt O mod {0} não carregou:\n{1}
+  zh 模组 {0} 加载失败：\n{1}
+  cs Mod {0} se nenačetl:\n{1}
+  es El mod {0} no se cargó:\n{1}
+  de Der Mod {0} wurde nicht geladen:\n{1}
+  fr Le mod {0} ne s’est pas chargé :\n{1}
+  tr {0} modu yüklenemedi:\n{1}
+  tw 模組 {0} 載入失敗：\n{1}
+  ko 모드 {0}을(를) 불러오지 못했습니다:\n{1}
+  uk Мод {0} не завантажено:\n{1}
+  ar لم يتم تحميل الإضافة {0}:\n{1}
+  pl Nie udało się wczytać moda {0}:\n{1}
+
+Mod error: {0}
+  ru Ошибка в моде: {0}
+  ja MOD のエラー: {0}
+  pt Erro no mod: {0}
+  zh 模组错误：{0}
+  cs Chyba modu: {0}
+  es Error del mod: {0}
+  de Mod-Fehler: {0}
+  fr Erreur du mod : {0}
+  tr Mod hatası: {0}
+  tw 模組錯誤：{0}
+  ko 모드 오류: {0}
+  uk Помилка в моді: {0}
+  ar خطأ في الإضافة: {0}
+  pl Błąd moda: {0}
+
+Mod {0}
+  ru Мод {0}
+  ja MOD {0}
+  pt Mod {0}
+  zh 模组 {0}
+  cs Mod {0}
+  es Mod {0}
+  de Mod {0}
+  fr Mod {0}
+  tr Mod {0}
+  tw 模組 {0}
+  ko 모드 {0}
+  uk Мод {0}
+  ar الإضافة {0}
+  pl Mod {0}
+
+Added by hand to the mods folder
+  ru Добавлен вручную в папку модов
+  ja MOD フォルダーに手動で追加
+  pt Adicionado à mão na pasta de mods
+  zh 手动放入模组文件夹
+  cs Přidáno ručně do složky modů
+  es Añadido a mano a la carpeta de mods
+  de Manuell zum Mods-Ordner hinzugefügt
+  fr Ajouté à la main dans le dossier des mods
+  tr Mod klasörüne elle eklendi
+  tw 手動放入模組資料夾
+  ko 모드 폴더에 직접 추가됨
+  uk Додано вручну до теки модів
+  ar أُضيفت يدويًا إلى مجلد الإضافات
+  pl Dodany ręcznie do folderu modów
+
+Downloading…
+  ru Загрузка…
+  ja ダウンロード中…
+  pt Baixando…
+  zh 下载中…
+  cs Stahuje se…
+  es Descargando…
+  de Wird heruntergeladen …
+  fr Téléchargement…
+  tr İndiriliyor…
+  tw 正在下載…
+  ko 다운로드 중…
+  uk Завантаження…
+  ar جارٍ التنزيل…
+  pl Pobieranie…
+
+Remove
+  ru Удалить
+  ja 削除
+  pt Remover
+  zh 移除
+  cs Odebrat
+  es Quitar
+  de Entfernen
+  fr Supprimer
+  tr Kaldır
+  tw 移除
+  ko 제거
+  uk Видалити
+  ar إزالة
+  pl Usuń
+
+Install
+  ru Установить
+  ja インストール
+  pt Instalar
+  zh 安装
+  cs Nainstalovat
+  es Instalar
+  de Installieren
+  fr Installer
+  tr Yükle
+  tw 安裝
+  ko 설치
+  uk Встановити
+  ar تثبيت
+  pl Zainstaluj
+
+Mod store
+  ru Магазин модов
+  ja MOD ストア
+  pt Loja de mods
+  zh 模组商店
+  cs Obchod s mody
+  es Tienda de mods
+  de Mod-Store
+  fr Boutique de mods
+  tr Mod mağazası
+  tw 模組商店
+  ko 모드 스토어
+  uk Магазин модів
+  ar متجر الإضافات
+  pl Sklep z modami
+
+Features made by the WinRust community. ✓ means checked and signed by a moderator
+  ru Фишки от сообщества WinRust. ✓ — проверено и подписано модератором
+  ja WinRust コミュニティ製の機能。✓ はモデレーターが確認・署名済み
+  pt Recursos feitos pela comunidade da WinRust. ✓ = verificado e assinado por um moderador
+  zh WinRust 社区制作的功能。✓ 表示已由审核员审核并签名
+  cs Funkce od komunity WinRust. ✓ znamená ověřeno a podepsáno moderátorem
+  es Funciones creadas por la comunidad de WinRust. ✓ significa revisado y firmado por un moderador
+  de Funktionen aus der WinRust-Community. ✓ bedeutet: von einem Moderator geprüft und signiert
+  fr Fonctionnalités créées par la communauté WinRust. ✓ indique qu’elles ont été vérifiées et signées par un modérateur
+  tr WinRust topluluğunun yaptığı özellikler. ✓ işareti moderatörün kontrol edip imzaladığını gösterir
+  tw WinRust 社群製作的功能。✓ 代表已經過審核員審查並簽章
+  ko WinRust 커뮤니티가 만든 기능입니다. ✓는 관리자가 확인하고 서명했다는 뜻입니다
+  uk Фішки від спільноти WinRust. ✓ — перевірено й підписано модератором
+  ar ميزات من مجتمع WinRust. تعني ✓ أنها فُحصت ووُقّعت من مشرف
+  pl Funkcje tworzone przez społeczność WinRust. ✓ oznacza sprawdzone i podpisane przez moderatora
+
+Search mods
+  ru Поиск модов
+  ja MOD を検索
+  pt Pesquisar mods
+  zh 搜索模组
+  cs Hledat mody
+  es Buscar mods
+  de Mods suchen
+  fr Rechercher des mods
+  tr Mod ara
+  tw 搜尋模組
+  ko 모드 검색
+  uk Пошук модів
+  ar البحث في الإضافات
+  pl Szukaj modów
+
+Search projects
+  ru Поиск проектов
+  ja プロジェクト検索
+  pt Buscar projetos
+  zh 搜索项目
+  cs Hledat projekty
+  es Buscar proyectos
+  de Projekte suchen
+  fr Rechercher des projets
+  tr Proje ara
+  tw 搜尋專案
+  ko 프로젝트 검색
+  uk Пошук проєктів
+  ar البحث في المشاريع
+  pl Szukaj projektów
+
+Loading the catalog…
+  ru Загружаем каталог…
+  ja カタログを読み込み中…
+  pt Carregando o catálogo…
+  zh 正在加载目录…
+  cs Načítá se katalog…
+  es Cargando el catálogo…
+  de Katalog wird geladen …
+  fr Chargement du catalogue…
+  tr Katalog yükleniyor…
+  tw 正在載入目錄…
+  ko 카탈로그를 불러오는 중…
+  uk Завантаження каталогу…
+  ar جارٍ تحميل الدليل…
+  pl Wczytywanie katalogu…
+
+No connection to GitHub. Installed mods keep working
+  ru Нет связи с GitHub. Установленные моды продолжают работать
+  ja GitHub に接続できません。インストール済みの MOD は動作します
+  pt Sem conexão com o GitHub. Os mods instalados continuam funcionando
+  zh 无法连接 GitHub。已安装的模组仍可使用
+  cs Bez připojení ke GitHubu. Nainstalované mody fungují dál
+  es Sin conexión con GitHub. Los mods instalados siguen funcionando
+  de Keine Verbindung zu GitHub. Installierte Mods funktionieren weiter
+  fr Aucune connexion à GitHub. Les mods installés continuent de fonctionner.
+  tr GitHub bağlantısı yok. Kurulu modlar çalışmaya devam eder
+  tw 無法連線至 GitHub。已安裝的模組仍可正常運作
+  ko GitHub에 연결할 수 없습니다. 설치된 모드는 계속 작동합니다
+  uk Немає зв'язку з GitHub. Встановлені моди продовжують працювати
+  ar لا اتصال بـGitHub. تستمر الإضافات المثبتة في العمل
+  pl Brak połączenia z GitHubem. Zainstalowane mody nadal działają
+
+No connection
+  ru Нет соединения
+  ja 接続なし
+  pt Sem conexão
+  zh 无连接
+  cs Žádné připojení
+  es Sin conexión
+  de Keine Verbindung
+  fr Aucune connexion
+  tr Bağlantı yok
+  tw 無連線
+  ko 연결 없음
+  uk Немає з’єднання
+  ar لا يوجد اتصال
+  pl Brak połączenia
+
+Retry
+  ru Повторить
+  ja 再試行
+  pt Tentar novamente
+  zh 重试
+  cs Zkusit znovu
+  es Reintentar
+  de Erneut versuchen
+  fr Réessayer
+  tr Yeniden dene
+  tw 重試
+  ko 다시 시도
+  uk Повторити
+  ar إعادة المحاولة
+  pl Ponów próbę
+
+No mods in the store yet
+  ru В магазине пока нет модов
+  ja ストアにはまだ MOD がありません
+  pt Ainda não há mods na loja
+  zh 商店里还没有模组
+  cs V obchodě zatím nejsou žádné mody
+  es Todavía no hay mods en la tienda
+  de Noch keine Mods im Store
+  fr Aucun mod dans la boutique pour le moment
+  tr Mağazada henüz mod yok
+  tw 商店中尚無模組
+  ko 아직 스토어에 모드가 없습니다
+  uk У крамниці поки немає модів
+  ar لا توجد إضافات في المتجر بعد
+  pl W sklepie nie ma jeszcze modów
+
+Make the first one: \"Make your own mod\" below — once a moderator checks it, everyone gets it
+  ru Сделайте первый: «Сделать свой мод» внизу — после проверки модератором он появится у всех
+  ja 最初の MOD を作りましょう: 下の「自分の MOD を作る」— モデレーターの確認後、全員に届きます
+  pt Crie o primeiro: \"Criar seu mod\" abaixo — depois que um moderador verificar, todos recebem
+  zh 来做第一个吧：点下方的“制作自己的模组”——审核通过后所有人都能用上
+  cs Vytvořte první: „Vytvořit vlastní mod“ níže — jakmile ho moderátor ověří, dostanou ho všichni
+  es Crea el primero con «Crea tu propio mod» aquí abajo: cuando un moderador lo revise, les llegará a todos
+  de Erstellen Sie den ersten: „Eigenen Mod erstellen“ unten — sobald ein Moderator ihn geprüft hat, bekommen ihn alle
+  fr Soyez le premier : « Créez votre propre mod » ci-dessous. Après vérification par un modérateur, il sera accessible à tous.
+  tr İlkini sen yap: aşağıdaki \"Kendi modunu yap\" seçeneğine bak; moderatör onaylayınca herkese açılır
+  tw 製作第一個模組：按一下下方的「製作自己的模組」；經審核員審查後，大家都能使用
+  ko 첫 번째 모드를 만들어 보세요: 아래의 “나만의 모드 만들기” — 관리자가 확인하면 모두가 사용할 수 있습니다
+  uk Створіть перший: «Створити власний мод» унизу — після перевірки модератором він з'явиться в усіх
+  ar أنشئ الأولى: \"إنشاء إضافتك الخاصة\" أدناه — بعد أن يفحصها مشرف، يحصل عليها الجميع
+  pl Zrób pierwszy: „Zrób własnego moda” poniżej — gdy sprawdzi go moderator, dostaną go wszyscy
+
+No approved projects yet
+  ru Пока нет одобренных проектов
+  ja 承認済みプロジェクトはまだありません
+  pt Ainda não há projetos aprovados
+  zh 暂无已批准的项目
+  cs Zatím žádné schválené projekty
+  es Aún no hay proyectos aprobados
+  de Noch keine freigegebenen Projekte
+  fr Aucun projet approuvé pour l’instant
+  tr Henüz onaylanmış proje yok
+  tw 尚無已核准的專案
+  ko 아직 승인된 프로젝트가 없습니다
+  uk Ще немає схвалених проєктів
+  ar لا توجد مشاريع معتمدة بعد
+  pl Brak zatwierdzonych projektów
+
+Security
+  ru Безопасность
+  ja セキュリティ
+  pt Segurança
+  zh 安全
+  cs Zabezpečení
+  es Seguridad
+  de Sicherheit
+  fr Sécurité
+  tr Güvenlik
+  tw 安全性
+  ko 보안
+  uk Безпека
+  ar الأمان
+  pl Bezpieczeństwo
+
+Title
+  ru Название
+  ja タイトル
+  pt Título
+  zh 标题
+  cs Název
+  es Título
+  de Titel
+  fr Titre
+  tr Başlık
+  tw 標題
+  ko 제목
+  uk Назва
+  ar العنوان
+  pl Tytuł
+
+Description
+  ru Описание
+  ja 説明
+  pt Descrição
+  zh 描述
+  cs Popis
+  es Descripción
+  de Beschreibung
+  fr Description
+  tr Açıklama
+  tw 描述
+  ko 설명
+  uk Опис
+  ar الوصف
+  pl Opis
+
+Submit
+  ru Отправить
+  ja 送信
+  pt Enviar
+  zh 提交
+  cs Odeslat
+  es Enviar
+  de Absenden
+  fr Envoyer
+  tr Gönder
+  tw 送出
+  ko 제출
+  uk Надіслати
+  ar إرسال
+  pl Wyślij
+
+Opens GitHub in your browser. WinRust never posts for you.
+  ru Откроет GitHub в браузере. WinRust ничего не публикует за вас.
+  ja ブラウザーで GitHub を開きます。WinRust が代わりに投稿することはありません。
+  pt Abre o GitHub no navegador. A WinRust nunca publica por você.
+  zh 在浏览器中打开 GitHub。WinRust 不会代你发布。
+  cs Otevře GitHub v prohlížeči. WinRust za vás nic nezveřejňuje.
+  es Abre GitHub en tu navegador. WinRust nunca publica por ti.
+  de Öffnet GitHub im Browser. WinRust veröffentlicht nie für dich.
+  fr Ouvre GitHub dans votre navigateur. WinRust ne publie jamais à votre place.
+  tr GitHub’ı tarayıcınızda açar. WinRust sizin adınıza hiçbir şey yayınlamaz.
+  tw 在瀏覽器中開啟 GitHub。WinRust 不會代你發布。
+  ko 브라우저에서 GitHub를 엽니다. WinRust는 대신 게시하지 않습니다.
+  uk Відкриє GitHub у браузері. WinRust ніколи не публікує за вас.
+  ar يفتح GitHub في متصفحك. لا ينشر WinRust نيابة عنك أبدًا.
+  pl Otwiera GitHub w przeglądarce. WinRust nigdy nie publikuje za Ciebie.
+
+How to write mods
+  ru Как писать моды
+  ja MOD の書き方
+  pt Como escrever mods
+  zh 如何编写模组
+  cs Jak psát mody
+  es Cómo escribir mods
+  de So schreibt man Mods
+  fr Comment créer des mods
+  tr Mod yazma rehberi
+  tw 如何編寫模組
+  ko 모드 작성 방법
+  uk Як писати моди
+  ar كيفية كتابة الإضافات
+  pl Jak pisać mody
+
+New mod
+  ru Новый мод
+  ja 新しい MOD
+  pt Novo mod
+  zh 新建模组
+  cs Nový mod
+  es Nuevo mod
+  de Neuer Mod
+  fr Nouveau mod
+  tr Yeni mod
+  tw 新增模組
+  ko 새 모드
+  uk Новий мод
+  ar إضافة جديدة
+  pl Nowy mod
+
+the permission \"{0}\" is needed: add // permissions: {0} to the mod's head comment
+  ru нужно разрешение «{0}»: добавьте в шапку мода строку // permissions: {0}
+  ja 権限「{0}」が必要です: MOD の先頭コメントに // permissions: {0} を追加してください
+  pt é preciso a permissão \"{0}\": adicione // permissions: {0} ao comentário inicial do mod
+  zh 需要权限“{0}”：在模组开头注释里加上 // permissions: {0}
+  cs je potřeba oprávnění \"{0}\": přidejte // permissions: {0} do úvodního komentáře modu
+  es hace falta el permiso \"{0}\": añade // permissions: {0} al comentario inicial del mod
+  de Die Berechtigung „{0}“ ist erforderlich: Fügen Sie // permissions: {0} zum Kopfkommentar des Mods hinzu
+  fr l’autorisation « {0} » est requise : ajoutez // permissions : {0} au commentaire d’en-tête du mod
+  tr \"{0}\" izni gerekiyor: modun başındaki yoruma // permissions: {0} ekle
+  tw 需要「{0}」權限：請在模組開頭註解加入 // permissions: {0}
+  ko \"{0}\" 권한이 필요합니다: 모드의 머리말 주석에 // permissions: {0}을(를) 추가하세요
+  uk потрібен дозвіл «{0}»: додайте в заголовок мода рядок // permissions: {0}
+  ar الإذن \"{0}\" مطلوب: أضف // permissions: {0} إلى تعليق رأس الإضافة
+  pl wymagane jest uprawnienie „{0}”: dodaj // permissions: {0} do komentarza na początku moda
+
+snap: unknown side \"{0}\" (left, right, top, bottom, full)
+  ru snap: неизвестная сторона \"{0}\" (left, right, top, bottom, full)
+  ja snap: 不明な側 \"{0}\" (left, right, top, bottom, full)
+  pt snap: lado desconhecido \"{0}\" (left, right, top, bottom, full)
+  zh snap: 未知的方向 \"{0}\" (left, right, top, bottom, full)
+  cs snap: neznámá strana \"{0}\" (left, right, top, bottom, full)
+  es snap: lado desconocido \"{0}\" (left, right, top, bottom, full)
+  de snap: unbekannte Seite \"{0}\" (left, right, top, bottom, full)
+  fr snap : côté inconnu \"{0}\" (left, right, top, bottom, full)
+  tr snap: bilinmeyen kenar \"{0}\" (left, right, top, bottom, full)
+  tw snap: 未知的方向 \"{0}\" (left, right, top, bottom, full)
+  ko snap: 알 수 없는 방향 \"{0}\" (left, right, top, bottom, full)
+  uk snap: невідома сторона \"{0}\" (left, right, top, bottom, full)
+  ar snap: جهة غير معروفة \"{0}\" (left, right, top, bottom, full)
+  pl snap: nieznana strona \"{0}\" (left, right, top, bottom, full)
+
+fetch: {0} is not allowed: it must be https and its host listed in // permissions: net:...
+  ru fetch: адрес {0} не разрешён: нужен https и хост из строки // permissions: net:...
+  ja fetch: {0} は許可されていません: https で、ホストが // permissions: net:... にある必要があります
+  pt fetch: {0} não é permitido: precisa ser https e o host estar em // permissions: net:...
+  zh fetch：不允许访问 {0}：必须是 https，且主机列在 // permissions: net:... 里
+  cs fetch: {0} není povoleno: musí to být https a hostitel musí být uveden v // permissions: net:...
+  es fetch: {0} no está permitida: debe ser https y su host debe figurar en // permissions: net:...
+  de fetch: {0} ist nicht erlaubt: https ist erforderlich und der Host muss in // permissions: net:... aufgeführt sein
+  fr fetch : {0} n’est pas autorisé ; l’URL doit utiliser https et son hôte doit figurer dans // permissions : net :...
+  tr fetch: {0} adresine izin verilmiyor: https olmalı ve sunucusu // permissions: net:... listesinde bulunmalı
+  tw fetch：不允許存取 {0}：必須為 https，且主機列於 // permissions: net:... 中
+  ko fetch: {0}은(는) 허용되지 않습니다: https여야 하고 호스트가 // permissions: net:...에 있어야 합니다
+  uk fetch: адреса {0} не дозволена: потрібен https і хост із рядка // permissions: net:...
+  ar fetch: {0} غير مسموح: يجب أن يكون https وأن يكون مضيفه مدرجًا في // permissions: net:...
+  pl fetch: {0} jest niedozwolony: wymagany jest https, a host musi być wymieniony w // permissions: net:...
+
+fetch: no answer from {0}
+  ru fetch: нет ответа от {0}
+  ja fetch: {0} から応答がありません
+  pt fetch: sem resposta de {0}
+  zh fetch：{0} 没有响应
+  cs fetch: {0} neodpovídá
+  es fetch: sin respuesta de {0}
+  de fetch: keine Antwort von {0}
+  fr fetch : aucune réponse de {0}
+  tr fetch: {0} yanıt vermedi
+  tw fetch：{0} 無回應
+  ko fetch: {0}에서 응답이 없습니다
+  uk fetch: немає відповіді від {0}
+  ar fetch: لا رد من {0}
+  pl fetch: brak odpowiedzi od {0}
+
+hotkey: cannot read the combo \"{0}\" (example: \"Win+Shift+D\")
+  ru hotkey: не понимаю сочетание «{0}» (пример: \"Win+Shift+D\")
+  ja hotkey: 組み合わせ「{0}」を解釈できません (例: \"Win+Shift+D\")
+  pt hotkey: não entendi a combinação \"{0}\" (exemplo: \"Win+Shift+D\")
+  zh hotkey：无法识别组合键“{0}”（例如 \"Win+Shift+D\"）
+  cs hotkey: nelze přečíst kombinaci \"{0}\" (příklad: \"Win+Shift+D\")
+  es hotkey: no se puede leer la combinación \"{0}\" (ejemplo: \"Win+Shift+D\")
+  de hotkey: Tastenkombination „{0}“ nicht erkannt (Beispiel: „Win+Shift+D“)
+  fr hotkey : impossible de lire la combinaison « {0} » (exemple : « Win+Shift+D »)
+  tr hotkey: \"{0}\" kısayolu okunamadı (örnek: \"Win+Shift+D\")
+  tw hotkey：無法辨識快速鍵組合「{0}」（範例：\"Win+Shift+D\"）
+  ko hotkey: 조합 \"{0}\"을(를) 읽을 수 없습니다 (예: \"Win+Shift+D\")
+  uk hotkey: не розумію сполучення «{0}» (приклад: \"Win+Shift+D\")
+  ar hotkey: تعذرت قراءة التركيبة \"{0}\" (مثال: \"Win+Shift+D\")
+  pl hotkey: nie można odczytać kombinacji „{0}” (przykład: \"Win+Shift+D\")
+
+every: the interval is at least 1 second (example: every 5.min { ... })
+  ru every: интервал не меньше 1 секунды (пример: every 5.min { ... })
+  ja every: 間隔は 1 秒以上です (例: every 5.min { ... })
+  pt every: o intervalo é de pelo menos 1 segundo (exemplo: every 5.min { ... })
+  zh every：间隔至少 1 秒（例如 every 5.min { ... }）
+  cs every: interval je nejméně 1 sekunda (příklad: every 5.min { ... })
+  es every: el intervalo es de al menos 1 segundo (ejemplo: every 5.min { ... })
+  de every: Das Intervall beträgt mindestens 1 Sekunde (Beispiel: every 5.min { ... })
+  fr every : l’intervalle doit être d’au moins 1 seconde (exemple : every 5.min { ... })
+  tr every: aralık en az 1 saniye olmalı (örnek: every 5.min { ... })
+  tw every：間隔至少需 1 秒（範例：every 5.min { ... }）
+  ko every: 간격은 1초 이상이어야 합니다 (예: every 5.min { ... })
+  uk every: інтервал не менше 1 секунди (приклад: every 5.min { ... })
+  ar every: الفاصل ثانية واحدة على الأقل (مثال: every 5.min { ... })
+  pl every: interwał to co najmniej 1 sekunda (przykład: every 5.min { ... })
+
+at: the time is \"HH:MM\", not \"{0}\"
+  ru at: время в виде \"ЧЧ:ММ\", а не «{0}»
+  ja at: 時刻は「{0}」ではなく \"HH:MM\" 形式です
+  pt at: a hora é \"HH:MM\", não \"{0}\"
+  zh at：时间格式是 \"HH:MM\"，不是“{0}”
+  cs at: čas má tvar \"HH:MM\", ne \"{0}\"
+  es at: la hora va como \"HH:MM\", no \"{0}\"
+  de at: Die Zeit hat das Format „HH:MM“, nicht „{0}“
+  fr at : l’heure doit être au format « HH :MM », et non « {0} »
+  tr at: saat \"HH:MM\" biçiminde olmalı; \"{0}\" değil
+  tw at：時間格式為 \"HH:MM\"，而非「{0}」
+  ko at: 시간은 \"{0}\"이(가) 아니라 \"HH:MM\" 형식입니다
+  uk at: час у форматі \"ГГ:ХХ\", а не «{0}»
+  ar at: الوقت هو \"HH:MM\"، وليس \"{0}\"
+  pl at: godzina ma postać \"HH:MM\", a nie „{0}”
+
+on: unknown event \"{0}\" (there are: {1})
+  ru on: неизвестное событие «{0}» (есть: {1})
+  ja on: 不明なイベント「{0}」(使えるもの: {1})
+  pt on: evento desconhecido \"{0}\" (existem: {1})
+  zh on：未知事件“{0}”（可用：{1}）
+  cs on: neznámá událost \"{0}\" (existují: {1})
+  es on: evento desconocido \"{0}\" (existen: {1})
+  de on: unbekanntes Ereignis „{0}“ (verfügbar: {1})
+  fr on : événement « {0} » inconnu (événements disponibles : {1})
+  tr on: \"{0}\" olayı bilinmiyor (mevcutlar: {1})
+  tw on：未知事件「{0}」（可用事件：{1}）
+  ko on: 알 수 없는 이벤트 \"{0}\" (사용 가능: {1})
+  uk on: невідома подія «{0}» (доступні: {1})
+  ar on: حدث غير معروف \"{0}\" (المتاح: {1})
+  pl on: nieznane zdarzenie „{0}” (dostępne: {1})
+
+expand: the trigger is at least 2 characters
+  ru expand: сокращение не короче 2 символов
+  ja expand: 短縮形は 2 文字以上です
+  pt expand: o gatilho tem pelo menos 2 caracteres
+  zh expand：触发词至少 2 个字符
+  cs expand: spouštěč má nejméně 2 znaky
+  es expand: el disparador tiene al menos 2 caracteres
+  de expand: Das Kürzel hat mindestens 2 Zeichen
+  fr expand : le déclencheur doit comporter au moins 2 caractères
+  tr expand: tetikleyici en az 2 karakter olmalı
+  tw expand：觸發詞至少需 2 個字元
+  ko expand: 트리거는 2자 이상이어야 합니다
+  uk expand: скорочення має містити щонайменше 2 символи
+  ar expand: المشغّل حرفان على الأقل
+  pl expand: wyzwalacz musi mieć co najmniej 2 znaki
+
+Language and region
+  ru Язык и регион
+  ja 言語と地域
+  pt Idioma e região
+  zh 语言和区域
+  cs Jazyk a oblast
+  es Idioma y región
+  de Sprache und Region
+  fr Langue et région
+  tr Dil ve bölge
+  tw 語言與地區
+  ko 언어 및 지역
+  uk Мова та регіон
+  ar اللغة والمنطقة
+  pl Język i region
+
+Date and time, time zone
+  ru Дата и время, часовой пояс
+  ja 日付と時刻、タイム ゾーン
+  pt Data e hora, fuso horário
+  zh 日期和时间、时区
+  cs Datum a čas, časové pásmo
+  es Fecha y hora, zona horaria
+  de Datum und Uhrzeit, Zeitzone
+  fr Date et heure, fuseau horaire
+  tr Tarih ve saat, saat dilimi
+  tw 日期與時間、時區
+  ko 날짜 및 시간, 표준 시간대
+  uk Дата й час, часовий пояс
+  ar التاريخ والوقت، المنطقة الزمنية
+  pl Data i godzina, strefa czasowa
+
+Command Prompt
+  ru Командная строка
+  ja コマンド プロンプト
+  pt Prompt de Comando
+  zh 命令提示符
+  cs Příkazový řádek
+  es Símbolo del sistema
+  de Eingabeaufforderung
+  fr Invite de commandes
+  tr Komut İstemi
+  tw 命令提示字元
+  ko 명령 프롬프트
+  uk Командний рядок
+  ar موجه الأوامر
+  pl Wiersz polecenia
+
+Windows PowerShell
+  ru Windows PowerShell
+  ja Windows PowerShell
+  pt Windows PowerShell
+  zh Windows PowerShell
+  cs Windows PowerShell
+  es Windows PowerShell
+  de Windows PowerShell
+  fr Windows PowerShell
+  tr Windows PowerShell
+  tw Windows PowerShell
+  ko Windows PowerShell
+  uk Windows PowerShell
+  ar Windows PowerShell
+  pl Windows PowerShell
+
+Registry Editor
+  ru Редактор реестра
+  ja レジストリ エディター
+  pt Editor do Registro
+  zh 注册表编辑器
+  cs Editor registru
+  es Editor del Registro
+  de Registrierungs-Editor
+  fr Éditeur du Registre
+  tr Kayıt Defteri Düzenleyicisi
+  tw 登錄編輯程式
+  ko 레지스트리 편집기
+  uk Редактор реєстру
+  ar محرر السجل
+  pl Edytor rejestru
+
+Task Manager
+  ru Диспетчер задач
+  ja タスク マネージャー
+  pt Gerenciador de Tarefas
+  zh 任务管理器
+  cs Správce úloh
+  es Administrador de tareas
+  de Task-Manager
+  fr Gestionnaire des tâches
+  tr Görev Yöneticisi
+  tw 工作管理員
+  ko 작업 관리자
+  uk Диспетчер завдань
+  ar إدارة المهام
+  pl Menedżer zadań
+
+Control Panel
+  ru Панель управления
+  ja コントロール パネル
+  pt Painel de Controle
+  zh 控制面板
+  cs Ovládací panely
+  es Panel de control
+  de Systemsteuerung
+  fr Panneau de configuration
+  tr Denetim Masası
+  tw 控制台
+  ko 제어판
+  uk Панель керування
+  ar لوحة التحكم
+  pl Panel sterowania
+
+System Configuration, boot
+  ru Конфигурация системы, загрузка
+  ja システム構成、ブート
+  pt Configuração do Sistema, inicialização
+  zh 系统配置、启动
+  cs Konfigurace systému, spouštění
+  es Configuración del sistema, arranque
+  de Systemkonfiguration, Start
+  fr Configuration du système, démarrage
+  tr Sistem Yapılandırması, önyükleme
+  tw 系統設定、開機
+  ko 시스템 구성, 부팅
+  uk Конфігурація системи, завантаження
+  ar تكوين النظام، الإقلاع
+  pl Konfiguracja systemu, rozruch
+
+Services
+  ru Службы
+  ja サービス
+  pt Serviços
+  zh 服务
+  cs Služby
+  es Servicios
+  de Dienste
+  fr Services
+  tr Hizmetler
+  tw 服務
+  ko 서비스
+  uk Служби
+  ar الخدمات
+  pl Usługi
+
+Device Manager
+  ru Диспетчер устройств
+  ja デバイス マネージャー
+  pt Gerenciador de Dispositivos
+  zh 设备管理器
+  cs Správce zařízení
+  es Administrador de dispositivos
+  de Geräte-Manager
+  fr Gestionnaire de périphériques
+  tr Aygıt Yöneticisi
+  tw 裝置管理員
+  ko 장치 관리자
+  uk Диспетчер пристроїв
+  ar إدارة الأجهزة
+  pl Menedżer urządzeń
+
+Windows Terminal
+  ru Терминал Windows
+  ja Windows ターミナル
+  pt Terminal do Windows
+  zh Windows 终端
+  cs Terminál Windows
+  es Terminal de Windows
+  de Windows-Terminal
+  fr Terminal Windows
+  tr Windows Terminal
+  tw Windows 終端機
+  ko Windows 터미널
+  uk Термінал Windows
+  ar Windows Terminal
+  pl Terminal Windows
+
+Notepad
+  ru Блокнот
+  ja メモ帳
+  pt Bloco de Notas
+  zh 记事本
+  cs Poznámkový blok
+  es Bloc de notas
+  de Editor
+  fr Bloc-notes
+  tr Not Defteri
+  tw 記事本
+  ko 메모장
+  uk Блокнот
+  ar المفكرة
+  pl Notatnik
+
+Calculator
+  ru Калькулятор
+  ja 電卓
+  pt Calculadora
+  zh 计算器
+  cs Kalkulačka
+  es Calculadora
+  de Rechner
+  fr Calculatrice
+  tr Hesap Makinesi
+  tw 小算盤
+  ko 계산기
+  uk Калькулятор
+  ar الحاسبة
+  pl Kalkulator
+
+Paint
+  ru Paint, рисование
+  ja ペイント
+  pt Paint
+  zh 画图
+  cs Malování
+  es Paint
+  de Paint
+  fr Paint
+  tr Paint
+  tw 小畫家
+  ko 그림판
+  uk Paint, малювання
+  ar الرسام
+  pl Paint
+
+Disk Management, partitions
+  ru Управление дисками, разделы
+  ja ディスクの管理、パーティション
+  pt Gerenciamento de Disco, partições
+  zh 磁盘管理、分区
+  cs Správa disků, oddíly
+  es Administración de discos, particiones
+  de Datenträgerverwaltung, Partitionen
+  fr Gestion des disques, partitions
+  tr Disk Yönetimi, bölümler
+  tw 磁碟管理、磁碟分割
+  ko 디스크 관리, 파티션
+  uk Керування дисками, розділи
+  ar إدارة الأقراص، الأقسام
+  pl Zarządzanie dyskami, partycje
+
+Computer Management
+  ru Управление компьютером
+  ja コンピューターの管理
+  pt Gerenciamento do Computador
+  zh 计算机管理
+  cs Správa počítače
+  es Administración de equipos
+  de Computerverwaltung
+  fr Gestion de l’ordinateur
+  tr Bilgisayar Yönetimi
+  tw 電腦管理
+  ko 컴퓨터 관리
+  uk Керування комп'ютером
+  ar إدارة الكمبيوتر
+  pl Zarządzanie komputerem
+
+Event Viewer, logs
+  ru Просмотр событий, журналы
+  ja イベント ビューアー、ログ
+  pt Visualizador de Eventos, logs
+  zh 事件查看器、日志
+  cs Prohlížeč událostí, protokoly
+  es Visor de eventos, registros
+  de Ereignisanzeige, Protokolle
+  fr Observateur d’événements, journaux
+  tr Olay Görüntüleyicisi, günlükler
+  tw 事件檢視器、記錄檔
+  ko 이벤트 뷰어, 로그
+  uk Перегляд подій, журнали
+  ar عارض الأحداث، السجلات
+  pl Podgląd zdarzeń, dzienniki
+
+Local Group Policy Editor
+  ru Редактор локальной групповой политики
+  ja ローカル グループ ポリシー エディター
+  pt Editor de Política de Grupo Local
+  zh 本地组策略编辑器
+  cs Editor místních zásad skupiny
+  es Editor de directivas de grupo local
+  de Editor für lokale Gruppenrichtlinien
+  fr Éditeur de stratégie de groupe locale
+  tr Yerel Grup İlkesi Düzenleyicisi
+  tw 本機群組原則編輯器
+  ko 로컬 그룹 정책 편집기
+  uk Редактор локальної групової політики
+  ar محرر نهج المجموعة المحلي
+  pl Edytor lokalnych zasad grupy
+
+Task Scheduler
+  ru Планировщик заданий
+  ja タスク スケジューラ
+  pt Agendador de Tarefas
+  zh 任务计划程序
+  cs Plánovač úloh
+  es Programador de tareas
+  de Aufgabenplanung
+  fr Planificateur de tâches
+  tr Görev Zamanlayıcı
+  tw 工作排程器
+  ko 작업 스케줄러
+  uk Планувальник завдань
+  ar جدولة المهام
+  pl Harmonogram zadań
+
+Local Users and Groups
+  ru Локальные пользователи и группы
+  ja ローカル ユーザーとグループ
+  pt Usuários e Grupos Locais
+  zh 本地用户和组
+  cs Místní uživatelé a skupiny
+  es Usuarios y grupos locales
+  de Lokale Benutzer und Gruppen
+  fr Utilisateurs et groupes locaux
+  tr Yerel Kullanıcılar ve Gruplar
+  tw 本機使用者與群組
+  ko 로컬 사용자 및 그룹
+  uk Локальні користувачі та групи
+  ar المستخدمون والمجموعات المحلية
+  pl Użytkownicy i grupy lokalne
+
+Performance Monitor
+  ru Системный монитор, производительность
+  ja パフォーマンス モニター
+  pt Monitor de Desempenho
+  zh 性能监视器
+  cs Sledování výkonu
+  es Monitor de rendimiento
+  de Systemmonitor, Leistung
+  fr Analyseur de performances
+  tr Performans İzleyicisi
+  tw 效能監視器
+  ko 성능 모니터
+  uk Монітор продуктивності
+  ar مراقب الأداء
+  pl Monitor wydajności
+
+Resource Monitor
+  ru Монитор ресурсов
+  ja リソース モニター
+  pt Monitor de Recursos
+  zh 资源监视器
+  cs Sledování prostředků
+  es Monitor de recursos
+  de Ressourcenmonitor
+  fr Moniteur de ressources
+  tr Kaynak İzleyicisi
+  tw 資源監視器
+  ko 리소스 모니터
+  uk Монітор ресурсів
+  ar مراقب الموارد
+  pl Monitor zasobów
+
+Programs and Features, uninstall
+  ru Программы и компоненты, удаление программ
+  ja プログラムと機能、アンインストール
+  pt Programas e Recursos, desinstalar
+  zh 程序和功能、卸载程序
+  cs Programy a funkce, odinstalace
+  es Programas y características, desinstalar
+  de Programme und Features, Deinstallation
+  fr Programmes et fonctionnalités, désinstaller
+  tr Programlar ve Özellikler, kaldırma
+  tw 程式和功能、解除安裝程式
+  ko 프로그램 및 기능, 제거
+  uk Програми та засоби, видалення
+  ar البرامج والميزات، إلغاء التثبيت
+  pl Programy i funkcje, odinstalowywanie
+
+Windows Features
+  ru Компоненты Windows
+  ja Windows の機能
+  pt Recursos do Windows
+  zh Windows 功能
+  cs Funkce systému Windows
+  es Características de Windows
+  de Windows-Features
+  fr Fonctionnalités de Windows
+  tr Windows Özellikleri
+  tw Windows 功能
+  ko Windows 기능
+  uk Компоненти Windows
+  ar ميزات Windows
+  pl Funkcje systemu Windows
+
+Network Connections, adapters
+  ru Сетевые подключения, адаптеры
+  ja ネットワーク接続、アダプター
+  pt Conexões de Rede, adaptadores
+  zh 网络连接、适配器
+  cs Síťová připojení, adaptéry
+  es Conexiones de red, adaptadores
+  de Netzwerkverbindungen, Adapter
+  fr Connexions réseau, cartes
+  tr Ağ Bağlantıları, bağdaştırıcılar
+  tw 網路連線、介面卡
+  ko 네트워크 연결, 어댑터
+  uk Мережеві підключення, адаптери
+  ar اتصالات الشبكة، المحولات
+  pl Połączenia sieciowe, karty
+
+System Properties, computer name, environment variables
+  ru Свойства системы, имя компьютера, переменные среды
+  ja システムのプロパティ、コンピューター名、環境変数
+  pt Propriedades do Sistema, nome do computador, variáveis de ambiente
+  zh 系统属性、计算机名、环境变量
+  cs Vlastnosti systému, název počítače, proměnné prostředí
+  es Propiedades del sistema, nombre del equipo, variables de entorno
+  de Systemeigenschaften, Computername, Umgebungsvariablen
+  fr Propriétés système, nom de l’ordinateur, variables d’environnement
+  tr Sistem Özellikleri, bilgisayar adı, ortam değişkenleri
+  tw 系統內容、電腦名稱、環境變數
+  ko 시스템 속성, 컴퓨터 이름, 환경 변수
+  uk Властивості системи, ім'я комп'ютера, змінні середовища
+  ar خصائص النظام، اسم الكمبيوتر، متغيرات البيئة
+  pl Właściwości systemu, nazwa komputera, zmienne środowiskowe
+
+Power Options
+  ru Электропитание
+  ja 電源オプション
+  pt Opções de Energia
+  zh 电源选项
+  cs Možnosti napájení
+  es Opciones de energía
+  de Energieoptionen
+  fr Options d’alimentation
+  tr Güç seçenekleri
+  tw 電源選項
+  ko 전원 옵션
+  uk Живлення
+  ar خيارات الطاقة
+  pl Opcje zasilania
+
+Sound, playback devices
+  ru Звук, устройства воспроизведения
+  ja サウンド、再生デバイス
+  pt Som, dispositivos de reprodução
+  zh 声音、播放设备
+  cs Zvuk, přehrávací zařízení
+  es Sonido, dispositivos de reproducción
+  de Sound, Wiedergabegeräte
+  fr Son, périphériques de lecture
+  tr Ses, oynatma aygıtları
+  tw 音效、播放裝置
+  ko 소리, 재생 장치
+  uk Звук, пристрої відтворення
+  ar الصوت، أجهزة التشغيل
+  pl Dźwięk, urządzenia odtwarzające
+
+Mouse
+  ru Мышь
+  ja マウス
+  pt Mouse
+  zh 鼠标
+  cs Myš
+  es Mouse
+  de Maus
+  fr Souris
+  tr Fare
+  tw 滑鼠
+  ko 마우스
+  uk Миша
+  ar الماوس
+  pl Mysz
+
+Display, resolution
+  ru Экран, разрешение
+  ja ディスプレイ、解像度
+  pt Vídeo, resolução
+  zh 显示、分辨率
+  cs Obrazovka, rozlišení
+  es Pantalla, resolución
+  de Bildschirm, Auflösung
+  fr Affichage, résolution
+  tr Ekran, çözünürlük
+  tw 顯示、解析度
+  ko 디스플레이, 해상도
+  uk Дисплей, роздільна здатність
+  ar شاشة العرض، الدقة
+  pl Ekran, rozdzielczość
+
+Date and Time
+  ru Дата и время
+  ja 日付と時刻
+  pt Data e Hora
+  zh 日期和时间
+  cs Datum a čas
+  es Fecha y hora
+  de Datum und Uhrzeit
+  fr Date et heure
+  tr Tarih ve Saat
+  tw 日期和時間
+  ko 날짜 및 시간
+  uk Дата й час
+  ar التاريخ والوقت
+  pl Data i godzina
+
+Internet Options, proxy
+  ru Свойства браузера, прокси
+  ja インターネット オプション、プロキシ
+  pt Opções da Internet, proxy
+  zh Internet 选项、代理
+  cs Možnosti Internetu, proxy server
+  es Opciones de Internet, proxy
+  de Internetoptionen, Proxy
+  fr Options Internet, proxy
+  tr İnternet Seçenekleri, proxy
+  tw 網際網路選項、Proxy
+  ko 인터넷 옵션, 프록시
+  uk Властивості браузера, проксі
+  ar خيارات الإنترنت، الوكيل
+  pl Opcje internetowe, proxy
+
+Windows Defender Firewall
+  ru Брандмауэр Защитника Windows
+  ja Windows Defender ファイアウォール
+  pt Firewall do Windows Defender
+  zh Windows Defender 防火墙
+  cs Brána firewall v programu Windows Defender
+  es Firewall de Windows Defender
+  de Windows Defender-Firewall
+  fr Pare-feu Windows Defender
+  tr Windows Defender Güvenlik Duvarı
+  tw Windows Defender 防火牆
+  ko Windows Defender 방화벽
+  uk Брандмауер Захисника Windows
+  ar جدار حماية Windows Defender
+  pl Zapora Windows Defender
+
+Disk Cleanup
+  ru Очистка диска
+  ja ディスク クリーンアップ
+  pt Limpeza de Disco
+  zh 磁盘清理
+  cs Vyčištění disku
+  es Liberador de espacio en disco
+  de Datenträgerbereinigung
+  fr Nettoyage de disque
+  tr Disk Temizleme
+  tw 磁碟清理
+  ko 디스크 정리
+  uk Очищення диска
+  ar تنظيف القرص
+  pl Oczyszczanie dysku
+
+Optimize Drives, defragment
+  ru Оптимизация дисков, дефрагментация
+  ja ドライブの最適化、デフラグ
+  pt Otimizar Unidades, desfragmentar
+  zh 优化驱动器、碎片整理
+  cs Optimalizace jednotek, defragmentace
+  es Optimizar unidades, desfragmentar
+  de Laufwerke optimieren, Defragmentierung
+  fr Optimiser les lecteurs, défragmenter
+  tr Sürücüleri En İyi Duruma Getir, birleştir
+  tw 最佳化磁碟機、重組
+  ko 드라이브 최적화, 조각 모음
+  uk Оптимізація дисків, дефрагментація
+  ar تحسين محركات الأقراص، إلغاء التجزئة
+  pl Optymalizowanie dysków, defragmentacja
+
+System Information
+  ru Сведения о системе
+  ja システム情報
+  pt Informações do Sistema
+  zh 系统信息
+  cs Systémové informace
+  es Información del sistema
+  de Systeminformationen
+  fr Informations système
+  tr Sistem Bilgisi
+  tw 系統資訊
+  ko 시스템 정보
+  uk Відомості про систему
+  ar معلومات النظام
+  pl Informacje o systemie
+
+DirectX Diagnostic Tool, graphics
+  ru Диагностика DirectX, видеокарта
+  ja DirectX 診断ツール、グラフィックス
+  pt Ferramenta de Diagnóstico do DirectX, placa de vídeo
+  zh DirectX 诊断工具、显卡
+  cs Diagnostický nástroj DirectX, grafika
+  es Herramienta de diagnóstico de DirectX, gráficos
+  de DirectX-Diagnoseprogramm, Grafik
+  fr Outil de diagnostic DirectX, graphiques
+  tr DirectX Tanı Aracı, grafikler
+  tw DirectX 診斷工具、顯示卡
+  ko DirectX 진단 도구, 그래픽
+  uk Засіб діагностики DirectX, графіка
+  ar أداة تشخيص DirectX، الرسومات
+  pl Narzędzie diagnostyczne DirectX, grafika
+
+About Windows, version
+  ru О программе Windows, версия
+  ja Windows のバージョン情報
+  pt Sobre o Windows, versão
+  zh 关于 Windows、版本
+  cs O systému Windows, verze
+  es Acerca de Windows, versión
+  de Info zu Windows, Version
+  fr À propos de Windows, version
+  tr Windows Hakkında, sürüm
+  tw 關於 Windows、版本
+  ko Windows 정보, 버전
+  uk Про Windows, версія
+  ar حول Windows، الإصدار
+  pl Windows — informacje, wersja
+
+Remote Desktop Connection
+  ru Подключение к удалённому рабочему столу
+  ja リモート デスクトップ接続
+  pt Conexão de Área de Trabalho Remota
+  zh 远程桌面连接
+  cs Připojení ke vzdálené ploše
+  es Conexión a escritorio remoto
+  de Remotedesktopverbindung
+  fr Connexion Bureau à distance
+  tr Uzak Masaüstü Bağlantısı
+  tw 遠端桌面連線
+  ko 원격 데스크톱 연결
+  uk Підключення до віддаленого робочого столу
+  ar الاتصال بسطح المكتب البعيد
+  pl Podłączanie pulpitu zdalnego
+
+On-Screen Keyboard
+  ru Экранная клавиатура
+  ja スクリーン キーボード
+  pt Teclado Virtual
+  zh 屏幕键盘
+  cs Klávesnice na obrazovce
+  es Teclado en pantalla
+  de Bildschirmtastatur
+  fr Clavier visuel
+  tr Ekran Klavyesi
+  tw 螢幕小鍵盤
+  ko 화상 키보드
+  uk Екранна клавіатура
+  ar لوحة المفاتيح على الشاشة
+  pl Klawiatura ekranowa
+
+Magnifier
+  ru Экранная лупа
+  ja 拡大鏡
+  pt Lupa
+  zh 放大镜
+  cs Lupa
+  es Lupa
+  de Bildschirmlupe
+  fr Loupe
+  tr Büyüteç
+  tw 放大鏡
+  ko 돋보기
+  uk Лупа
+  ar المكبّر
+  pl Lupa
+
+Character Map
+  ru Таблица символов
+  ja 文字コード表
+  pt Mapa de Caracteres
+  zh 字符映射表
+  cs Mapa znaků
+  es Mapa de caracteres
+  de Zeichentabelle
+  fr Table des caractères
+  tr Karakter Eşlem
+  tw 字元對應表
+  ko 문자표
+  uk Таблиця символів
+  ar مخطط توزيع الأحرف
+  pl Tablica znaków
+
+Snipping Tool, screenshot
+  ru Ножницы, снимок экрана
+  ja Snipping Tool、スクリーンショット
+  pt Ferramenta de Recorte, captura de tela
+  zh 截图工具、屏幕截图
+  cs Výstřižky, snímek obrazovky
+  es Recortes, captura de pantalla
+  de Snipping Tool, Screenshot
+  fr Outil Capture d’écran
+  tr Ekran Alıntısı Aracı, ekran görüntüsü
+  tw 剪取工具、螢幕擷取畫面
+  ko 캡처 도구, 스크린샷
+  uk Засіб захоплення фрагментів, знімок екрана
+  ar أداة القص، لقطة الشاشة
+  pl Narzędzie Wycinanie, zrzut ekranu
+
+Malicious Software Removal Tool
+  ru Средство удаления вредоносных программ
+  ja 悪意のあるソフトウェアの削除ツール
+  pt Ferramenta de Remoção de Software Mal-Intencionado
+  zh 恶意软件删除工具
+  cs Nástroj pro odstranění škodlivého softwaru
+  es Herramienta de eliminación de software malintencionado
+  de Tool zum Entfernen bösartiger Software
+  fr Outil de suppression de logiciels malveillants
+  tr Kötü Amaçlı Yazılımları Temizleme Aracı
+  tw 惡意軟體移除工具
+  ko 악성 소프트웨어 제거 도구
+  uk Засіб видалення зловмисних програм
+  ar أداة إزالة البرامج الضارة
+  pl Narzędzie do usuwania złośliwego oprogramowania
+
+Temporary files
+  ru Временные файлы
+  ja 一時ファイル
+  pt Arquivos temporários
+  zh 临时文件
+  cs Dočasné soubory
+  es Archivos temporales
+  de Temporäre Dateien
+  fr Fichiers temporaires
+  tr Geçici dosyalar
+  tw 暫存檔案
+  ko 임시 파일
+  uk Тимчасові файли
+  ar الملفات المؤقتة
+  pl Pliki tymczasowe
+
+AppData folder (Roaming)
+  ru Папка AppData (Roaming)
+  ja AppData フォルダー (Roaming)
+  pt Pasta AppData (Roaming)
+  zh AppData 文件夹 (Roaming)
+  cs Složka AppData (Roaming)
+  es Carpeta AppData (Roaming)
+  de AppData-Ordner (Roaming)
+  fr Dossier AppData (Roaming)
+  tr AppData klasörü (Roaming)
+  tw AppData 資料夾 (Roaming)
+  ko AppData 폴더(Roaming)
+  uk Тека AppData (Roaming)
+  ar مجلد AppData (Roaming)
+  pl Folder AppData (Roaming)
+
+AppData folder (Local)
+  ru Папка AppData (Local)
+  ja AppData フォルダー (Local)
+  pt Pasta AppData (Local)
+  zh AppData 文件夹 (Local)
+  cs Složka AppData (Local)
+  es Carpeta AppData (Local)
+  de AppData-Ordner (Local)
+  fr Dossier AppData (Local)
+  tr AppData klasörü (Local)
+  tw AppData 資料夾 (Local)
+  ko AppData 폴더(Local)
+  uk Тека AppData (Local)
+  ar مجلد AppData (Local)
+  pl Folder AppData (Local)
+
+Startup folder
+  ru Папка автозагрузки
+  ja スタートアップ フォルダー
+  pt Pasta Inicializar
+  zh 启动文件夹
+  cs Složka Po spuštění
+  es Carpeta de Inicio
+  de Autostart-Ordner
+  fr Dossier Démarrage
+  tr Başlangıç klasörü
+  tw 啟動資料夾
+  ko 시작프로그램 폴더
+  uk Тека автозавантаження
+  ar مجلد بدء التشغيل
+  pl Folder autostartu
+
+Downloads
+  ru Загрузки
+  ja ダウンロード
+  pt Downloads
+  zh 下载
+  cs Stažené soubory
+  es Descargas
+  de Downloads
+  fr Téléchargements
+  tr İndirilenler
+  tw 下載
+  ko 다운로드
+  uk Завантаження
+  ar التنزيلات
+  pl Pobrane
+
+All apps
+  ru Все приложения
+  ja すべてのアプリ
+  pt Todos os aplicativos
+  zh 所有应用
+  cs Všechny aplikace
+  es Todas las aplicaciones
+  de Alle Apps
+  fr Toutes les applications
+  tr Tüm uygulamalar
+  tw 所有應用程式
+  ko 모든 앱
+  uk Усі програми
+  ar جميع التطبيقات
+  pl Wszystkie aplikacje
+
+Windows Settings
+  ru Параметры Windows
+  ja Windows の設定
+  pt Configurações do Windows
+  zh Windows 设置
+  cs Nastavení systému Windows
+  es Configuración de Windows
+  de Windows-Einstellungen
+  fr Paramètres Windows
+  tr Windows Ayarları
+  tw Windows 設定
+  ko Windows 설정
+  uk Параметри Windows
+  ar إعدادات Windows
+  pl Ustawienia systemu Windows
+
+Windows Update
+  ru Центр обновления Windows
+  ja Windows Update
+  pt Windows Update
+  zh Windows 更新
+  cs Windows Update
+  es Windows Update
+  de Windows Update
+  fr Windows Update
+  tr Windows Update
+  tw Windows 更新
+  ko Windows 업데이트
+  uk Оновлення Windows
+  ar Windows Update
+  pl Windows Update
+
+Settings: display
+  ru Параметры: экран
+  ja 設定: ディスプレイ
+  pt Configurações: vídeo
+  zh 设置：显示
+  cs Nastavení: obrazovka
+  es Configuración: pantalla
+  de Einstellungen: Anzeige
+  fr Paramètres : affichage
+  tr Ayarlar: ekran
+  tw 設定：顯示器
+  ko 설정: 디스플레이
+  uk Параметри: дисплей
+  ar الإعدادات: شاشة العرض
+  pl Ustawienia: ekran
+
+Settings: Bluetooth and devices
+  ru Параметры: Bluetooth и устройства
+  ja 設定: Bluetooth とデバイス
+  pt Configurações: Bluetooth e dispositivos
+  zh 设置：蓝牙和设备
+  cs Nastavení: Bluetooth a zařízení
+  es Configuración: Bluetooth y dispositivos
+  de Einstellungen: Bluetooth und Geräte
+  fr Paramètres : Bluetooth et appareils
+  tr Ayarlar: Bluetooth ve cihazlar
+  tw 設定：藍牙與裝置
+  ko 설정: Bluetooth 및 장치
+  uk Параметри: Bluetooth і пристрої
+  ar الإعدادات: Bluetooth والأجهزة
+  pl Ustawienia: Bluetooth i urządzenia
+
+Settings: network and internet
+  ru Параметры: сеть и Интернет
+  ja 設定: ネットワークとインターネット
+  pt Configurações: rede e internet
+  zh 设置：网络和 Internet
+  cs Nastavení: síť a internet
+  es Configuración: red e Internet
+  de Einstellungen: Netzwerk und Internet
+  fr Paramètres : réseau et Internet
+  tr Ayarlar: ağ ve internet
+  tw 設定：網路和網際網路
+  ko 설정: 네트워크 및 인터넷
+  uk Параметри: мережа й інтернет
+  ar الإعدادات: الشبكة والإنترنت
+  pl Ustawienia: sieć i internet
+
+Settings: installed apps
+  ru Параметры: установленные приложения
+  ja 設定: インストールされているアプリ
+  pt Configurações: aplicativos instalados
+  zh 设置：已安装的应用
+  cs Nastavení: nainstalované aplikace
+  es Configuración: aplicaciones instaladas
+  de Einstellungen: Installierte Apps
+  fr Paramètres : applications installées
+  tr Ayarlar: yüklü uygulamalar
+  tw 設定：已安裝的應用程式
+  ko 설정: 설치된 앱
+  uk Параметри: інстальовані програми
+  ar الإعدادات: التطبيقات المثبتة
+  pl Ustawienia: zainstalowane aplikacje
+
+Settings: personalization
+  ru Параметры: персонализация
+  ja 設定: 個人用設定
+  pt Configurações: personalização
+  zh 设置：个性化
+  cs Nastavení: přizpůsobení
+  es Configuración: personalización
+  de Einstellungen: Personalisierung
+  fr Paramètres : personnalisation
+  tr Ayarlar: kişiselleştirme
+  tw 設定：個人化
+  ko 설정: 개인 설정
+  uk Параметри: персоналізація
+  ar الإعدادات: التخصيص
+  pl Ustawienia: personalizacja
+
+Settings: sound
+  ru Параметры: звук
+  ja 設定: サウンド
+  pt Configurações: som
+  zh 设置：声音
+  cs Nastavení: zvuk
+  es Configuración: sonido
+  de Einstellungen: Sound
+  fr Paramètres : son
+  tr Ayarlar: ses
+  tw 設定：音效
+  ko 설정: 소리
+  uk Параметри: звук
+  ar الإعدادات: الصوت
+  pl Ustawienia: dźwięk

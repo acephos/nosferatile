@@ -1,0 +1,60 @@
+namespace leech
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, Organ, litany.Choir } {
+        let out = marrow.Vein.open(4_294_967_296)
+        match options(marrow.command_line()) {
+            .None => {
+                out.write(USAGE)
+                out.spill(-12)
+                2
+            }
+            .Some(o) => {
+                let base = marrow.Vein.open(1024)
+                base.write("\\\\?\\")
+                base.ink(o.drive.to_u16())
+                base.ink(58)
+                let stage = Stage { base, letter: o.drive, home: own_folder(), downloads: marrow.Vein.open(0), live: true, walk: false, words: litany.Litany.open() }
+                if o.clean { stage.downloads = downloads(base) }
+                run(o, stage, mut out)
+            }
+        }
+    }
+}
+
+/// The folder this program is in, with a backslash.
+@overflow(wrap)
+priv fn own_folder() -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(65_536)
+    let _ = path.grow(65_536)
+    path.len = marrow.Win.program_path(0, marrow.addr(path.base), 32_768).to_u64() * 2
+    while path.len > 0 && path.get16(path.len - 2) != 92 { path.len -= 2 }
+    path
+}
+
+/// The Downloads folder, if somebody moved it to the drive `base` and out of `Users`.
+@overflow(wrap)
+priv fn downloads(base: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(4096)
+    path.append(base)
+    let key = marrow.Vein.open(1024)
+    key.write("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders")
+    let name = marrow.Vein.open(1024)
+    name.write("{374DE290-123F-4565-9164-39C4925E467B}")
+    let text = marrow.Vein.open(4096)
+    let _ = text.grow(2048)
+    let len: u32 = 2048
+    // Current user; text, with names like %USERPROFILE% filled in.
+    let code = marrow.Win.reg_text(0xFFFF_FFFF_8000_0001, key.sealed(), name.sealed(), 2, .None, marrow.addr(text.base), mut len)
+    path.len = 0
+    if code != 0 || len < 10 { return path }
+    text.len = len.to_u64() - 2
+    if text.get16(text.len - 2) == 92 { text.len -= 2 }
+    let tail = text.window(4, text.len - 4)
+    let here = text.get16(2) == 58 && (text.get16(0) & 0xDF) == base.get16(8) && tail.len > 2 && tail.get16(0) == 92
+    if !here || marrow.starts(tail, "\\users\\") { return path }
+    path.append(base)
+    path.append(tail)
+    path
+}

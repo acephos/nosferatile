@@ -1,0 +1,113 @@
+namespace ichor
+
+priv fn wide(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    v.write(s)
+    v
+}
+
+/// Plain bytes, with zeros after them.
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    let _ = v.grow(s.len() + 64)
+    v.len = s.len()
+    for i in 0..s.len() { v.put8(i, s.byte(i)) }
+    v
+}
+
+/// The bytes these digits stand for.
+priv fn hex(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = bytes(s)
+    for i in 0..s.len() / 2 { v.put8(i, (digit(s.byte(i * 2)) << 4 | digit(s.byte(i * 2 + 1))).to_u8()) }
+    v.len = s.len() / 2
+    for i in v.len..s.len() { v.put8(i, 0) }
+    v
+}
+
+priv fn craves(line: str, phrase: str, kinds: str, folder: str) -> bool needs { marrow.Win, std.Unsafe, Depths } {
+    let c = crave(wide(line))
+    if !marrow.is(c.phrase, phrase) { return false }
+    if kinds.len() > 0 && !marrow.is(c.kinds, kinds) { return false }
+    if folder.len() == 0 { !c.named } else { c.named && marrow.is(c.folder, folder) }
+}
+
+test "takes a question apart" {
+    provide { std.Unsafe, marrow.Win, Depths } {
+        assert craves("text:needle", "needle", "", "")
+        assert craves("  text:  two words  ", "two words", "", "")
+        assert craves("text:a b *.TXT *.md", "a b", "md,txt", "")
+        assert craves("text:a b *.rs D:\\some folder\\", "a b", "rs", "D:\\some folder")
+        assert craves("text:x c:\\", "x", "", "c:\\")
+        // A drive's letter only counts at the start of a word, and an ending only at the end.
+        assert craves("text:xc:\\ y", "xc:\\ y", "", "")
+        assert craves("text:*.txt files", "*.txt files", "", "")
+        assert craves("text:", "", "", "")
+        assert craves("text:D:\\only", "", "", "D:\\only")
+        assert craves("needle", "", "", "")
+    }
+}
+
+test "a sieve never holds back what is there" {
+    provide { std.Unsafe, marrow.Win, Depths } {
+        let room = marrow.Vein.open(LOOM)
+        let _ = room.grow(LOOM)
+        let text = marrow.Vein.open(400_000)
+        let _ = text.grow(300_064)
+        let seed: u64 = 77
+        for size in [0u64, 1, 2, 3, 4, 63, 64, 65, 1000, 5000, 70_000, 300_000] {
+            for i in 0..size {
+                seed = (seed * 1_103_515_245 + 12_345) & 0x7FFF_FFFF
+                text.put8(i, (97 + (seed >> 16) % 26).to_u8())
+            }
+            text.len = size
+            let out = marrow.Vein.open(65_536)
+            let len = weave(text, room, mut out)
+            assert len == out.len
+            assert (len == 0) == (size == 0)
+            let i: u64 = 0
+            while i + 3 <= size {
+                assert passes(out, text.window(i, std.num.min(size - i, 9)))
+                i += 7
+            }
+            // And lets most of the rest through its holes rarely.
+            if size == 1000 { assert !passes(out, bytes("0123456789")) }
+        }
+        // The next one must find the loom empty.
+        for i in 0..LOOM / 8 { if i >= SIEVE / 8 { assert room.get64(i * 8) == 0 } }
+    }
+}
+
+test "folds letters, and knows what isn't UTF-8" {
+    provide { std.Unsafe, marrow.Win, Depths } {
+        let low = mirror()
+        let out = marrow.Vein.open(65_536)
+        assert fold(hex("48454C4C4F20576F726C642C207369787465656E20616E64204D4F524520C389D093"), low, mut out)
+        assert within(out, hex("68656C6C6F20776F726C642C207369787465656E20616E64206D6F726520C3A9D0B3"))
+        assert !within(out, bytes("sixteen or more"))
+        // Too long, half a pair, beyond the last letter, cut short, starting in the middle.
+        for bad in [hex("C080"), hex("EDA080"), hex("F4908080"), hex("616263C3"), hex("80")] {
+            let was = out.len
+            assert !fold(bad, low, mut out)
+            assert out.len == was
+        }
+    }
+}
+
+test "unpacks, and refuses what is broken" {
+    provide { std.Unsafe, marrow.Win } {
+        let t = marrow.Vein.open(BENCH)
+        let _ = t.grow(BENCH)
+        let out = marrow.Vein.open(65_536)
+        // As it is; then with the fixed codes, "aaaaaaaaaa" as a letter and a repeat.
+        assert inflate(hex("010300FCFF616263"), t, 100, mut out)
+        assert out.len == 3
+        assert inflate(hex("4B4C840100"), t, 100, mut out)
+        assert out.len == 13
+        assert !inflate(hex("010300FCFE616263"), t, 100, mut out)
+        assert !inflate(hex("07"), t, 100, mut out)
+        assert !inflate(hex("4B4C840100"), t, 5, mut out) || out.len <= 13 + 10
+        assert !inflate(bytes(""), t, 100, mut out)
+        // Its end is missing.
+        assert !inflate(hex("4B848100"), t, 100, mut out)
+    }
+}

@@ -1,0 +1,206 @@
+/// What to play and how, as WinRust's settings write it to `wallpaper.txt`, and on which screens.
+namespace crimson
+
+@derive(Copy)
+pub struct Creed {
+    /// In percent.
+    pub volume: u32
+    pub speed: u32
+    /// The whole picture with bars, instead of a full screen with something cut off.
+    pub fit: bool
+    /// Rests while nobody can see it.
+    pub pause: bool
+    /// The video for every screen without one of its own.
+    pub video: marrow.Vein
+    /// The file, with those that have.
+    pub all: marrow.Vein
+}
+
+@overflow(wrap)
+priv fn is(v: marrow.Vein, s: str) -> bool needs { std.Unsafe } {
+    if v.len != s.len() { return false }
+    for i in 0..s.len() { if v.get8(i) != s.byte(i) { return false } }
+    true
+}
+
+/// A whole number as Rust reads it, or `none`.
+@overflow(wrap)
+priv fn numeral(v: marrow.Vein, none: u32) -> u32 needs { std.Unsafe } {
+    let i: u64 = if v.len > 1 && v.get8(0) == 43 { 1 } else { 0 }
+    if i == v.len { return none }
+    let n: u64 = 0
+    while i < v.len {
+        let b = v.get8(i)
+        if b < 48 || b > 57 { return none }
+        n = n * 10 + (b - 48).to_u64()
+        if n > 0xFFFF_FFFF { return none }
+        i += 1
+    }
+    n.to_u32()
+}
+
+/// The next line that has a `=`, as what is before and after it. `false` when there is none.
+@overflow(wrap)
+priv fn next_vow(all: marrow.Vein, mut at: u64, mut name: marrow.Vein, mut value: marrow.Vein) -> bool needs { std.Unsafe } {
+    while at < all.len {
+        let line = litany.piece(all, mut at, 10, 10)
+        if line.len > 0 && line.get8(line.len - 1) == 13 { line.len -= 1 }
+        let to: u64 = 0
+        name = litany.piece(line, mut to, 61, 61)
+        if name.len < line.len {
+            value = line.window(to, line.len - to)
+            return true
+        }
+    }
+    false
+}
+
+/// Reads the file's bytes, which stay in use.
+@overflow(wrap)
+pub fn read_creed(file: marrow.Vein) -> Creed needs { std.Unsafe } {
+    let all = file
+    if all.base != 0 && !litany.sound(all) { all.len = 0 }
+    let none = all
+    none.len = 0
+    let c = Creed { volume: 0, speed: 100, fit: false, pause: true, video: none, all }
+    let at: u64 = 0
+    let k = none
+    let v = none
+    while next_vow(all, mut at, mut k, mut v) {
+        if is(k, "volume") { c.volume = std.num.min(numeral(v, c.volume), 100) } else if is(k, "speed") { c.speed = std.num.max(std.num.min(numeral(v, c.speed), 200), 25) } else if is(k, "fit") { c.fit = is(v, "1") } else if is(k, "pause") { c.pause = is(v, "1") } else if is(k, "video") { c.video = v }
+    }
+    c
+}
+
+/// The next screen with a choice of its own.
+@overflow(wrap)
+priv fn Creed.next_own(c: Creed, mut at: u64, mut screen: marrow.Vein, mut video: marrow.Vein) -> bool needs { std.Unsafe } {
+    let k = c.video
+    let v = c.video
+    while next_vow(c.all, mut at, mut k, mut v) {
+        if !is(k, "monitor") { continue }
+        let to: u64 = 0
+        screen = litany.piece(v, mut to, 9, 9)
+        if screen.len == v.len { continue }
+        video = v.window(to, v.len - to)
+        return true
+    }
+    false
+}
+
+/// The video for a screen, empty without one.
+@overflow(wrap)
+pub fn Creed.video_for(c: Creed, screen: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let at: u64 = 0
+    let s = c.video
+    let v = c.video
+    while c.next_own(mut at, mut s, mut v) { if litany.alike(s, screen) { return v } }
+    c.video
+}
+
+/// Whether anything is to be played at all.
+@overflow(wrap)
+pub fn Creed.lives(c: Creed) -> bool needs { std.Unsafe } {
+    if c.video.len > 0 { return true }
+    let at: u64 = 0
+    let s = c.video
+    let v = c.video
+    while c.next_own(mut at, mut s, mut v) { if v.len > 0 { return true } }
+    false
+}
+
+/// `r` and `d` are the right and the lower edge.
+@derive(Copy)
+pub struct Pane { pub x: i32, pub y: i32, pub r: i32, pub d: i32 }
+
+@overflow(wrap)
+pub fn pane_at(v: marrow.Vein, at: u64) -> Pane needs { std.Unsafe } { Pane { x: v.get32(at).to_i32(), y: v.get32(at + 4).to_i32(), r: v.get32(at + 8).to_i32(), d: v.get32(at + 12).to_i32() } }
+
+@overflow(wrap)
+pub fn Pane.write(p: Pane, v: marrow.Vein, at: u64) needs { std.Unsafe } {
+    v.put32(at, p.x.to_u32())
+    v.put32(at + 4, p.y.to_u32())
+    v.put32(at + 8, p.r.to_u32())
+    v.put32(at + 12, p.d.to_u32())
+}
+
+/// Whether nothing of `under` can be seen.
+@overflow(wrap)
+pub fn Pane.covers(p: Pane, under: Pane) -> bool { p.x <= under.x && p.y <= under.y && p.r >= under.r && p.d >= under.d }
+
+/// The part from the middle of a picture that fills a screen without being stretched.
+@overflow(wrap)
+pub fn crop(wide: i32, high: i32, w: i32, h: i32) -> Pane {
+    let sw = std.num.max(w, 1).to_i64()
+    let sh = std.num.max(h, 1).to_i64()
+    let cw = std.num.min(high.to_i64() * sw / sh, wide.to_i64()).to_i32()
+    let ch = std.num.min(wide.to_i64() * sh / sw, high.to_i64()).to_i32()
+    let x = (wide - cw) / 2
+    let y = (high - ch) / 2
+    Pane { x, y, r: x + cw, d: y + ch }
+}
+
+/// Mixes bytes into a number that stands for all that was mixed in so far. Starts with `SEED`.
+pub const SEED: u64 = 0xCBF2_9CE4_8422_2325
+@overflow(wrap)
+pub fn blend(mark: u64, v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let m = mark
+    for i in 0..v.len { m = std.u64.wrapping_mul(m ^ v.get8(i).to_u64(), 0x100_0000_01B3) }
+    // So that where one text ends and the next one starts counts, too.
+    std.u64.wrapping_mul(m ^ 0x100, 0x100_0000_01B3)
+}
+
+/// How much of `realms` each screen takes: where it is, how long its name is, and that.
+pub const REALM: u64 = 512
+priv const REALM_NAME: u64 = 32
+/// More screens than Windows can have.
+pub const MOST_REALMS: u64 = 64
+
+@overflow(wrap)
+pub fn realm_name(realms: marrow.Vein, i: u64) -> marrow.Vein needs { std.Unsafe } { realms.window(i * REALM + REALM_NAME, realms.get32(i * REALM + 16).to_u64()) }
+
+/// Lists the screens: where they are, and the name each keeps as long as it is plugged in at the same place.
+@overflow(wrap)
+pub fn list_realms(mut realms: marrow.Vein) needs { marrow.Win, std.Unsafe, Altar } {
+    realms.len = 0
+    let room = marrow.Vein.open(4096)
+    let _ = room.grow(2048)
+    let device = room.window(0, 840)
+    let mode = room.window(1024, 220)
+    for i in 0..256u32 {
+        device.put32(0, 840)
+        if Altar.screen_at(.None, i, marrow.addr(device.base), 0) == 0 { break }
+        // Part of the desktop, and not a mere copy of another.
+        if (device.get32(324) & 9) != 1 || realms.len == MOST_REALMS * REALM { continue }
+        mode.put16(68, 220)
+        mode.put16(70, 0)
+        if Altar.screen_mode(marrow.addr(device.base + 4), 0xFFFF_FFFF, marrow.addr(mode.base)) == 0 { continue }
+        let at = realms.grow(REALM)
+        let x = mode.get32(76)
+        let y = mode.get32(80)
+        realms.put32(at, x)
+        realms.put32(at + 4, y)
+        realms.put32(at + 8, x + mode.get32(172))
+        realms.put32(at + 12, y + mode.get32(176))
+        realms.put32(at + 16, name_realm(marrow.addr(device.base + 4), room.window(1024, 840), realms.window(at + REALM_NAME, 256)))
+    }
+    room.close()
+}
+
+/// Writes the name of the first monitor that shows this screen, and returns its length.
+@overflow(wrap)
+priv fn name_realm(screen: Option<marrow.Addr>, device: marrow.Vein, to: marrow.Vein) -> u32 needs { std.Unsafe, Altar } {
+    for i in 0..256u32 {
+        device.put32(0, 840)
+        if Altar.screen_at(screen, i, marrow.addr(device.base), 1) == 0 { break }
+        if (device.get32(324) & 1) == 0 || device.get16(328) == 0 { continue }
+        let n: u64 = 0
+        while n < 128 && device.get16(328 + n * 2) != 0 {
+            let c = device.get16(328 + n * 2)
+            to.put8(n, if c < 128 { c.to_u8() } else { 63 })
+            n += 1
+        }
+        return n.to_u32()
+    }
+    0
+}

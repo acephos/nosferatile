@@ -1,0 +1,24 @@
+namespace leech
+
+priv fn parsed(line: str) -> Option<Options> needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    v.write(line)
+    options(v)
+}
+
+test "command line" {
+    provide { std.Unsafe, marrow.Win } {
+        assert parsed("leech") == .Some(Options {})
+        assert parsed("\"C:\\a b\\leech.exe\"  d:\\ --top 3 --json") == .Some(Options { drive: 'D', given: true, top: 3, json: true })
+        assert parsed("leech \"E:\" --depth 999999999999") == .Some(Options { drive: 'E', given: true, depth: 100_000_000 })
+        assert parsed("leech d") == .None
+        assert parsed("leech --top") == .None
+        assert parsed("leech --top x") == .None
+        assert parsed("leech --bogus") == .None
+        assert parsed("leech d: --clean --apply --safe") == .Some(Options { drive: 'D', given: true, clean: true, apply: true, safe: true })
+        assert parsed("leech --apply") == .None
+        assert parsed("leech --clean --apply --ask") == .None
+        assert parsed("leech --clean --all") == .None
+        assert parsed("leech --clean --purge") == .None
+    }
+}

@@ -1,0 +1,532 @@
+/// `sigil`: every keyboard shortcut in one window, to see and to change.
+namespace sigil
+
+/// Windows deals with a message itself.
+priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
+priv const GROW: u64 = 1
+priv const BLINK: u64 = 2
+/// Nothing has been painted for a while: what it is painted on, most of what the program holds, can go.
+priv const REST: u64 = 3
+
+@overflow(wrap)
+priv fn low(x: u64) -> i32 { (x & 0xFFFF).to_u16().to_i16().to_i32() }
+
+/// Whether typing goes to the search.
+@overflow(wrap)
+priv fn Codex.focus(mut b: Codex, on: bool) needs { visage.Gui } {
+    b.keen = on
+    b.caret = on
+    if on { let _ = visage.Gui.timer(b.window, BLINK, 530, 0) } else { let _ = visage.Gui.no_timer(b.window, BLINK) }
+    let _ = visage.Gui.timer(b.window, GROW, 16, 0)
+    b.spoil()
+}
+
+@overflow(wrap)
+priv fn Codex.stop(mut b: Codex) {
+    b.rec = NOBODY
+    b.held = 0
+    b.win = false
+}
+
+/// The keys that are held right now.
+@overflow(wrap)
+priv fn holding() -> u32 needs { visage.Gui } { visage.gripped(0) >> 16 }
+
+/// Lets a deed wait for its new keys.
+@overflow(wrap)
+priv fn Codex.await_keys(mut b: Codex, d: u32) needs { visage.Gui } {
+    b.focus(false)
+    b.stop()
+    b.rec = d
+    b.held = holding()
+    b.armed = false
+    b.said.len = 0
+}
+
+/// Opens a page, the first when there is none such.
+@overflow(wrap)
+priv fn Codex.turn_to(mut b: Codex, page: u32) needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    b.kin = if page == 0 { EVERY } else { b.shelf(page - 1) }
+    b.scroll = 0
+    // It was armed for the page before.
+    b.armed = false
+    b.gather()
+    b.spoil()
+}
+
+/// Says why a change could not be saved.
+@overflow(wrap)
+priv fn Codex.lament(mut b: Codex, code: u32) needs { marrow.Win, std.Unsafe, visage.Palm } {
+    let v = b.said
+    v.len = 0
+    v.append(b.path)
+    v.write(": ")
+    visage.write_trouble(code, mut v)
+    b.said = v
+    b.bad = true
+}
+
+/// Tells every program that the shortcuts changed.
+@overflow(wrap)
+priv fn Codex.spread(b: Codex) needs { visage.Gui } { let _ = visage.Gui.post(0xFFFF, b.keys, 0, 0) }
+
+/// Gives a deed new keys, unless they are taken.
+@overflow(wrap)
+priv fn Codex.assign(mut b: Codex, d: u32, g: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Palm, litany.Choir, Seals } {
+    b.armed = false
+    let _ = read_choices(b.path, b.table)
+    b.there = look_around()
+    let other = clash(b.table, d, g, if (b.there >> kin_of(d) & 1) != 0 { b.there } else { std.u32.MAX })
+    let v = b.said
+    v.len = 0
+    let one = b.one
+    let two = b.two
+    one.len = 0
+    two.len = 0
+    if other != NOBODY {
+        write_deed(b.words, other, mut one)
+        write_kin(b.words, kin_of(other), mut two)
+        b.words.chant(mut v, "Conflict: already used by \"{0}\" ({1})", one, two)
+        b.said = v
+        b.bad = true
+    } else {
+        let code = change(b.path, b.table, d, g, NOBODY)
+        if code != 0 { b.lament(code) } else {
+            b.spread()
+            write_deed(b.words, d, mut one)
+            if g == 0 { b.words.tell(mut two, "Disabled") } else { visage.write_grip(mut two, g) }
+            b.words.chant(mut v, "Saved: {0} -> {1}", one, two)
+            b.said = v
+            b.bad = false
+        }
+    }
+    b.gather()
+    b.spoil()
+}
+
+/// Puts back what the open page shows.
+@overflow(wrap)
+priv fn Codex.reset(mut b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Palm, Seals } {
+    let code = change(b.path, b.table, NOBODY, 0, b.kin)
+    if code != 0 { b.lament(code) } else {
+        b.spread()
+        let v = b.said
+        v.len = 0
+        b.words.tell(mut v, "Shortcuts reset to defaults")
+        b.said = v
+        b.bad = false
+    }
+    b.gather()
+}
+
+/// A key while a deed waits for its own.
+@overflow(wrap)
+priv fn Codex.record(mut b: Codex, key: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Palm, litany.Choir, Seals } {
+    let held = holding()
+    if b.win { held |= 8 }
+    b.held = held
+    b.spoil()
+    // Shift, Ctrl, Alt or a Windows key: more is to come.
+    if (key >= 16 && key <= 18) || key == 91 || key == 92 || (key >= 0xA0 && key <= 0xA5) { return }
+    if key == 27 && held == 0 {
+        b.stop()
+        return
+    }
+    let g = held << 16 | key
+    let d = b.rec
+    if all_over(d) && !visage.modest(g) {
+        let v = b.said
+        v.len = 0
+        b.words.tell(mut v, "A global shortcut needs Win, Ctrl, Alt or Shift")
+        b.said = v
+        b.bad = true
+        return
+    }
+    b.stop()
+    b.assign(d, g)
+}
+
+@overflow(wrap)
+priv fn Codex.press(mut b: Codex, hit: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Palm, litany.Choir, Seals } {
+    b.row = NOBODY
+    let d = b.rec
+    let which = hit & 0xFFFF
+    let kind = hit - which
+    if kind == ON_ROW {
+        b.await_keys(which)
+        return
+    }
+    b.focus(kind == ON_SEARCH)
+    if kind == ON_WIN {
+        b.win = !b.win
+        return
+    }
+    b.stop()
+    if kind == ON_OFF { b.assign(d, 0) } else if kind == ON_UNDO { b.assign(which, usual(which)) } else if kind == ON_KIN { b.turn_to(which) } else if kind == ON_ALL {
+        b.all = !b.all
+        if b.page() == 0 { b.kin = EVERY }
+        b.turn_to(b.page())
+    } else if kind == ON_RESET {
+        if b.armed { b.reset() }
+        b.armed = !b.armed
+    } else if kind != ON_CANCEL { b.armed = false }
+}
+
+/// What can be done with a row, at a point in pixels.
+@overflow(wrap)
+priv fn Codex.offer(mut b: Codex, d: u32, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Palm, litany.Choir, Seals } {
+    let menu = visage.Gui.new_menu()
+    if menu == 0 { return }
+    let g = grip_in(b.table, d)
+    let v = b.scratch
+    v.len = 0
+    b.words.tell(mut v, "Change shortcut")
+    let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
+    v.len = 0
+    b.words.tell(mut v, "Disable shortcut")
+    // Grey: it is so already.
+    let _ = visage.Gui.add_item(menu, if g == 0 { 1 } else { 0 }, 2, v.sealed())
+    v.len = 0
+    b.words.tell(mut v, "Reset to default")
+    let _ = visage.Gui.add_item(menu, if g == usual(d) { 1 } else { 0 }, 3, v.sealed())
+    b.rect.put32(0, x.to_u32())
+    b.rect.put32(4, y.to_u32())
+    let _ = Seals.to_screen(b.window, marrow.addr(b.rect.base))
+    let at_x = b.rect.get32(0).to_i32()
+    let at_y = b.rect.get32(4).to_i32()
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
+    b.save()
+    let pick = visage.Gui.pop_up(menu, 0x102, at_x, at_y, 0, b.window, 0)
+    b.load()
+    let _ = visage.Gui.drop_menu(menu)
+    if pick == 1 { b.await_keys(d) } else if pick == 2 { b.assign(d, 0) } else if pick == 3 { b.assign(d, usual(d)) }
+}
+
+/// Types what the clipboard holds.
+@overflow(wrap)
+priv fn Codex.paste(mut b: Codex) needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    if Seals.open_clipboard(b.window) == 0 { return }
+    let x = Seals.clipboard(13)
+    let at = if x != 0 { Seals.grasp(x) } else { 0 }
+    if at != 0 {
+        let v = marrow.Vein.over(at, 0)
+        while v.len < 65_536 && v.get16(v.len) != 0 { v.len += 2 }
+        let line = first_line(v)
+        let i: u64 = 0
+        while i < line.len {
+            b.letter(line.get16(i))
+            i += 2
+        }
+        let _ = Seals.let_go(x)
+    }
+    let _ = Seals.close_clipboard()
+}
+
+@overflow(wrap)
+priv fn Codex.letter(mut b: Codex, c: u16) needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    if !b.type_in(c) { return }
+    if !b.keen { b.armed = false }
+    // The caret starts anew, too.
+    b.focus(true)
+    b.gather()
+}
+
+/// The row picked with the keyboard, when it is still listed.
+@overflow(wrap)
+priv fn Codex.picked(b: Codex) -> u32 needs { std.Unsafe } { if b.row != NOBODY && b.top_of(b.row) != LOST { b.row } else { NOBODY } }
+
+/// A key that goes down while no deed waits for one. `false` leaves it to Windows. `done` closes the window.
+@overflow(wrap)
+priv fn Codex.stroke(mut b: Codex, key: u32, mut done: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    let held = holding()
+    let step = std.num.max(b.span() / ROW, 1)
+    if held == 2 && key == 70 { b.focus(true) } else if held == 2 && key == 86 { b.paste() } else if (held & 11) == 2 && (key == 9 || key == 33 || key == 34) {
+        let n = b.pages()
+        let back = key == 33 || (key == 9 && (held & 4) != 0)
+        b.turn_to((b.page() + (if back { n - 1 } else { 1 })) % n)
+    } else if key == 27 {
+        if b.query.len > 0 {
+            b.query.len = 0
+            b.scroll = 0
+            b.gather()
+            if b.keen { b.focus(true) }
+        } else if b.keen { b.focus(false) } else { done = true }
+    } else if key == 13 {
+        let d = b.picked()
+        if d != NOBODY { b.await_keys(d) }
+    } else if key >= 33 && key <= 40 && key != 37 && key != 39 { b.pick(if key == 38 { -1 } else if key == 40 { 1 } else if key == 33 { 0 - step } else if key == 34 { step } else if key == 36 { 0 - FAR } else { FAR }) } else { return false }
+    b.spoil()
+    true
+}
+
+/// Another copy of the program passes on what it was asked for.
+@overflow(wrap)
+priv fn Codex.receive(mut b: Codex, from: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    let all = b.all
+    let k = heed(from, mut all)
+    b.all = all
+    if k != EVERY {
+        b.kin = k
+        if (b.there >> k & 1) == 0 { b.all = true }
+    }
+    // What was typed before would hide some of the page.
+    b.query.len = 0
+    b.turn_to(b.page())
+}
+
+/// Deals with one message.
+@overflow(wrap)
+priv fn Codex.hear(mut b: Codex, m: u32, w: u64, l: u64, mut done: bool) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, Seals } {
+    let x = low(l)
+    let y = low(l >> 16)
+    if m == 0x0F {
+        b.paint()
+        let _ = visage.Gui.timer(b.window, REST, 1000, 0)
+    } else if m == 0x05 {
+        b.measure()
+        b.spoil()
+    } else if m == 0x200 {
+        if b.x < 0 {
+            // Windows says once when the pointer leaves.
+            let f = b.rect.window(64, 24)
+            f.put64(0, 0x2_0000_0018)
+            f.put64(8, b.window)
+            f.put64(16, 0)
+            let _ = visage.Gui.track(marrow.addr(f.base))
+        }
+        b.point(b.plain(x), b.plain(y))
+    } else if m == 0x2A3 { b.point(-1, -1) } else if m == 0x20 {
+        if (l & 0xFFFF) != 1 { return USUALLY }
+        let _ = visage.Gui.use_cursor(visage.Gui.cursor(0, if b.hot == ON_NONE { 32_512 } else if b.hot == ON_SEARCH { 32_513 } else { 32_649 }))
+        return 1
+    } else if m == 0x202 {
+        b.press(b.at(b.plain(x), b.plain(y)))
+        b.spoil()
+    } else if m == 0x205 {
+        b.focus(false)
+        b.stop()
+        let hit = b.at(b.plain(x), b.plain(y))
+        if hit >= ON_ROW && hit < ON_WIN { b.offer(hit & 0xFFFF, x, y) }
+    } else if m == 0x7B {
+        if l.to_u32() != std.u32.MAX { return USUALLY }
+        let d = b.picked()
+        if d != NOBODY {
+            // The wheel may have taken it out of view.
+            b.pick(0)
+            b.spoil()
+            b.offer(d, b.px(SIDE + 38), b.px(b.top_of(d) + 27))
+        }
+    } else if m == 0x20A {
+        let by = low(w >> 16)
+        if (b.wheel > 0 && by < 0) || (b.wheel < 0 && by > 0) { b.wheel = 0 }
+        b.wheel += by
+        let n = b.wheel / 3
+        b.wheel -= n * 3
+        b.move_to(b.scroll - n)
+    } else if m == 0x115 {
+        let how = (w & 0xFFFF).to_u32()
+        if how > 7 { return 0 }
+        b.move_to(if how == 0 { b.scroll - ROW } else if how == 1 { b.scroll + ROW } else if how == 2 { b.scroll - b.span() } else if how == 3 { b.scroll + b.span() } else if how == 6 { 0 } else if how == 7 { FAR } else { (w >> 16 & 0xFFFF).to_i32() })
+    } else if m == 0x11A {
+        visage.let_pan(b.window)
+        return USUALLY
+    } else if m == 0x119 {
+        let at: i32 = 0
+        let first = false
+        if !visage.panned(l, mut at, mut first) { return USUALLY }
+        if first { b.finger = at }
+        // What is too little for a step stays for the next time.
+        let n = (b.finger - at) * 96 / b.dpi
+        b.finger -= n * b.dpi / 96
+        b.move_to(b.scroll + n)
+    } else if m == 0x100 || m == 0x104 {
+        if b.rec != NOBODY {
+            // Not the Enter that started it, still held. And what is written with several keys has one of its own.
+            if (l >> 30 & 1) == 0 { b.record(if w == 0xE5 { Seals.key_at((l >> 16 & 255).to_u32(), 1) } else { w.to_u32() }) }
+        } else if m == 0x104 || !b.stroke(w.to_u32(), mut done) { return USUALLY }
+    } else if m == 0x101 || m == 0x105 {
+        if b.rec == NOBODY { return USUALLY }
+        // This key is only heard when it goes up.
+        if w == 0x2C { b.record(0x2C) } else {
+            b.held = holding()
+            b.spoil()
+        }
+    } else if m == 0x102 { b.letter((w & 0xFFFF).to_u16()) } else if m == 0x06 {
+        if (w & 0xFFFF) != 0 { return USUALLY }
+        b.stop()
+        if b.keen { b.focus(false) }
+        b.spoil()
+    } else if m == 0x113 {
+        if w == GROW {
+            b.glow = if b.keen { std.num.min(b.glow + 11, 100) } else { std.num.max(b.glow - 11, 0) }
+            if b.glow == (if b.keen { 100 } else { 0 }) { let _ = visage.Gui.no_timer(b.window, GROW) }
+        } else if w == REST {
+            let _ = visage.Gui.no_timer(b.window, REST)
+            b.veil.drop()
+            return 0
+        } else {
+            b.caret = b.keen && !b.caret
+            b.blink()
+            return 0
+        }
+        b.spoil()
+    } else if m == 0x2E0 {
+        b.dpi = (w & 0xFFFF).to_i32()
+        b.cut_letters()
+        b.save()
+        visage.rescale(b.window, l)
+        b.load()
+        b.spoil()
+    } else if m == 0x4A {
+        let facts = marrow.Vein.over(l, 0)
+        if l != 0 && facts.get64(16) != 0 { b.receive(marrow.Vein.over(facts.get64(16), facts.get32(8).to_u64())) }
+        return 1
+    } else if m == b.keys {
+        visage.inherit()
+        let _ = read_choices(b.path, b.table)
+        b.there = look_around()
+        if b.there == 0 { b.all = true }
+        if b.page() == 0 { b.kin = EVERY }
+        b.gather()
+        b.spoil()
+    } else if m == b.looks { b.dress() } else { return USUALLY }
+    0
+}
+
+@overflow(wrap)
+priv fn Codex.point(mut b: Codex, x: i32, y: i32) needs { std.Unsafe, visage.Gui } {
+    b.x = x
+    b.y = y
+    let hot = b.at(x, y)
+    if hot == b.hot { return }
+    b.hot = hot
+    b.spoil()
+}
+
+@overflow(wrap)
+priv fn Codex.move_to(mut b: Codex, to: i32) needs { std.Unsafe, visage.Gui } {
+    b.scroll_to(to)
+    b.spoil()
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, Seals } {
+        // Nothing to clear: painting covers every pixel.
+        if m == 0x14 { return 1 }
+        if m == 2 {
+            visage.remember(h, "Sigil")
+            visage.Gui.quit(0)
+            return 0
+        }
+        if m == 0x24 {
+            let least = marrow.Vein.over(l, 40)
+            let dpi = visage.Gui.dpi(h)
+            least.put32(24, 820 * dpi / 96)
+            least.put32(28, 540 * dpi / 96)
+            return 0
+        }
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Codex>(at)
+        let b = home.read()
+        let done = false
+        let out = b.hear(m, w, l, mut done)
+        home.write(b)
+        // Last, as Windows may call us again meanwhile.
+        if done { let _ = visage.Gui.destroy(h) }
+        if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
+    }
+}
+
+/// Hands what was asked for to the window that is open already. `false` when there is none.
+@overflow(wrap)
+priv fn defer_to(word: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Seals } {
+    let class = marrow.Vein.open(64)
+    class.write("Sigil")
+    let h = Seals.find_window(class.sealed(), .None)
+    class.close()
+    if h == 0 { return false }
+    if word.len > 0 {
+        let facts = marrow.Vein.open(64)
+        let _ = facts.grow(24)
+        facts.put32(8, word.len.to_u32())
+        facts.put64(16, word.base)
+        let _ = Seals.send(h, 0x4A, 0, facts.base)
+        facts.close()
+    }
+    let _ = visage.Gui.show(h, if Seals.is_small(h) != 0 { 9 } else { 5 })
+    let _ = Seals.to_front(h)
+    true
+}
+
+/// Nothing chosen and nothing shown yet.
+@overflow(wrap)
+pub fn blank_codex(h: u64) -> Codex needs { marrow.Win } {
+    let home = marrow.Vein.open(4096)
+    let _ = home.grow(2048)
+    let rect = marrow.Vein.open(4096)
+    let _ = rect.grow(256)
+    let fonts = marrow.Vein.open(64)
+    let _ = fonts.grow(64)
+    let table = marrow.Vein.open(1024)
+    let _ = table.grow(DEED_COUNT.to_u64() * 4)
+    Codex {
+        home: home.base, window: h, dpi: 96, w: 0, h: 0, words: litany.mute(), flesh: visage.Flesh.bare(), fonts, veil: visage.Veil.none(), rect,
+        scratch: marrow.Vein.open(65_536), one: marrow.Vein.open(65_536), two: marrow.Vein.open(65_536), path: marrow.Vein.open(131_072), table,
+        there: 0, kin: EVERY, all: false, query: marrow.Vein.open(256), keen: false, glow: 0, caret: false, view: marrow.Vein.open(1024), scroll: 0, told: 0,
+        x: -1, y: -1, hot: ON_NONE, row: NOBODY, rec: NOBODY, held: 0, win: false, armed: false, said: marrow.Vein.open(262_144), bad: false,
+        looks: 0, keys: 0, wheel: 0, finger: 0,
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, Seals } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let said = marrow.next_word(line, mut at)
+        // The names are plain letters, and these travel as bytes.
+        let word = marrow.Vein.open(65_536)
+        for i in 0..said.len / 2 {
+            let to = word.grow(1)
+            word.put8(to, said.get8(i * 2))
+        }
+        if defer_to(word) { return 0 }
+        let h = visage.conjure("Sigil", 0)
+        if h == 0 { return 1 }
+        // With a scroll bar.
+        let _ = visage.Gui.set_long(h, -16, 0x06EF_0000)
+        let how = visage.size_up(h, "Sigil", 960, 640)
+        let b = blank_codex(h)
+        b.dpi = visage.Gui.dpi(h).to_i32()
+        b.looks = visage.omen(h, "WinRustStyleChanged")
+        b.keys = visage.omen(h, "WinRustShortcutsChanged")
+        let _ = visage.Gui.let_in(h, 0x4A, 1, 0)
+        visage.inherit()
+        visage.write_ledger(mut b.path)
+        read_table(marrow.Vein.over(0, 0), b.table)
+        let _ = read_choices(b.path, b.table)
+        b.there = look_around()
+        let all = b.there == 0
+        b.kin = heed(word, mut all)
+        b.all = all || (b.kin != EVERY && (b.there >> b.kin & 1) == 0)
+        word.close()
+        b.dress()
+        b.save()
+        let _ = visage.Gui.set_long(h, -21, b.home)
+        let _ = visage.Gui.show(h, how)
+        let _ = visage.Gui.paint_now(h)
+        let msg = marrow.Vein.open(64)
+        let _ = msg.grow(64)
+        let to = marrow.addr(msg.base)
+        while visage.Gui.next_message(to, 0, 0, 0) > 0 {
+            // While a deed waits for its keys, they write nothing.
+            if (msg.get32(8) & 0xFFFB) != 0x100 || std.ffi.Ptr.from_raw<Codex>(b.home).read().rec == NOBODY { let _ = Seals.translate(to) }
+            let _ = visage.Gui.dispatch(to)
+        }
+        0
+    }
+}

@@ -1,0 +1,201 @@
+/// The words. English stands in the code, and costs nothing more there. The other fourteen languages are
+/// packed into the program by `tools\litany.ps1`, and only unpacked for someone who reads one of them.
+namespace litany
+
+pub extern service Choir {
+    fn find(module: u64, name: u64, kind: u64) -> u64 = "FindResourceW"
+    fn length(module: u64, r: u64) -> u32 = "SizeofResource"
+    fn load(module: u64, r: u64) -> u64 = "LoadResource"
+    fn room(how: u16, mut whole: u32, mut part: u32) -> i32 = "RtlGetCompressionWorkSpaceSize"
+    fn unpack(how: u16, into: Option<marrow.Addr>, into_len: u32, from: Option<marrow.Addr>, from_len: u32, mut got: u32, room: Option<marrow.Addr>) -> i32 = "RtlDecompressBufferEx"
+    fn native() -> u16 = "GetUserDefaultUILanguage"
+    fn env(name: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "GetEnvironmentVariableW"
+}
+
+/// Codes in the order the languages are packed in, English first. The tenth is Chinese as in Taiwan.
+priv const CODES: str = "enrujaptzhcsesdefrtrtwkoukarpl"
+/// The same languages' numbers in Windows, plus 64.
+priv const NUMBERS: str = "IYQVDEJGL_ERbAU"
+pub const TONGUES: u32 = 15
+priv const ZH: u32 = 4
+priv const TW: u32 = 10
+
+/// The language to speak: the one chosen in WinRust, or else Windows' own. 0 is English.
+@overflow(wrap)
+pub fn tongue() -> u32 needs { marrow.Win, std.Unsafe, Choir } {
+    let file = unroll("ProgramData", "lang.txt")
+    if file.base == 0 { return native_tongue(Choir.native().to_u32()) }
+    let t = tongue_of(trim(file))
+    file.close()
+    t
+}
+
+@overflow(wrap)
+pub fn native_tongue(id: u32) -> u32 {
+    let kin = id & 1023
+    // Taiwan, Hong Kong and Macau.
+    let place = id >> 10
+    if kin == 4 { return if place == 1 || place == 3 || place == 5 { TW } else { ZH } }
+    for i in 0..TONGUES { if NUMBERS.byte(i.to_u64()).to_u32() - 64 == kin && i != TW { return i } }
+    0
+}
+
+/// Reads `pt`, `pt-BR`, `zh_TW` and the like. Anything else is English.
+@overflow(wrap)
+pub fn tongue_of(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    if v.len < 2 { return 0 }
+    let a = low(v.get8(0))
+    let b = low(v.get8(1))
+    if a == 122 && b == 104 && v.len >= 5 && (v.get8(2) == 45 || v.get8(2) == 95) {
+        let c = low(v.get8(3))
+        let d = low(v.get8(4))
+        if (c == 116 && d == 119) || (c == 104 && d == 107) || (c == 109 && d == 111) || (v.len >= 7 && c == 104 && d == 97 && low(v.get8(5)) == 110 && low(v.get8(6)) == 116) { return TW }
+    }
+    for i in 0..TONGUES { if i != TW && CODES.byte(i.to_u64() * 2) == a && CODES.byte(i.to_u64() * 2 + 1) == b { return i } }
+    0
+}
+
+/// One language's words, or none for English.
+@derive(Copy)
+pub struct Litany {
+    /// A mark for each English text, and then the texts in the same order, each with a zero after it.
+    priv words: marrow.Vein,
+    priv count: u64,
+}
+
+@overflow(wrap)
+pub fn Litany.open() -> Litany needs { marrow.Win, std.Unsafe, Choir } {
+    let t = tongue()
+    Litany.of(t)
+}
+
+/// The words of language `t`, whoever reads them.
+@overflow(wrap)
+pub fn Litany.of(t: u32) -> Litany needs { marrow.Win, std.Unsafe, Choir } {
+    let r = if t == 0 { 0 } else { Choir.find(0, 1, 10) }
+    if r == 0 { return mute() }
+    learn(marrow.Vein.over(Choir.load(0, r), Choir.length(0, r).to_u64()), t)
+}
+
+/// Speaks English only.
+@overflow(wrap)
+pub fn mute() -> Litany { Litany { words: marrow.Vein.over(0, 0), count: 0 } }
+
+/// Unpacks language `t`. `from` holds the length once unpacked, how many texts there are, and the pack:
+/// the marks, and then the texts of every language but English.
+@overflow(wrap)
+pub fn learn(from: marrow.Vein, t: u32) -> Litany needs { marrow.Win, std.Unsafe, Choir } {
+    let all = marrow.Vein.open(from.get32(0).to_u64())
+    let _ = all.grow(from.get32(0).to_u64())
+    let count = from.get32(4).to_u64()
+    let whole: u32 = 0
+    let part: u32 = 0
+    let _ = Choir.room(4, mut whole, mut part)
+    let room = marrow.Vein.open(whole.to_u64())
+    let _ = room.grow(whole.to_u64())
+    let got: u32 = 0
+    let ok = Choir.unpack(4, marrow.addr(all.base), all.len.to_u32(), marrow.addr(from.base + 8), (from.len - 8).to_u32(), mut got, marrow.addr(room.base)) == 0 && got.to_u64() == all.len
+    room.close()
+    if !ok {
+        all.close()
+        return mute()
+    }
+    let at = count * 4
+    let skip = (t.to_u64() - 1) * count
+    while skip > 0 {
+        if all.get8(at) == 0 { skip -= 1 }
+        at += 1
+    }
+    let end = at
+    let left = count
+    while left > 0 {
+        if all.get8(end) == 0 { left -= 1 }
+        end += 1
+    }
+    let words = marrow.Vein.open(count * 4 + end - at)
+    let _ = words.grow(count * 4 + end - at)
+    for i in 0..count { words.put32(i * 4, all.get32(i * 4)) }
+    for i in 0..end - at { words.put8(count * 4 + i, all.get8(at + i)) }
+    all.close()
+    Litany { words, count }
+}
+
+@overflow(wrap)
+pub fn Litany.close(l: Litany) needs { marrow.Win } { if l.count != 0 { l.words.close() } }
+
+/// The mark of an English text (FNV-1a). `tools\litany.ps1` makes sure no two are the same.
+@overflow(wrap)
+priv fn mark(s: str, from: u64, to: u64) -> u32 {
+    let h: u32 = 0x811C_9DC5
+    for i in from..to { h = (h ^ s.byte(i).to_u32()) * 0x0100_0193 }
+    h
+}
+
+/// Appends an English text in the reader's language. Pass it literals: they are how `tools\litany.ps1`
+/// knows which texts a program needs.
+@overflow(wrap)
+pub fn Litany.tell(l: Litany, mut out: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe } {
+    let none = marrow.Vein.over(0, 0)
+    l.chant(mut out, s, none, none)
+}
+
+/// The same with `a` in place of `{0}` and `b` in place of `{1}`, wherever a language puts them.
+@overflow(wrap)
+pub fn Litany.chant(l: Litany, mut out: marrow.Vein, s: str, a: marrow.Vein, b: marrow.Vein) needs { marrow.Win, std.Unsafe } { l.recite(mut out, s, 0, s.len(), a, b) }
+
+/// The same for the text that stands from `from` up to `to` in a list of them.
+@overflow(wrap)
+pub fn Litany.recite(l: Litany, mut out: marrow.Vein, s: str, from: u64, to: u64, a: marrow.Vein, b: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    if l.count > 0 {
+        let want = mark(s, from, to)
+        let i: u64 = 0
+        while i < l.count && l.words.get32(i * 4) != want { i += 1 }
+        if i < l.count {
+            at = l.count * 4
+            while i > 0 {
+                if l.words.get8(at) == 0 { i -= 1 }
+                at += 1
+            }
+        }
+    }
+    let i: u64 = 0
+    while true {
+        // A translation, or without one the English text.
+        let c = if at != 0 { l.words.get8(at + i) } else if from + i < to { s.byte(from + i) } else { 0 }
+        if c == 0 { return }
+        // A hole, unless it is a bracket that somebody means.
+        let which: u8 = if c != 123 { 0 } else if at != 0 { l.words.get8(at + i + 1) } else if from + i + 1 < to { s.byte(from + i + 1) } else { 0 }
+        if which == 48 || which == 49 {
+            out.append(if which == 48 { a } else { b })
+            i += 3
+        } else if c < 128 {
+            out.ink(c.to_u16())
+            i += 1
+        } else if at != 0 { i += rune(l.words, at + i, mut out) } else {
+            // English has signs that are no letters, too.
+            let d = (s.byte(from + i + 1) & 63).to_u16()
+            if c < 0xE0 {
+                out.ink((c.to_u16() & 31) << 6 | d)
+                i += 2
+            } else {
+                out.ink((c.to_u16() & 15) << 12 | d << 6 | (s.byte(from + i + 2) & 63).to_u16())
+                i += 3
+            }
+        }
+    }
+}
+
+/// Appends the letter whose UTF-8 bytes start at `at`, and returns how many there are.
+@overflow(wrap)
+pub fn rune(v: marrow.Vein, at: u64, mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let c = v.get8(at).to_u16()
+    let d = (v.get8(at + 1) & 63).to_u16()
+    if c < 0xE0 {
+        out.ink((c & 31) << 6 | d)
+        return 2
+    }
+    // No language here needs letters past the first 65,536.
+    out.ink((c & 15) << 12 | d << 6 | (v.get8(at + 2) & 63).to_u16())
+    3
+}

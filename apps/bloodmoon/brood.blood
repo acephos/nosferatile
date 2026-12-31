@@ -1,0 +1,160 @@
+/// The pictures that lie in one folder, in the order the file manager shows them.
+namespace bloodmoon
+
+/// WIN32_FIND_DATAW, and where it keeps the name.
+priv const FOUND: u64 = 592
+priv const NAME: u64 = 44
+
+/// Made by the second thread, then only read by both. Lives in memory whose address travels in messages.
+@derive(Copy)
+pub struct Brood {
+    /// The path of the folder with the backslash at its end.
+    folder: marrow.Vein,
+    /// Zero-ended names, one after the other.
+    names: marrow.Vein,
+    /// Where in `names` each picture's name starts, 4 bytes each, sorted.
+    order: marrow.Vein,
+    /// The picture that was asked for.
+    at: u32,
+    /// Counts up with every new brood, so that messages about an old one can be told apart.
+    turn: u32,
+    /// The whole folder is in it, not just the one picture.
+    whole: bool,
+}
+
+@overflow(wrap)
+pub fn Brood.count(b: Brood) -> u32 { (b.order.len / 4).to_u32() }
+
+@overflow(wrap)
+pub fn Brood.name(b: Brood, i: u32) -> marrow.Vein needs { std.Unsafe } { name_at(b.names, b.order.get32(i.to_u64() * 4).to_u64()) }
+
+@overflow(wrap)
+priv fn name_at(names: marrow.Vein, from: u64) -> marrow.Vein needs { std.Unsafe } {
+    let n: u64 = 0
+    while names.get16(from + n) != 0 { n += 2 }
+    names.window(from, n)
+}
+
+/// The whole path of a picture.
+@overflow(wrap)
+pub fn Brood.path(b: Brood, i: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(131_072)
+    path.append(b.folder)
+    if i < b.count() { path.append(b.name(i)) }
+    path
+}
+
+@overflow(wrap)
+pub fn Brood.part(b: Brood) needs { marrow.Win } {
+    b.folder.close()
+    b.names.close()
+    b.order.close()
+}
+
+/// A brood of one, or of none for a folder. `path` may be relative.
+@overflow(wrap)
+pub fn Brood.first(path: marrow.Vein, turn: u32) -> Brood needs { marrow.Win, std.Unsafe, Lens } {
+    let folder = marrow.Vein.open(131_072)
+    let _ = folder.grow(65_534)
+    // The path may be a part of the command line, which can't be given a zero of its own.
+    let own = marrow.Vein.open(131_072)
+    own.append(path)
+    let n = if path.len == 0 { 0 } else { Lens.full_path(own.sealed(), 32_767, marrow.addr(folder.base), 0) }
+    own.close()
+    folder.len = if n > 32_767 { 0 } else { n.to_u64() * 2 }
+    let b = Brood { folder, names: marrow.Vein.open(268_435_456), order: marrow.Vein.open(67_108_864), at: 0, turn, whole: false }
+    let kind = marrow.Win.attributes(folder.sealed())
+    if kind != std.u32.MAX && (kind & 0x10) != 0 {
+        if b.folder.len > 0 && b.folder.get16(b.folder.len - 2) != 92 { b.folder.ink(92) }
+        return b
+    }
+    let cut = b.folder.len
+    while cut > 0 && b.folder.get16(cut - 2) != 92 { cut -= 2 }
+    b.add(b.folder.window(cut, b.folder.len - cut))
+    b.folder.len = cut
+    b
+}
+
+@overflow(wrap)
+pub fn Brood.add(mut b: Brood, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = b.order.grow(4)
+    b.order.put32(at, b.names.len.to_u32())
+    b.names.append(name)
+    b.names.ink(0)
+}
+
+/// Reads the rest of the folder. The result owns memory of its own.
+@overflow(wrap)
+pub fn Brood.gather(b: Brood, turn: u32) -> Brood needs { marrow.Win, std.Unsafe, Lens } {
+    let all = Brood { folder: marrow.Vein.open(131_072), names: marrow.Vein.open(268_435_456), order: marrow.Vein.open(67_108_864), at: 0, turn, whole: true }
+    all.folder.append(b.folder)
+    let mask = marrow.Vein.open(131_072)
+    mask.append(b.folder)
+    mask.ink(42)
+    let found = marrow.Vein.open(FOUND)
+    let _ = found.grow(FOUND)
+    let search = Lens.find_first(mask.sealed(), 1, marrow.addr(found.base), 0, 0, 2)
+    if search != std.u64.MAX {
+        while true {
+            let name = name_at(found, NAME)
+            if (found.get32(0) & 0x10) == 0 && marrow.ends(name, ".jpg|.jpeg|.jfif|.png|.bmp|.gif|.tif|.tiff|.webp|.heic|.avif") { all.add(name) }
+            if Lens.find_next(search, marrow.addr(found.base)) == 0 { break }
+        }
+        let _ = Lens.find_close(search)
+    }
+    mask.close()
+    found.close()
+    all.sort()
+    if b.count() == 0 { return all }
+    let want = b.name(0)
+    for i in 0..all.count() {
+        if marrow.same(all.name(i), want) {
+            all.at = i
+            return all
+        }
+    }
+    // Opened under a name that isn't a picture's, or gone already: it stays alone.
+    all.names.len = 0
+    all.order.len = 0
+    all.add(want)
+    all
+}
+
+/// Merges ever longer runs. Windows' own comparison puts `2.jpg` before `10.jpg`.
+@overflow(wrap)
+pub fn Brood.sort(mut b: Brood) needs { marrow.Win, std.Unsafe, Lens } {
+    let n = b.order.len
+    if n < 8 { return }
+    let from = b.order
+    let to = marrow.Vein.open(67_108_864)
+    let _ = to.grow(n)
+    let run: u64 = 4
+    while run < n {
+        let start: u64 = 0
+        while start < n {
+            let mid = std.num.min(start + run, n)
+            let end = std.num.min(mid + run, n)
+            let i = start
+            let j = mid
+            let out = start
+            while out < end {
+                let left = j >= end || (i < mid && Lens.compare_names(marrow.addr(b.names.base + from.get32(i).to_u64()), marrow.addr(b.names.base + from.get32(j).to_u64())) <= 0)
+                if left {
+                    to.put32(out, from.get32(i))
+                    i += 4
+                } else {
+                    to.put32(out, from.get32(j))
+                    j += 4
+                }
+                out += 4
+            }
+            start = end
+        }
+        let swap = from
+        from = to
+        to = swap
+        run = run * 2
+    }
+    to.close()
+    b.order = from
+}

@@ -1,0 +1,77 @@
+/// `cantor <file>` runs a script once and prints how it ends; `cantor <file> <rounds>` runs it that often, and only the
+/// last time counts. The original's `--check` prints the same for the same script.
+namespace cantor
+
+/// The host knows two functions: `print`, and `nap`, which waits as something slow would.
+@c_fn("nf_deed")
+pub fn nf_deed(at: u64) -> u32 {
+    provide { std.Unsafe, marrow.Win, grimoire.Runes } {
+        let d = grimoire.load_deed(at)
+        if d.id == 0 {
+            let line = marrow.Vein.open(8_000_000)
+            grimoire.write_val(mut line, d.given(0))
+            line.ink(10)
+            line.spill(-11)
+            line.close()
+        } else {
+            d.rest()
+            d.wake()
+        }
+        d.save(at)
+    }
+    0
+}
+
+@overflow(wrap)
+fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, grimoire.Runes } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let word = marrow.next_word(line, mut at)
+        let path = marrow.Vein.open(word.len + 64)
+        path.append(word)
+        let rounds: i64 = 1
+        let _ = grimoire.read_int(marrow.next_word(line, mut at), 10, mut rounds)
+        let raw = litany.read_whole(path)
+        let src = marrow.Vein.open(raw.len * 2 + 64)
+        litany.widen(raw, mut src)
+        let out = marrow.Vein.open(8_000_000)
+        let code: u8 = 0
+        for i in 0..rounds {
+            out.len = 0
+            let text = marrow.Vein.open(grimoire.incant_room(src.len))
+            if !grimoire.incant(src, mut text) {
+                out.write("block nesting too deep")
+                code = 1
+            } else {
+                let s = grimoire.scribe(text, "print nap")
+                if s.wrong {
+                    out.write("line ")
+                    grimoire.write_int(mut out, (s.fault >> 12).to_i64())
+                    out.write(": syntax error: ")
+                    out.append(s.why)
+                    code = 1
+                } else {
+                    let book = grimoire.open_book(s.tome, 0)
+                    let m = grimoire.Machine.open(book)
+                    if !m.start() && m.wrong != grimoire.W_EXIT {
+                        out.write("line ")
+                        grimoire.write_int(mut out, m.line().to_i64())
+                        out.write(": ")
+                        m.write_trouble(mut out)
+                        code = 1
+                    }
+                    m.close()
+                    grimoire.close_book(book)
+                }
+                s.why.close()
+            }
+            text.close()
+        }
+        if code == 0 { out.write("OK") }
+        out.ink(10)
+        out.spill(-11)
+        code
+    }
+}

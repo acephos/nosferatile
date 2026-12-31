@@ -1,0 +1,1160 @@
+/// The window: shows a film, moves around in it, and asks the second thread for the next one.
+namespace bloodmoon
+
+pub extern service Hands {
+    fn accept_files(h: u64, yes: i32) = "DragAcceptFiles"
+    fn dropped(drop: u64, i: u32, into: Option<marrow.Addr>, units: u32) -> u32 = "DragQueryFileW"
+    fn drop_done(drop: u64) = "DragFinish"
+    fn file_work(what: Option<marrow.Addr>) -> i32 = "SHFileOperationW"
+    fn open_clipboard(h: u64) -> i32 = "OpenClipboard"
+    fn empty_clipboard() -> i32 = "EmptyClipboard"
+    fn set_clipboard(kind: u32, x: u64) -> u64 = "SetClipboardData"
+    fn close_clipboard() -> i32 = "CloseClipboard"
+    fn shared(how: u32, len: u64) -> u64 = "GlobalAlloc"
+    fn lock(x: u64) -> u64 = "GlobalLock"
+    fn unlock(x: u64) -> i32 = "GlobalUnlock"
+    fn ask_printer(d: Option<marrow.Addr>) -> i32 = "PrintDlgW"
+    fn can(dc: u64, what: i32) -> i32 = "GetDeviceCaps"
+    fn start_doc(dc: u64, d: Option<marrow.Addr>) -> i32 = "StartDocW"
+    fn start_page(dc: u64) -> i32 = "StartPage"
+    fn end_page(dc: u64) -> i32 = "EndPage"
+    fn end_doc(dc: u64) -> i32 = "EndDoc"
+    fn drop_dc(dc: u64) -> i32 = "DeleteDC"
+    fn system(what: u32, n: u32, p: Option<marrow.Addr>, how: u32) -> i32 = "SystemParametersInfoW"
+    fn stay_awake(how: u32) -> u32 = "SetThreadExecutionState"
+    fn env(name: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "GetEnvironmentVariableW"
+}
+
+// Timers.
+priv const SETTLED: u64 = 1
+priv const HIDE: u64 = 2
+priv const MOVING: u64 = 3
+priv const SLIDE: u64 = 4
+
+// What the keys, the buttons and the menu can ask for. The first five are the menu's.
+priv const DO_COPY: u32 = 1
+priv const DO_REVEAL: u32 = 2
+priv const DO_PAPER: u32 = 3
+priv const DO_SLIDES: u32 = 4
+priv const DO_FULL: u32 = 5
+priv const DO_PRINT: u32 = 6
+priv const DO_DELETE: u32 = 7
+priv const DO_MENU: u32 = 8
+priv const DO_CLOSE: u32 = 9
+priv const DO_FILM: u32 = 10
+priv const DO_ACTUAL: u32 = 11
+priv const DO_FIT: u32 = 12
+priv const DO_TURN: u32 = 13
+priv const DO_TURN_BACK: u32 = 14
+
+/// Names from WinRust's settings, and the keys they usually stand for.
+priv const GRIPS: str = "photoview.next Right photoview.prev Left photoview.first Home photoview.last End photoview.delete Delete photoview.print Ctrl+P photoview.actual_size 1 photoview.fit F photoview.rotate_cw R photoview.rotate_ccw Shift+R"
+priv const G_NEXT: u32 = 0
+priv const G_BACK: u32 = 1
+priv const G_FIRST: u32 = 2
+priv const G_LAST: u32 = 3
+priv const G_DELETE: u32 = 4
+priv const G_PRINT: u32 = 5
+priv const G_ACTUAL: u32 = 6
+priv const G_FIT: u32 = 7
+priv const G_TURN: u32 = 8
+priv const G_TURN_BACK: u32 = 9
+
+/// How long a picture stays in a slide show, in milliseconds.
+priv const STAY: u32 = 5000
+/// Behind the picture it is dark in every style.
+priv const CANVAS: u32 = 0x0018_1616
+priv const FAINT: u32 = 0x0093_8E8E
+
+priv const NO_BUTTON: u32 = 9
+/// Room in `rect`: a RECT, a POINT or menu text, a BITMAPINFOHEADER, a PAINTSTRUCT.
+priv const POINT: u64 = 16
+priv const INFO: u64 = 32
+priv const PAINT: u64 = 128
+priv const PLACE: u64 = 256
+
+@derive(Copy)
+priv struct Body {
+    window: u64,
+    thread: u32,
+    greeted: bool,
+    /// Where the brood lies, or 0.
+    brood_at: u64,
+    at: u32,
+    pose: u32,
+    /// The film on show and the one kept ready, or 0.
+    film: u64,
+    spare: u64,
+    onward: bool,
+    fit: bool,
+    zoom: f64,
+    /// Where the picture's top left corner is in the window.
+    x: i32, y: i32,
+    w: i32, h: i32,
+    dpi: i32,
+    font: u64,
+    icons: u64,
+    bar: bool,
+    hot: u32,
+    drag: bool,
+    from_x: i32, from_y: i32,
+    full: bool,
+    slides: bool,
+    /// A menu or a question is open.
+    still: bool,
+    printer: u64,
+    scratch: marrow.Vein,
+    rect: marrow.Vein,
+    flesh: visage.Flesh,
+    words: litany.Litany,
+    grips: marrow.Vein,
+    /// Messages that say somebody changed the look, and the shortcuts.
+    looks: u32,
+    keys: u32,
+    /// Had the keyboard before.
+    awake: bool,
+}
+
+/// Puts on what is chosen in WinRust: language, colours, and with the next `fonts` the typeface.
+@overflow(wrap)
+priv fn Body.dress(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    b.words.close()
+    b.words = litany.Litany.open()
+    b.flesh = visage.Flesh.wear()
+    b.flesh.frame(b.window)
+    b.no_fonts()
+}
+
+@overflow(wrap)
+priv fn Body.no_fonts(mut b: Body) needs { visage.Gui } {
+    if b.font != 0 { let _ = visage.Gui.drop_object(b.font) }
+    if b.icons != 0 { let _ = visage.Gui.drop_object(b.icons) }
+    b.font = 0
+    b.icons = 0
+}
+
+@overflow(wrap)
+priv fn Body.grip(b: Body, which: u32) -> u32 needs { std.Unsafe } { b.grips.get32(which.to_u64() * 4) }
+
+@overflow(wrap)
+priv fn film_of(at: u64) -> Film needs { std.Unsafe } { std.ffi.Ptr.from_raw<Film>(at).read() }
+
+@overflow(wrap)
+priv fn let_film_go(at: u64) needs { marrow.Win } { if at != 0 { marrow.Vein.over(at, 0).close() } }
+
+@overflow(wrap)
+priv fn Body.brood(b: Body) -> Brood needs { std.Unsafe } { std.ffi.Ptr.from_raw<Brood>(b.brood_at).read() }
+
+@overflow(wrap)
+priv fn Body.count(b: Body) -> u32 needs { std.Unsafe } { if b.brood_at == 0 { 0 } else { b.brood().count() } }
+
+@overflow(wrap)
+priv fn Body.px(b: Body, n: i32) -> i32 { n * b.dpi / 96 }
+
+@overflow(wrap)
+priv fn Body.set_rect(b: Body, x: i32, y: i32, r: i32, d: i32) -> Option<marrow.Addr> needs { std.Unsafe } {
+    b.rect.put32(0, x.to_u32())
+    b.rect.put32(4, y.to_u32())
+    b.rect.put32(8, r.to_u32())
+    b.rect.put32(12, d.to_u32())
+    marrow.addr(b.rect.base)
+}
+
+@overflow(wrap)
+priv fn Body.spoil(b: Body) needs { visage.Gui } { let _ = visage.Gui.spoil(b.window, .None, 0) }
+
+/// Whether the film on show is of the picture that should be.
+@overflow(wrap)
+priv fn Body.current(b: Body) -> bool needs { std.Unsafe } {
+    if b.film == 0 || b.brood_at == 0 { return false }
+    let f = film_of(b.film)
+    f.wish.index == b.at && f.wish.turn == b.brood().turn && f.wish.pose == b.pose
+}
+
+/// Fits the zoom and the position to the window and the picture.
+@overflow(wrap)
+priv fn Body.settle(mut b: Body) needs { std.Unsafe } {
+    if b.film == 0 { return }
+    let f = film_of(b.film)
+    if f.w == 0 || b.w <= 0 || b.h <= 0 { return }
+    let least = fitting(f.w, f.h, b.w.to_u32(), b.h.to_u32())
+    if b.fit { b.zoom = least }
+    b.x = within(b.x, scaled(f.w, b.zoom).to_i32(), b.w)
+    b.y = within(b.y, scaled(f.h, b.zoom).to_i32(), b.h)
+}
+
+/// Centres what is smaller than the window; keeps the window full of what is larger.
+@overflow(wrap)
+priv fn within(at: i32, len: i32, room: i32) -> i32 {
+    if len <= room { return (room - len) / 2 }
+    if at > 0 { return 0 }
+    if at + len < room { return room - len }
+    at
+}
+
+/// Zooms and keeps the point under the pointer where it is.
+@overflow(wrap)
+priv fn Body.zoom_to(mut b: Body, want: f64, px: i32, py: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.film == 0 { return }
+    let f = film_of(b.film)
+    if f.w == 0 { return }
+    let least = fitting(f.w, f.h, b.w.to_u32(), b.h.to_u32())
+    let z = want
+    if z > 32.0 { z = 32.0 }
+    b.fit = z <= least
+    if b.fit { z = least }
+    let by = z / b.zoom
+    b.x = px - ((px - b.x).to_f64() * by).to_i32()
+    b.y = py - ((py - b.y).to_f64() * by).to_i32()
+    b.zoom = z
+    b.settle()
+    b.tell()
+    b.spoil()
+    let _ = visage.Gui.timer(b.window, SETTLED, 120, 0)
+}
+
+@overflow(wrap)
+priv fn Body.turn_wheel(mut b: Body, by: i32, px: i32, py: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let step = 1.0 + 0.15 * (if by < 0 { 0 - by } else { by }).to_f64() / 120.0
+    b.zoom_to(if by < 0 { b.zoom / step } else { b.zoom * step }, px, py)
+}
+
+/// Whether the film's pixels are as many as the window can use.
+@overflow(wrap)
+priv fn Body.sharp(b: Body) -> bool needs { std.Unsafe } {
+    let f = film_of(b.film)
+    // An animation always comes whole.
+    f.code != 0 || f.delay != 0 || (f.pw == std.num.min(f.w, scaled(f.w, b.zoom)) && f.ph == std.num.min(f.h, scaled(f.h, b.zoom)))
+}
+
+@overflow(wrap)
+priv fn Body.send(b: Body, index: u32, pose: u32, goal: u32, exact: bool, w: u32, h: u32) needs { std.Unsafe, visage.Gui } {
+    let wish = Wish { index, turn: b.brood().turn, pose, goal, exact }
+    let _ = visage.Gui.post_thread(b.thread, if goal <= SPARE { SIGHT } else { WORK }, wish.pack(), w.to_u64() | h.to_u64() << 32)
+}
+
+/// Asks for what is missing: the picture itself, a sharper one, or the next one to keep ready.
+@overflow(wrap)
+priv fn Body.ask(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let n = b.count()
+    if n == 0 || b.w <= 0 || b.h <= 0 { return }
+    if !b.current() || (b.fit && !b.sharp()) {
+        b.send(b.at, b.pose, SHOW, false, b.w.to_u32(), b.h.to_u32())
+        return
+    }
+    if !b.sharp() {
+        let f = film_of(b.film)
+        if b.zoom >= 1.0 { b.send(b.at, b.pose, SHOW, false, 0, 0) } else { b.send(b.at, b.pose, SHOW, true, scaled(f.w, b.zoom), scaled(f.h, b.zoom)) }
+        return
+    }
+    if n < 2 || !b.brood().whole { return }
+    let next = if b.slides { b.onto() } else { b.beside(b.onward) }
+    if next == b.at { return }
+    if b.spare != 0 {
+        let s = film_of(b.spare)
+        if s.wish.index == next && s.wish.turn == b.brood().turn { return }
+        let_film_go(b.spare)
+        b.spare = 0
+    }
+    b.send(next, 0, SPARE, false, b.w.to_u32(), b.h.to_u32())
+}
+
+/// The picture after or before this one, or this one again at either end.
+@overflow(wrap)
+priv fn Body.beside(b: Body, onward: bool) -> u32 needs { std.Unsafe } {
+    if onward { if b.at + 1 >= b.count() { b.at } else { b.at + 1 } } else if b.at == 0 { 0 } else { b.at - 1 }
+}
+
+/// The picture after this one in a slide show, which starts over at the end.
+@overflow(wrap)
+priv fn Body.onto(b: Body) -> u32 needs { std.Unsafe } { if b.at + 1 >= b.count() { 0 } else { b.at + 1 } }
+
+@overflow(wrap)
+priv fn Body.go(mut b: Body, to: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.count() == 0 { return }
+    b.at = to
+    b.pose = 0
+    b.fit = true
+    b.drag = false
+    b.linger()
+    if b.spare != 0 {
+        let s = b.spare
+        b.spare = 0
+        let f = film_of(s)
+        if f.wish.index == to && f.wish.turn == b.brood().turn {
+            b.put_on(s)
+            return
+        }
+        let_film_go(s)
+    }
+    b.tell()
+    b.ask()
+}
+
+/// Gives the picture its full time in a slide show.
+@overflow(wrap)
+priv fn Body.linger(b: Body) needs { visage.Gui } { if b.slides { let _ = visage.Gui.timer(b.window, SLIDE, STAY, 0) } }
+
+/// Shows a film in place of the last.
+@overflow(wrap)
+priv fn Body.put_on(mut b: Body, film: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = film_of(film)
+    let known = b.current() && film_of(b.film).delay != 0 && f.delay != 0
+    let_film_go(b.film)
+    b.film = film
+    if f.delay != 0 { let _ = visage.Gui.timer(b.window, MOVING, f.delay, 0) } else { let _ = visage.Gui.no_timer(b.window, MOVING) }
+    b.settle()
+    b.spoil()
+    // Nothing else changes from one frame of an animation to the next.
+    if known { return }
+    b.tell()
+    b.ask()
+}
+
+@overflow(wrap)
+priv fn Body.receive(mut b: Body, film: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = film_of(film)
+    let ours = b.brood_at != 0 && f.wish.turn == b.brood().turn
+    if ours && f.wish.goal == SPARE && f.wish.index != b.at {
+        let_film_go(b.spare)
+        b.spare = film
+    } else if ours && f.wish.index == b.at && f.wish.pose == b.pose { b.put_on(film) } else { let_film_go(film) }
+}
+
+/// Takes in a new list of pictures.
+@overflow(wrap)
+priv fn Body.meet(mut b: Body, at: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let new = std.ffi.Ptr.from_raw<Brood>(at).read()
+    let keep = false
+    if b.brood_at != 0 {
+        let old = b.brood()
+        keep = new.whole && b.film != 0 && !old.whole && film_of(b.film).wish.turn == old.turn
+        old.part()
+        marrow.Vein.over(b.brood_at, 0).close()
+    }
+    b.brood_at = at
+    b.at = new.at
+    let_film_go(b.spare)
+    b.spare = 0
+    if keep {
+        // The same picture as before, now one of many.
+        let f = film_of(b.film)
+        f.wish = Wish { index: new.at, turn: new.turn, pose: f.wish.pose, goal: SHOW, exact: f.wish.exact }
+        std.ffi.MutPtr.from_raw<Film>(b.film).write(f)
+        if f.delay != 0 { let _ = visage.Gui.timer(b.window, MOVING, f.delay, 0) }
+    } else {
+        b.pose = 0
+        b.fit = true
+        if new.count() == 0 {
+            let_film_go(b.film)
+            b.film = 0
+        }
+        b.spoil()
+    }
+    b.tell()
+    b.ask()
+}
+
+/// Writes the title.
+@overflow(wrap)
+priv fn Body.tell(b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = b.scratch
+    t.len = 0
+    if b.count() > 0 {
+        let brood = b.brood()
+        t.append(brood.name(b.at))
+        if brood.whole {
+            t.write("  (")
+            t.write_u64(b.at.to_u64() + 1)
+            t.ink(47)
+            t.write_u64(brood.count().to_u64())
+            t.ink(41)
+        }
+        if b.current() && film_of(b.film).w > 0 {
+            let f = film_of(b.film)
+            t.write("  ")
+            t.write_u64(f.w.to_u64())
+            t.ink(120)
+            t.write_u64(f.h.to_u64())
+            t.write("  ")
+            t.write_u64((b.zoom * 100.0 + 0.5).to_u64())
+            t.write(" %")
+        }
+        t.write("  - ")
+    }
+    t.write("Bloodmoon")
+    let _ = visage.Gui.title(b.window, t.sealed())
+}
+
+/// Fits everything to the window's size and its monitor's scale.
+@overflow(wrap)
+priv fn Body.measure(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.client(b.window, marrow.addr(b.rect.base))
+    b.w = b.rect.get32(8).to_i32()
+    b.h = b.rect.get32(12).to_i32()
+    let dpi = visage.Gui.dpi(b.window).to_i32()
+    if dpi != b.dpi {
+        b.dpi = dpi
+        // Made again when next needed.
+        b.no_fonts()
+    }
+    b.settle()
+    if !b.greeted && b.w > 0 {
+        b.greeted = true
+        while visage.Gui.post_thread(b.thread, HELLO, b.window, b.w.to_u64() | b.h.to_u64() << 32) == 0 { visage.Gui.sleep(1) }
+    } else { let _ = visage.Gui.timer(b.window, SETTLED, 120, 0) }
+}
+
+@overflow(wrap)
+priv fn Body.fonts(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    if b.font != 0 { return }
+    let face = b.scratch
+    face.len = 0
+    visage.write_face(mut face)
+    b.font = visage.Gui.font(0 - b.px(17), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed())
+    face.len = 0
+    let _ = face.grow(1024)
+    let n = marrow.Win.windows_folder(marrow.addr(face.base), 260).to_u64()
+    face.len = n * 2
+    face.write("\\Fonts\\SegoeIcons.ttf")
+    let new = marrow.Win.attributes(face.sealed()) != std.u32.MAX
+    face.len = 0
+    if new { face.write("Segoe Fluent Icons") } else { face.write("Segoe MDL2 Assets") }
+    b.icons = visage.Gui.font(0 - b.px(18), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed())
+}
+
+@overflow(wrap)
+priv fn Body.bar_x(b: Body) -> i32 { (b.w - b.px(176)) / 2 }
+
+@overflow(wrap)
+priv fn Body.bar_y(b: Body) -> i32 { b.h - b.px(60) }
+
+/// The button at a point, or `NO_BUTTON`.
+@overflow(wrap)
+priv fn Body.button(b: Body, x: i32, y: i32) -> u32 needs { std.Unsafe } {
+    let left = b.bar_x()
+    if b.count() == 0 || x < left || x >= left + b.px(176) || y < b.bar_y() || y >= b.bar_y() + b.px(44) { return NO_BUTTON }
+    std.num.min(((x - left) / b.px(44)).to_u32(), 3)
+}
+
+@overflow(wrap)
+priv fn Body.spoil_bar(b: Body) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.spoil(b.window, b.set_rect(0, b.bar_y() - b.px(40), b.w, b.h), 0)
+}
+
+@overflow(wrap)
+priv fn Body.show_bar(mut b: Body, hot: u32) needs { std.Unsafe, visage.Gui } {
+    if b.count() == 0 { return }
+    let _ = visage.Gui.timer(b.window, HIDE, 2000, 0)
+    if b.bar && b.hot == hot { return }
+    if !b.bar && b.full { let _ = visage.Gui.use_cursor(visage.Gui.cursor(0, 32_512)) }
+    b.bar = true
+    b.hot = hot
+    b.spoil_bar()
+}
+
+@overflow(wrap)
+priv fn Body.paint(b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let ps = b.rect.base + PAINT
+    let dc = visage.Gui.begin_paint(b.window, marrow.addr(ps))
+    let old = visage.Gui.select(dc, b.font)
+    let _ = visage.Gui.see_through(dc, 1)
+    if b.bar && b.count() > 0 { b.paint_bar(dc) }
+    let f = Film { w: 0, h: 0, pw: 0, ph: 0, stride: 0, wish: unpack(0), delay: 0, code: 0 }
+    if b.film != 0 { f = film_of(b.film) }
+    let left: i32 = 0
+    let top: i32 = 0
+    let right: i32 = 0
+    let bottom: i32 = 0
+    if f.w > 0 {
+        let dw = scaled(f.w, b.zoom).to_i32()
+        let dh = scaled(f.h, b.zoom).to_i32()
+        left = std.num.max(b.x, 0)
+        top = std.num.max(b.y, 0)
+        right = std.num.min(b.x + dw, b.w)
+        bottom = std.num.min(b.y + dh, b.h)
+        b.project(dc, f, dw, dh, left, top, right, bottom)
+    }
+    let brush = visage.Gui.stock(18)
+    let _ = visage.Gui.brush_colour(dc, CANVAS)
+    let _ = visage.Gui.fill(dc, b.set_rect(0, 0, b.w, top), brush)
+    let _ = visage.Gui.fill(dc, b.set_rect(0, bottom, b.w, b.h), brush)
+    let _ = visage.Gui.fill(dc, b.set_rect(0, top, left, bottom), brush)
+    let _ = visage.Gui.fill(dc, b.set_rect(right, top, b.w, bottom), brush)
+    if f.w == 0 && (b.count() == 0 || f.code != 0) {
+        let line = b.scratch
+        line.len = 0
+        if f.code != 0 { write_wound(b.words, f.code, mut line) } else if b.brood_at == 0 || b.brood().folder.len == 0 { b.words.tell(mut line, "Open a picture with this program, or drop one here") } else { b.words.tell(mut line, "No pictures in this folder") }
+        b.say(dc, line, 0, 0, b.w, b.h, FAINT)
+    }
+    let _ = visage.Gui.select(dc, old)
+    let _ = visage.Gui.end_paint(b.window, marrow.addr(ps))
+}
+
+@overflow(wrap)
+priv fn write_wound(words: litany.Litany, code: u32, mut line: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let why = marrow.Vein.open(4096)
+    if code == 0x88982F50 || code == 0x88982F07 { words.tell(mut why, "no decoder on this PC knows its format") } else if code == 0x88982F60 || code == 0x88982F61 { words.tell(mut why, "the file is damaged") } else if code == 0x8007_0002 || code == 0x8007_0003 { words.tell(mut why, "it is not there any more") } else if code == 0x8007_0005 { words.tell(mut why, "Windows does not allow it") } else {
+        why.write("0x")
+        for i in 0..8u32 {
+            let digit = (code >> (28 - i * 4) & 15).to_u16()
+            why.ink(if digit < 10 { 48 + digit } else { 55 + digit })
+        }
+    }
+    words.chant(mut line, "Cannot open this picture: {0}", why, why)
+    why.close()
+}
+
+/// Draws the part of the film that is inside the window.
+@overflow(wrap)
+priv fn Body.project(b: Body, dc: u64, f: Film, dw: i32, dh: i32, left: i32, top: i32, right: i32, bottom: i32) needs { std.Unsafe, visage.Gui } {
+    if right <= left || bottom <= top { return }
+    let pw = f.pw.to_i32()
+    let ph = f.ph.to_i32()
+    let sx = left - b.x
+    let sy = top - b.y
+    let sw = right - left
+    let sh = bottom - top
+    let x = left
+    let y = top
+    let w = sw
+    let h = sh
+    let mode: i32 = 3
+    if dw != pw || dh != ph {
+        // Whole pixels of the film, so that their edges stay put while the picture moves.
+        let kx = dw.to_f64() / pw.to_f64()
+        let ky = dh.to_f64() / ph.to_f64()
+        let ex = std.num.min((((right - b.x).to_f64() / kx).to_i32()) + 1, pw)
+        let ey = std.num.min((((bottom - b.y).to_f64() / ky).to_i32()) + 1, ph)
+        sx = std.num.min((sx.to_f64() / kx).to_i32(), pw - 1)
+        sy = std.num.min((sy.to_f64() / ky).to_i32(), ph - 1)
+        sw = ex - sx
+        sh = ey - sy
+        x = b.x + (sx.to_f64() * kx).to_i32()
+        y = b.y + (sy.to_f64() * ky).to_i32()
+        w = b.x + (ex.to_f64() * kx + 0.5).to_i32() - x
+        h = b.y + (ey.to_f64() * ky + 0.5).to_i32() - y
+        // Smooth, except far in, where single pixels are what one wants to see, and far out, where a sharp
+        // film is on its way and smoothing this one would take longer.
+        if kx < 3.0 && kx > 0.5 { mode = 4 }
+    }
+    let _ = visage.Gui.stretch_mode(dc, mode)
+    if mode == 4 { let _ = visage.Gui.brush_origin(dc, 0, 0, .None) }
+    info(b.rect.base + INFO, pw, 0 - sh, 0)
+    let _ = visage.Gui.stretch(dc, x, y, w, h, sx, 0, sw, sh, marrow.addr(b.film + HEAD + sy.to_u64() * f.stride.to_u64()), marrow.addr(b.rect.base + INFO), 0, 0x00CC_0020)
+}
+
+/// Writes a BITMAPINFOHEADER.
+@overflow(wrap)
+priv fn info(at: u64, w: i32, h: i32, bytes: u32) needs { std.Unsafe } {
+    let v = marrow.Vein.over(at, 40)
+    v.put32(0, 40)
+    v.put32(4, w.to_u32())
+    v.put32(8, h.to_u32())
+    v.put32(12, 0x0018_0001)
+    v.put32(16, 0)
+    v.put32(20, bytes)
+    v.put64(24, 0)
+    v.put64(32, 0)
+}
+
+/// Draws the bar with its buttons, and keeps everything after from painting over it.
+@overflow(wrap)
+priv fn Body.paint_bar(b: Body, dc: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let x = b.bar_x()
+    let y = b.bar_y()
+    let side = b.px(44)
+    let round = if b.flesh.square { 0 } else { b.px(14) }
+    let brush = visage.Gui.stock(18)
+    let shape = visage.Gui.round_region(x, y, x + side * 4 + 1, y + side + 1, round, round)
+    let _ = visage.Gui.brush_colour(dc, b.flesh.back)
+    let _ = visage.Gui.fill_region(dc, shape, brush)
+    if b.hot < 4 {
+        let _ = visage.Gui.brush_colour(dc, b.flesh.hover)
+        let here = x + b.hot.to_i32() * side
+        let small = if b.flesh.square { 0 } else { b.px(8) }
+        let part = visage.Gui.round_region(here + b.px(3), y + b.px(3), here + side - b.px(2), y + side - b.px(2), small, small)
+        let _ = visage.Gui.fill_region(dc, part, brush)
+        let _ = visage.Gui.drop_object(part)
+    }
+    let _ = visage.Gui.brush_colour(dc, b.flesh.line)
+    let _ = visage.Gui.frame_region(dc, shape, brush, 1, 1)
+    let text = visage.Gui.select(dc, b.icons)
+    let line = b.scratch
+    let ready = b.current() && film_of(b.film).w > 0
+    for i in 0..4u32 {
+        line.len = 0
+        line.ink(if i == 0 { 0xE76B } else if i == 1 { 0xE7AD } else if i == 2 { 0xE749 } else { 0xE76C })
+        let left = x + i.to_i32() * side
+        let on = if i == 1 || i == 2 { ready } else { b.beside(i == 3) != b.at }
+        b.say(dc, line, left, y, left + side, y + side, if on { b.flesh.text } else { visage.mix(b.flesh.back, b.flesh.text, 30) })
+    }
+    let _ = visage.Gui.select(dc, text)
+    let _ = visage.Gui.clip(dc, shape, 4)
+    let _ = visage.Gui.drop_object(shape)
+    if b.hot >= 4 { return }
+    line.len = 0
+    if b.hot == 0 { b.words.tell(mut line, "Previous picture") } else if b.hot == 1 { b.words.tell(mut line, "Rotate clockwise") } else if b.hot == 2 { b.words.tell(mut line, "Print") } else { b.words.tell(mut line, "Next picture") }
+    let grip = b.grip(if b.hot == 0 { G_BACK } else if b.hot == 1 { G_TURN } else if b.hot == 2 { G_PRINT } else { G_NEXT })
+    if grip != 0 {
+        line.write("  (")
+        visage.write_grip(mut line, grip)
+        line.ink(41)
+    }
+    let top = y - b.px(34)
+    // As wide as the words, over the middle of the button, and inside the window.
+    let _ = visage.Gui.draw_text(dc, marrow.addr(line.base), (line.len / 2).to_i32(), b.set_rect(0, 0, 0, 0), 0xC20)
+    let wide = b.rect.get32(8).to_i32() + b.px(20)
+    let from = std.num.max(std.num.min(x + b.hot.to_i32() * side + (side - wide) / 2, b.w - wide), 0)
+    let label = visage.Gui.plain_region(from, top, from + wide, top + b.px(26))
+    let _ = visage.Gui.brush_colour(dc, b.flesh.back)
+    let _ = visage.Gui.fill_region(dc, label, brush)
+    b.say(dc, line, from, top, from + wide, top + b.px(26), b.flesh.quiet)
+    let _ = visage.Gui.clip(dc, label, 4)
+    let _ = visage.Gui.drop_object(label)
+}
+
+/// One line of text in the middle of a room.
+@overflow(wrap)
+priv fn Body.say(b: Body, dc: u64, line: marrow.Vein, x: i32, y: i32, r: i32, d: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.text_colour(dc, colour)
+    let _ = visage.Gui.draw_text(dc, marrow.addr(line.base), (line.len / 2).to_i32(), b.set_rect(x, y, r, d), 0x8825)
+}
+
+/// Deals with one message, or returns `false`. `act` comes back as something to do that makes Windows call
+/// us again, which must wait until everything is written back; `load` as a film for it.
+@overflow(wrap)
+priv fn Body.hear(mut b: Body, m: u32, w: u64, l: u64, mut act: u32, mut load: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Hands, litany.Choir } {
+    let px = (l & 0xFFFF).to_u16().to_i16().to_i32()
+    let py = (l >> 16 & 0xFFFF).to_u16().to_i16().to_i32()
+    if m == 0x0F {
+        b.fonts()
+        b.paint()
+    } else if m == 0x05 {
+        b.measure()
+        b.spoil()
+    } else if m == FILM {
+        if film_of(l).wish.goal > SPARE {
+            act = DO_FILM
+            load = l
+        } else { b.receive(l) }
+    } else if m == BROOD { b.meet(l) } else if m == 0x113 { b.ring(w) } else if m == 0x200 {
+        if b.drag {
+            b.x += px - b.from_x
+            b.y += py - b.from_y
+            b.from_x = px
+            b.from_y = py
+            b.settle()
+            b.spoil()
+        } else if px != b.from_x || py != b.from_y {
+            // Windows also reports a pointer that hasn't moved.
+            b.from_x = px
+            b.from_y = py
+            b.show_bar(b.button(px, py))
+        }
+    } else if m == 0x201 || m == 0x203 {
+        b.linger()
+        let hit = b.button(px, py)
+        b.from_x = px
+        b.from_y = py
+        if hit != NO_BUTTON {
+            b.show_bar(hit)
+            b.press(hit, mut act)
+        } else if m == 0x203 { b.zoom_to(if b.fit && b.zoom < 1.0 { 1.0 } else { 0.0 }, px, py) } else if b.film != 0 && !b.fit {
+            b.drag = true
+            let _ = visage.Gui.capture(b.window)
+        }
+    } else if m == 0x202 {
+        if !b.drag { return false }
+        b.drag = false
+        let _ = visage.Gui.release()
+    } else if m == 0x20A {
+        let at = marrow.addr(b.rect.base + POINT)
+        b.rect.put32(POINT, px.to_u32())
+        b.rect.put32(POINT + 4, py.to_u32())
+        let _ = visage.Gui.to_client(b.window, at)
+        b.linger()
+        b.turn_wheel((w >> 16 & 0xFFFF).to_u16().to_i16().to_i32(), b.rect.get32(POINT).to_i32(), b.rect.get32(POINT + 4).to_i32())
+    } else if m == 0x7B {
+        act = DO_MENU
+        load = l
+    } else if m == 0x233 {
+        let path = marrow.Vein.open(131_072)
+        let _ = path.grow(65_536)
+        path.len = Hands.dropped(w, 0, marrow.addr(path.base), 32_767).to_u64() * 2
+        Hands.drop_done(w)
+        b.open(path)
+    } else if m == 0x111 {
+        act = w.to_u32()
+        load = std.u64.MAX
+    } else if m == 0x100 || m == 0x104 {
+        b.linger()
+        return b.key(w.to_u32(), (l >> 30 & 1) != 0, mut act)
+    } else if m == b.keys {
+        b.grips.close()
+        b.grips = visage.grips(GRIPS)
+        b.spoil_bar()
+    } else if m == b.looks || m == 0x31A || m == 0x1A || (m == 7 && b.awake) {
+        // The keyboard coming back is the last chance to notice what no message told.
+        b.dress()
+        b.spoil()
+    } else if m == 7 { b.awake = true } else { return false }
+    true
+}
+
+/// Sends another file or folder to the second thread, which then owns `path`.
+@overflow(wrap)
+priv fn Body.open(b: Body, path: marrow.Vein) needs { visage.Gui } { let _ = visage.Gui.post_thread(b.thread, OPEN, path.base, path.len) }
+
+@overflow(wrap)
+priv fn Body.ring(mut b: Body, which: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if which == SETTLED {
+        let _ = visage.Gui.no_timer(b.window, SETTLED)
+        b.ask()
+    } else if which == HIDE {
+        let _ = visage.Gui.no_timer(b.window, HIDE)
+        b.bar = false
+        b.hot = NO_BUTTON
+        b.spoil_bar()
+        if b.full { let _ = visage.Gui.use_cursor(0) }
+    } else if which == MOVING {
+        // Set again when the frame arrives, so a slow decoder can't be buried in requests.
+        let _ = visage.Gui.no_timer(b.window, MOVING)
+        if b.current() { let _ = visage.Gui.post_thread(b.thread, BEAT, Wish { index: b.at, turn: b.brood().turn, pose: b.pose, goal: SHOW, exact: false }.pack(), 0) }
+    } else if which == SLIDE { if !b.still && !b.drag && b.current() { b.go(b.onto()) } }
+}
+
+@overflow(wrap)
+priv fn Body.press(mut b: Body, button: u32, mut act: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if button == 0 || button == 3 {
+        b.onward = button == 3
+        let to = b.beside(b.onward)
+        if to != b.at { b.go(to) }
+    } else if !b.current() || film_of(b.film).w == 0 { return } else if button == 1 {
+        b.pose = quarter(b.pose)
+        b.fit = true
+        b.ask()
+    } else { act = DO_PRINT }
+}
+
+@overflow(wrap)
+priv fn Body.key(mut b: Body, k: u32, again: bool, mut act: u32) -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let mid_x = b.w / 2
+    let mid_y = b.h / 2
+    let now = visage.gripped(k)
+    let held = now >> 16
+    let which = visage.which_grip(b.grips, now)
+    if which == G_NEXT { b.press(3, mut act) } else if which == G_BACK { b.press(0, mut act) } else if which == G_FIRST { if b.at != 0 { b.go(0) } } else if which == G_LAST {
+        b.onward = false
+        if b.at + 1 < b.count() { b.go(b.count() - 1) }
+    } else if which <= G_TURN_BACK {
+        // Held down, these would only do too much.
+        if again { return true }
+        act = if which == G_DELETE { DO_DELETE } else if which == G_PRINT { DO_PRINT } else if which == G_ACTUAL { DO_ACTUAL } else if which == G_FIT { DO_FIT } else if which == G_TURN { DO_TURN } else { DO_TURN_BACK }
+    } else if (held & 9) == 0 && (k == 187 || k == 107) { b.turn_wheel(120, mid_x, mid_y) } else if (held & 9) == 0 && (k == 189 || k == 109) { b.turn_wheel(0 - 120, mid_x, mid_y) } else if held == 2 && k == 67 { act = DO_COPY } else if held != 0 { return false } else if k == 32 || k == 34 { b.press(3, mut act) } else if k == 8 || k == 33 { b.press(0, mut act) } else if k == 48 || k == 96 { act = DO_FIT } else if k == 97 { act = DO_ACTUAL } else if k == 38 || k == 40 {
+        b.y += if k == 38 { b.px(80) } else { 0 - b.px(80) }
+        b.settle()
+        b.spoil()
+    } else if k == 116 { act = DO_SLIDES } else if k == 122 { act = DO_FULL } else if k == 27 {
+        act = if b.slides { DO_SLIDES } else if b.full { DO_FULL } else { DO_CLOSE }
+    } else { return false }
+    true
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, Lens, Hands, litany.Choir } {
+        // Nothing to clear: painting covers every pixel.
+        if m == 0x14 { return 1 }
+        if m == 2 {
+            visage.Gui.quit(0)
+            return 0
+        }
+        if m == 0x2E0 {
+            visage.rescale(h, l)
+            return 0
+        }
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Body>(at)
+        let b = home.read()
+        if m == 0x20 && b.full && !b.bar && (l & 0xFFFF) == 1 {
+            let _ = visage.Gui.use_cursor(0)
+            return 1
+        }
+        let act: u32 = if m == 0x10 { DO_CLOSE } else { 0 }
+        let load: u64 = 0
+        if act == 0 {
+            if !b.hear(m, w, l, mut act, mut load) { return visage.Gui.usual(h, m, w, l) }
+            home.write(b)
+        }
+        // Last, as Windows may call us again meanwhile.
+        if act != 0 { b.perform(home, act, load) }
+        0
+    }
+}
+
+@overflow(wrap)
+priv fn Body.perform(b: Body, home: std.ffi.MutPtr<Body>, act: u32, load: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Lens, Hands } {
+    if act == DO_FILM {
+        let f = film_of(load)
+        if f.wish.goal == COPY { b.copy_film(load, f) } else if f.wish.goal == PRINT { b.print(load, f) } else { b.hang_up(load, f) }
+        let_film_go(load)
+    } else if act == DO_CLOSE {
+        if b.full { b.fill_screen(home) }
+        visage.remember(b.window, "Bloodmoon")
+        let _ = visage.Gui.destroy(b.window)
+    } else if act == DO_SLIDES || (act == DO_FULL && b.slides) {
+        // The end of the show is also the end of the full screen.
+        if !b.slides && b.count() < 2 { return }
+        let now = b
+        now.slides = !b.slides
+        home.write(now)
+        let _ = Hands.stay_awake(if now.slides { 0x8000_0003 } else { 0x8000_0000 })
+        if now.slides { now.linger() } else { let _ = visage.Gui.no_timer(b.window, SLIDE) }
+        if now.slides != b.full { now.fill_screen(home) }
+    } else if act == DO_FULL { b.fill_screen(home) } else if act == DO_MENU {
+        b.hold(home, true)
+        b.menu(load)
+        b.hold(home, false)
+    } else if b.count() == 0 { return } else if act == DO_REVEAL {
+        let path = b.brood().path(b.at)
+        visage.show_in_folder(path)
+        path.close()
+    } else if act == DO_DELETE {
+        b.hold(home, true)
+        b.bin()
+        b.hold(home, false)
+    } else if !b.current() || film_of(b.film).w == 0 { return } else if act >= DO_ACTUAL && act <= DO_TURN_BACK {
+        let now = b
+        if act == DO_ACTUAL { now.zoom_to(1.0, b.w / 2, b.h / 2) } else if act == DO_FIT { now.zoom_to(0.0, b.w / 2, b.h / 2) } else {
+            now.pose = if act == DO_TURN { quarter(b.pose) } else { quarter(quarter(quarter(b.pose))) }
+            now.fit = true
+            now.ask()
+        }
+        home.write(now)
+    } else if act == DO_COPY { b.send(b.at, b.pose, COPY, false, 0, 0) } else if act == DO_PAPER { b.send(b.at, b.pose, PAPER, false, 0, 0) } else if act == DO_PRINT {
+        b.hold(home, true)
+        b.choose_printer(home)
+        b.hold(home, false)
+    }
+}
+
+/// Stops the slide show while something is open that wants an answer.
+@overflow(wrap)
+priv fn Body.hold(b: Body, home: std.ffi.MutPtr<Body>, still: bool) needs { std.Unsafe, visage.Gui } {
+    // Closing the window with a question open ends the program first.
+    let now = home.read()
+    now.still = still
+    home.write(now)
+    now.linger()
+}
+
+/// Covers the whole monitor, or goes back.
+@overflow(wrap)
+priv fn Body.fill_screen(b: Body, home: std.ffi.MutPtr<Body>) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let place = marrow.addr(b.rect.base + PLACE)
+    let now = b
+    now.full = !b.full
+    now.fit = true
+    home.write(now)
+    if now.full {
+        b.rect.put32(PLACE, 44)
+        let _ = visage.Gui.get_place(b.window, place)
+        b.rect.put32(PLACE + 64, 40)
+        let _ = visage.Gui.monitor_facts(visage.Gui.monitor(b.window, 2), marrow.addr(b.rect.base + PLACE + 64))
+        let left = b.rect.get32(PLACE + 68).to_i32()
+        let top = b.rect.get32(PLACE + 72).to_i32()
+        let right = b.rect.get32(PLACE + 76).to_i32()
+        let bottom = b.rect.get32(PLACE + 80).to_i32()
+        let _ = visage.Gui.set_long(b.window, -16, 0x9000_0000)
+        let _ = visage.Gui.set_pos(b.window, 0, left, top, right - left, bottom - top, 0x20)
+    } else {
+        let _ = visage.Gui.set_long(b.window, -16, 0x10CF_0000)
+        let _ = visage.Gui.set_place(b.window, place)
+        let _ = visage.Gui.set_pos(b.window, 0, 0, 0, 0, 0, 0x37)
+        let _ = visage.Gui.use_cursor(visage.Gui.cursor(0, 32_512))
+    }
+}
+
+/// Opens the menu at `at`, a point on the screen, or in the middle of the window.
+@overflow(wrap)
+priv fn Body.menu(b: Body, at: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
+    let menu = visage.Gui.new_menu()
+    let t = b.scratch
+    t.len = 0
+    // What needs a picture is grey without one.
+    let any: u32 = if b.count() > 0 { 0 } else { 1 }
+    let ready: u32 = if b.current() && film_of(b.film).w > 0 { 0 } else { 1 }
+    b.words.tell(mut t, "Copy\tCtrl+C")
+    item(menu, ready, DO_COPY, 0, mut t)
+    b.words.tell(mut t, "Print")
+    item(menu, ready, DO_PRINT, b.grip(G_PRINT), mut t)
+    b.words.tell(mut t, "Open file location")
+    item(menu, any, DO_REVEAL, 0, mut t)
+    b.words.tell(mut t, "Set as desktop background")
+    item(menu, ready, DO_PAPER, 0, mut t)
+    let _ = visage.Gui.add_item(menu, 0x800, 0, .None)
+    b.words.tell(mut t, "Actual size")
+    item(menu, ready, DO_ACTUAL, b.grip(G_ACTUAL), mut t)
+    b.words.tell(mut t, "Fit to window")
+    item(menu, ready, DO_FIT, b.grip(G_FIT), mut t)
+    b.words.tell(mut t, "Rotate clockwise")
+    item(menu, ready, DO_TURN, b.grip(G_TURN), mut t)
+    b.words.tell(mut t, "Rotate counter-clockwise")
+    item(menu, ready, DO_TURN_BACK, b.grip(G_TURN_BACK), mut t)
+    let _ = visage.Gui.add_item(menu, 0x800, 0, .None)
+    b.words.tell(mut t, "Slide show\tF5")
+    item(menu, if b.slides { 8 } else if b.count() > 1 { 0 } else { 1 }, DO_SLIDES, 0, mut t)
+    if b.full { b.words.tell(mut t, "Exit full screen\tF11") } else { b.words.tell(mut t, "Full screen\tF11") }
+    item(menu, 0, DO_FULL, 0, mut t)
+    let _ = visage.Gui.add_item(menu, 0x800, 0, .None)
+    b.words.tell(mut t, "Delete the picture")
+    item(menu, any, DO_DELETE, b.grip(G_DELETE), mut t)
+    let x = (at & 0xFFFF).to_u16().to_i16().to_i32()
+    let y = (at >> 16 & 0xFFFF).to_u16().to_i16().to_i32()
+    if (at & 0xFFFF_FFFF) == 0xFFFF_FFFF {
+        // Where the screen's corner is, seen from the window's.
+        b.rect.put64(POINT, 0)
+        let _ = visage.Gui.to_client(b.window, marrow.addr(b.rect.base + POINT))
+        x = b.w / 2 - b.rect.get32(POINT).to_i32()
+        y = b.h / 2 - b.rect.get32(POINT + 4).to_i32()
+    }
+    // The choice comes back as a message.
+    let _ = visage.Gui.pop_up(menu, 2, x, y, 0, b.window, 0)
+    let _ = visage.Gui.drop_menu(menu)
+}
+
+/// Adds a line to a menu and empties `t`. A tab puts the key in a column of its own.
+@overflow(wrap)
+priv fn item(menu: u64, how: u32, id: u32, grip: u32, mut t: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if grip != 0 {
+        t.ink(9)
+        visage.write_grip(mut t, grip)
+    }
+    let _ = visage.Gui.add_item(menu, how, id.to_u64(), t.sealed())
+    t.len = 0
+}
+
+/// Moves the picture to the recycle bin, with whatever question Windows is set to ask, and shows the next.
+@overflow(wrap)
+priv fn Body.bin(b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    let path = b.brood().path(b.at)
+    // Two zeros: the list of files ends there.
+    path.ink(0)
+    let what = marrow.Vein.open(64)
+    let _ = what.grow(56)
+    what.put64(0, b.window)
+    what.put32(8, 3)
+    let _ = path.sealed()
+    what.put64(16, path.base)
+    what.put16(32, 0x40)
+    let gone = Hands.file_work(marrow.addr(what.base)) == 0 && what.get32(36) == 0
+    path.close()
+    what.close()
+    // Without another picture this names one that isn't there, which leaves the window empty.
+    if gone { b.open(b.brood().path(if b.count() == 1 { 1 } else { b.beside(b.at + 1 < b.count()) })) }
+}
+
+/// Puts the picture on the clipboard twice: as pixels, and as a file to paste into a folder.
+@overflow(wrap)
+priv fn Body.copy_film(b: Body, film: u64, f: Film) needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    if f.w == 0 || Hands.open_clipboard(b.window) == 0 { return }
+    let _ = Hands.empty_clipboard()
+    let all = f.stride.to_u64() * f.ph.to_u64()
+    let x = Hands.shared(2, 40 + all)
+    if x != 0 {
+        let at = Hands.lock(x)
+        write_dib(at, film, f)
+        let _ = Hands.unlock(x)
+        let _ = Hands.set_clipboard(8, x)
+    }
+    let path = b.brood().path(f.wish.index)
+    let y = Hands.shared(0x42, path.len + 24)
+    if y != 0 {
+        let v = marrow.Vein.over(Hands.lock(y), 0)
+        v.put32(0, 20)
+        v.put32(16, 1)
+        let i: u64 = 0
+        while i < path.len {
+            v.put16(20 + i, path.get16(i))
+            i += 2
+        }
+        let _ = Hands.unlock(y)
+        let _ = Hands.set_clipboard(15, y)
+    }
+    path.close()
+    let _ = Hands.close_clipboard()
+}
+
+/// A bitmap in the old order, bottom row first, which every program can read.
+@overflow(wrap)
+priv fn write_dib(at: u64, film: u64, f: Film) needs { std.Unsafe } {
+    let stride = f.stride.to_u64()
+    info(at, f.pw.to_i32(), f.ph.to_i32(), f.stride * f.ph)
+    for y in 0..f.ph {
+        let from = marrow.Vein.over(film + HEAD + y.to_u64() * stride, 0)
+        let to = marrow.Vein.over(at + 40 + (f.ph - 1 - y).to_u64() * stride, 0)
+        let i: u64 = 0
+        while i < stride {
+            to.put32(i, from.get32(i))
+            i += 4
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn Body.choose_printer(b: Body, home: std.ffi.MutPtr<Body>) needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    if b.printer != 0 { return }
+    let d = marrow.Vein.open(256)
+    let _ = d.grow(120)
+    d.put32(0, 120)
+    d.put64(8, b.window)
+    // Gives us somewhere to draw; one copy of one page, and no choice of pages.
+    d.put32(40, 0x4_010C)
+    if Hands.ask_printer(marrow.addr(d.base)) != 0 {
+        // The picture may have changed while the question was open.
+        let now = home.read()
+        now.printer = d.get64(32)
+        home.write(now)
+        if now.printer != 0 { b.send(b.at, b.pose, PRINT, false, Hands.can(now.printer, 8).to_u32(), Hands.can(now.printer, 10).to_u32()) }
+    }
+    d.close()
+}
+
+/// Prints the film in the middle of a page. It was made to fit the page.
+@overflow(wrap)
+priv fn Body.print(b: Body, film: u64, f: Film) needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    let dc = b.printer
+    if dc == 0 { return }
+    let home = std.ffi.MutPtr.from_raw<Body>(visage.Gui.get_long(b.window, -21))
+    let now = home.read()
+    now.printer = 0
+    home.write(now)
+    let ok = f.w > 0 && print_on(dc, film, f, b.brood().name(f.wish.index), .None)
+    let _ = Hands.drop_dc(dc)
+    if ok { return }
+    let t = marrow.Vein.open(256)
+    b.words.tell(mut t, "Could not print the picture.")
+    let _ = visage.Gui.box_up(b.window, t.sealed(), .None, 0x10)
+    t.close()
+}
+
+/// Prints on a page; `file` sends the result there instead of to paper.
+@overflow(wrap)
+priv fn print_on(dc: u64, film: u64, f: Film, name: marrow.Vein, file: Option<marrow.Addr>) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    let d = marrow.Vein.open(256)
+    let _ = d.grow(128)
+    let title = marrow.Vein.open(65_536)
+    title.append(name)
+    let _ = title.sealed()
+    d.put32(0, 40)
+    d.put64(8, title.base)
+    if file is .Some(a) { std.ffi.MutPtr.from_raw<marrow.Addr>(d.base + 16).write(a) }
+    let ok = Hands.start_doc(dc, marrow.addr(d.base)) > 0
+    if ok {
+        ok = Hands.start_page(dc) > 0
+        if ok {
+            let page_w = Hands.can(dc, 8)
+            let page_h = Hands.can(dc, 10)
+            let by = std.num.max(page_w.to_f64() / f.pw.to_f64(), 0.0)
+            let by_h = page_h.to_f64() / f.ph.to_f64()
+            if by_h < by { by = by_h }
+            // Small pictures grow to at most a third more than a screen would show them.
+            let most = Hands.can(dc, 88).to_f64() / 72.0
+            if f.pw == f.w && by > most { by = most }
+            let w = scaled(f.pw, by).to_i32()
+            let h = scaled(f.ph, by).to_i32()
+            info(d.base + 48, f.pw.to_i32(), 0 - f.ph.to_i32(), 0)
+            let _ = visage.Gui.stretch_mode(dc, 4)
+            ok = visage.Gui.stretch(dc, (page_w - w) / 2, (page_h - h) / 2, w, h, 0, 0, f.pw.to_i32(), f.ph.to_i32(), marrow.addr(film + HEAD), marrow.addr(d.base + 48), 0, 0x00CC_0020) > 0
+            ok = Hands.end_page(dc) > 0 && ok
+        }
+        ok = Hands.end_doc(dc) > 0 && ok
+    }
+    d.close()
+    title.close()
+    ok
+}
+
+/// Makes the picture the desktop background. Windows reads bitmaps for sure, so it gets a copy as one,
+/// turned as shown.
+@overflow(wrap)
+priv fn Body.hang_up(b: Body, film: u64, f: Film) needs { marrow.Win, std.Unsafe, visage.Gui, Hands } {
+    if f.w == 0 { return }
+    let path = paper_file()
+    if write_bitmap(path, film, f) { let _ = Hands.system(20, 0, path.sealed(), 3) }
+    path.close()
+}
+
+@overflow(wrap)
+priv fn paper_file() -> marrow.Vein needs { marrow.Win, std.Unsafe, Hands } {
+    let which = marrow.Vein.open(64)
+    which.write("LOCALAPPDATA")
+    let path = marrow.Vein.open(131_072)
+    let _ = path.grow(65_536)
+    path.len = Hands.env(which.sealed(), marrow.addr(path.base), 32_000).to_u64() * 2
+    which.close()
+    path.write("\\Nosferatile")
+    let _ = marrow.Win.make_folder(path.sealed(), .None)
+    path.write("\\background.bmp")
+    path
+}
+
+@overflow(wrap)
+priv fn write_bitmap(path: marrow.Vein, film: u64, f: Film) -> bool needs { marrow.Win, std.Unsafe } {
+    let all = 54 + f.stride.to_u64() * f.ph.to_u64()
+    // Two bytes in front, so that everything after the file's own header lies on even addresses.
+    let v = marrow.Vein.open(all + 2)
+    let _ = v.grow(all + 2)
+    v.put16(2, 0x4D42)
+    v.put32(4, all.to_u32())
+    v.put32(12, 54)
+    write_dib(v.base + 16, film, f)
+    let file = marrow.Win.create_file(path.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    let got: u32 = 0
+    let ok = file != std.u64.MAX && marrow.Win.write_file(marrow.addr(file), marrow.addr(v.base + 2), all.to_u32(), mut got, .None) != 0 && got.to_u64() == all
+    if file != std.u64.MAX { let _ = marrow.Win.close(file) }
+    v.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, Hands, litany.Choir } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let word = marrow.next_word(line, mut at)
+        let rect = marrow.Vein.open(4096)
+        let _ = rect.grow(4096)
+        // The second thread opens the file while this one makes the window.
+        std.ffi.MutPtr.from_raw<marrow.Vein>(rect.base + 2048).write(word)
+        let _ = marrow.Win.close(visage.Gui.thread(0, 0, visage.Gui.errand_at(), rect.base + 2048, 0, marrow.addr(rect.base)))
+        let thread = rect.get32(0)
+        let h = visage.conjure("Bloodmoon", 8)
+        if h == 0 { return 1 }
+        Hands.accept_files(h, 1)
+        let b = Body {
+            window: h, thread, greeted: false, brood_at: 0, at: 0, pose: 0, film: 0, spare: 0, onward: true, fit: true, zoom: 1.0, x: 0, y: 0, w: 0, h: 0,
+            dpi: 0, font: 0, icons: 0, bar: true, hot: NO_BUTTON, drag: false, from_x: -1, from_y: -1, full: false, slides: false, still: false, printer: 0,
+            scratch: marrow.Vein.open(262_144), rect,
+            flesh: visage.Flesh.bare(), words: litany.mute(), grips: visage.grips(GRIPS),
+            looks: visage.omen(h, "WinRustStyleChanged"), keys: visage.omen(h, "WinRustShortcutsChanged"), awake: false,
+        }
+        b.dress()
+        let how = visage.size_up(h, "Bloodmoon", 1280, 800)
+        // The size is known before the window is seen, so the picture can be under way by then.
+        if how != 3 { b.measure() }
+        let home = marrow.Vein.open(4096)
+        let _ = home.grow(4096)
+        std.ffi.MutPtr.from_raw<Body>(home.base).write(b)
+        let _ = visage.Gui.set_long(h, -21, home.base)
+        let _ = visage.Gui.show(h, how)
+        let _ = visage.Gui.timer(h, HIDE, 2000, 0)
+        visage.live()
+        0
+    }
+}

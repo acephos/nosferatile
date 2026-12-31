@@ -1,0 +1,505 @@
+/// How a window looks: whatever is chosen in WinRust, read from the same files, or else Nosferatile's own black.
+namespace visage
+
+/// Colours are Windows' 0x00BBGGRR.
+@derive(Copy)
+pub struct Flesh {
+    pub back: u32,
+    pub line: u32,
+    pub hover: u32,
+    pub active: u32,
+    pub accent: u32,
+    pub text: u32,
+    pub quiet: u32,
+    pub light: bool,
+    pub square: bool,
+    /// Which letters go with it, for `write_voice`.
+    pub voice: u32,
+}
+
+/// Seven colours for each style: back, line, hover, active, accent, text, quiet. A plus marks those that a style
+/// turns into by itself.
+priv const STYLES: str = "normal 1616182e2e322424282c2c310a84fff5f5f78e8e93 terminal 080b091e3023101c1416261b4ade80cce8d462846c dock 111219282a381d1f2a2528367c86fff0f1f68a8ea0 tiling 10111426282e1b1d2223252bf5b652e0e2e7787d8a road f7f5f0e2dccfeee9dee8e1d2b086341c1a167c7568 ruby 1a070d4816242e0d183c111fe83454fceef1b27e8b win98 c0c0c0808080d4d0c8a0a0a0000080000000404040 win7 263e5c5c7a9e3a5a804e739e70c8ffffffffb8c9de win7-dark 12141a2e333f21252f2d3341589cfff3f5f9969eae win11-light f3f3f3e5e5e5eaeaead6d6d60067c01a1a1a616161 win11-dark 2020203b3b3b2a2a2a33333360cdffffffff9d9d9d oxid 1e1e203e3e423232364040440a84fff2f2f798989e oxid+ eceef2ccced4e0e2e7d4d7dd007aff1c1c1e62646c sakura fdf0f5f3cddcf9e2ecf4d4e2d633793a18288e5c70 lagoon 061e22184a500c3036123e452dd4bfe2faf780b0b2 caelestia 1313184646501f1f252a2930bec2ffe5e1e9c7c5d0 1+ 2b2b2b46504838413940534453b559b8ffca90bb9b 2+ 1a222c394857293d4f34536b66b7eec1e8ff92b4c9 3+ 2b25215245354639295d452be9a94cffe0a6cab08b 4+ 25222f4942573d344d504366b192eee6d7ffb7a9ce 5+ 1919193030302a2a2a404040d97757efefef9c9c9c"
+priv const LIGHT: str = "road win98 win11-light oxid+ sakura"
+priv const PARTS: str = "bg line hover active accent text dim"
+priv const BG: u32 = 1
+priv const TEXT: u32 = 32
+
+/// Nothing yet.
+@overflow(wrap)
+pub fn Flesh.bare() -> Flesh { Flesh { back: 0, line: 0, hover: 0, active: 0, accent: 0, text: 0, quiet: 0, light: false, square: false, voice: V_PLAIN } }
+
+/// Reads the settings and works out the colours.
+@overflow(wrap)
+pub fn Flesh.wear() -> Flesh needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    let _ = p.grow(PALETTE)
+    let style = marrow.Vein.open(4096)
+    let own = marrow.Vein.open(65_536)
+    let said = litany.whereabouts("WINRUST_STYLE")
+    narrow(said, mut style)
+    if said.len > 0 || !find_look(mut style, mut own) {
+        if said.len == 0 { copy_scroll("style.txt", mut style) }
+        own.len = 0
+        copy_scroll("colors.txt", mut own)
+    }
+    said.close()
+    let name = litany.trim(style)
+    if litany.reads(name, "macos") { name = relearn(mut style, "oxid") }
+    if name.len == 0 || name.get8(name.len - 1) == 43 || !palette(name, p) { name = relearn(mut style, "normal") }
+    let theme = if litany.reads(name, "normal") { atmosphere() } else { 0 }
+    if theme > 0 {
+        style.len = 0
+        let _ = style.grow(2)
+        style.put16(0, 0x2B30 + theme.to_u16())
+        name = style
+    }
+    if litany.reads(name, "oxid") && oxid_light() { name = relearn(mut style, "oxid+") }
+    let _ = palette(name, p)
+    let light = one_of(LIGHT, name)
+    // Such a theme leaves no choice of colours.
+    if theme == 0 {
+        let set = dye(own, p, 0)
+        if litany.reads(name, "caelestia") {
+            let path = litany.whereabouts("LOCALAPPDATA")
+            path.write("\\caelestia-colors.txt")
+            let wall = litany.read_whole(path)
+            path.close()
+            let base = p.get32(0)
+            p.put32(0, 0)
+            // Its own back tells whether the wallpaper is light, even when another one is chosen.
+            let there = dye(wall, p, std.u32.MAX - BG)
+            light = (p.get8(0).to_u32() + p.get8(1).to_u32() + p.get8(2).to_u32()) > 382
+            if (there & BG) == 0 || (set & BG) != 0 { p.put32(0, base) }
+            set |= dye(wall, p, set | BG) | there
+            litany.furl(wall)
+        }
+        if (set & (BG | TEXT)) != 0 {
+            let back = p.get32(0)
+            let text = p.get32(20)
+            if (set & 2) == 0 { p.put32(4, mix(back, text, 12)) }
+            if (set & 4) == 0 { p.put32(8, mix(back, text, 7)) }
+            if (set & 8) == 0 { p.put32(12, mix(back, text, 12)) }
+            if (set & 64) == 0 { p.put32(24, mix(back, text, 55)) }
+        }
+    }
+    let f = Flesh { back: p.get32(0), line: p.get32(4), hover: p.get32(8), active: p.get32(12), accent: p.get32(16), text: p.get32(20), quiet: p.get32(24), light, square: corners(name), voice: if theme > 0 { V_THEME } else if litany.reads(name, "terminal") { V_FIXED } else if litany.reads(name, "win98") { V_OLD } else if litany.reads(name, "oxid") || litany.reads(name, "oxid+") { V_OXID } else { V_PLAIN } }
+    p.close()
+    style.close()
+    own.close()
+    f
+}
+
+priv const PALETTE: u64 = 28
+
+/// What lies on the back, such as the rows of a list.
+@overflow(wrap)
+pub fn Flesh.card(f: Flesh) -> u32 {
+    if f.voice == V_THEME { return if f.back == 0x2B2B2B { 0x323232 } else if f.back == 0x2C221A { 0x392D22 } else if f.back == 0x21252B { 0x272E35 } else if f.back == 0x2F2225 { 0x3B2A30 } else { 0x202020 } }
+    if f.light { WHITE } else { mix(f.back, f.text, 6) }
+}
+
+/// Whether dark letters are easier to read on this colour than light ones.
+@overflow(wrap)
+pub fn pale(c: u32) -> bool { (c & 255) * 299 + (c >> 8 & 255) * 587 + (c >> 16 & 255) * 114 > 140_000 }
+/// Per hundred of `b` in `a`, for each colour.
+@overflow(wrap)
+pub fn mix(a: u32, b: u32, part: u32) -> u32 {
+    let out: u32 = 0
+    for i in 0..3u32 { out |= (((a >> (i * 8) & 255) * (100 - part) + (b >> (i * 8) & 255) * part + 50) / 100) << (i * 8) }
+    out
+}
+
+@overflow(wrap)
+priv fn relearn(mut style: marrow.Vein, s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    style.len = 0
+    litany.scrawl(mut style, s)
+    style
+}
+
+/// UTF-16 to bytes, for text that is ASCII or of no use anyway.
+@overflow(wrap)
+priv fn narrow(from: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for i in 0..std.num.min(from.len / 2, 64) {
+        let at = out.grow(1)
+        out.put8(at, from.get8(i * 2))
+    }
+}
+
+/// Appends the bytes of one of WinRust's shared settings files, if there is one.
+@overflow(wrap)
+priv fn copy_scroll(name: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.unroll("ProgramData", name)
+    if v.base == 0 { return }
+    litany.engrave(mut out, v.window(0, std.num.min(v.len, 32_768)))
+    v.close()
+}
+
+/// Whether `name` is one of the words in `list`.
+@overflow(wrap)
+priv fn one_of(list: str, name: marrow.Vein) -> bool needs { std.Unsafe } { word_in(list, name, 0) != std.u64.MAX }
+
+/// Where in `list` the text after this word starts. Between words lie `skip` other letters and a blank.
+@overflow(wrap)
+priv fn word_in(list: str, name: marrow.Vein, skip: u64) -> u64 needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < list.len() {
+        let stop = marrow.until(list, at, 32)
+        let same = stop - at == name.len
+        let i: u64 = 0
+        while same && i < name.len {
+            same = litany.low(name.get8(i)) == list.byte(at + i)
+            i += 1
+        }
+        if same { return stop + 1 }
+        at = stop + 1 + skip
+    }
+    std.u64.MAX
+}
+
+/// The colours of a style, or `false` when there is no such style.
+@overflow(wrap)
+priv fn palette(name: marrow.Vein, p: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at = word_in(STYLES, name, 43)
+    if at == std.u64.MAX { return false }
+    for i in 0..7u64 {
+        let c: u32 = 0
+        for k in 0..6u64 { c = c << 4 | digit(STYLES.byte(at + i * 6 + k)) }
+        p.put32(i * 4, turned(c))
+    }
+    true
+}
+
+/// 0xRRGGBB to Windows' 0x00BBGGRR.
+@overflow(wrap)
+priv fn turned(c: u32) -> u32 { c >> 16 | (c & 0xFF00) | (c & 255) << 16 }
+
+@overflow(wrap)
+priv fn digit(b: u8) -> u32 {
+    let c = litany.low(b).to_u32()
+    if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else { 16 }
+}
+
+/// Puts the colours a scroll names in place, but for those in `keep`. Returns which ones it named, a bit for each.
+@overflow(wrap)
+priv fn dye(v: marrow.Vein, p: marrow.Vein, keep: u32) -> u32 needs { std.Unsafe } {
+    let set: u32 = 0
+    let at: u64 = 0
+    while at < v.len {
+        let line = litany.piece(v, mut at, 10, 59)
+        let i: u64 = 0
+        let name = litany.trim(litany.piece(line, mut i, 61, 61))
+        if i >= line.len { continue }
+        let c = litany.trim(line.window(i, line.len - i))
+        if c.len == 7 && c.get8(0) == 35 { c = c.window(1, 6) }
+        if c.len != 6 { continue }
+        let x: u32 = 0
+        let ok = true
+        for k in 0..6u64 {
+            let d = digit(c.get8(k))
+            if d > 15 { ok = false }
+            x = x << 4 | d
+        }
+        let part = word_in(PARTS, name, 0)
+        if !ok || part == std.u64.MAX { continue }
+        // Which word it was, by the blanks before it.
+        let n: u64 = 0
+        for k in 0..part - name.len - 1 { if PARTS.byte(k) == 32 { n += 1 } }
+        let bit: u32 = 1 << n.to_u32()
+        if (keep & bit) != 0 { continue }
+        set |= bit
+        p.put32(n * 4, turned(x))
+    }
+    set
+}
+
+/// The look chosen for Windows' own light or dark, if both have one: its style and its colours.
+@overflow(wrap)
+priv fn find_look(mut style: marrow.Vein, mut own: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let looks = litany.unroll("ProgramData", "windows-looks.txt")
+    if looks.base == 0 { return false }
+    let themes = litany.unroll("ProgramData", "themes.txt")
+    let bright = registry(USER_KEY, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 1) != 0
+    let one = look(themes, exactly(looks, if bright { 100 } else { 108 }), mut style, mut own)
+    let both = one && look(themes, exactly(looks, if bright { 108 } else { 100 }), mut style, mut own)
+    looks.close()
+    litany.furl(themes)
+    if !both { style.len = 0 }
+    both
+}
+
+/// What follows `light=` or `dark=`, blanks and all. The first letter tells them apart.
+@overflow(wrap)
+priv fn exactly(v: marrow.Vein, first: u8) -> marrow.Vein needs { std.Unsafe } {
+    let at: u64 = 0
+    let found = v.window(0, 0)
+    while at < v.len {
+        let line = litany.piece(v, mut at, 10, 13)
+        let i: u64 = 0
+        let key = litany.piece(line, mut i, 61, 61)
+        if key.len > 0 && key.get8(0) == first && i <= line.len && (litany.reads(key, "light") || litany.reads(key, "dark")) { found = line.window(i, line.len - i) }
+    }
+    found
+}
+
+/// Reads one look: a style after a tab, or the name of a theme in `themes`.
+@overflow(wrap)
+priv fn look(themes: marrow.Vein, name: marrow.Vein, mut style: marrow.Vein, mut own: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    style.len = 0
+    own.len = 0
+    if name.len == 0 { return false }
+    if name.get8(0) == 9 {
+        litany.engrave(mut style, name.window(1, name.len - 1))
+        return one_style(style)
+    }
+    let v = themes
+    let at: u64 = 0
+    if v.len >= 3 && v.get8(0) == 0xEF { at = 3 }
+    while at < v.len {
+        let line = litany.piece(v, mut at, 10, 13)
+        let i: u64 = 0
+        let called = litany.piece(line, mut i, 9, 9)
+        if !litany.alike(called, name) || i >= line.len { continue }
+        let which = litany.piece(line, mut i, 9, 9)
+        if litany.number(litany.piece(line, mut i, 9, 9), 999) > 255 { continue }
+        litany.engrave(mut style, which)
+        if i < line.len { litany.engrave(mut own, line.window(i, line.len - i)) }
+        return one_style(style)
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn one_style(style: marrow.Vein) -> bool needs { std.Unsafe } {
+    let name = litany.trim(style)
+    litany.reads(name, "macos") || word_in(STYLES, name, 43) != std.u64.MAX
+}
+
+/// The number of the theme the plain style wears, 1 to 5, or 0.
+@overflow(wrap)
+priv fn atmosphere() -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.unroll("APPDATA", "atmosphere.txt")
+    if v.base == 0 { return 0 }
+    let n = theme_of(v)
+    v.close()
+    n
+}
+
+/// One value out of range and none of it counts.
+@overflow(wrap)
+priv fn theme_of(v: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    if v.len > 1024 { return 0 }
+    let theme = litany.number(litany.entry(v, "theme"), 0)
+    if theme > 5 || litany.number(litany.entry(v, "transparency"), 0) > 35 || litany.number(litany.entry(v, "grain"), 0) > 500 { return 0 }
+    theme
+}
+
+@overflow(wrap)
+priv fn oxid_light() -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.unroll("ProgramData", "glass.txt")
+    let how = if v.base == 0 { 2 } else { litany.number(litany.entry(v, "appearance"), 2) }
+    litany.furl(v)
+    how == 0 || (how != 1 && registry(USER_KEY, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 0) != 0)
+}
+
+@overflow(wrap)
+priv fn corners(name: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if litany.reads(name, "win98") { return true }
+    let v = litany.unroll("ProgramData", "corners.txt")
+    let how = if v.base == 0 { v } else { litany.trim(v) }
+    let square = litany.reads(how, "square") || (litany.reads(name, "terminal") && !litany.reads(how, "round"))
+    litany.furl(v)
+    square
+}
+
+/// A number in the registry, or `none`.
+@overflow(wrap)
+pub fn registry(root: u64, path: str, name: str, none: u32) -> u32 needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(512)
+    key.write(path)
+    let value = marrow.Vein.open(256)
+    value.write(name)
+    let at = marrow.Vein.open(64)
+    let _ = at.grow(8)
+    let len: u32 = 4
+    let n = if marrow.Win.reg_text(root, key.sealed(), value.sealed(), 16, .None, marrow.addr(at.base), mut len) == 0 { at.get32(0) } else { none }
+    key.close()
+    value.close()
+    at.close()
+    n
+}
+
+/// The title bar and the edges, in the colours of the rest. Windows 10 keeps its own colours, and so does a
+/// Windows set to high contrast.
+@overflow(wrap)
+pub fn Flesh.frame(f: Flesh, h: u64) needs { marrow.Win, std.Unsafe, Gui } {
+    let stark = high_contrast()
+    let dark: u32 = if stark || f.light { 0 } else { 1 }
+    let back = if stark { std.u32.MAX } else { f.back }
+    let text = if stark { std.u32.MAX } else { f.text }
+    let _ = Gui.dwm(h, 20, mut dark, 4)
+    let _ = Gui.dwm(h, 35, mut back, 4)
+    let _ = Gui.dwm(h, 36, mut text, 4)
+}
+
+@overflow(wrap)
+pub fn high_contrast() -> bool needs { marrow.Win, std.Unsafe, Gui } {
+    let v = marrow.Vein.open(64)
+    let _ = v.grow(16)
+    v.put32(0, 16)
+    let on = Gui.facts(0x42, 16, marrow.addr(v.base), 0) != 0 && (v.get32(4) & 1) != 0
+    v.close()
+    on
+}
+
+priv const V_PLAIN: u32 = 0
+priv const V_FIXED: u32 = 1
+priv const V_OLD: u32 = 2
+priv const V_OXID: u32 = 3
+priv const V_THEME: u32 = 4
+
+/// Appends the name of the typeface to write in, whatever the look.
+@overflow(wrap)
+pub fn write_face(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Gui } { if !write_chosen(mut out) { write_plain(true, mut out) } }
+
+/// Appends the name of the typeface that goes with a look.
+@overflow(wrap)
+pub fn Flesh.write_voice(f: Flesh, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Gui } {
+    if write_chosen(mut out) { return }
+    let from = out.len
+    if f.voice == V_THEME {
+        if on_shelf("CascadiaMono.ttf") { out.write("Cascadia Mono") } else { out.write("Consolas") }
+        return
+    }
+    if f.voice == V_FIXED {
+        let t = litany.tongue()
+        // Japanese and both kinds of Chinese.
+        if t == 2 || t == 4 || t == 10 {
+            out.write("Noto Serif SC")
+            if installed(out.window(from, out.len - from)) { return }
+            out.len = from
+        }
+        out.write("Consolas")
+        return
+    }
+    if f.voice == V_OLD {
+        out.write("Tahoma")
+        if installed(out.window(from, out.len - from)) { return }
+        out.len = from
+    } else if f.voice == V_OXID {
+        let v = litany.unroll("ProgramData", "glass.txt")
+        let how = if v.base == 0 { 0 } else { litany.number(litany.entry(v, "font"), 0) }
+        litany.furl(v)
+        if how == 1 && on_shelf("SegUIVar.ttf") {
+            out.write("Segoe UI Variable Text")
+            return
+        }
+        if how == 2 {
+            write_plain(false, mut out)
+            return
+        }
+        if how != 1 && !swapped() {
+            let own = litany.whereabouts("LOCALAPPDATA")
+            own.write("\\Microsoft\\Windows\\Fonts\\InterVariable.ttf")
+            let there = on_shelf("InterVariable.ttf") || marrow.Win.attributes(own.sealed()) != std.u32.MAX
+            own.close()
+            if there {
+                out.write("Inter Variable Text")
+                return
+            }
+        }
+    }
+    write_plain(true, mut out)
+}
+
+/// Appends the name of the typeface for signs. Windows 11 has newer signs than Windows 10.
+@overflow(wrap)
+pub fn write_sign_face(mut face: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let _ = face.grow(1024)
+    face.len = marrow.Win.windows_folder(marrow.addr(face.base), 260).to_u64() * 2
+    face.write("\\Fonts\\SegoeIcons.ttf")
+    let new = marrow.Win.attributes(face.sealed()) != std.u32.MAX
+    face.len = 0
+    if new { face.write("Segoe Fluent Icons") } else { face.write("Segoe MDL2 Assets") }
+}
+
+/// Whether Windows has a file with this name among its typefaces.
+@overflow(wrap)
+priv fn on_shelf(file: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(1024)
+    v.len = marrow.Win.windows_folder(marrow.addr(v.base), 260).to_u64() * 2
+    v.write("\\Fonts\\")
+    v.write(file)
+    let there = marrow.Win.attributes(v.sealed()) != std.u32.MAX
+    v.close()
+    there
+}
+
+/// The one that was chosen in WinRust, if Windows has it.
+@overflow(wrap)
+priv fn write_chosen(mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, Gui } {
+    let file = litany.unroll("ProgramData", "ui-font.txt")
+    if file.base == 0 { return false }
+    let from = out.len
+    let at: u64 = 0
+    let name = litany.trim(litany.piece(litany.trim(file), mut at, 44, 10))
+    let chosen = name.len > 0 && name.len < 100 && !litany.reads(name, "Segoe UI")
+    if chosen { litany.widen(name, mut out) }
+    file.close()
+    if chosen && installed(out.window(from, out.len - from)) { return true }
+    out.len = from
+    false
+}
+
+/// Whether somebody replaced Segoe UI itself: Windows then swaps it wherever it is asked for.
+@overflow(wrap)
+priv fn swapped() -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(1024)
+    let key = marrow.Vein.open(256)
+    key.write("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes")
+    let value = marrow.Vein.open(64)
+    value.write("Segoe UI")
+    let len: u32 = 1024
+    let yes = marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, key.sealed(), value.sealed(), 2, .None, marrow.addr(v.base), mut len) == 0
+    key.close()
+    value.close()
+    v.close()
+    yes
+}
+
+/// The one Windows itself writes in. With `new`, its newest form.
+@overflow(wrap)
+priv fn write_plain(new: bool, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Gui } {
+    let own = !swapped()
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(504)
+    v.put32(0, 504)
+    let face = v.window(436, 0)
+    if own && Gui.facts(0x29, 504, marrow.addr(v.base), 0) != 0 { while face.len < 62 && v.get16(436 + face.len) != 0 { face.len += 2 } }
+    // One that starts with an @ lies on its side.
+    if face.len > 0 && face.get16(0) != 64 && !marrow.one_of(face, "segoe ui") { out.append(face) } else {
+        out.write("Segoe UI")
+        if new && own && on_shelf("SegUIVar.ttf") { out.write(" Variable Text") }
+    }
+    v.close()
+}
+/// Whether Windows has this typeface, rather than another it would give instead.
+@overflow(wrap)
+priv fn installed(name: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Gui } {
+    let v = marrow.Vein.open(4096)
+    v.append(name)
+    let font = Gui.font(-16, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, v.sealed())
+    let dc = Gui.screen(0)
+    let old = Gui.select(dc, font)
+    v.len = 0
+    let _ = v.grow(256)
+    let n = Gui.face(dc, 100, marrow.addr(v.base))
+    let _ = Gui.select(dc, old)
+    let _ = Gui.leave_screen(0, dc)
+    let _ = Gui.drop_object(font)
+    let ok = n > 1 && marrow.same(v.window(0, (n - 1).to_u64() * 2), name)
+    v.close()
+    ok
+}

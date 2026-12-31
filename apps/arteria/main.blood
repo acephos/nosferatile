@@ -1,0 +1,572 @@
+namespace arteria
+
+pub extern service Drives {
+    fn there() -> u32 = "GetLogicalDrives"
+    fn kind(root: Option<marrow.Addr>) -> u32 = "GetDriveTypeW"
+}
+
+/// Our own message: an errand came back.
+priv const DONE: u32 = 0x8001
+priv const NOWHERE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+/// Names from WinRust's settings, and the keys they usually stand for.
+priv const GRIPS: str = "wiztree.up Backspace wiztree.next_drive Tab wiztree.refresh F5"
+priv const UP: u32 = 0
+priv const NEXT: u32 = 1
+priv const AGAIN: u32 = 2
+
+/// One reading of a drive, done on a thread of its own so that the window stays alive meanwhile.
+@derive(Copy)
+pub struct Errand {
+    window: u64,
+    drive: u8,
+    turn: u32,
+    ok: bool,
+    code: u32,
+    clot: marrow.Clot,
+    lost: marrow.Vein,
+}
+
+/// Everything the window knows. Lives in memory whose address the window carries.
+@derive(Copy)
+pub struct Body {
+    window: u64,
+    drive: u8,
+    /// Started again as administrator already; asking twice would be a loop.
+    risen: bool,
+    /// Counts readings asked for, so that one nobody waits for any more can be told apart.
+    turn: u32,
+    /// The last reading sent for, and how many are under way.
+    sent: u32,
+    away: u32,
+    /// The drive is read and `clot` holds it.
+    full: bool,
+    clot: marrow.Clot,
+    here: u32,
+    order: marrow.Podium,
+    tiles: marrow.Vein,
+    /// The tile under the pointer.
+    over: u64,
+    font: u64,
+    dpi: i32,
+    w: i32,
+    h: i32,
+    /// Shown at the bottom instead of the help.
+    note: marrow.Vein,
+    scratch: marrow.Vein,
+    /// A RECT, then room for a PAINTSTRUCT.
+    rect: marrow.Vein,
+    flesh: visage.Flesh,
+    words: litany.Litany,
+    grips: marrow.Vein,
+    /// Messages that say somebody changed the look, and the shortcuts.
+    looks: u32,
+    keys: u32,
+    page: Page,
+    /// The map shows nothing larger than this: `Other` opens a page of small things. The cuts before it are
+    /// in `trail`.
+    cut: u64,
+    trail: marrow.Vein,
+}
+
+/// Puts on what is chosen in WinRust: language, colours, typeface.
+@overflow(wrap)
+priv fn Body.dress(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    b.words.close()
+    b.words = litany.Litany.open()
+    b.flesh = visage.Flesh.wear()
+    b.flesh.frame(b.window)
+    if b.font != 0 { let _ = visage.Gui.drop_object(b.font) }
+    b.font = 0
+}
+
+@overflow(wrap)
+priv fn Body.px(b: Body, n: i32) -> i32 { n * b.dpi / 96 }
+
+@overflow(wrap)
+priv fn Body.set_rect(b: Body, x: i32, y: i32, r: i32, d: i32) -> Option<marrow.Addr> needs { std.Unsafe } {
+    b.rect.put32(0, x.to_u32())
+    b.rect.put32(4, y.to_u32())
+    b.rect.put32(8, r.to_u32())
+    b.rect.put32(12, d.to_u32())
+    marrow.addr(b.rect.base)
+}
+
+@overflow(wrap)
+priv fn Body.lay_out(mut b: Body) needs { marrow.Win, std.Unsafe } {
+    b.over = NOWHERE
+    if !b.full { return }
+    let side = b.px(8)
+    let head = b.px(44)
+    let foot = b.px(38)
+    let room = Room { x: side.to_f64(), y: head.to_f64(), w: (b.w - 2 * side).to_f64(), h: (b.h - head - foot).to_f64() }
+    b.page = arrange(b.clot, b.here, b.cut, room, mut b.order, mut b.tiles)
+}
+
+/// Fits everything to the window's size and its monitor's scale.
+@overflow(wrap)
+priv fn Body.fit(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let _ = visage.Gui.client(b.window, marrow.addr(b.rect.base))
+    b.w = b.rect.get32(8).to_i32()
+    b.h = b.rect.get32(12).to_i32()
+    let dpi = visage.Gui.dpi(b.window).to_i32()
+    if dpi != b.dpi || b.font == 0 {
+        if b.font != 0 { let _ = visage.Gui.drop_object(b.font) }
+        b.dpi = dpi
+        let face = b.scratch
+        face.len = 0
+        visage.write_face(mut face)
+        b.font = visage.Gui.font(0 - b.px(15), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed())
+    }
+    b.lay_out()
+}
+
+/// Appends the path of the folder on show, or of a tile in it.
+@overflow(wrap)
+priv fn Body.path(b: Body, t: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.ink(b.drive.to_u16())
+    out.ink(58)
+    if !b.full { return }
+    if b.here != b.clot.top() { let _ = b.clot.write_folder(b.here, mut out) } else if t >= b.tiles.len { out.ink(92) }
+    if t < b.tiles.len {
+        out.ink(92)
+        b.clot.say(b.tiles.get32(t + 28), mut out)
+    }
+}
+
+@overflow(wrap)
+priv fn Body.paint(b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let ps = b.rect.base + 16
+    let dc = visage.Gui.begin_paint(b.window, marrow.addr(ps))
+    let brush = visage.Gui.stock(18)
+    let old = visage.Gui.select(dc, b.font)
+    let _ = visage.Gui.see_through(dc, 1)
+    let side = b.px(8)
+    let head = b.px(44)
+    let foot = b.h - b.px(38)
+    let _ = visage.Gui.brush_colour(dc, b.flesh.back)
+    // Around the map only: painting under the tiles first would flicker.
+    let _ = visage.Gui.fill(dc, b.set_rect(0, 0, b.w, head), brush)
+    let _ = visage.Gui.fill(dc, b.set_rect(0, foot, b.w, b.h), brush)
+    let mapped = b.full && b.tiles.len > 0
+    let _ = visage.Gui.fill(dc, b.set_rect(0, head, if mapped { side } else { b.w }, foot), brush)
+    if mapped { let _ = visage.Gui.fill(dc, b.set_rect(b.w - side, head, b.w, foot), brush) }
+    let line = b.scratch
+    line.len = 0
+    b.path(NOWHERE, mut line)
+    if b.full {
+        line.write("    ")
+        if b.trail.len > 0 {
+            b.others(b.page.count, mut line)
+            line.write("    ")
+        }
+        marrow.write_size(mut line, if b.trail.len > 0 { b.page.sum } else { b.clot.weight(b.here) }, 0)
+    }
+    b.say(dc, line, side + b.px(4), 0, b.w - side, head, b.flesh.accent)
+    line.len = 0
+    if b.full && b.over < b.tiles.len {
+        if b.tiles.get32(b.over + 28) == 0 { b.others(b.tiles.get32(b.over + 32), mut line) } else { b.path(b.over, mut line) }
+        line.write("    ")
+        marrow.write_size(mut line, b.tiles.get64(b.over + 16), 0)
+    } else if b.note.len > 0 {
+        line.append(b.note)
+    } else { b.help(mut line) }
+    b.say(dc, line, side + b.px(4), foot, b.w - side, b.h, b.flesh.quiet)
+    if mapped {
+        let t: u64 = 0
+        while t < b.tiles.len {
+            if visage.Gui.visible(dc, marrow.addr(b.tiles.base + t)) != 0 { b.paint_tile(dc, brush, t) }
+            t += TILE
+        }
+    }
+    let _ = visage.Gui.select(dc, old)
+    let _ = visage.Gui.end_paint(b.window, marrow.addr(ps))
+}
+
+/// What the mouse and the keys do, or that there is nothing to do but wait.
+@overflow(wrap)
+priv fn Body.help(b: Body, mut line: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let one = marrow.Vein.open(256)
+    if !b.full {
+        one.ink(b.drive.to_u16())
+        b.words.chant(mut line, "Reading drive {0}: ...", one, one)
+        one.close()
+        return
+    }
+    b.words.tell(mut line, "Click: open folder / show file    Ctrl+click: reveal in Explorer")
+    line.write("    ")
+    let up = b.grips.get32(0)
+    if up == 0 { b.words.tell(mut line, "Right click: up") } else {
+        visage.write_grip(mut one, up)
+        b.words.chant(mut line, "Right click, {0}: up", one, one)
+    }
+    for which in [NEXT, AGAIN] {
+        let g = b.grips.get32(which.to_u64() * 4)
+        if g == 0 { continue }
+        one.len = 0
+        visage.write_grip(mut one, g)
+        line.write("    ")
+        if which == NEXT { b.words.chant(mut line, "{0}: drive", one, one) } else { b.words.chant(mut line, "{0}: rescan", one, one) }
+    }
+    one.close()
+}
+
+@overflow(wrap)
+priv fn Body.others(b: Body, n: u32, mut line: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    b.words.tell(mut line, "Other")
+    line.write(" (")
+    line.write_u64(n.to_u64())
+    line.ink(41)
+}
+
+@overflow(wrap)
+priv fn Body.paint_tile(b: Body, dc: u64, brush: u64, t: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let x = b.tiles.get32(t).to_i32()
+    let y = b.tiles.get32(t + 4).to_i32()
+    let r = b.tiles.get32(t + 8).to_i32()
+    let d = b.tiles.get32(t + 12).to_i32()
+    let _ = visage.Gui.brush_colour(dc, b.flesh.back)
+    let _ = visage.Gui.frame(dc, marrow.addr(b.tiles.base + t), brush)
+    if r - x <= 2 || d - y <= 2 { return }
+    let line = b.scratch
+    line.len = 0
+    let name = b.tiles.get32(t + 28)
+    if name != 0 { b.clot.say(name, mut line) } else { b.others(b.tiles.get32(t + 32), mut line) }
+    let file = b.tiles.get32(t + 24) == 0
+    let _ = visage.Gui.brush_colour(dc, if name == 0 { 0x0078_6455 } else { hue(seed_of(line, file), file) })
+    let inner = b.set_rect(x + 1, y + 1, r - 1, d - 1)
+    let _ = visage.Gui.fill(dc, inner, brush)
+    if t == b.over {
+        let _ = visage.Gui.brush_colour(dc, visage.WHITE)
+        let _ = visage.Gui.frame(dc, inner, brush)
+    }
+    let pad = b.px(6)
+    let row = b.px(20)
+    let first = y + b.px(4)
+    if r - x < b.px(68) || d - first < row * 2 { return }
+    b.say(dc, line, x + pad, first, r - pad, first + row, visage.WHITE)
+    line.len = 0
+    marrow.write_size(mut line, b.tiles.get64(t + 16), 0)
+    b.say(dc, line, x + pad, first + row, r - pad, first + row * 2, visage.WHITE)
+}
+
+/// One line of text, centred between top and bottom, shortened when it doesn't fit.
+@overflow(wrap)
+priv fn Body.say(b: Body, dc: u64, line: marrow.Vein, x: i32, y: i32, r: i32, d: i32, colour: u32) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.text_colour(dc, colour)
+    let _ = visage.Gui.draw_text(dc, marrow.addr(line.base), (line.len / 2).to_i32(), b.set_rect(x, y, r, d), 0x8824)
+}
+
+/// Moves the highlight, repainting only the two tiles and the line at the bottom.
+@overflow(wrap)
+priv fn Body.point(mut b: Body, t: u64) needs { std.Unsafe, visage.Gui } {
+    if t == b.over { return }
+    if b.over < b.tiles.len { let _ = visage.Gui.spoil(b.window, marrow.addr(b.tiles.base + b.over), 0) }
+    if t < b.tiles.len { let _ = visage.Gui.spoil(b.window, marrow.addr(b.tiles.base + t), 0) }
+    b.over = t
+    let _ = visage.Gui.spoil(b.window, b.set_rect(0, b.h - b.px(38), b.w, b.h), 0)
+}
+
+@overflow(wrap)
+priv fn Body.enter(mut b: Body, id: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    b.here = id
+    b.first_page()
+    b.turn_page()
+}
+
+@overflow(wrap)
+priv fn Body.first_page(mut b: Body) {
+    b.cut = std.u64.MAX
+    b.trail.len = 0
+}
+
+@overflow(wrap)
+priv fn Body.turn_page(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    b.note.len = 0
+    b.lay_out()
+    let _ = visage.Gui.spoil(b.window, .None, 0)
+}
+
+/// Goes to the page before, or else to the folder above.
+@overflow(wrap)
+priv fn Body.back_up(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if !b.full { return }
+    if b.trail.len > 0 {
+        b.trail.len -= 8
+        b.cut = b.trail.get64(b.trail.len)
+        b.turn_page()
+    } else if b.here != b.clot.top() { b.enter(b.clot.up(b.here)) }
+}
+
+/// Forgets what is known and sends for the drive's contents.
+@overflow(wrap)
+priv fn Body.start_over(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.full { b.clot.close() }
+    b.full = false
+    b.tiles.len = 0
+    b.over = NOWHERE
+    b.note.len = 0
+    b.turn += 1
+    let _ = visage.Gui.spoil(b.window, .None, 0)
+    b.send()
+}
+
+/// Starts the reading last asked for, unless it is under way or two others are. Then it starts once one of
+/// them is back, so that holding a key down can't pile them up.
+@overflow(wrap)
+priv fn Body.send(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.sent == b.turn || b.away == 2 { return }
+    b.sent = b.turn
+    b.away += 1
+    let e = marrow.Vein.open(4096)
+    let _ = e.grow(4096)
+    std.ffi.MutPtr.from_raw<Errand>(e.base).write(Errand { window: b.window, drive: b.drive, turn: b.turn, ok: false, code: 0, clot: b.clot, lost: marrow.Vein.open(1_073_741_824) })
+    let _ = marrow.Win.close(visage.Gui.thread(0, 0, visage.Gui.errand_at(), e.base, 0, .None))
+}
+
+@c_fn("nf_errand")
+@overflow(wrap)
+pub fn nf_errand(at: u64) -> u32 {
+    provide { std.Unsafe, marrow.Win, visage.Gui } {
+        let home = std.ffi.MutPtr.from_raw<Errand>(at)
+        let e = home.read()
+        let base = marrow.Vein.open(1024)
+        base.write("\\\\?\\")
+        base.ink(e.drive.to_u16())
+        base.ink(58)
+        let how = marrow.Vein.open(4096)
+        let got = try marrow.gather(e.drive, base, false, false, 0, true, mut how, mut e.lost)
+        how.close()
+        match move got {
+            .Ok(c) => {
+                c.finish(0)
+                c.settle()
+                e.clot = c
+                e.ok = true
+            }
+            .Err(w) => { e.code = match w { .Open { code } => code, .NotNtfs { code } => code, .Read { code } => code, .Layout => 0 } }
+        }
+        base.close()
+        home.write(e)
+        let _ = visage.Gui.post(e.window, DONE, 0, at)
+        0
+    }
+}
+
+/// Takes in what an errand brought back.
+@overflow(wrap)
+priv fn Body.receive(mut b: Body, at: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let e = std.ffi.MutPtr.from_raw<Errand>(at).read()
+    b.away -= 1
+    b.send()
+    if e.turn != b.turn {
+        if e.ok { e.clot.close() }
+    } else if e.ok {
+        b.clot = e.clot
+        b.here = e.clot.top()
+        b.first_page()
+        b.full = true
+        b.complain(e.lost)
+        b.lay_out()
+    } else { b.explain(e.code) }
+    e.lost.close()
+    marrow.Vein.over(at, 0).close()
+    if e.turn == b.turn { let _ = visage.Gui.spoil(b.window, .None, 0) }
+}
+
+/// Shows the first thing a folder walk had to skip, and how many more there were.
+@overflow(wrap)
+priv fn Body.complain(mut b: Body, lost: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    let code: u32 = 0
+    let path = marrow.next_lost(lost, mut at, mut code)
+    if path.len == 0 { return }
+    let number = marrow.Vein.open(64)
+    number.write_u64(code.to_u64())
+    b.words.chant(mut b.note, "Could not open {0} (error {1}); skipped", path, number)
+    number.close()
+    let more: u64 = 0
+    while marrow.next_lost(lost, mut at, mut code).len > 0 { more += 1 }
+    if more > 0 {
+        b.note.write(" (+")
+        b.note.write_u64(more)
+        b.note.ink(41)
+    }
+}
+
+/// Without administrator rights: asks Windows for them, once. Otherwise says what went wrong.
+@overflow(wrap)
+priv fn Body.explain(mut b: Body, code: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if code == 5 && !b.risen {
+        b.risen = true
+        let verb = marrow.Vein.open(64)
+        verb.write("runas")
+        let exe = marrow.Vein.open(65_536)
+        let _ = exe.grow(65_534)
+        exe.len = marrow.Win.program_path(0, marrow.addr(exe.base), 32_766).to_u64() * 2
+        let args = marrow.Vein.open(64)
+        args.ink(b.drive.to_u16())
+        args.write(": --risen")
+        if visage.Gui.run(b.window, verb.sealed(), exe.sealed(), args.sealed(), .None, 1) > 32 {
+            let _ = visage.Gui.post(b.window, 0x10, 0, 0)
+            return
+        }
+    }
+    if code == 5 {
+        b.words.tell(mut b.note, "Arteria needs administrator rights to read the drives, and Windows did not give them.")
+        return
+    }
+    let drive = marrow.Vein.open(64)
+    drive.ink(b.drive.to_u16())
+    let number = marrow.Vein.open(64)
+    number.write_u64(code.to_u64())
+    b.words.chant(mut b.note, "cannot read drive {0}: (error {1})", drive, number)
+    drive.close()
+    number.close()
+}
+
+/// The next fixed or removable drive after this one, or this one again.
+@overflow(wrap)
+priv fn next_drive(drive: u8) -> u8 needs { marrow.Win, std.Unsafe, Drives } {
+    let there = Drives.there()
+    let root = marrow.Vein.open(64)
+    let next = drive
+    while true {
+        next = if next == 90 { 65 } else { next + 1 }
+        if next == drive { break }
+        if (there >> (next - 65).to_u32() & 1) == 0 { continue }
+        root.len = 0
+        root.ink(next.to_u16())
+        root.write(":\\")
+        let kind = Drives.kind(root.sealed())
+        if kind == 2 || kind == 3 { break }
+    }
+    root.close()
+    next
+}
+
+/// Shows a file or folder in the file manager.
+@overflow(wrap)
+priv fn Body.show(b: Body, t: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let path = marrow.Vein.open(131_072)
+    b.path(t, mut path)
+    visage.show_in_folder(path)
+    path.close()
+}
+
+/// Deals with one message, or returns `false`. `show` comes back as a tile to show in the file manager.
+@overflow(wrap)
+priv fn Body.hear(mut b: Body, m: u32, w: u64, l: u64, mut show: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Drives, litany.Choir } {
+    if m == 0x0F { b.paint() } else if m == 0x05 {
+        b.fit()
+        let _ = visage.Gui.spoil(b.window, .None, 0)
+    } else if m == DONE { b.receive(l) } else if m == 0x200 || m == 0x202 {
+        let t = tile_at(b.tiles, (l & 0xFFFF).to_u16().to_i16().to_i32(), (l >> 16 & 0xFFFF).to_u16().to_i16().to_i32())
+        if t >= b.tiles.len { t = NOWHERE }
+        if m == 0x200 {
+            // Hear about the pointer leaving, too.
+            b.rect.put64(16, 0x2_0000_0018)
+            b.rect.put64(24, b.window)
+            b.rect.put64(32, 0)
+            let _ = visage.Gui.track(marrow.addr(b.rect.base + 16))
+            b.point(t)
+        } else if t != NOWHERE && b.tiles.get32(t + 28) != 0 {
+            let id = b.tiles.get32(t + 24)
+            if id == 0 || visage.Gui.key(17) < 0 { show = t } else { b.enter(id) }
+        } else if t != NOWHERE {
+            let to = b.trail.grow(8)
+            b.trail.put64(to, b.cut)
+            b.cut = b.page.least
+            b.turn_page()
+        }
+    } else if m == 0x2A3 { b.point(NOWHERE) } else if m == 0x205 { b.back_up() } else if m == 0x100 || m == 0x104 {
+        let which = visage.which_grip(b.grips, visage.gripped(w.to_u32()))
+        // Reading a drive over and over while a key is held down helps nobody.
+        let held = (l >> 30 & 1) != 0
+        if which == UP { b.back_up() } else if which == NEXT {
+            let next = next_drive(b.drive)
+            if !held && next != b.drive {
+                b.drive = next
+                b.start_over()
+            }
+        } else if which == AGAIN { if !held && (b.full || b.note.len > 0) { b.start_over() } } else { return false }
+    } else if m == b.keys {
+        b.grips.close()
+        b.grips = visage.grips(GRIPS)
+        let _ = visage.Gui.spoil(b.window, .None, 0)
+    } else if m == b.looks || m == 0x31A {
+        b.dress()
+        b.fit()
+        let _ = visage.Gui.spoil(b.window, .None, 0)
+    } else { return false }
+    true
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, Drives, litany.Choir } {
+        // Nothing to clear: painting covers every pixel.
+        if m == 0x14 { return 1 }
+        if m == 2 {
+            visage.remember(h, "Arteria")
+            visage.Gui.quit(0)
+            return 0
+        }
+        if m == 0x2E0 {
+            visage.rescale(h, l)
+            return 0
+        }
+        if m == 0x100 && w == 27 && (l >> 30 & 1) == 0 && visage.gripped(27) == 27 {
+            let _ = visage.Gui.destroy(h)
+            return 0
+        }
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Body>(at)
+        let b = home.read()
+        let show = NOWHERE
+        if !b.hear(m, w, l, mut show) { return visage.Gui.usual(h, m, w, l) }
+        home.write(b)
+        // Last, as Windows may call us again meanwhile.
+        if show != NOWHERE { b.show(show) }
+        0
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let word = marrow.next_word(line, mut at)
+        let drive: u8 = 67
+        if word.len >= 4 && word.get16(2) == 58 && (word.get16(0) & 0xDF) >= 65 && (word.get16(0) & 0xDF) <= 90 { drive = (word.get16(0) & 0xDF).to_u8() }
+        let risen = marrow.is(marrow.next_word(line, mut at), "--risen")
+        let h = visage.conjure("Arteria", 0)
+        if h == 0 { return 1 }
+        let rect = marrow.Vein.open(256)
+        let _ = rect.grow(256)
+        let b = Body {
+            window: h, drive, risen, turn: 0, sent: 0, away: 0, full: false, clot: marrow.Clot.new(256, 0, false), here: 0,
+            order: marrow.Podium.new(1_048_576), tiles: marrow.Vein.open(1_048_576 * TILE), over: NOWHERE, font: 0, dpi: 96, w: 0, h: 0,
+            note: marrow.Vein.open(262_144), scratch: marrow.Vein.open(262_144), rect,
+            flesh: visage.Flesh.bare(), words: litany.mute(), grips: visage.grips(GRIPS),
+            looks: visage.omen(h, "WinRustStyleChanged"), keys: visage.omen(h, "WinRustShortcutsChanged"),
+            page: Page { sum: 0, count: 0, least: 0 }, cut: std.u64.MAX, trail: marrow.Vein.open(1_048_576),
+        }
+        b.dress()
+        let how = visage.size_up(h, "Arteria", 1280, 800)
+        b.start_over()
+        b.fit()
+        let home = marrow.Vein.open(4096)
+        let _ = home.grow(4096)
+        std.ffi.MutPtr.from_raw<Body>(home.base).write(b)
+        let _ = visage.Gui.set_long(h, -21, home.base)
+        let _ = visage.Gui.show(h, how)
+        let _ = visage.Gui.paint_now(h)
+        visage.live()
+        0
+    }
+}

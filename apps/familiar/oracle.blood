@@ -1,0 +1,292 @@
+/// Answers that need no search: sums, Windows' own tools and settings by name, and running programs to end.
+namespace familiar
+
+pub extern service Census {
+    fn snapshot(what: u32, process: u32) -> u64 = "CreateToolhelp32Snapshot"
+    fn first(list: u64, into: Option<marrow.Addr>) -> i32 = "Process32FirstW"
+    fn next(list: u64, into: Option<marrow.Addr>) -> i32 = "Process32NextW"
+    fn process(access: u32, inherit: i32, id: u32) -> u64 = "OpenProcess"
+    fn end(process: u64, code: u32) -> i32 = "TerminateProcess"
+}
+
+/// Settings that are only for searching, and no commands to propose in Run.
+// Tells every second of these.
+pub const PAGES: str = "ms-settings:regionlanguage|Language and region|ms-settings:dateandtime|Date and time, time zone"
+
+/// Where the format of mods is explained.
+pub const HOWTO: str = "https://github.com/HuhDept/WinRust/blob/main/mods/README.md"
+
+/// Whether the text, in UTF-8, is one of a list's.
+@overflow(wrap)
+priv fn listed_in(v: marrow.Vein, list: str) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < list.len() {
+        let end = marrow.until(list, at, 124)
+        if end - at == v.len {
+            let i: u64 = 0
+            while i < v.len && v.get8(i) == list.byte(at + i) { i += 1 }
+            if i == v.len { return true }
+        }
+        at = end + 1
+    }
+    false
+}
+
+/// Whether this is two Chinese characters, which can be a tool's whole name.
+@overflow(wrap)
+priv fn han_pair(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    let n: u32 = 0
+    while i < v.len {
+        let c = v.get16(i)
+        // Beyond the first 65,536 characters they fill the second plane and a part of the third.
+        if c >= 0xD840 && c <= 0xD888 { i += 2 } else if !((c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF)) { return false }
+        n += 1
+        i += 2
+    }
+    n == 2
+}
+
+/// The number of letters, which may take two units each.
+@overflow(wrap)
+priv fn letters(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < v.len {
+        if (v.get16(i) & 0xFC00) != 0xDC00 { n += 1 }
+        i += 2
+    }
+    n
+}
+
+/// Writes the rows for a search. When it means nothing as it was typed, the other keyboard layout is tried.
+@overflow(wrap)
+pub fn foretell(words: litany.Litany, lore: Flock, vows: marrow.Vein, typed: marrow.Vein, comma: bool, mut out: Litter) needs { marrow.Win, std.Unsafe, Glyphs, litany.Choir, Census } {
+    let was = out.count()
+    tell_one(words, lore, vows, pared(typed), comma, mut out)
+    if out.count() > was { return }
+    let other = turned(typed)
+    if !equal(other, typed) { tell_one(words, lore, vows, pared(other), comma, mut out) }
+    other.close()
+}
+
+@overflow(wrap)
+priv fn tell_one(words: litany.Litany, lore: Flock, vows: marrow.Vein, q: marrow.Vein, comma: bool, mut out: Litter) needs { marrow.Win, std.Unsafe, Glyphs, litany.Choir, Census } {
+    if q.len == 0 { return }
+    let low = marrow.Vein.open(q.len + 64)
+    low.append(q)
+    hush(low)
+    defer low.close()
+    let bytes = marrow.Vein.open(q.len * 2 + 64)
+    narrow(low, mut bytes)
+    let about_mods = listed_in(bytes, "mod|mods|мод|моды|модов|моди|модів|store|магазин")
+    let about_issues = listed_in(bytes, "issue|report|баг|ошибка|проблема")
+    let about_apps = listed_in(bytes, "app|apps|приложение|приложения|магазин приложений")
+    bytes.close()
+    if about_issues {
+        out.start(AN_ACT, 0xE90F)
+        out.v.write("issue")
+        out.turn(ACT)
+        words.tell(mut out.v, "Report an issue")
+        out.turn(TITLE)
+        words.tell(mut out.v, "Opens GitHub with a filled-in template")
+        out.turn(SUBTITLE)
+        return
+    }
+    if about_apps {
+        out.start(AN_ACT, 0xE719)
+        out.v.write("apps")
+        out.turn(ACT)
+        words.tell(mut out.v, "App store")
+        out.turn(TITLE)
+        words.tell(mut out.v, "Approved WinRust projects")
+        out.turn(SUBTITLE)
+        return
+    }
+    if about_mods {
+        out.start(AN_ACT, 0xE719)
+        out.v.write("store")
+        out.turn(ACT)
+        words.tell(mut out.v, "Open the mod store")
+        out.turn(TITLE)
+        words.tell(mut out.v, "Features from the community, checked by a moderator")
+        out.turn(SUBTITLE)
+        out.start(AN_ACT, 0xE838)
+        out.v.write("mods")
+        out.turn(ACT)
+        words.tell(mut out.v, "Mods folder")
+        out.turn(TITLE)
+        out.v.write("%APPDATA%\\WinRust\\mods")
+        out.turn(SUBTITLE)
+        out.start(AN_ACT, 0xE70F)
+        out.v.write("run:")
+        out.v.write(HOWTO)
+        out.turn(ACT)
+        words.tell(mut out.v, "Make your own mod")
+        out.turn(TITLE)
+        words.tell(mut out.v, "The format and how to add it to the store")
+        out.turn(SUBTITLE)
+        return
+    }
+    let x = reckon(q, comma)
+    if !std.f64.is_nan(x) {
+        out.start(AN_ACT, 0xE8EF)
+        out.v.write("copy:")
+        write_number(mut out.v, x, comma)
+        out.turn(ACT)
+        out.v.write("= ")
+        write_number(mut out.v, x, comma)
+        out.turn(TITLE)
+        words.tell(mut out.v, "Calculator · ↵ copy · Shift+↵ copy equation")
+        out.turn(SUBTITLE)
+    }
+    if marrow.starts(low, "kill ") && low.len > 10 {
+        let name = pared(low.window(10, low.len - 10))
+        if name.len > 0 { condemn(words, name, mut out) }
+        return
+    }
+    let pair = han_pair(low)
+    if letters(low) < 3 && !pair { return }
+    if !pair || letters(low) >= 3 { offer_vows(words, vows, low, mut out) }
+    let n: u32 = 0
+    let home = NOWHERE
+    if pair {
+        // For so short a text, all settings come before any one page of them.
+        for i in 0..lore.count() { if marrow.starts(lore.name(i), "ms-settings:|") { home = i } }
+        if home != NOWHERE && knows(lore.name(home), low, true) {
+            offer_tool(lore.name(home), mut out)
+            n += 1
+        }
+    }
+    for i in 0..lore.count() {
+        if n == 3 { break }
+        let line = lore.name(i)
+        if i == home || !knows(line, low, pair) { continue }
+        if !begins(line, low) && outdone(line) { continue }
+        offer_tool(line, mut out)
+        n += 1
+    }
+}
+
+/// Whether a line of the lore, `command|English`, the reader's language below, fits: by either description or by how the
+/// command begins. `own` looks at the reader's language alone.
+@overflow(wrap)
+priv fn knows(line: marrow.Vein, low: marrow.Vein, own: bool) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    let cut = first_of(line, 124)
+    let end = first_of(line, 10)
+    let rest = line.window(end + 2, line.len - end - 2)
+    if has(rest.window(0, first_of(rest, 10)), low) { return true }
+    !own && (has(line.window(cut + 2, end - cut - 2), low) || (low.len <= cut && begins(line, low)))
+}
+
+@overflow(wrap)
+priv fn offer_tool(line: marrow.Vein, mut out: Litter) needs { marrow.Win, std.Unsafe } {
+    let cut = first_of(line, 124)
+    let end = first_of(line, 10)
+    let rest = line.window(end + 2, line.len - end - 2)
+    out.start(AN_ACT, 0xE756)
+    out.v.write("run:")
+    out.v.append(line.window(0, cut))
+    out.turn(ACT)
+    out.v.append(rest.window(0, first_of(rest, 10)))
+    out.turn(TITLE)
+    out.v.append(line.window(0, cut))
+    out.turn(SUBTITLE)
+}
+
+/// Whether WinRust's own tools are there and replace this one, which are in the Start menu themselves.
+@overflow(wrap)
+priv fn outdone(line: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if !marrow.starts(line, "notepad|calc|regedit|devmgmt.msc|diskmgmt.msc|eventvwr.msc") { return false }
+    let path = litany.stronghold()
+    path.write("\\wintools\\wintools.exe")
+    let yes = marrow.Win.attributes(path.sealed()) != std.u32.MAX
+    path.close()
+    yes
+}
+
+/// A row for each of at most six running programs whose name has `name` in it.
+@overflow(wrap)
+priv fn condemn(words: litany.Litany, name: marrow.Vein, mut out: Litter) needs { marrow.Win, std.Unsafe, Glyphs, Census } {
+    let list = Census.snapshot(2, 0)
+    if list == std.u64.MAX { return }
+    let entry = marrow.Vein.open(4096)
+    let _ = entry.grow(568)
+    entry.put32(0, 568)
+    let all = Flock.new()
+    let line = marrow.Vein.open(4096)
+    let more = Census.first(list, marrow.addr(entry.base)) != 0
+    while more {
+        let id = entry.get32(8)
+        let who = entry.window(44, 0)
+        while who.len < 520 && entry.get16(44 + who.len) != 0 { who.len += 2 }
+        if id > 4 && has(who, name) {
+            line.len = 0
+            line.append(who)
+            line.ink(0)
+            line.write_u64(id.to_u64())
+            all.join(line, 0)
+        }
+        more = Census.next(list, marrow.addr(entry.base)) != 0
+    }
+    let _ = marrow.Win.close(list)
+    all.sort(0, all.count())
+    for i in 0..std.num.min(all.count(), 6) {
+        let one = all.name(i)
+        let cut = first_of(one, 0)
+        let id = one.window(cut + 2, one.len - cut - 2)
+        out.start(AN_ACT, 0xE711)
+        out.v.write("kill:")
+        out.v.append(id)
+        out.turn(ACT)
+        let who = one.window(0, cut)
+        words.chant(mut out.v, "End {0}", who, who)
+        out.turn(TITLE)
+        out.v.write("PID ")
+        out.v.append(id)
+        out.turn(SUBTITLE)
+    }
+    all.close()
+    line.close()
+    entry.close()
+}
+
+/// Ends a program, given its number as text.
+@overflow(wrap)
+pub fn slay(id: marrow.Vein) needs { marrow.Win, std.Unsafe, Census } {
+    let n: u32 = 0
+    let i: u64 = 0
+    while i < id.len {
+        n = n * 10 + (id.get16(i) - 48).to_u32()
+        i += 2
+    }
+    if n <= 4 { return }
+    let p = Census.process(1, 0, n)
+    if p != 0 {
+        let _ = Census.end(p, 1)
+        let _ = marrow.Win.close(p)
+    }
+}
+
+/// Rows for the mods' commands with this in their names.
+@overflow(wrap)
+priv fn offer_vows(words: litany.Litany, vows: marrow.Vein, low: marrow.Vein, mut out: Litter) needs { marrow.Win, std.Unsafe, Glyphs } {
+    let at: u64 = 0
+    while at < vows.len {
+        let rest = vows.window(at, vows.len - at)
+        let line = rest.window(0, first_of(rest, 10))
+        at += line.len + 2
+        let act = line.window(0, first_of(line, 9))
+        let more = line.window(act.len + 2, line.len - act.len - 2)
+        let name = more.window(0, first_of(more, 9))
+        let what = more.window(name.len + 2, more.len - name.len - 2)
+        if !has(name, low) { continue }
+        out.start(AN_ACT, 0xEA86)
+        out.v.append(act)
+        out.turn(ACT)
+        out.v.append(name)
+        out.turn(TITLE)
+        words.chant(mut out.v, "Mod  ·  {0}", what, what)
+        out.turn(SUBTITLE)
+    }
+}

@@ -1,0 +1,109 @@
+/// A list of names: programs, a folder's entries. Each lies in one long text behind its length.
+namespace familiar
+
+@derive(Copy)
+pub struct Flock {
+    priv names: marrow.Vein
+    /// Where each one starts, as u32.
+    priv marks: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Flock.new() -> Flock needs { marrow.Win } { Flock { names: marrow.Vein.open(67_108_864), marks: marrow.Vein.open(8_388_608) } }
+
+@overflow(wrap)
+pub fn Flock.none() -> Flock { Flock { names: marrow.Vein.over(0, 0), marks: marrow.Vein.over(0, 0) } }
+
+@overflow(wrap)
+pub fn Flock.close(f: Flock) needs { marrow.Win } {
+    if f.names.base != 0 {
+        f.names.close()
+        f.marks.close()
+    }
+}
+
+@overflow(wrap)
+pub fn Flock.count(f: Flock) -> u64 { f.marks.len / 4 }
+
+@overflow(wrap)
+pub fn Flock.name(f: Flock, i: u64) -> marrow.Vein needs { std.Unsafe } { f.lying(f.marks.get32(i * 4)) }
+
+@overflow(wrap)
+priv fn Flock.lying(f: Flock, at: u32) -> marrow.Vein needs { std.Unsafe } { f.names.window(at.to_u64() + 4, f.names.get32(at.to_u64()).to_u64()) }
+
+/// Adds a name; with `tail`, one more letter after it.
+@overflow(wrap)
+pub fn Flock.join(mut f: Flock, name: marrow.Vein, tail: u16) needs { marrow.Win, std.Unsafe } {
+    let to = f.marks.grow(4)
+    f.marks.put32(to, f.names.len.to_u32())
+    let at = f.names.grow(4)
+    f.names.append(name)
+    if tail != 0 { f.names.ink(tail) }
+    f.names.put32(at, (f.names.len - at - 4).to_u32())
+    // Lengths lie on whole numbers of their size.
+    if f.names.len % 4 != 0 { f.names.ink(0) }
+}
+
+/// Below 0 when `a` comes before `b`, whatever the case of their letters.
+@overflow(wrap)
+pub fn order(a: marrow.Vein, b: marrow.Vein) -> i32 needs { marrow.Win } {
+    if a.len == 0 || b.len == 0 { return if a.len == b.len { 0 } else if a.len == 0 { -1 } else { 1 } }
+    marrow.Win.compare(marrow.addr(a.base), (a.len / 2).to_i32(), marrow.addr(b.base), (b.len / 2).to_i32(), 1) - 2
+}
+
+/// Sorts the names from `from` up to `to`.
+@overflow(wrap)
+pub fn Flock.sort(f: Flock, from: u64, to: u64) needs { marrow.Win, std.Unsafe } {
+    let v = f.marks.window(from * 4, (to - from) * 4)
+    let n = to - from
+    let start = n / 2
+    while start > 0 {
+        start -= 1
+        f.sink(v, start, n)
+    }
+    while n > 1 {
+        n -= 1
+        let top = v.get32(0)
+        v.put32(0, v.get32(n * 4))
+        v.put32(n * 4, top)
+        f.sink(v, 0, n)
+    }
+}
+
+@overflow(wrap)
+priv fn Flock.sink(f: Flock, v: marrow.Vein, from: u64, n: u64) needs { marrow.Win, std.Unsafe } {
+    let i = from
+    let x = v.get32(i * 4)
+    while i * 2 + 1 < n {
+        let c = i * 2 + 1
+        if c + 1 < n && order(f.lying(v.get32(c * 4)), f.lying(v.get32(c * 4 + 4))) < 0 { c += 1 }
+        if order(f.lying(x), f.lying(v.get32(c * 4))) >= 0 { break }
+        v.put32(i * 4, v.get32(c * 4))
+        i = c
+    }
+    v.put32(i * 4, x)
+}
+
+/// Leaves only the first of each run of equal names.
+@overflow(wrap)
+pub fn Flock.thin(mut f: Flock) needs { marrow.Win, std.Unsafe } {
+    let kept: u64 = 0
+    for i in 0..f.count() {
+        if kept > 0 && marrow.same(f.name(i), f.name(kept - 1)) { continue }
+        f.marks.put32(kept * 4, f.marks.get32(i * 4))
+        kept += 1
+    }
+    f.marks.len = kept * 4
+}
+
+/// The first name that doesn't come before `what`, in a sorted flock.
+@overflow(wrap)
+pub fn Flock.seek(f: Flock, what: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let a: u64 = 0
+    let b = f.count()
+    while a < b {
+        let m = (a + b) / 2
+        if order(f.name(m), what) < 0 { a = m + 1 } else { b = m }
+    }
+    a
+}

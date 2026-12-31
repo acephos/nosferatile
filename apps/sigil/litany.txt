@@ -1,0 +1,1970 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); Czech and
+# Korean were translated by a machine and nobody has checked them yet.
+
+Open search
+  ru Открыть поиск
+  ja 検索を開く
+  pt Abrir pesquisa
+  zh 打开文件搜索
+  cs Otevřít hledání
+  es Abrir búsqueda
+  de Suche öffnen
+  fr Ouvrir la recherche
+  tr Aramayı aç
+  tw 開啟檔案搜尋
+  ko 검색 열기
+  uk Відкрити пошук
+  ar فتح البحث
+  pl Otwórz wyszukiwanie
+
+Open search (alternative)
+  ru Поиск (второй вариант)
+  ja 検索を開く（予備）
+  pt Abrir pesquisa (alternativa)
+  zh 打开搜索（备用）
+  cs Otevřít hledání (jinak)
+  es Abrir búsqueda (alternativa)
+  de Suche öffnen (alternativ)
+  fr Ouvrir la recherche (autre)
+  tr Aramayı aç (alternatif)
+  tw 開啟搜尋（備用）
+  ko 검색 열기 (대체)
+  uk Відкрити пошук (запасний)
+  ar فتح البحث (بديل)
+  pl Otwórz wyszukiwanie (alternatywnie)
+
+Open Run
+  ru Окно «Выполнить»
+  ja 「ファイル名を指定して実行」を開く
+  pt Abrir Executar
+  zh 打开运行框
+  cs Otevřít okno Spustit
+  es Abrir Ejecutar
+  de Ausführen öffnen
+  fr Ouvrir Exécuter
+  tr Çalıştır'ı aç
+  tw 開啟「執行」視窗
+  ko 실행 창 열기
+  uk Вікно «Виконати»
+  ar فتح «تشغيل»
+  pl Otwórz okno Uruchamianie
+
+Move up
+  ru Переместиться вверх
+  ja 上へ移動
+  pt Mover para cima
+  zh 向上移动
+  cs Posunout nahoru
+  es Subir
+  de Nach oben
+  fr Monter
+  tr Yukarı taşı
+  tw 向上移動
+  ko 위로 이동
+  uk Переміститися вгору
+  ar تحريك لأعلى
+  pl Przesuń w górę
+
+Move down
+  ru Переместиться вниз
+  ja 下へ移動
+  pt Mover para baixo
+  zh 向下移动
+  cs Posunout dolů
+  es Bajar
+  de Nach unten
+  fr Descendre
+  tr Aşağı taşı
+  tw 向下移動
+  ko 아래로 이동
+  uk Переміститися вниз
+  ar تحريك لأسفل
+  pl Przesuń w dół
+
+Context menu
+  ru Контекстное меню
+  ja コンテキストメニュー
+  pt Menu de contexto
+  zh 上下文菜单
+  cs Místní nabídka
+  es Menú contextual
+  de Kontextmenü
+  fr Menu contextuel
+  tr Bağlam menüsü
+  tw 內容功能表
+  ko 바로 가기 메뉴
+  uk Контекстне меню
+  ar قائمة السياق
+  pl Menu kontekstowe
+
+Copy path
+  ru Копировать путь
+  ja パスをコピー
+  pt Copiar caminho
+  zh 复制路径
+  cs Kopírovat cestu
+  es Copiar ruta
+  de Pfad kopieren
+  fr Copier le chemin
+  tr Yolu kopyala
+  tw 複製路徑
+  ko 경로 복사
+  uk Копіювати шлях
+  ar نسخ المسار
+  pl Kopiuj ścieżkę
+
+Index a drive
+  ru Добавить диск в индекс
+  ja ドライブにインデックスを作成
+  pt Indexar unidade
+  zh 为驱动器创建索引
+  cs Indexovat jednotku
+  es Indexar unidad
+  de Laufwerk indizieren
+  fr Indexer un lecteur
+  tr Sürücüyü dizine ekle
+  tw 為磁碟機建立索引
+  ko 드라이브 색인 만들기
+  uk Індексувати диск
+  ar فهرسة محرك أقراص
+  pl Indeksuj dysk
+
+Open the file manager
+  ru Открыть файловый менеджер
+  ja ファイルマネージャーを開く
+  pt Abrir gerenciador de arquivos
+  zh 打开文件管理器
+  cs Otevřít správce souborů
+  es Abrir el administrador de archivos
+  de Dateimanager öffnen
+  fr Ouvrir le gestionnaire de fichiers
+  tr Dosya yöneticisini aç
+  tw 開啟檔案管理員
+  ko 파일 관리자 열기
+  uk Відкрити файловий менеджер
+  ar فتح مدير الملفات
+  pl Otwórz menedżera plików
+
+Show the desktop
+  ru Показать рабочий стол
+  ja デスクトップを表示
+  pt Mostrar área de trabalho
+  zh 显示桌面
+  cs Zobrazit plochu
+  es Mostrar el escritorio
+  de Desktop anzeigen
+  fr Afficher le bureau
+  tr Masaüstünü göster
+  tw 顯示桌面
+  ko 바탕 화면 표시
+  uk Показати робочий стіл
+  ar إظهار سطح المكتب
+  pl Pokaż pulpit
+
+Open settings
+  ru Открыть параметры
+  ja 設定を開く
+  pt Abrir configurações
+  zh 打开设置
+  cs Otevřít nastavení
+  es Abrir configuración
+  de Einstellungen öffnen
+  fr Ouvrir les paramètres
+  tr Ayarları aç
+  tw 開啟設定
+  ko 설정 열기
+  uk Відкрити параметри
+  ar فتح الإعدادات
+  pl Otwórz ustawienia
+
+Open terminal
+  ru Открыть терминал
+  ja ターミナルを開く
+  pt Abrir terminal
+  zh 打开终端
+  cs Otevřít terminál
+  es Abrir terminal
+  de Terminal öffnen
+  fr Ouvrir le terminal
+  tr Terminali aç
+  tw 開啟終端機
+  ko 터미널 열기
+  uk Відкрити термінал
+  ar فتح الوحدة الطرفية
+  pl Otwórz terminal
+
+Screenshot
+  ru Снимок экрана
+  ja スクリーンショット
+  pt Captura de tela
+  zh 屏幕截图
+  cs Snímek obrazovky
+  es Captura de pantalla
+  de Bildschirmfoto
+  fr Capture d’écran
+  tr Ekran görüntüsü
+  tw 螢幕擷取畫面
+  ko 스크린샷
+  uk Знімок екрана
+  ar لقطة الشاشة
+  pl Zrzut ekranu
+
+Screen region snip
+  ru Снимок области экрана
+  ja 画面の領域切り取り
+  pt Captura de área da tela
+  zh 区域截图
+  cs Výřez obrazovky
+  es Captura de región de pantalla
+  de Bildschirmausschnitt
+  fr Capture d’une zone de l’écran
+  tr Ekran alanı yakalama
+  tw 區域螢幕擷取
+  ko 화면 영역 캡처
+  uk Знімок ділянки екрана
+  ar قص منطقة من الشاشة
+  pl Wycinek ekranu
+
+Pin clipboard
+  ru Закрепить из буфера
+  ja 貼り付けを固定
+  pt Fixar área de transferência
+  zh 剪贴板贴图
+  cs Připnout schránku
+  es Fijar portapapeles
+  de Zwischenablage anheften
+  fr Épingler le presse-papiers
+  tr Panoyu sabitle
+  tw 貼出剪貼簿內容
+  ko 클립보드 고정
+  uk Закріпити вміст буфера обміну
+  ar تثبيت الحافظة
+  pl Przypnij schowek
+
+Show or hide pins
+  ru Показать или скрыть снимки
+  ja 貼り付けの表示
+  pt Mostrar ou ocultar imagens
+  zh 隐藏或显示全部贴图
+  cs Zobrazit nebo skrýt připnuté
+  es Mostrar u ocultar imágenes fijadas
+  de Angeheftetes ein- oder ausblenden
+  fr Afficher ou masquer les épingles
+  tr Sabitlenenleri göster veya gizle
+  tw 顯示或隱藏所有貼圖
+  ko 고정 항목 표시 또는 숨기기
+  uk Показати або приховати закріплені знімки
+  ar إظهار العناصر المثبّتة أو إخفاؤها
+  pl Pokaż lub ukryj przypięte
+
+Toggle pin click-through
+  ru Пропускать щелчки
+  ja クリック透過
+  pt Ignorar cliques
+  zh 切换贴图鼠标穿透
+  cs Přepnout klikání skrz připnuté
+  es Alternar clics a través en imágenes fijadas
+  de Durch Angeheftetes klicken
+  fr Clics à travers les épingles
+  tr Sabitlenenlerin içinden tıklama
+  tw 切換貼圖滑鼠穿透
+  ko 고정 항목 클릭 통과 전환
+  uk Увімкнути або вимкнути пропускання клацань
+  ar تبديل النقر عبر العنصر المثبت
+  pl Przełącz przepuszczanie kliknięć przez przypięte
+
+Screen recording
+  ru Запись экрана
+  ja 画面録画
+  pt Gravação de tela
+  zh 屏幕录制
+  cs Záznam obrazovky
+  es Grabación de pantalla
+  de Bildschirmaufnahme
+  fr Enregistrement de l’écran
+  tr Ekran kaydı
+  tw 螢幕錄製
+  ko 화면 녹화
+  uk Запис екрана
+  ar تسجيل الشاشة
+  pl Nagrywanie ekranu
+
+Clipboard history
+  ru История буфера обмена
+  ja クリップボード履歴
+  pt Histórico da área de transferência
+  zh 剪贴板历史
+  cs Historie schránky
+  es Historial del portapapeles
+  de Zwischenablageverlauf
+  fr Historique du presse-papiers
+  tr Pano geçmişi
+  tw 剪貼簿歷程記錄
+  ko 클립보드 기록
+  uk Історія буфера обміну
+  ar سجل الحافظة
+  pl Historia schowka
+
+Emoji picker
+  ru Панель эмодзи
+  ja 絵文字ピッカー
+  pt Seletor de emojis
+  zh 表情符号面板
+  cs Výběr emoji
+  es Selector de emojis
+  de Emoji-Auswahl
+  fr Sélecteur d’emojis
+  tr Emoji seçici
+  tw 表情符號面板
+  ko 이모지 선택기
+  uk Панель емоджі
+  ar منتقي الرموز التعبيرية
+  pl Selektor emoji
+
+Power-user menu
+  ru Меню опытного пользователя
+  ja パワーユーザーメニュー
+  pt Menu avançado
+  zh 高级用户菜单
+  cs Nabídka pro pokročilé
+  es Menú de usuario avanzado
+  de Win+X-Menü
+  fr Menu Win+X
+  tr Win+X menüsü
+  tw 進階使用者選單
+  ko 고급 사용자 메뉴
+  uk Меню досвідченого користувача
+  ar قائمة المستخدم المتقدم
+  pl Menu użytkownika zaawansowanego
+
+Show or hide the taskbar
+  ru Показать или скрыть панель задач
+  ja タスクバーの表示 / 非表示
+  pt Mostrar ou ocultar a barra de tarefas
+  zh 显示或隐藏任务栏
+  cs Zobrazit nebo skrýt hlavní panel
+  es Mostrar u ocultar la barra de tareas
+  de Taskleiste ein- oder ausblenden
+  fr Afficher ou masquer la barre des tâches
+  tr Görev çubuğunu göster veya gizle
+  tw 顯示或隱藏工作列
+  ko 작업 표시줄 표시 또는 숨기기
+  uk Показати або приховати панель завдань
+  ar إظهار شريط المهام أو إخفاؤه
+  pl Pokaż lub ukryj pasek zadań
+
+Tile the open windows
+  ru Разложить окна плиткой
+  ja 開いているウィンドウを並べる
+  pt Organizar janelas lado a lado
+  zh 平铺打开的窗口
+  cs Uspořádat otevřená okna vedle sebe
+  es Organizar en mosaico las ventanas abiertas
+  de Offene Fenster anordnen
+  fr Répartir les fenêtres ouvertes
+  tr Açık pencereleri döşe
+  tw 並排開啟的視窗
+  ko 열린 창 바둑판식 배열
+  uk Розкласти вікна плиткою
+  ar ترتيب النوافذ المفتوحة جنبًا إلى جنب
+  pl Ułóż otwarte okna w kafelki
+
+Always on top
+  ru Поверх всех окон
+  ja 常に手前に表示
+  pt Sempre no topo
+  zh 窗口置顶
+  cs Vždy navrchu
+  es Siempre visible
+  de Immer im Vordergrund
+  fr Toujours au premier plan
+  tr Her zaman üstte
+  tw 視窗置頂
+  ko 항상 위에 표시
+  uk Поверх усіх вікон
+  ar دائمًا في المقدمة
+  pl Zawsze na wierzchu
+
+Close the active window
+  ru Закрыть активное окно
+  ja アクティブなウィンドウを閉じる
+  pt Fechar a janela ativa
+  zh 关闭当前窗口
+  cs Zavřít aktivní okno
+  es Cerrar la ventana activa
+  de Aktives Fenster schließen
+  fr Fermer la fenêtre active
+  tr Etkin pencereyi kapat
+  tw 關閉目前視窗
+  ko 활성 창 닫기
+  uk Закрити активне вікно
+  ar إغلاق النافذة النشطة
+  pl Zamknij aktywne okno
+
+Snap window left
+  ru Закрепить окно слева
+  ja ウィンドウを左にスナップ
+  pt Ajustar janela à esquerda
+  zh 将窗口贴靠到左侧
+  cs Přichytit okno vlevo
+  es Acoplar ventana a la izquierda
+  de Fenster links andocken
+  fr Ancrer la fenêtre à gauche
+  tr Pencereyi sola yasla
+  tw 將視窗貼齊左側
+  ko 창을 왼쪽에 맞추기
+  uk Закріпити вікно ліворуч
+  ar إرساء النافذة لليسار
+  pl Przyciągnij okno do lewej
+
+Snap window right
+  ru Закрепить окно справа
+  ja ウィンドウを右にスナップ
+  pt Ajustar janela à direita
+  zh 将窗口贴靠到右侧
+  cs Přichytit okno vpravo
+  es Acoplar ventana a la derecha
+  de Fenster rechts andocken
+  fr Ancrer la fenêtre à droite
+  tr Pencereyi sağa yasla
+  tw 將視窗貼齊右側
+  ko 창을 오른쪽에 맞추기
+  uk Закріпити вікно праворуч
+  ar إرساء النافذة لليمين
+  pl Przyciągnij okno do prawej
+
+Snap window up / maximize
+  ru Развернуть / вверх
+  ja ウィンドウを上にスナップ / 最大化
+  pt Ajustar janela acima / maximizar
+  zh 将窗口贴靠到上方 / 最大化
+  cs Přichytit okno nahoru / maximalizovat
+  es Acoplar ventana arriba / maximizar
+  de Fenster oben andocken / maximieren
+  fr Ancrer la fenêtre en haut / agrandir
+  tr Pencereyi yukarı yasla / büyüt
+  tw 將視窗貼齊上方 / 最大化
+  ko 창을 위로 맞추기 / 최대화
+  uk Розгорнути / вгору
+  ar إرساء النافذة لأعلى / تكبير
+  pl Przyciągnij okno do góry / maksymalizuj
+
+Snap window down / minimize
+  ru Свернуть / вниз
+  ja ウィンドウを下にスナップ / 最小化
+  pt Ajustar janela abaixo / minimizar
+  zh 将窗口贴靠到下方 / 最小化
+  cs Přichytit okno dolů / minimalizovat
+  es Acoplar ventana abajo / minimizar
+  de Fenster unten andocken / minimieren
+  fr Ancrer la fenêtre en bas / réduire
+  tr Pencereyi aşağı yasla / küçült
+  tw 將視窗貼齊下方 / 最小化
+  ko 창을 아래로 맞추기 / 최소화
+  uk Згорнути / вниз
+  ar إرساء النافذة لأسفل / تصغير
+  pl Przyciągnij okno do dołu / minimalizuj
+
+Move window to left monitor
+  ru Переместить окно на левый монитор
+  ja ウィンドウを左のモニターへ移動
+  pt Mover janela para o monitor à esquerda
+  zh 将窗口移至左侧显示器
+  cs Přesunout okno na levý monitor
+  es Mover la ventana al monitor izquierdo
+  de Fenster auf den linken Monitor verschieben
+  fr Déplacer la fenêtre vers l’écran de gauche
+  tr Pencereyi soldaki ekrana taşı
+  tw 將視窗移至左側顯示器
+  ko 창을 왼쪽 모니터로 이동
+  uk Перемістити вікно на лівий монітор
+  ar نقل النافذة إلى الشاشة اليسرى
+  pl Przenieś okno na lewy monitor
+
+Move window to right monitor
+  ru Переместить окно на правый монитор
+  ja ウィンドウを右のモニターへ移動
+  pt Mover janela para o monitor à direita
+  zh 将窗口移至右侧显示器
+  cs Přesunout okno na pravý monitor
+  es Mover la ventana al monitor derecho
+  de Fenster auf den rechten Monitor verschieben
+  fr Déplacer la fenêtre vers l’écran de droite
+  tr Pencereyi sağdaki ekrana taşı
+  tw 將視窗移至右側顯示器
+  ko 창을 오른쪽 모니터로 이동
+  uk Перемістити вікно на правий монітор
+  ar نقل النافذة إلى الشاشة اليمنى
+  pl Przenieś okno na prawy monitor
+
+Minimize all windows
+  ru Свернуть все окна
+  ja すべてのウィンドウを最小化
+  pt Minimizar todas as janelas
+  zh 最小化所有窗口
+  cs Minimalizovat všechna okna
+  es Minimizar todas las ventanas
+  de Alle Fenster minimieren
+  fr Réduire toutes les fenêtres
+  tr Tüm pencereleri küçült
+  tw 最小化所有視窗
+  ko 모든 창 최소화
+  uk Згорнути всі вікна
+  ar تصغير جميع النوافذ
+  pl Zminimalizuj wszystkie okna
+
+Restore minimized windows
+  ru Восстановить свёрнутые окна
+  ja 最小化したウィンドウを元に戻す
+  pt Restaurar janelas minimizadas
+  zh 还原已最小化的窗口
+  cs Obnovit minimalizovaná okna
+  es Restaurar ventanas minimizadas
+  de Minimierte Fenster wiederherstellen
+  fr Restaurer les fenêtres réduites
+  tr Küçültülen pencereleri geri yükle
+  tw 還原已最小化的視窗
+  ko 최소화된 창 복원
+  uk Відновити згорнуті вікна
+  ar استعادة النوافذ المصغرة
+  pl Przywróć zminimalizowane okna
+
+Minimize all other windows
+  ru Свернуть остальные окна
+  ja 他のすべてのウィンドウを最小化
+  pt Minimizar todas as outras janelas
+  zh 最小化其他所有窗口
+  cs Minimalizovat ostatní okna
+  es Minimizar las demás ventanas
+  de Alle anderen Fenster minimieren
+  fr Réduire toutes les autres fenêtres
+  tr Diğer tüm pencereleri küçült
+  tw 最小化其他所有視窗
+  ko 다른 모든 창 최소화
+  uk Згорнути решту вікон
+  ar تصغير جميع النوافذ الأخرى
+  pl Zminimalizuj wszystkie inne okna
+
+Turn HDR on or off
+  ru Включить или выключить HDR
+  ja HDR のオン/オフ
+  pt Ativar ou desativar o HDR
+  zh 打开或关闭 HDR
+  cs Zapnout nebo vypnout HDR
+  es Activar o desactivar HDR
+  de HDR ein- oder ausschalten
+  fr Activer ou désactiver le HDR
+  tr HDR'yi aç veya kapat
+  tw 開啟或關閉 HDR
+  ko HDR 켜기 또는 끄기
+  uk Увімкнути або вимкнути HDR
+  ar تشغيل HDR أو إيقافه
+  pl Włącz lub wyłącz HDR
+
+Switch to desktop 1
+  ru Рабочий стол 1
+  ja デスクトップ 1 に切り替え
+  pt Ir para área de trabalho 1
+  zh 切换到桌面 1
+  cs Přejít na plochu 1
+  es Cambiar al escritorio 1
+  de Zu Desktop 1 wechseln
+  fr Aller au bureau 1
+  tr Masaüstü 1'e geç
+  tw 切換至桌面 1
+  ko 데스크톱 1로 전환
+  uk Робочий стіл 1
+  ar التبديل إلى سطح المكتب 1
+  pl Przełącz na pulpit 1
+
+Switch to desktop 2
+  ru Рабочий стол 2
+  ja デスクトップ 2 に切り替え
+  pt Ir para área de trabalho 2
+  zh 切换到桌面 2
+  cs Přejít na plochu 2
+  es Cambiar al escritorio 2
+  de Zu Desktop 2 wechseln
+  fr Aller au bureau 2
+  tr Masaüstü 2'ye geç
+  tw 切換至桌面 2
+  ko 데스크톱 2로 전환
+  uk Робочий стіл 2
+  ar التبديل إلى سطح المكتب 2
+  pl Przełącz na pulpit 2
+
+Switch to desktop 3
+  ru Рабочий стол 3
+  ja デスクトップ 3 に切り替え
+  pt Ir para área de trabalho 3
+  zh 切换到桌面 3
+  cs Přejít na plochu 3
+  es Cambiar al escritorio 3
+  de Zu Desktop 3 wechseln
+  fr Aller au bureau 3
+  tr Masaüstü 3'e geç
+  tw 切換至桌面 3
+  ko 데스크톱 3으로 전환
+  uk Робочий стіл 3
+  ar التبديل إلى سطح المكتب 3
+  pl Przełącz na pulpit 3
+
+Previous desktop
+  ru Предыдущий рабочий стол
+  ja 前のデスクトップ
+  pt Área de trabalho anterior
+  zh 上一个桌面
+  cs Předchozí plocha
+  es Escritorio anterior
+  de Vorheriger Desktop
+  fr Bureau précédent
+  tr Önceki masaüstü
+  tw 上一個桌面
+  ko 이전 데스크톱
+  uk Попередній робочий стіл
+  ar سطح المكتب السابق
+  pl Poprzedni pulpit
+
+Tiler: on or off
+  ru Тайлер: включить или выключить
+  ja タイラー：オン / オフ
+  pt Mosaico: ligar ou desligar
+  zh 自动平铺：开 / 关
+  cs Dlaždice: zapnout nebo vypnout
+  es Mosaico: activar o desactivar
+  de Kacheln: ein oder aus
+  fr Mosaïque : activer ou désactiver
+  tr Döşeme: aç veya kapat
+  tw 自動並排：開 / 關
+  ko 타일러: 켜기 또는 끄기
+  uk Тайлер: увімкнути або вимкнути
+  ar التبليط: تشغيل أو إيقاف
+  pl Kafelki: włącz lub wyłącz
+
+Tiler: next layout
+  ru Тайлер: сменить раскладку
+  ja タイラー：レイアウト切替
+  pt Mosaico: trocar layout
+  zh 自动平铺：切换布局
+  cs Dlaždice: další rozložení
+  es Mosaico: cambiar diseño
+  de Kacheln: nächste Anordnung
+  fr Mosaïque : disposition suivante
+  tr Döşeme: sonraki düzen
+  tw 自動並排：切換版面
+  ko 타일러: 다음 레이아웃
+  uk Тайлер: інше розташування
+  ar التبليط: التخطيط التالي
+  pl Kafelki: następny układ
+
+Tiler: float the window
+  ru Тайлер: плавающее окно
+  ja タイラー：ウィンドウを浮かせる
+  pt Mosaico: janela flutuante
+  zh 自动平铺：窗口浮动
+  cs Dlaždice: plovoucí okno
+  es Mosaico: ventana flotante
+  de Kacheln: Fenster schwebend
+  fr Mosaïque : fenêtre flottante
+  tr Döşeme: pencereyi yüzdür
+  tw 自動並排：視窗浮動
+  ko 타일러: 창 띄우기
+  uk Тайлер: плаваюче вікно
+  ar التبليط: تعويم النافذة
+  pl Kafelki: okno pływające
+
+Tiler: focus left
+  ru Тайлер: фокус влево
+  ja タイラー：左へ移る
+  pt Mosaico: foco à esquerda
+  zh 自动平铺：焦点左移
+  cs Dlaždice: přejít vlevo
+  es Mosaico: foco a la izquierda
+  de Kacheln: Fokus nach links
+  fr Mosaïque : focus à gauche
+  tr Döşeme: odak sola
+  tw 自動並排：焦點左移
+  ko 타일러: 왼쪽으로 포커스
+  uk Тайлер: фокус ліворуч
+  ar التبليط: التركيز لليسار
+  pl Kafelki: fokus w lewo
+
+Tiler: focus right
+  ru Тайлер: фокус вправо
+  ja タイラー：右へ移る
+  pt Mosaico: foco à direita
+  zh 自动平铺：焦点右移
+  cs Dlaždice: přejít vpravo
+  es Mosaico: foco a la derecha
+  de Kacheln: Fokus nach rechts
+  fr Mosaïque : focus à droite
+  tr Döşeme: odak sağa
+  tw 自動並排：焦點右移
+  ko 타일러: 오른쪽으로 포커스
+  uk Тайлер: фокус праворуч
+  ar التبليط: التركيز لليمين
+  pl Kafelki: fokus w prawo
+
+Tiler: focus up
+  ru Тайлер: фокус вверх
+  ja タイラー：上へ移る
+  pt Mosaico: foco acima
+  zh 自动平铺：焦点上移
+  cs Dlaždice: přejít nahoru
+  es Mosaico: foco arriba
+  de Kacheln: Fokus nach oben
+  fr Mosaïque : focus en haut
+  tr Döşeme: odak yukarı
+  tw 自動並排：焦點上移
+  ko 타일러: 위로 포커스
+  uk Тайлер: фокус вгору
+  ar التبليط: التركيز لأعلى
+  pl Kafelki: fokus w górę
+
+Tiler: focus down
+  ru Тайлер: фокус вниз
+  ja タイラー：下へ移る
+  pt Mosaico: foco abaixo
+  zh 自动平铺：焦点下移
+  cs Dlaždice: přejít dolů
+  es Mosaico: foco abajo
+  de Kacheln: Fokus nach unten
+  fr Mosaïque : focus en bas
+  tr Döşeme: odak aşağı
+  tw 自動並排：焦點下移
+  ko 타일러: 아래로 포커스
+  uk Тайлер: фокус вниз
+  ar التبليط: التركيز لأسفل
+  pl Kafelki: fokus w dół
+
+Tiler: move window left
+  ru Тайлер: окно влево
+  ja タイラー：ウィンドウを左へ
+  pt Mosaico: mover para a esquerda
+  zh 自动平铺：窗口左移
+  cs Dlaždice: okno vlevo
+  es Mosaico: mover a la izquierda
+  de Kacheln: Fenster nach links
+  fr Mosaïque : déplacer à gauche
+  tr Döşeme: pencereyi sola taşı
+  tw 自動並排：視窗左移
+  ko 타일러: 창을 왼쪽으로 이동
+  uk Тайлер: вікно ліворуч
+  ar التبليط: نقل النافذة لليسار
+  pl Kafelki: przenieś okno w lewo
+
+Tiler: move window right
+  ru Тайлер: окно вправо
+  ja タイラー：ウィンドウを右へ
+  pt Mosaico: mover para a direita
+  zh 自动平铺：窗口右移
+  cs Dlaždice: okno vpravo
+  es Mosaico: mover a la derecha
+  de Kacheln: Fenster nach rechts
+  fr Mosaïque : déplacer à droite
+  tr Döşeme: pencereyi sağa taşı
+  tw 自動並排：視窗右移
+  ko 타일러: 창을 오른쪽으로 이동
+  uk Тайлер: вікно праворуч
+  ar التبليط: نقل النافذة لليمين
+  pl Kafelki: przenieś okno w prawo
+
+Tiler: move window up
+  ru Тайлер: окно вверх
+  ja タイラー：ウィンドウを上へ
+  pt Mosaico: mover para cima
+  zh 自动平铺：窗口上移
+  cs Dlaždice: okno nahoru
+  es Mosaico: mover arriba
+  de Kacheln: Fenster nach oben
+  fr Mosaïque : déplacer en haut
+  tr Döşeme: pencereyi yukarı taşı
+  tw 自動並排：視窗上移
+  ko 타일러: 창을 위로 이동
+  uk Тайлер: вікно вгору
+  ar التبليط: نقل النافذة لأعلى
+  pl Kafelki: przenieś okno w górę
+
+Tiler: move window down
+  ru Тайлер: окно вниз
+  ja タイラー：ウィンドウを下へ
+  pt Mosaico: mover para baixo
+  zh 自动平铺：窗口下移
+  cs Dlaždice: okno dolů
+  es Mosaico: mover abajo
+  de Kacheln: Fenster nach unten
+  fr Mosaïque : déplacer en bas
+  tr Döşeme: pencereyi aşağı taşı
+  tw 自動並排：視窗下移
+  ko 타일러: 창을 아래로 이동
+  uk Тайлер: вікно вниз
+  ar التبليط: نقل النافذة لأسفل
+  pl Kafelki: przenieś okno w dół
+
+Tiler: wider gaps
+  ru Тайлер: отступы больше
+  ja タイラー：間隔を広げる
+  pt Mosaico: aumentar espaços
+  zh 自动平铺：增大间距
+  cs Dlaždice: větší mezery
+  es Mosaico: más separación
+  de Kacheln: größere Abstände
+  fr Mosaïque : augmenter les marges
+  tr Döşeme: boşlukları artır
+  tw 自動並排：加大間距
+  ko 타일러: 간격 넓히기
+  uk Тайлер: більші відступи
+  ar التبليط: مسافات أوسع
+  pl Kafelki: większe odstępy
+
+Tiler: narrower gaps
+  ru Тайлер: отступы меньше
+  ja タイラー：間隔を狭める
+  pt Mosaico: reduzir espaços
+  zh 自动平铺：减小间距
+  cs Dlaždice: menší mezery
+  es Mosaico: menos separación
+  de Kacheln: kleinere Abstände
+  fr Mosaïque : réduire les marges
+  tr Döşeme: boşlukları azalt
+  tw 自動並排：縮小間距
+  ko 타일러: 간격 좁히기
+  uk Тайлер: менші відступи
+  ar التبليط: مسافات أضيق
+  pl Kafelki: mniejsze odstępy
+
+Tiler: make it the main window
+  ru Тайлер: сделать главным
+  ja タイラー：メインにする
+  pt Mosaico: tornar principal
+  zh 自动平铺：设为主窗口
+  cs Dlaždice: nastavit jako hlavní okno
+  es Mosaico: hacer principal
+  de Kacheln: zum Hauptfenster machen
+  fr Mosaïque : définir comme principale
+  tr Döşeme: ana pencere yap
+  tw 自動並排：設為主視窗
+  ko 타일러: 기본 창으로 지정
+  uk Тайлер: зробити головним
+  ar التبليط: جعلها النافذة الرئيسية
+  pl Kafelki: ustaw jako okno główne
+
+Tiler: larger main window
+  ru Тайлер: главное окно шире
+  ja タイラー：メインを広げる
+  pt Mosaico: aumentar a principal
+  zh 自动平铺：扩大主窗口
+  cs Dlaždice: větší hlavní okno
+  es Mosaico: agrandar la principal
+  de Kacheln: Hauptfenster größer
+  fr Mosaïque : agrandir la principale
+  tr Döşeme: ana pencereyi büyüt
+  tw 自動並排：放大主視窗
+  ko 타일러: 기본 창 크게
+  uk Тайлер: ширше головне вікно
+  ar التبليط: تكبير النافذة الرئيسية
+  pl Kafelki: większe okno główne
+
+Tiler: smaller main window
+  ru Тайлер: главное окно уже
+  ja タイラー：メインを狭める
+  pt Mosaico: reduzir a principal
+  zh 自动平铺：缩小主窗口
+  cs Dlaždice: menší hlavní okno
+  es Mosaico: reducir la principal
+  de Kacheln: Hauptfenster kleiner
+  fr Mosaïque : réduire la principale
+  tr Döşeme: ana pencereyi küçült
+  tw 自動並排：縮小主視窗
+  ko 타일러: 기본 창 작게
+  uk Тайлер: вужче головне вікно
+  ar التبليط: تصغير النافذة الرئيسية
+  pl Kafelki: mniejsze okno główne
+
+New tab
+  ru Новая вкладка
+  ja 新しいタブ
+  pt Nova aba
+  zh 新建标签页
+  cs Nová karta
+  es Nueva pestaña
+  de Neuer Tab
+  fr Nouvel onglet
+  tr Yeni sekme
+  tw 新增分頁
+  ko 새 탭
+  uk Нова вкладка
+  ar علامة تبويب جديدة
+  pl Nowa karta
+
+Close tab
+  ru Закрыть вкладку
+  ja タブを閉じる
+  pt Fechar aba
+  zh 关闭标签页
+  cs Zavřít kartu
+  es Cerrar pestaña
+  de Tab schließen
+  fr Fermer l’onglet
+  tr Sekmeyi kapat
+  tw 關閉分頁
+  ko 탭 닫기
+  uk Закрити вкладку
+  ar إغلاق علامة التبويب
+  pl Zamknij kartę
+
+Reopen closed tab
+  ru Открыть закрытую вкладку
+  ja 閉じたタブを開く
+  pt Reabrir aba fechada
+  zh 重新打开关闭的标签页
+  cs Znovu otevřít zavřenou kartu
+  es Reabrir pestaña cerrada
+  de Geschlossenen Tab wieder öffnen
+  fr Rouvrir l’onglet fermé
+  tr Kapatılan sekmeyi yeniden aç
+  tw 重新開啟關閉的分頁
+  ko 닫은 탭 다시 열기
+  uk Відкрити закриту вкладку
+  ar إعادة فتح علامة التبويب المغلقة
+  pl Otwórz ponownie zamkniętą kartę
+
+Next tab
+  ru Следующая вкладка
+  ja 次のタブ
+  pt Próxima aba
+  zh 下一个标签页
+  cs Další karta
+  es Pestaña siguiente
+  de Nächster Tab
+  fr Onglet suivant
+  tr Sonraki sekme
+  tw 下一個分頁
+  ko 다음 탭
+  uk Наступна вкладка
+  ar علامة التبويب التالية
+  pl Następna karta
+
+New folder
+  ru Новая папка
+  ja 新しいフォルダー
+  pt Nova pasta
+  zh 新建文件夹
+  cs Nová složka
+  es Nueva carpeta
+  de Neuer Ordner
+  fr Nouveau dossier
+  tr Yeni klasör
+  tw 新增資料夾
+  ko 새 폴더
+  uk Нова тека
+  ar مجلد جديد
+  pl Nowy folder
+
+Search
+  ru Поиск в папке
+  ja 検索
+  pt Pesquisar
+  zh 搜索
+  cs Hledat
+  es Buscar
+  de Suchen
+  fr Rechercher
+  tr Ara
+  tw 搜尋
+  ko 검색
+  uk Пошук у теці
+  ar البحث
+  pl Szukaj
+
+Address bar
+  ru Адресная строка
+  ja アドレスバー
+  pt Barra de endereços
+  zh 地址栏
+  cs Panel Adresa
+  es Barra de direcciones
+  de Adressleiste
+  fr Barre d’adresse
+  tr Adres çubuğu
+  tw 位址列
+  ko 주소 표시줄
+  uk Адресний рядок
+  ar شريط العناوين
+  pl Pasek adresu
+
+Hidden files
+  ru Скрытые файлы
+  ja 隠しファイル
+  pt Arquivos ocultos
+  zh 显示/隐藏隐藏文件
+  cs Skryté soubory
+  es Archivos ocultos
+  de Ausgeblendete Dateien
+  fr Fichiers masqués
+  tr Gizli dosyalar
+  tw 顯示/隱藏隱藏檔案
+  ko 숨긴 파일
+  uk Приховані файли
+  ar الملفات المخفية
+  pl Ukryte pliki
+
+List / thumbnails
+  ru Список / эскизы
+  ja 一覧 / サムネイル
+  pt Lista / miniaturas
+  zh 列表/缩略图视图
+  cs Seznam / miniatury
+  es Lista / miniaturas
+  de Liste / Miniaturansichten
+  fr Liste / miniatures
+  tr Liste / küçük resimler
+  tw 清單 / 縮圖
+  ko 목록 / 미리 보기
+  uk Список / ескізи
+  ar قائمة / صور مصغرة
+  pl Lista / miniatury
+
+Rename
+  ru Переименовать
+  ja 名前の変更
+  pt Renomear
+  zh 重命名
+  cs Přejmenovat
+  es Renombrar
+  de Umbenennen
+  fr Renommer
+  tr Yeniden adlandır
+  tw 重新命名
+  ko 이름 바꾸기
+  uk Перейменувати
+  ar إعادة تسمية
+  pl Zmień nazwę
+
+Delete
+  ru Удалить
+  ja 削除
+  pt Excluir
+  zh 删除
+  cs Odstranit
+  es Eliminar
+  de Löschen
+  fr Supprimer
+  tr Sil
+  tw 刪除
+  ko 삭제
+  uk Видалити
+  ar حذف
+  pl Usuń
+
+Undo
+  ru Отменить действие
+  ja 元に戻す
+  pt Desfazer
+  zh 撤销
+  cs Zpět
+  es Deshacer
+  de Rückgängig
+  fr Annuler
+  tr Geri al
+  tw 復原
+  ko 실행 취소
+  uk Скасувати дію
+  ar تراجع
+  pl Cofnij
+
+Redo
+  ru Повторить действие
+  ja やり直す
+  pt Refazer
+  zh 重做
+  cs Znovu
+  es Rehacer
+  de Wiederholen
+  fr Rétablir
+  tr Yinele
+  tw 重做
+  ko 다시 실행
+  uk Повторити дію
+  ar إعادة
+  pl Ponów
+
+Paste shortcut
+  ru Вставить ярлык
+  ja ショートカットの貼り付け
+  pt Colar atalho
+  zh 粘贴快捷方式
+  cs Vložit zástupce
+  es Pegar acceso directo
+  de Verknüpfung einfügen
+  fr Coller le raccourci
+  tr Kısayol yapıştır
+  tw 貼上捷徑
+  ko 바로 가기 붙여넣기
+  uk Вставити ярлик
+  ar لصق الاختصار
+  pl Wklej skrót
+
+Refresh
+  ru Обновить
+  ja 更新
+  pt Atualizar
+  zh 刷新
+  cs Aktualizovat
+  es Actualizar
+  de Aktualisieren
+  fr Actualiser
+  tr Yenile
+  tw 重新整理
+  ko 새로 고침
+  uk Оновити
+  ar التحديث
+  pl Odśwież
+
+Quick look
+  ru Быстрый просмотр
+  ja クイックルック
+  pt Visualização rápida
+  zh 快速预览
+  cs Rychlý náhled
+  es Vista rápida
+  de Schnellansicht
+  fr Aperçu rapide
+  tr Hızlı bakış
+  tw 快速預覽
+  ko 빠른 보기
+  uk Швидкий перегляд
+  ar معاينة سريعة
+  pl Szybki podgląd
+
+Up one folder
+  ru На уровень вверх
+  ja 上のフォルダーへ
+  pt Subir uma pasta
+  zh 返回上级文件夹
+  cs O složku výš
+  es Subir una carpeta
+  de Übergeordneter Ordner
+  fr Dossier parent
+  tr Üst klasör
+  tw 移至上一層資料夾
+  ko 상위 폴더로
+  uk На рівень угору
+  ar الصعود مجلدًا واحدًا
+  pl Folder wyżej
+
+Back
+  ru Назад
+  ja 戻る
+  pt Voltar
+  zh 后退
+  cs Předchozí
+  es Atrás
+  de Zurück
+  fr Précédent
+  tr Geri
+  tw 上一頁
+  ko 뒤로
+  uk Назад
+  ar رجوع
+  pl Wstecz
+
+Forward
+  ru Вперёд
+  ja 進む
+  pt Avançar
+  zh 前进
+  cs Další
+  es Adelante
+  de Vorwärts
+  fr Suivant
+  tr İleri
+  tw 下一頁
+  ko 앞으로
+  uk Уперед
+  ar إلى الأمام
+  pl Dalej
+
+Properties
+  ru Свойства
+  ja プロパティ
+  pt Propriedades
+  zh 属性
+  cs Vlastnosti
+  es Propiedades
+  de Eigenschaften
+  fr Propriétés
+  tr Özellikler
+  tw 內容
+  ko 속성
+  uk Властивості
+  ar خصائص
+  pl Właściwości
+
+Fullscreen
+  ru Во весь экран
+  ja 全画面表示
+  pt Tela cheia
+  zh 全屏
+  cs Celá obrazovka
+  es Pantalla completa
+  de Vollbild
+  fr Plein écran
+  tr Tam ekran
+  tw 全螢幕
+  ko 전체 화면
+  uk На весь екран
+  ar ملء الشاشة
+  pl Pełny ekran
+
+Show the task manager
+  ru Показать диспетчер задач
+  ja タスクマネージャーを表示
+  pt Mostrar gerenciador de tarefas
+  zh 唤起任务管理器
+  cs Zobrazit správce úloh
+  es Mostrar el administrador de tareas
+  de Task-Manager anzeigen
+  fr Afficher le gestionnaire des tâches
+  tr Görev yöneticisini göster
+  tw 顯示工作管理員
+  ko 작업 관리자 표시
+  uk Показати диспетчер завдань
+  ar إظهار إدارة المهام
+  pl Pokaż menedżera zadań
+
+Search processes
+  ru Поиск процесса
+  ja プロセス検索
+  pt Pesquisar processo
+  zh 搜索进程
+  cs Hledat proces
+  es Buscar proceso
+  de Suchen
+  fr Rechercher
+  tr Ara
+  tw 搜尋處理程序
+  ko 프로세스 검색
+  uk Пошук процесу
+  ar البحث
+  pl Szukaj
+
+End task
+  ru Снять задачу
+  ja タスクの終了
+  pt Finalizar tarefa
+  zh 结束任务
+  cs Ukončit úlohu
+  es Finalizar tarea
+  de Task beenden
+  fr Fin de tâche
+  tr Görevi sonlandır
+  tw 結束工作
+  ko 작업 끝내기
+  uk Зняти завдання
+  ar إنهاء المهمة
+  pl Zakończ zadanie
+
+Next picture
+  ru Следующее фото
+  ja 次の画像
+  pt Próxima foto
+  zh 下一张
+  cs Další obrázek
+  es Imagen siguiente
+  de Nächstes Bild
+  fr Image suivante
+  tr Sonraki resim
+  tw 下一張相片
+  ko 다음 사진
+  uk Наступне фото
+  ar الصورة التالية
+  pl Następne zdjęcie
+
+Previous picture
+  ru Предыдущее фото
+  ja 前の画像
+  pt Foto anterior
+  zh 上一张
+  cs Předchozí obrázek
+  es Imagen anterior
+  de Vorheriges Bild
+  fr Image précédente
+  tr Önceki resim
+  tw 上一張相片
+  ko 이전 사진
+  uk Попереднє фото
+  ar الصورة السابقة
+  pl Poprzednie zdjęcie
+
+First picture
+  ru Первое фото
+  ja 最初の画像
+  pt Primeira foto
+  zh 第一张
+  cs První obrázek
+  es Primera imagen
+  de Erstes Bild
+  fr Première image
+  tr İlk resim
+  tw 第一張相片
+  ko 첫 번째 사진
+  uk Перше фото
+  ar الصورة الأولى
+  pl Pierwsze zdjęcie
+
+Last picture
+  ru Последнее фото
+  ja 最後の画像
+  pt Última foto
+  zh 最后一张
+  cs Poslední obrázek
+  es Última imagen
+  de Letztes Bild
+  fr Dernière image
+  tr Son resim
+  tw 最後一張相片
+  ko 마지막 사진
+  uk Останнє фото
+  ar الصورة الأخيرة
+  pl Ostatnie zdjęcie
+
+Actual size
+  ru Реальный размер
+  ja 実際のサイズ
+  pt Tamanho real
+  zh 实际大小
+  cs Skutečná velikost
+  es Tamaño real
+  de Tatsächliche Größe
+  fr Taille réelle
+  tr Gerçek boyut
+  tw 實際大小
+  ko 실제 크기
+  uk Реальний розмір
+  ar الحجم الفعلي
+  pl Rzeczywisty rozmiar
+
+Fit to window
+  ru По размеру окна
+  ja ウィンドウに合わせる
+  pt Ajustar à janela
+  zh 适应窗口
+  cs Přizpůsobit oknu
+  es Ajustar a la ventana
+  de An Fenster anpassen
+  fr Ajuster à la fenêtre
+  tr Pencereye sığdır
+  tw 符合視窗大小
+  ko 창에 맞춤
+  uk За розміром вікна
+  ar ملاءمة النافذة
+  pl Dopasuj do okna
+
+Rotate clockwise
+  ru Повернуть по часовой
+  ja 右に回転
+  pt Girar no sentido horário
+  zh 顺时针旋转
+  cs Otočit doprava
+  es Girar a la derecha
+  de Nach rechts drehen
+  fr Pivoter vers la droite
+  tr Sağa döndür
+  tw 順時針旋轉
+  ko 시계 방향으로 회전
+  uk Повернути за годинниковою
+  ar التدوير باتجاه عقارب الساعة
+  pl Obróć w prawo
+
+Rotate counter-clockwise
+  ru Повернуть против часовой
+  ja 左に回転
+  pt Girar no sentido anti-horário
+  zh 逆时针旋转
+  cs Otočit doleva
+  es Girar a la izquierda
+  de Nach links drehen
+  fr Pivoter vers la gauche
+  tr Sola döndür
+  tw 逆時針旋轉
+  ko 시계 반대 방향으로 회전
+  uk Повернути проти годинникової
+  ar التدوير عكس اتجاه عقارب الساعة
+  pl Obróć w lewo
+
+Print
+  ru Печать
+  ja 印刷
+  pt Imprimir
+  zh 打印
+  cs Tisk
+  es Imprimir
+  de Drucken
+  fr Imprimer
+  tr Yazdır
+  tw 列印
+  ko 인쇄
+  uk Друк
+  ar طباعة
+  pl Drukuj
+
+Delete the picture
+  ru Удалить фото
+  ja 画像を削除
+  pt Excluir foto
+  zh 删除图片
+  cs Odstranit obrázek
+  es Eliminar la imagen
+  de Bild löschen
+  fr Supprimer l’image
+  tr Resmi sil
+  tw 刪除相片
+  ko 사진 삭제
+  uk Видалити фото
+  ar حذف الصورة
+  pl Usuń zdjęcie
+
+Up one level
+  ru На уровень вверх
+  ja 上の階層へ
+  pt Subir um nível
+  zh 返回上级
+  cs O úroveň výš
+  es Subir un nivel
+  de Eine Ebene höher
+  fr Niveau supérieur
+  tr Bir düzey yukarı
+  tw 移至上一層
+  ko 한 수준 위로
+  uk На рівень угору
+  ar الصعود مستوى واحدًا
+  pl Poziom wyżej
+
+Rescan
+  ru Сканировать заново
+  ja 再スキャン
+  pt Examinar novamente
+  zh 重新扫描
+  cs Prohledat znovu
+  es Volver a analizar
+  de Erneut scannen
+  fr Analyser à nouveau
+  tr Yeniden tara
+  tw 重新掃描
+  ko 다시 검사
+  uk Сканувати заново
+  ar إعادة الفحص
+  pl Skanuj ponownie
+
+Next drive
+  ru Следующий диск
+  ja 次のドライブ
+  pt Próxima unidade
+  zh 下一个驱动器
+  cs Další jednotka
+  es Unidad siguiente
+  de Nächstes Laufwerk
+  fr Lecteur suivant
+  tr Sonraki sürücü
+  tw 下一個磁碟機
+  ko 다음 드라이브
+  uk Наступний диск
+  ar محرك الأقراص التالي
+  pl Następny dysk
+
+Search (rust-search)
+  ru Поиск (rust-search)
+  ja 検索 (rust-search)
+  pt Pesquisa (rust-search)
+  zh 文件搜索 (rust-search)
+  cs Hledání (rust-search)
+  es Búsqueda (rust-search)
+  de Suche (rust-search)
+  fr Recherche (rust-search)
+  tr Arama (rust-search)
+  tw 檔案搜尋 (rust-search)
+  ko 검색 (rust-search)
+  uk Пошук (rust-search)
+  ar البحث (rust-search)
+  pl Wyszukiwanie (rust-search)
+
+Bar and desktop (topbar)
+  ru Панель и рабочий стол (topbar)
+  ja バーとデスクトップ (topbar)
+  pt Barra e área de trabalho (topbar)
+  zh 任务栏与桌面 (topbar)
+  cs Panel a plocha (topbar)
+  es Barra y escritorio (topbar)
+  de Leiste und Desktop (topbar)
+  fr Barre et bureau (topbar)
+  tr Çubuk ve masaüstü (topbar)
+  tw 工作列與桌面 (topbar)
+  ko 표시줄과 바탕 화면 (topbar)
+  uk Панель і робочий стіл (topbar)
+  ar الشريط وسطح المكتب (topbar)
+  pl Pasek i pulpit (topbar)
+
+File manager (rust-explorer)
+  ru Файловый менеджер (rust-explorer)
+  ja ファイルマネージャー (rust-explorer)
+  pt Gerenciador de arquivos (rust-explorer)
+  zh 文件管理器 (rust-explorer)
+  cs Správce souborů (rust-explorer)
+  es Administrador de archivos (rust-explorer)
+  de Dateimanager (rust-explorer)
+  fr Gestionnaire de fichiers (rust-explorer)
+  tr Dosya yöneticisi (rust-explorer)
+  tw 檔案管理員 (rust-explorer)
+  ko 파일 관리자 (rust-explorer)
+  uk Файловий менеджер (rust-explorer)
+  ar مدير الملفات (rust-explorer)
+  pl Menedżer plików (rust-explorer)
+
+Task manager (rtaskmgr)
+  ru Диспетчер задач (rtaskmgr)
+  ja タスクマネージャー (rtaskmgr)
+  pt Gerenciador de tarefas (rtaskmgr)
+  zh 任务管理器 (rtaskmgr)
+  cs Správce úloh (rtaskmgr)
+  es Administrador de tareas (rtaskmgr)
+  de Task-Manager (rtaskmgr)
+  fr Gestionnaire des tâches (rtaskmgr)
+  tr Görev yöneticisi (rtaskmgr)
+  tw 工作管理員 (rtaskmgr)
+  ko 작업 관리자 (rtaskmgr)
+  uk Диспетчер завдань (rtaskmgr)
+  ar إدارة المهام (rtaskmgr)
+  pl Menedżer zadań (rtaskmgr)
+
+Photo viewer (photoview)
+  ru Просмотр фото (photoview)
+  ja フォトビューアー (photoview)
+  pt Visualizador de fotos (photoview)
+  zh 图片查看器 (photoview)
+  cs Prohlížeč fotek (photoview)
+  es Visor de fotos (photoview)
+  de Fotoanzeige (photoview)
+  fr Visionneuse de photos (photoview)
+  tr Fotoğraf görüntüleyici (photoview)
+  tw 相片檢視器 (photoview)
+  ko 사진 뷰어 (photoview)
+  uk Перегляд фото (photoview)
+  ar عارض الصور (photoview)
+  pl Przeglądarka zdjęć (photoview)
+
+Disk analysis (wiztree)
+  ru Анализ диска (wiztree)
+  ja ディスク分析 (wiztree)
+  pt Análise de disco (wiztree)
+  zh 磁盘分析 (wiztree)
+  cs Analýza disku (wiztree)
+  es Análisis de disco (wiztree)
+  de Datenträgeranalyse (wiztree)
+  fr Analyse du disque (wiztree)
+  tr Disk analizi (wiztree)
+  tw 磁碟分析 (wiztree)
+  ko 디스크 분석 (wiztree)
+  uk Аналіз диска (wiztree)
+  ar تحليل القرص (wiztree)
+  pl Analiza dysku (wiztree)
+
+WinRust Shortcuts
+  ru Горячие клавиши WinRust
+  ja WinRust ショートカット
+  pt Atalhos da WinRust
+  zh WinRust 快捷键设置
+  cs Klávesové zkratky WinRust
+  es Atajos de WinRust
+  de WinRust-Tastenkürzel
+  fr Raccourcis WinRust
+  tr WinRust Kısayolları
+  tw WinRust 快速鍵
+  ko WinRust 바로 가기 키
+  uk Гарячі клавіші WinRust
+  ar اختصارات WinRust
+  pl Skróty WinRust
+
+Search shortcuts…
+  ru Поиск клавиш…
+  ja ショートカットを検索…
+  pt Pesquisar atalhos…
+  zh 搜索快捷键…
+  cs Hledat zkratky…
+  es Buscar atajos…
+  de Tastenkürzel suchen…
+  fr Rechercher un raccourci…
+  tr Kısayol ara…
+  tw 搜尋快速鍵…
+  ko 바로 가기 키 검색…
+  uk Пошук клавіш…
+  ar البحث في الاختصارات…
+  pl Szukaj skrótów…
+
+All installed
+  ru Все установленные
+  ja インストール済みすべて
+  pt Todos instalados
+  zh 全部已安装
+  cs Všechny nainstalované
+  es Todos los instalados
+  de Alle installierten
+  fr Tous les programmes
+  tr Tüm yüklü olanlar
+  tw 全部已安裝
+  ko 설치된 항목 모두
+  uk Усі встановлені
+  ar الكل مثبّت
+  pl Wszystkie zainstalowane
+
+off
+  ru нет
+  ja 未導入
+  pt off
+  zh 未装
+  cs chybí
+  es sin instalar
+  de fehlt
+  fr absent
+  tr yok
+  tw 未安裝
+  ko 없음
+  uk вимкнено
+  ar إيقاف
+  pl brak
+
+Show uninstalled
+  ru Показать неустановленные
+  ja 未インストールを表示
+  pt Mostrar não instalados
+  zh 显示未安装工具
+  cs Zobrazit nenainstalované
+  es Mostrar no instalados
+  de Nicht installierte anzeigen
+  fr Afficher les non installés
+  tr Yüklü olmayanları göster
+  tw 顯示未安裝
+  ko 설치되지 않은 항목 표시
+  uk Показати невстановлені
+  ar إظهار غير المثبّتة
+  pl Pokaż niezainstalowane
+
+Keyboard shortcuts
+  ru Горячие клавиши
+  ja キーボードショートカット
+  pt Atalhos de teclado
+  zh 快捷键设置
+  cs Klávesové zkratky
+  es Atajos de teclado
+  de Tastenkürzel
+  fr Raccourcis clavier
+  tr Klavye kısayolları
+  tw 鍵盤快速鍵
+  ko 바로 가기 키
+  uk Сполучення клавіш
+  ar اختصارات لوحة المفاتيح
+  pl Skróty klawiszowe
+
+{0} shortcuts · click a row to bind a key
+  ru {0} действий · кликните строку, чтобы задать клавишу
+  ja {0} 件のショートカット · 行をクリックして設定
+  pt {0} atalhos · clique em uma linha para definir
+  zh {0} 项快捷键 · 点击行即可录制按键
+  cs Zkratek: {0} · kliknutím na řádek přiřadíte klávesu
+  es {0} atajos · haz clic en una fila para asignar una tecla
+  de {0} Tastenkürzel · zum Belegen auf eine Zeile klicken
+  fr {0} raccourcis · cliquez sur une ligne pour choisir une touche
+  tr {0} kısayol · tuş atamak için bir satıra tıklayın
+  tw {0} 個快速鍵 · 按一下項目即可錄製按鍵
+  ko 바로 가기 키 {0}개 · 행을 클릭해 키를 지정하세요
+  uk {0} дій · натисніть рядок, щоб призначити клавішу
+  ar {0} اختصارًا · انقر صفًا لتعيين مفتاح
+  pl Skróty: {0} · kliknij wiersz, aby przypisać klawisz
+
+Click again
+  ru Нажмите ещё раз
+  ja もう一度クリック
+  pt Clique novamente
+  zh 再次点击确认
+  cs Klikněte znovu
+  es Haz clic de nuevo
+  de Erneut klicken
+  fr Cliquez à nouveau
+  tr Tekrar tıkla
+  tw 再按一下確認
+  ko 다시 클릭
+  uk Натисніть ще раз
+  ar انقر مرة أخرى
+  pl Kliknij ponownie
+
+Reset defaults
+  ru Сбросить всё
+  ja 既定に戻す
+  pt Restaurar padrão
+  zh 恢复默认
+  cs Obnovit výchozí
+  es Restablecer
+  de Zurücksetzen
+  fr Réinitialiser
+  tr Varsayılana dön
+  tw 重設為預設值
+  ko 기본값으로 재설정
+  uk Скинути все
+  ar إعادة تعيين الافتراضيات
+  pl Przywróć domyślne
+
+Nothing matches. Install tools or clear the search.
+  ru Ничего не найдено. Установите инструменты или очистите поиск.
+  ja 一致する項目がありません。ツールを導入するか検索をクリアしてください。
+  pt Nada encontrado. Instale ferramentas ou limpe a pesquisa.
+  zh 没有匹配项。请先安装工具或清空搜索词。
+  cs Nic nenalezeno. Nainstalujte nástroje nebo vymažte hledání.
+  es No hay coincidencias. Instala herramientas o borra la búsqueda.
+  de Keine Treffer. Installieren Sie Programme oder leeren Sie die Suche.
+  fr Aucun résultat. Installez des programmes ou effacez la recherche.
+  tr Sonuç yok. Programları yükle veya aramayı temizle.
+  tw 找不到相符項目。請安裝工具或清除搜尋條件。
+  ko 일치하는 항목이 없습니다. 도구를 설치하거나 검색어를 지우세요.
+  uk Нічого не знайдено. Встановіть інструменти або очистьте пошук.
+  ar لا توجد نتائج مطابقة. ثبّت الأدوات أو امسح البحث.
+  pl Brak wyników. Zainstaluj narzędzia lub wyczyść wyszukiwanie.
+
+Global
+  ru Глобальная
+  ja グローバル
+  pt Global
+  zh 全局
+  cs Všude
+  es Global
+  de Überall
+  fr Partout
+  tr Her yerde
+  tw 全域
+  ko 전역
+  uk Глобальна
+  ar عام
+  pl Globalny
+
+In window
+  ru В окне
+  ja ウィンドウ内
+  pt Na janela
+  zh 窗口内
+  cs V okně
+  es En la ventana
+  de Im Fenster
+  fr Dans la fenêtre
+  tr Pencerede
+  tw 視窗內
+  ko 창 안
+  uk У вікні
+  ar داخل النافذة
+  pl W oknie
+
+Disable
+  ru Откл.
+  ja 無効
+  pt Desativar
+  zh 禁用
+  cs Vypnout
+  es Desactivar
+  de Aus
+  fr Désactiver
+  tr Kapat
+  tw 停用
+  ko 끄기
+  uk Вимк.
+  ar تعطيل
+  pl Wył.
+
+Cancel
+  ru Отмена
+  ja 中止
+  pt Cancelar
+  zh 取消
+  cs Zrušit
+  es Cancelar
+  de Abbrechen
+  fr Annuler
+  tr İptal
+  tw 取消
+  ko 취소
+  uk Скасувати
+  ar إلغاء الأمر
+  pl Anuluj
+
+Press shortcut…
+  ru Нажмите клавишу…
+  ja キーを押す…
+  pt Pressione a tecla…
+  zh 按下快捷键…
+  cs Stiskněte zkratku…
+  es Pulsa el atajo…
+  de Tasten drücken…
+  fr Appuyez sur les touches…
+  tr Tuşlara basın…
+  tw 請按下按鍵…
+  ko 키를 누르세요…
+  uk Натисніть клавішу…
+  ar اضغط الاختصار…
+  pl Naciśnij skrót…
+
+Disabled
+  ru Отключено
+  ja 無効
+  pt Desativado
+  zh 已禁用
+  cs Vypnuto
+  es Desactivado
+  de Deaktiviert
+  fr Désactivé
+  tr Devre dışı
+  tw 已停用
+  ko 사용 안 함
+  uk Вимкнено
+  ar معطّل
+  pl Wyłączone
+
+⚠ conflicts with {0} ({1})
+  ru ⚠ конфликт: {0} ({1})
+  ja ⚠ 競合: {0} ({1})
+  pt ⚠ conflito com {0} ({1})
+  zh ⚠ 冲突：{0} ({1})
+  cs ⚠ koliduje s: {0} ({1})
+  es ⚠ conflicto con {0} ({1})
+  de ⚠ Konflikt mit {0} ({1})
+  fr ⚠ déjà pris par {0} ({1})
+  tr ⚠ {0} ({1}) ile çakışıyor
+  tw ⚠ 衝突：{0} ({1})
+  ko ⚠ 충돌: {0} ({1})
+  uk ⚠ конфлікт із {0} ({1})
+  ar ⚠ يتعارض مع {0} ({1})
+  pl ⚠ koliduje z {0} ({1})
+
+Changes apply immediately · Right-click for menu · Esc clears search
+  ru Изменения применяются сразу · ПКМ для меню · Esc сбрасывает поиск
+  ja 変更は即座に反映 · 右クリックでメニュー · Esc で検索をクリア
+  pt Alterações valem na hora · Botão direito para menu · Esc limpa a pesquisa
+  zh 修改立即生效（无需重启）· 右键打开菜单 · Esc 清空搜索
+  cs Změny platí hned · Pravým tlačítkem nabídka · Esc vymaže hledání
+  es Los cambios se aplican al instante · Clic derecho para el menú · Esc borra la búsqueda
+  de Änderungen gelten sofort · Rechtsklick: Menü · Esc leert die Suche
+  fr Les changements sont immédiats · Clic droit : menu · Échap : effacer la recherche
+  tr Değişiklikler hemen geçerli olur · Menü için sağ tıklayın · Esc aramayı temizler
+  tw 變更立即生效 · 按右鍵開啟選單 · 按 Esc 清除搜尋
+  ko 변경 사항은 바로 적용됨 · 마우스 오른쪽 단추로 메뉴 · Esc로 검색어 지우기
+  uk Зміни застосовуються одразу · ПКМ для меню · Esc скидає пошук
+  ar تُطبّق التغييرات فورًا · انقر بزر الفأرة الأيمن للقائمة · Esc يمسح البحث
+  pl Zmiany działają od razu · Prawy przycisk otwiera menu · Esc czyści wyszukiwanie
+
+Shortcuts reset to defaults
+  ru Горячие клавиши сброшены
+  ja ショートカットを既定に戻しました
+  pt Atalhos restaurados para o padrão
+  zh 已恢复默认快捷键
+  cs Zkratky obnoveny na výchozí
+  es Atajos restablecidos a los valores predeterminados
+  de Tastenkürzel zurückgesetzt
+  fr Raccourcis par défaut rétablis
+  tr Kısayollar varsayılana döndürüldü
+  tw 已將快速鍵重設為預設值
+  ko 바로 가기 키를 기본값으로 되돌렸습니다
+  uk Гарячі клавіші скинуто
+  ar أُعيد تعيين الاختصارات إلى الافتراضيات
+  pl Przywrócono domyślne skróty
+
+Conflict: already used by \"{0}\" ({1})
+  ru Конфликт: уже занято действием «{0}» ({1})
+  ja 競合: 「{0}」({1}) で使用中
+  pt Conflito: já usado por \"{0}\" ({1})
+  zh 冲突：已被「{0}」({1}) 占用
+  cs Kolize: už používá „{0}“ ({1})
+  es Conflicto: ya lo usa «{0}» ({1})
+  de Konflikt: bereits von „{0}“ ({1}) verwendet
+  fr Conflit : déjà utilisé par « {0} » ({1})
+  tr Çakışma: \"{0}\" ({1}) zaten kullanıyor
+  tw 衝突：已被「{0}」({1}) 使用
+  ko 충돌: 이미 \"{0}\"({1})에서 사용 중
+  uk Конфлікт: уже зайнято дією «{0}» ({1})
+  ar تعارض: مستخدم بالفعل بواسطة \"{0}\" ({1})
+  pl Konflikt: już używany przez „{0}” ({1})
+
+Saved: {0} -> {1}
+  ru Сохранено: {0} -> {1}
+  ja 保存しました: {0} -> {1}
+  pt Salvo: {0} -> {1}
+  zh 已保存：{0} -> {1}
+  cs Uloženo: {0} -> {1}
+  es Guardado: {0} -> {1}
+  de Gespeichert: {0} -> {1}
+  fr Enregistré : {0} -> {1}
+  tr Kaydedildi: {0} -> {1}
+  tw 已儲存：{0} -> {1}
+  ko 저장됨: {0} -> {1}
+  uk Збережено: {0} -> {1}
+  ar تم الحفظ: {0} -> {1}
+  pl Zapisano: {0} -> {1}
+
+Change shortcut
+  ru Изменить клавишу
+  ja ショートカットを変更
+  pt Alterar atalho
+  zh 修改快捷键
+  cs Změnit zkratku
+  es Cambiar atajo
+  de Tastenkürzel ändern
+  fr Modifier le raccourci
+  tr Kısayolu değiştir
+  tw 變更快速鍵
+  ko 바로 가기 키 변경
+  uk Змінити сполучення клавіш
+  ar تغيير الاختصار
+  pl Zmień skrót
+
+Disable shortcut
+  ru Отключить
+  ja 無効にする
+  pt Desativar
+  zh 禁用快捷键
+  cs Vypnout zkratku
+  es Desactivar
+  de Deaktivieren
+  fr Désactiver
+  tr Devre dışı bırak
+  tw 停用
+  ko 바로 가기 키 끄기
+  uk Вимкнути
+  ar تعطيل
+  pl Wyłącz
+
+Reset to default
+  ru Сбросить по умолчанию
+  ja 既定に戻す
+  pt Restaurar padrão
+  zh 恢复默认
+  cs Obnovit výchozí hodnotu
+  es Restablecer predeterminado
+  de Auf Standard zurücksetzen
+  fr Rétablir le raccourci par défaut
+  tr Varsayılana sıfırla
+  tw 重設為預設值
+  ko 기본값으로 되돌리기
+  uk Скинути до типових
+  ar إعادة التعيين إلى الافتراضي
+  pl Przywróć domyślny
+
+A global shortcut needs Win, Ctrl, Alt or Shift
+  ru Глобальной клавише нужен модификатор (Win / Ctrl / Alt / Shift)
+  ja グローバルショートカットには Win / Ctrl / Alt / Shift が必要です
+  pt Um atalho global precisa de Win, Ctrl, Alt ou Shift
+  zh 全局快捷键需要包含 Win / Ctrl / Alt / Shift 修饰键
+  cs Globální zkratka potřebuje Win, Ctrl, Alt nebo Shift
+  es Un atajo global necesita Win, Ctrl, Alt o Shift
+  de Ein globales Tastenkürzel braucht Win, Strg, Alt oder Umschalt
+  fr Un raccourci global doit contenir Win, Ctrl, Alt ou Shift
+  tr Genel bir kısayolda Win, Ctrl, Alt veya Shift olmalı
+  tw 全域快速鍵必須包含修飾鍵（Win / Ctrl / Alt / Shift）
+  ko 전역 바로 가기 키에는 Win, Ctrl, Alt 또는 Shift가 필요합니다
+  uk Глобальній клавіші потрібен модифікатор (Win / Ctrl / Alt / Shift)
+  ar يحتاج الاختصار العام إلى Win أو Ctrl أو Alt أو Shift
+  pl Globalny skrót wymaga klawisza Win, Ctrl, Alt lub Shift

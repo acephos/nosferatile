@@ -1,0 +1,57 @@
+namespace familiar
+
+/// A store with as many wares as wanted, without a window.
+priv fn front(kind: u32, n: u64) -> Parlour needs { marrow.Win, std.Unsafe, Glyphs } {
+    let none = marrow.Vein.over(0, 0)
+    let p = Parlour {
+        home: 0, window: 0, main: 0, master: 0, kind, dpi: 144, words: litany.mute(), flesh: visage.Flesh.bare(), fonts: none, looks: 0, veil: visage.Veil.none(), rect: none, scratch: none, stock: 0, wares: Wares.new(), view: marrow.Vein.open(65_536), state: HERE, tab: ALL_WARES,
+        typed: marrow.Vein.open(4096), half: 0, scroll: 0, hot: ON_NONE, grab: -1, wheel: 0, finger: 0, busy: marrow.Vein.open(4096), said: none, plaint: 0, title: 0, about: 0,
+    }
+    for i in 0..n {
+        p.wares.start(INSTALLED | (if i == 1 { TUNABLE } else if i == 2 { BY_HAND } else { 0 }))
+        p.wares.say(W_FILE, wide("a.rhai"))
+        p.view.put64(p.view.grow(8), i)
+    }
+    p
+}
+
+/// What is in the middle of something, at half as many pixels again.
+priv fn middle(p: Parlour, what: u32) -> u32 needs { std.Unsafe } {
+    let r = p.pane(what)
+    p.at((r.x + r.r) * 3 / 4, (r.y + r.d) * 3 / 4)
+}
+
+test "what the pointer is on in the stores" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let p = front(S_MODS, 9)
+        for h in [ON_CLOSE, ON_MIN, ON_SEARCH, ON_TAB, ON_TAB | 1, ON_TAB | 2, ON_FOLDER, ON_HOWTO, ON_NEW, ON_ISSUE, ON_CARD | 2, ON_BUTTON, ON_BUTTON | 1, ON_LOG, ON_LOG | 1, ON_TUNE | 1] { assert middle(p, h) == h }
+        // Those without settings, and those added by hand, have less to press.
+        assert middle(p, ON_TUNE) == ON_CARD && middle(p, ON_BUTTON | 2) == (ON_CARD | 2) && middle(p, ON_LOG | 2) == (ON_CARD | 2)
+        // Below the grid a card can't be pressed.
+        assert middle(p, ON_CARD | 8) == ON_NONE
+        assert p.deep() == 5 * 182 - 16 + 8 - (646 - 186)
+        p.scroll = p.deep()
+        assert middle(p, ON_BUTTON | 8) == (ON_BUTTON | 8) && middle(p, ON_CARD) == ON_NONE
+        assert p.pane(ON_CARD | 8).d <= p.ground()
+        p.state = FAILED
+        assert middle(p, ON_RETRY) == ON_RETRY
+        let q = front(S_APPS, 2)
+        for h in [ON_CLOSE, ON_SEARCH, ON_ISSUE, ON_CARD, ON_BUTTON | 1] { assert middle(q, h) == h }
+        assert middle(q, ON_TAB) == ON_CARD && middle(q, ON_LOG) == ON_CARD && q.deep() == 0
+        let r = front(S_PLAINT, 0)
+        for h in [ON_CLOSE, ON_KIND, ON_KIND | 3, ON_SUBMIT] { assert middle(r, h) == h }
+        assert middle(r, ON_SEARCH) != ON_SEARCH
+    }
+}
+
+test "the bar beside the cards" {
+    assert bar_length(400, 0) == 400 && bar_length(400, 400) == 200 && bar_length(400, 100_000) == 40
+    assert bar_place(400, 0, 0) == 0 && bar_place(400, 400, 0) == 0 && bar_place(400, 400, 400) == 200 && bar_place(400, 400, 200) == 100
+}
+
+test "which version is older" {
+    provide { std.Unsafe, marrow.Win } {
+        assert rank(wide("v0.9.1")) == rank(wide("0.9.1")) && rank(wide("0.9.1")) < rank(wide("0.10")) && rank(wide("0.9")) < rank(wide("0.9.0.1")) && rank(wide("1")) > rank(wide("0.99.99"))
+        for bad in ["", "v", "1.", "1..2", "abc", "1.2.3.4.5", "1.2-beta"] { assert rank(wide(bad)) == 0 }
+    }
+}

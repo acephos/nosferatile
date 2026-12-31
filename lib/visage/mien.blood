@@ -1,0 +1,186 @@
+/// Windows' windows: the calls, and the parts of a program's life that are the same for all of them.
+namespace visage
+
+@derive(Copy)
+@repr(C)
+pub struct Class {
+    style: u32, proc: u64, extra: i32, window_extra: i32,
+    module: u64, icon: u64, cursor: u64, brush: u64, menu: u64, name: u64,
+}
+
+pub extern service Gui {
+    fn register(c: Class) -> u16 = "RegisterClassW"
+    fn create(ex: u32, class: Option<marrow.Addr>, title: Option<marrow.Addr>, style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, module: u64, param: u64) -> u64 = "CreateWindowExW"
+    fn next_message(msg: Option<marrow.Addr>, window: u64, lo: u32, hi: u32) -> i32 = "GetMessageW"
+    fn peek_message(msg: Option<marrow.Addr>, window: u64, lo: u32, hi: u32, how: u32) -> i32 = "PeekMessageW"
+    fn dispatch(msg: Option<marrow.Addr>) -> u64 = "DispatchMessageW"
+    fn usual(h: u64, m: u32, w: u64, l: u64) -> u64 = "DefWindowProcW"
+    fn quit(code: i32) = "PostQuitMessage"
+    fn post(h: u64, m: u32, w: u64, l: u64) -> i32 = "PostMessageW"
+    fn post_thread(id: u32, m: u32, w: u64, l: u64) -> i32 = "PostThreadMessageW"
+    fn get_long(h: u64, what: i32) -> u64 = "GetWindowLongPtrW"
+    fn set_long(h: u64, what: i32, x: u64) -> u64 = "SetWindowLongPtrW"
+    fn begin_paint(h: u64, ps: Option<marrow.Addr>) -> u64 = "BeginPaint"
+    fn end_paint(h: u64, ps: Option<marrow.Addr>) -> i32 = "EndPaint"
+    fn fill(dc: u64, r: Option<marrow.Addr>, brush: u64) -> i32 = "FillRect"
+    fn frame(dc: u64, r: Option<marrow.Addr>, brush: u64) -> i32 = "FrameRect"
+    fn draw_text(dc: u64, text: Option<marrow.Addr>, units: i32, r: Option<marrow.Addr>, how: u32) -> i32 = "DrawTextW"
+    fn client(h: u64, r: Option<marrow.Addr>) -> i32 = "GetClientRect"
+    fn spoil(h: u64, r: Option<marrow.Addr>, erase: i32) -> i32 = "InvalidateRect"
+    fn paint_now(h: u64) -> i32 = "UpdateWindow"
+    fn track(how: Option<marrow.Addr>) -> i32 = "TrackMouseEvent"
+    fn key(which: i32) -> i16 = "GetKeyState"
+    fn cursor(module: u64, id: u64) -> u64 = "LoadCursorW"
+    fn use_cursor(c: u64) -> u64 = "SetCursor"
+    fn icon(module: u64, id: u64) -> u64 = "LoadIconW"
+    fn dpi(h: u64) -> u32 = "GetDpiForWindow"
+    fn dpi_aware(how: u64) -> i32 = "SetProcessDpiAwarenessContext"
+    fn set_pos(h: u64, after: u64, x: i32, y: i32, w: i32, h2: i32, how: u32) -> i32 = "SetWindowPos"
+    fn get_place(h: u64, p: Option<marrow.Addr>) -> i32 = "GetWindowPlacement"
+    fn set_place(h: u64, p: Option<marrow.Addr>) -> i32 = "SetWindowPlacement"
+    fn show(h: u64, how: i32) -> i32 = "ShowWindow"
+    fn destroy(h: u64) -> i32 = "DestroyWindow"
+    fn title(h: u64, text: Option<marrow.Addr>) -> i32 = "SetWindowTextW"
+    fn timer(h: u64, id: u64, ms: u32, zero: u64) -> u64 = "SetTimer"
+    fn no_timer(h: u64, id: u64) -> i32 = "KillTimer"
+    fn capture(h: u64) -> u64 = "SetCapture"
+    fn release() -> i32 = "ReleaseCapture"
+    fn to_client(h: u64, p: Option<marrow.Addr>) -> i32 = "ScreenToClient"
+    fn pointer(p: Option<marrow.Addr>) -> i32 = "GetCursorPos"
+    fn monitor(h: u64, how: u32) -> u64 = "MonitorFromWindow"
+    fn monitor_facts(m: u64, into: Option<marrow.Addr>) -> i32 = "GetMonitorInfoW"
+    fn new_menu() -> u64 = "CreatePopupMenu"
+    fn add_item(m: u64, how: u32, id: u64, text: Option<marrow.Addr>) -> i32 = "AppendMenuW"
+    fn pop_up(m: u64, how: u32, x: i32, y: i32, zero: i32, h: u64, r: u64) -> i32 = "TrackPopupMenu"
+    fn drop_menu(m: u64) -> i32 = "DestroyMenu"
+    fn box_up(h: u64, text: Option<marrow.Addr>, title: Option<marrow.Addr>, how: u32) -> i32 = "MessageBoxW"
+    fn font(h: i32, w: i32, a: i32, b: i32, weight: i32, i: u32, u: u32, s: u32, set: u32, o: u32, c: u32, q: u32, p: u32, face: Option<marrow.Addr>) -> u64 = "CreateFontW"
+    fn face(dc: u64, units: i32, into: Option<marrow.Addr>) -> i32 = "GetTextFaceW"
+    fn select(dc: u64, x: u64) -> u64 = "SelectObject"
+    fn see_through(dc: u64, mode: i32) -> i32 = "SetBkMode"
+    fn text_colour(dc: u64, c: u32) -> u32 = "SetTextColor"
+    fn brush_colour(dc: u64, c: u32) -> u32 = "SetDCBrushColor"
+    fn stock(which: i32) -> u64 = "GetStockObject"
+    fn drop_object(x: u64) -> i32 = "DeleteObject"
+    fn visible(dc: u64, r: Option<marrow.Addr>) -> i32 = "RectVisible"
+    fn round_region(x: i32, y: i32, r: i32, d: i32, w: i32, h: i32) -> u64 = "CreateRoundRectRgn"
+    fn plain_region(x: i32, y: i32, r: i32, d: i32) -> u64 = "CreateRectRgn"
+    fn clip(dc: u64, shape: u64, how: i32) -> i32 = "ExtSelectClipRgn"
+    fn fill_region(dc: u64, shape: u64, brush: u64) -> i32 = "FillRgn"
+    fn frame_region(dc: u64, shape: u64, brush: u64, w: i32, h: i32) -> i32 = "FrameRgn"
+    fn stretch(dc: u64, x: i32, y: i32, w: i32, h: i32, sx: i32, sy: i32, sw: i32, sh: i32, bits: Option<marrow.Addr>, info: Option<marrow.Addr>, usage: u32, rop: u32) -> i32 = "StretchDIBits"
+    fn stretch_mode(dc: u64, mode: i32) -> i32 = "SetStretchBltMode"
+    fn brush_origin(dc: u64, x: i32, y: i32, was: Option<marrow.Addr>) -> i32 = "SetBrushOrgEx"
+    fn dwm(h: u64, what: u32, mut on: u32, len: u32) -> i32 = "DwmSetWindowAttribute"
+    fn run(h: u64, verb: Option<marrow.Addr>, file: Option<marrow.Addr>, args: Option<marrow.Addr>, folder: Option<marrow.Addr>, show: i32) -> u64 = "ShellExecuteW"
+    fn parse(name: Option<marrow.Addr>, ctx: u64, mut item: u64, want: u32, got: Option<marrow.Addr>) -> i32 = "SHParseDisplayName"
+    fn reveal(item: u64, n: u32, items: u64, how: u32) -> i32 = "SHOpenFolderAndSelectItems"
+    fn com(zero: u64, how: u32) -> i32 = "CoInitializeEx"
+    fn com_free(x: u64) = "CoTaskMemFree"
+    fn module(name: Option<marrow.Addr>) -> u64 = "GetModuleHandleW"
+    fn thread(sec: u64, stack: u64, start: u64, arg: u64, flags: u32, id: Option<marrow.Addr>) -> u64 = "CreateThread"
+    fn keep(key: u64, path: Option<marrow.Addr>, name: Option<marrow.Addr>, kind: u32, from: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
+    fn sleep(ms: u32) = "Sleep"
+    fn facts(what: u32, n: u32, into: Option<marrow.Addr>, how: u32) -> i32 = "SystemParametersInfoW"
+    fn screen(h: u64) -> u64 = "GetDC"
+    fn leave_screen(h: u64, dc: u64) -> i32 = "ReleaseDC"
+    fn omen(name: Option<marrow.Addr>) -> u32 = "RegisterWindowMessageW"
+    fn let_in(h: u64, m: u32, how: u32, why: u64) -> i32 = "ChangeWindowMessageFilterEx"
+    fn gloom(how: u32) = "nf_gloom"
+    fn proc_at() -> u64 = "nf_proc_at"
+    fn errand_at() -> u64 = "nf_errand_at"
+}
+
+pub const WHITE: u32 = 0x00FF_FFFF
+priv const USER_KEY: u64 = 0xFFFF_FFFF_8000_0001
+/// WINDOWPLACEMENT.
+priv const PLACE: u64 = 44
+
+/// Registers the class and makes a window, not shown yet. 0 when it can't.
+@overflow(wrap)
+pub fn conjure(name: str, class_style: u32) -> u64 needs { marrow.Win, std.Unsafe, Gui } {
+    let _ = Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
+    let text = marrow.Vein.open(64)
+    text.write(name)
+    let _ = text.sealed()
+    let module = Gui.module(.None)
+    let _ = Gui.register(Class { style: class_style, proc: Gui.proc_at(), extra: 0, window_extra: 0, module, icon: Gui.icon(module, 1), cursor: Gui.cursor(0, 32_512), brush: 0, menu: 0, name: text.base })
+    let h = Gui.create(0, text.sealed(), text.sealed(), 0x00CF_0000, -2_147_483_648, 0, 1280, 800, 0, 0, module, 0)
+    text.close()
+    h
+}
+
+/// Puts the hidden window where it was last time, or gives it its first size. Returns how to show it: 3 is
+/// maximised, and only then does showing it change its size.
+@overflow(wrap)
+pub fn size_up(h: u64, name: str, w: i32, high: i32) -> i32 needs { marrow.Win, std.Unsafe, Gui } {
+    let how = recall(h, name)
+    if how != 0 { return how }
+    let dpi = Gui.dpi(h).to_i32()
+    let _ = Gui.set_pos(h, 0, 0, 0, w * dpi / 96, high * dpi / 96, 6)
+    1
+}
+
+/// Hands messages to the window until it is gone.
+@overflow(wrap)
+pub fn live() needs { marrow.Win, std.Unsafe, Gui } {
+    let msg = marrow.Vein.open(64)
+    let _ = msg.grow(64)
+    while Gui.next_message(marrow.addr(msg.base), 0, 0, 0) > 0 { let _ = Gui.dispatch(marrow.addr(msg.base)) }
+}
+
+/// Moved to a monitor with another scale: goes where Windows suggests.
+@overflow(wrap)
+pub fn rescale(h: u64, l: u64) needs { std.Unsafe, Gui } {
+    let r = marrow.Vein.over(l, 16)
+    let left = r.get32(0).to_i32()
+    let top = r.get32(4).to_i32()
+    let _ = Gui.set_pos(h, 0, left, top, r.get32(8).to_i32() - left, r.get32(12).to_i32() - top, 0x14)
+}
+
+@overflow(wrap)
+priv fn key_of(name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(256)
+    key.write("Software\\Nosferatile\\")
+    key.write(name)
+    key
+}
+
+/// Saves where the window is.
+@overflow(wrap)
+pub fn remember(h: u64, name: str) needs { marrow.Win, std.Unsafe, Gui } {
+    let place = marrow.Vein.open(256)
+    let _ = place.grow(PLACE)
+    place.put32(0, PLACE.to_u32())
+    let key = key_of(name)
+    let value = marrow.Vein.open(64)
+    value.write("Place")
+    if Gui.get_place(h, marrow.addr(place.base)) != 0 { let _ = Gui.keep(USER_KEY, key.sealed(), value.sealed(), 3, marrow.addr(place.base), PLACE.to_u32()) }
+}
+
+/// Puts the window where it was last time, still hidden, and returns how it was shown. 0 when it never was.
+@overflow(wrap)
+priv fn recall(h: u64, name: str) -> i32 needs { marrow.Win, std.Unsafe, Gui } {
+    let place = marrow.Vein.open(256)
+    let _ = place.grow(PLACE)
+    let key = key_of(name)
+    let value = marrow.Vein.open(64)
+    value.write("Place")
+    let len = PLACE.to_u32()
+    if marrow.Win.reg_text(USER_KEY, key.sealed(), value.sealed(), 8, .None, marrow.addr(place.base), mut len) != 0 || len.to_u64() != PLACE { return 0 }
+    let how: i32 = if place.get32(8) == 3 { 3 } else { 1 }
+    place.put32(8, 0)
+    place.put32(4, 0)
+    if Gui.set_place(h, marrow.addr(place.base)) == 0 { 0 } else { how }
+}
+
+/// Shows a file or folder in the file manager.
+@overflow(wrap)
+pub fn show_in_folder(path: marrow.Vein) needs { marrow.Win, std.Unsafe, Gui } {
+    let _ = Gui.com(0, 2)
+    let item: u64 = 0
+    if Gui.parse(path.sealed(), 0, mut item, 0, .None) == 0 {
+        let _ = Gui.reveal(item, 0, 0, 0)
+        Gui.com_free(item)
+    }
+}

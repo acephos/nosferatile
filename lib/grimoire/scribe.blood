@@ -1,0 +1,1499 @@
+/// Turns a script into instructions while it reads it, once, from front to back.
+///
+/// The machine keeps everything on a pile: a variable is simply the place where its first value came to lie. So the
+/// scribe always knows how high the pile is (`depth`), and an instruction can name variables by their height.
+/// In a function, 0 is `this`, 1 the function itself, and what it is given comes after them.
+namespace grimoire
+
+// An instruction is eight bytes: what to do in the lowest one, then three for `a`, then four for `b`.
+pub const I_CONST: u32 = 1
+pub const I_INT: u32 = 2
+pub const I_UNIT: u32 = 3
+/// A place for `this`, not in use yet.
+pub const I_HOLE: u32 = 4
+pub const I_LOAD: u32 = 5
+/// The same for the last time, so that a list stays in one hand.
+pub const I_MOVE: u32 = 6
+pub const I_STORE: u32 = 7
+pub const I_CHANGE: u32 = 8
+pub const I_POP: u32 = 9
+/// Drops `b` values below the top one.
+pub const I_SLIDE: u32 = 10
+pub const I_DO: u32 = 11
+/// With a whole number `b` on the right.
+pub const I_DO_INT: u32 = 12
+pub const I_NEG: u32 = 13
+pub const I_NOT: u32 = 14
+pub const I_JUMP: u32 = 15
+pub const I_BACK: u32 = 16
+pub const I_UNLESS: u32 = 17
+/// Keeps the value and jumps unless there is none.
+pub const I_IF_ANY: u32 = 18
+pub const I_TRUTH: u32 = 19
+pub const I_LIST: u32 = 20
+pub const I_CHART: u32 = 21
+pub const I_JOIN: u32 = 22
+pub const I_GET: u32 = 23
+/// One step into a variable: `a` the variable, `b` the name; or, with the index on the pile, no `b`.
+pub const I_GET_NAME: u32 = 24
+pub const I_GET_INDEX: u32 = 25
+pub const I_SET: u32 = 26
+pub const I_CALL: u32 = 27
+pub const I_ASK: u32 = 28
+pub const I_POINT: u32 = 29
+pub const I_WEAVE: u32 = 30
+pub const I_CLOSURE: u32 = 31
+pub const I_RETURN: u32 = 32
+pub const I_THROW: u32 = 33
+pub const I_TRY: u32 = 34
+pub const I_TRIED: u32 = 35
+pub const I_WALK: u32 = 36
+pub const I_STEP: u32 = 37
+pub const I_SWITCH: u32 = 38
+pub const I_NAME: u32 = 39
+pub const I_RUN: u32 = 40
+/// Compares and jumps in one.
+pub const I_UNLESS_INT: u32 = 41
+pub const I_POSITIVE: u32 = 42
+/// With nothing before it, the step this value stands for leads to nothing.
+pub const I_MAYBE: u32 = 43
+
+/// The root of a path that starts at a value on the pile.
+pub const R_TOP: u32 = 0xFFFF_FFFF
+/// The root is a variable that the function holds on to.
+pub const R_HELD: u32 = 0x4000_0000
+priv const R_NONE: u32 = 0xFFFF_FFFE
+
+// Whom a call reaches. Below this it is a function of the script.
+pub const C_NATIVE: u32 = 0x4000_0000
+pub const C_HOST: u32 = 0x8000_0000
+pub const C_NONE: u32 = 0xFFFF_FFFF
+
+// How a method is called, next to how many arguments and steps there are.
+pub const A_MAYBE: u32 = 0x1_0000
+pub const A_FIXED: u32 = 0x2_0000
+/// There are functions for one kind of `this`.
+pub const A_OWNED: u32 = 0x4_0000
+
+/// The value is the name of a property, not an index.
+pub const PROP: u64 = 1024
+/// Nothing stays nothing, instead of being an error.
+pub const MAYBE: u64 = 2048
+
+/// A script, ready to run.
+@derive(Copy)
+pub struct Tome {
+    pub code: marrow.Vein
+    /// The place in the script that each instruction comes from.
+    pub places: marrow.Vein
+    pub pool: marrow.Vein
+    pub ink: marrow.Vein
+    /// The functions, `RITE_LEN` bytes each: name, how much it takes, where it starts, how much it holds on to, and
+    /// the kind of `this` it is for, plus one.
+    pub rites: marrow.Vein
+    pub tables: marrow.Vein
+    /// How many values one function has on the pile at most.
+    pub deepest: u32
+    /// The names the host knows.
+    pub hosts: marrow.Vein
+}
+
+pub const RITE_LEN: u64 = 20
+/// Where the script itself starts, as a function that takes nothing.
+pub const FIRST: u32 = 0
+
+pub struct Scribe {
+    pub src: marrow.Vein
+    pub at: u64
+    pub line: u32
+    pub line_at: u64
+    pub kind: u32
+    pub name: u32
+    pub val: Val
+    /// Line and column of the current word, and of the one before.
+    pub place: u32
+    pub before: u32
+    pub after_dot: bool
+    pub wrong: bool
+    pub fault: u32
+    pub why: marrow.Vein
+    pub spare: marrow.Vein
+    pub known: marrow.Vein
+    pub texts: u64
+    pub tome: Tome
+    /// A jump lands here: the instruction before can't be merged with what follows.
+    fused: u32
+    depth: u32
+    level: u32
+    deep: u32
+    tries: u32
+    vars: marrow.Vein
+    helds: marrow.Vein
+    loops: marrow.Vein
+    calls: marrow.Vein
+    arms: marrow.Vein
+    vars_from: u64
+    loops_from: u64
+}
+
+priv const VAR: u64 = 16
+priv const HELD: u64 = 16
+priv const LOOP: u64 = 20
+priv const CALL: u64 = 12
+priv const ARM: u64 = 48
+priv const TOO_DEEP: u32 = 250
+
+/// What has been read but is not on the pile yet.
+@derive(Copy)
+priv struct Hint { root: u32, steps: u32, name: u32, place: u32, fixed: bool }
+
+@overflow(wrap)
+priv fn done(place: u32) -> Hint { Hint { root: R_NONE, steps: 0, name: 0, place, fixed: false } }
+
+/// Reads a whole script. When it is `wrong`, `why` and `fault` say what is the matter and where.
+@overflow(wrap)
+pub fn scribe(src: marrow.Vein, hosts: str) -> Scribe needs { marrow.Win, std.Unsafe, Runes } {
+    let room = src.len + 4096
+    let slots: u64 = 1024
+    while slots * 2 < src.len { slots *= 2 }
+    let known = marrow.Vein.open(slots * 4)
+    let _ = known.grow(slots * 4)
+    let tome = Tome { code: marrow.Vein.open(room * 16), places: marrow.Vein.open(room * 8), pool: marrow.Vein.open(room * 16), ink: marrow.Vein.open(room * 8), rites: marrow.Vein.open(room * 8), tables: marrow.Vein.open(room * 32), deepest: 0, hosts: marrow.Vein.over(0, 0) }
+    let s = Scribe { src, at: 0, line: 1, line_at: 0, kind: S_END, name: 0, val: nothing(), place: 1 << 12 | 1, before: 0, after_dot: false, wrong: false, fault: 0, why: marrow.Vein.open(room * 2), spare: marrow.Vein.open(room * 2), known, texts: 0, tome, fused: 0, depth: 2, level: 0, deep: 0, tries: 0, vars: marrow.Vein.open(room * 8), helds: marrow.Vein.open(room * 8), loops: marrow.Vein.open(room * 8), calls: marrow.Vein.open(room * 8), arms: marrow.Vein.open(room * 24), vars_from: 0, loops_from: 0 }
+    let _ = s.tome.rites.grow(RITE_LEN)
+    s.tome.ink.write(hosts)
+    s.tome.hosts = s.tome.ink.window(0, s.tome.ink.len)
+    while s.tome.ink.len % 8 != 0 { s.tome.ink.ink(0) }
+    s.next()
+    s.body(S_END, true)
+    if s.kind != S_END { s.expected("Expecting ';' to terminate this statement") }
+    s.give()
+    if !s.wrong { s.bind() }
+    s.known.close()
+    s.vars.close()
+    s.helds.close()
+    s.loops.close()
+    s.calls.close()
+    s.arms.close()
+    s.spare.close()
+    s
+}
+
+/// Where the next instruction goes.
+@inline(always)
+@overflow(wrap)
+pub fn Scribe.here(s: Scribe) -> u32 { (s.tome.code.len / 8).to_u32() }
+
+@overflow(wrap)
+pub fn Scribe.emit_at(mut s: Scribe, op: u32, a: u32, b: u32, place: u32) -> u32 needs { marrow.Win, std.Unsafe } {
+    let at = s.tome.code.grow(8)
+    s.tome.code.put32(at, op | a << 8)
+    s.tome.code.put32(at + 4, b)
+    let p = s.tome.places.grow(4)
+    s.tome.places.put32(p, place)
+    s.tome.deepest = std.num.max(s.tome.deepest, s.depth + 8)
+    (at / 8).to_u32()
+}
+
+@overflow(wrap)
+pub fn Scribe.emit(mut s: Scribe, op: u32, a: u32, b: u32) needs { marrow.Win, std.Unsafe } { let _ = s.emit_at(op, a, b, s.before) }
+
+/// Has the instruction at `i` jump to the next one.
+@overflow(wrap)
+pub fn Scribe.land(mut s: Scribe, i: u32) needs { std.Unsafe } {
+    s.fused = s.here()
+    s.tome.code.put32(i.to_u64() * 8 + 4, s.fused)
+}
+
+/// The instruction at `i`, its first half.
+@overflow(wrap)
+pub fn Scribe.op_at(s: Scribe, i: u32) -> u32 needs { std.Unsafe } { s.tome.code.get32(i.to_u64() * 8) }
+@overflow(wrap)
+pub fn Scribe.b_at(s: Scribe, i: u32) -> u32 needs { std.Unsafe } { s.tome.code.get32(i.to_u64() * 8 + 4) }
+
+@overflow(wrap)
+pub fn Scribe.forget(mut s: Scribe, i: u32) {
+    s.tome.code.len = i.to_u64() * 8
+    s.tome.places.len = i.to_u64() * 4
+}
+
+@overflow(wrap)
+pub fn Scribe.expected(mut s: Scribe, why: str) needs { marrow.Win, std.Unsafe } { if s.kind == S_END && !s.wrong { s.blame("Script is incomplete") } else { s.blame(why) } }
+
+@overflow(wrap)
+pub fn Scribe.want(mut s: Scribe, kind: u32, why: str) needs { marrow.Win, std.Unsafe, Runes } { if s.kind == kind { s.next() } else { s.expected(why) } }
+
+@overflow(wrap)
+pub fn Scribe.deeper(mut s: Scribe) -> bool needs { marrow.Win, std.Unsafe } {
+    s.deep += 1
+    if s.deep > TOO_DEEP { s.blame("Expression exceeds maximum complexity") }
+    !s.wrong
+}
+
+// Variables.
+
+@overflow(wrap)
+pub fn Scribe.name_var(mut s: Scribe, name: u32, slot: u32, fixed: bool) needs { marrow.Win, std.Unsafe } {
+    let at = s.vars.grow(VAR)
+    s.vars.put32(at, name)
+    s.vars.put32(at + 4, slot)
+    s.vars.put32(at + 8, s.level)
+    s.vars.put32(at + 12, if fixed { 1 } else { 0 })
+}
+
+/// Finds a variable: its root, or `R_NONE`. A function gets hold of those of the functions around it.
+@overflow(wrap)
+pub fn Scribe.find_var(mut s: Scribe, name: u32, mut fixed: bool) -> u32 needs { marrow.Win, std.Unsafe } {
+    let i = s.vars.len
+    while i > s.vars_from {
+        i -= VAR
+        if s.vars.get32(i) == name {
+            fixed = s.vars.get32(i + 12) != 0
+            let level = s.vars.get32(i + 8)
+            return if level == s.level { s.vars.get32(i + 4) } else { s.hold(name, s.vars.get32(i + 4), level, s.level) }
+        }
+    }
+    R_NONE
+}
+
+/// Has the functions from below `from` down to `level` hold on to a variable. Returns its root in the last of them.
+@overflow(wrap)
+pub fn Scribe.hold(mut s: Scribe, name: u32, slot: u32, from: u32, level: u32) -> u32 needs { marrow.Win, std.Unsafe } {
+    let outer = slot
+    for l in from + 1..level + 1 {
+        let n: u32 = 0
+        let i: u64 = 0
+        let found = false
+        while i < s.helds.len && !found {
+            if s.helds.get32(i) == l {
+                if s.helds.get32(i + 4) == outer { found = true } else { n += 1 }
+            }
+            i += HELD
+        }
+        if !found {
+            let at = s.helds.grow(HELD)
+            s.helds.put32(at, l)
+            s.helds.put32(at + 4, outer)
+        }
+        outer = R_HELD | n
+    }
+    outer
+}
+
+/// Forgets the variables since `from`.
+@overflow(wrap)
+pub fn Scribe.leave(mut s: Scribe, from: u64) { s.vars.len = from }
+
+// Statements.
+
+/// The statements up to `end`, which stays. With `want` their value is on the pile afterwards; what they put there
+/// besides is gone again.
+@overflow(wrap)
+pub fn Scribe.body(mut s: Scribe, end: u32, want: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    let vars = s.vars.len
+    let base = s.depth
+    let left = false
+    while s.kind != end && !s.wrong {
+        if s.kind == S_END {
+            s.blame("Expecting '}' to terminate this block")
+            break
+        }
+        if s.kind == S_STOP {
+            s.next()
+            continue
+        }
+        if left { s.drop(1) }
+        let closed = false
+        let from = s.here()
+        left = s.statement(want, mut closed)
+        if s.kind == S_STOP {
+            s.next()
+            // An unknown name on its own does no harm, as nobody asks for its value.
+            if left && s.kind != end && s.here() == from + 1 && (s.op_at(from) & 255) == I_NAME {
+                s.forget(from)
+                s.depth -= 1
+                left = false
+            }
+            // With its end the statement gives up its value.
+            if left { s.drop(1) }
+            left = false
+        } else if s.kind != end && !closed { s.blame("Expecting ';' to terminate this statement") }
+    }
+    if want && !left {
+        s.emit(I_UNIT, 0, 0)
+        s.depth += 1
+    }
+    if !want && left { s.drop(1) }
+    s.shed(base, want)
+    s.leave(vars)
+}
+
+/// Throws the top values away.
+@overflow(wrap)
+pub fn Scribe.drop(mut s: Scribe, n: u32) needs { marrow.Win, std.Unsafe } {
+    s.emit(I_POP, 0, n)
+    s.depth -= n
+}
+
+/// Brings the pile back to the height `base`, with the top value still on it if `want`.
+@overflow(wrap)
+pub fn Scribe.shed(mut s: Scribe, base: u32, want: bool) needs { marrow.Win, std.Unsafe } {
+    let extra = s.depth - base
+    if want {
+        if extra > 1 { s.emit(I_SLIDE, 0, extra - 1) }
+        s.depth = base + 1
+    } else {
+        if extra > 0 { s.emit(I_POP, 0, extra) }
+        s.depth = base
+    }
+}
+
+/// `{ .. }`
+@overflow(wrap)
+pub fn Scribe.block(mut s: Scribe, want: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    s.want(S_BLOCK, "Expecting '{' to start a statement block")
+    if s.deeper() { s.body(S_BLOCK_END, want) }
+    s.deep -= 1
+    s.want(S_BLOCK_END, "Expecting '}' to terminate this statement block")
+}
+
+/// One statement. Returns whether it left its value on the pile. `closed` ones need no `;`.
+@overflow(wrap)
+pub fn Scribe.statement(mut s: Scribe, want: bool, mut closed: bool) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let k = s.kind
+    if k == K_LET || k == K_CONST {
+        s.next()
+        if s.kind != S_NAME {
+            s.expected("Expecting name of a variable")
+            return false
+        }
+        let name = s.name
+        s.next()
+        if s.kind == S_SET {
+            s.next()
+            s.expr()
+        } else {
+            s.emit(I_UNIT, 0, 0)
+            s.depth += 1
+        }
+        s.name_var(name, s.depth - 1, k == K_CONST)
+        return false
+    }
+    if k == K_IF {
+        closed = true
+        s.when(want)
+        return want
+    }
+    if k == K_SWITCH {
+        closed = true
+        s.choose(want)
+        return want
+    }
+    if k == S_BLOCK {
+        closed = true
+        s.block(want)
+        return want
+    }
+    if k == K_WHILE || k == K_LOOP || k == K_FOR || k == K_DO {
+        closed = k != K_DO
+        s.repeat(want)
+        return want
+    }
+    if k == K_FN || k == K_PRIVATE {
+        closed = true
+        if k == K_PRIVATE { s.next() }
+        s.function()
+        return false
+    }
+    if k == K_RETURN || k == K_THROW {
+        s.next()
+        if s.kind == S_STOP || s.kind == S_BLOCK_END || s.kind == S_END {
+            s.emit(I_UNIT, 0, 0)
+            s.depth += 1
+        } else { s.expr() }
+        if k == K_THROW { s.emit(I_THROW, 0, 0) } else { s.give() }
+        s.depth -= 1
+        return false
+    }
+    if k == K_BREAK || k == K_CONTINUE {
+        s.next()
+        if s.loops.len == s.loops_from {
+            if k == K_BREAK { s.blame("Break statement should only be used inside a loop") } else { s.blame("Continue statement should only be used inside a loop") }
+            return false
+        }
+        let l = s.loops.len - LOOP
+        let wanted = s.loops.get32(l + 12) != 0
+        let depth = s.depth
+        let some = k == K_BREAK && s.kind != S_STOP && s.kind != S_BLOCK_END && s.kind != S_COMMA && s.kind != S_END
+        if some { s.expr() }
+        if k == K_BREAK && wanted && !some {
+            s.emit(I_UNIT, 0, 0)
+            s.depth += 1
+        }
+        let keeps = k == K_BREAK && wanted
+        if some && !wanted { s.drop(1) }
+        let tries = s.tries - s.loops.get32(l + 16)
+        if tries > 0 { s.emit(I_TRIED, 0, tries) }
+        s.shed(s.loops.get32(l + if k == K_BREAK { 0 } else { 4 }), keeps)
+        // The jumps of a loop's breaks are a chain until its end is known.
+        if k == K_BREAK {
+            let i = s.here()
+            s.emit(I_JUMP, 0, s.loops.get32(l + 8))
+            s.loops.put32(l + 8, i + 1)
+        } else { s.emit(I_BACK, 1, 0) }
+        if k == K_CONTINUE { s.tome.code.put32((s.here() - 1).to_u64() * 8 + 4, l.to_u32()) }
+        s.depth = depth
+        return false
+    }
+    if k == K_TRY {
+        closed = true
+        s.attempt(want)
+        return want
+    }
+    // An expression, or something that is given a value.
+    if k == S_MINUS || k == S_NOT || k == S_PLUS {
+        s.expr()
+        return true
+    }
+    let h = s.chain()
+    let op = s.kind
+    if op == S_SET || (op >= S_PLUS + S_ASSIGN && op <= S_ORELSE + S_ASSIGN) {
+        if h.root == R_NONE {
+            if h.name == 0 { s.blame("Expression cannot be assigned to") }
+        } else if h.fixed && h.steps == 0 {
+            s.why.write("Cannot assign to constant ")
+            s.why.append(val_at(s.tome.pool, h.name.to_u64() * 16).text())
+            s.stop_here()
+        }
+        let place = s.place
+        s.next()
+        s.expr()
+        let how = if op == S_SET { 0 } else { op - S_ASSIGN }
+        if h.root == R_NONE {
+            // The name is unknown, which only counts once the script gets here.
+            let _ = s.emit_at(I_NAME, 1, h.name - 1, h.place)
+            s.depth -= 1
+        } else if h.steps == 0 {
+            let at = if h.root == 0 { h.place } else { place }
+            let _ = if how == 0 { s.emit_at(I_STORE, 0, h.root, at) } else { s.emit_at(I_CHANGE, how, h.root, at) }
+            s.depth -= 1
+        } else {
+            let _ = s.emit_at(I_SET, how << 8 | h.steps, h.root, place)
+            s.depth -= 1 + h.steps + if h.root == R_TOP { 1 } else { 0 }
+        }
+        return false
+    }
+    s.lay(h)
+    s.climb(0)
+    true
+}
+
+/// Returns what is on top.
+@overflow(wrap)
+pub fn Scribe.give(mut s: Scribe) needs { marrow.Win, std.Unsafe } {
+    // A variable's value on the way out need not be shared with the variable.
+    if s.wrong { return }
+    let last = s.here() - 1
+    if s.op_at(last) == I_LOAD && s.b_at(last) < R_HELD && s.b_at(last) > 1 { s.tome.code.put32(last.to_u64() * 8, I_MOVE) }
+    s.emit(I_RETURN, 0, 0)
+}
+
+/// Says so when what is on top is plainly no yes or no.
+@overflow(wrap)
+priv fn Scribe.need_truth(mut s: Scribe) needs { marrow.Win, std.Unsafe } {
+    if s.wrong || s.fused == s.here() { return }
+    let last = s.here() - 1
+    let op = s.op_at(last)
+    let k = if op == I_INT { WHOLE } else if op == I_CONST { val_at(s.tome.pool, s.b_at(last).to_u64() * 16).kind() } else { TRUTH }
+    if k == WHOLE || k == REAL { s.blame("Expecting a boolean expression, not a number") } else if k == TEXT { s.blame("Expecting a boolean expression, not a string") }
+}
+
+/// Jumps past what follows unless what is on top is true. Returns the jump.
+@overflow(wrap)
+pub fn Scribe.unless(mut s: Scribe, place: u32) -> u32 needs { marrow.Win, std.Unsafe } {
+    s.depth -= 1
+    s.need_truth()
+    let last = s.here() - 1
+    let w = s.op_at(last)
+    // A comparison with a whole number does both at once.
+    if (w & 255) == I_DO_INT && s.b_at(last).to_i32() >= -2048 && s.b_at(last).to_i32() < 2048 && s.fused != last + 1 {
+        let op = w >> 8
+        if op >= S_IS && op <= S_FROM {
+            let b = s.b_at(last)
+            let at = s.tome.places.get32(last.to_u64() * 4)
+            s.forget(last)
+            return s.emit_at(I_UNLESS_INT, op | (b & 0xFFFF) << 8, 0, at)
+        }
+    }
+    s.emit_at(I_UNLESS, 0, 0, place)
+}
+
+@overflow(wrap)
+pub fn Scribe.when(mut s: Scribe, want: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    s.next()
+    let place = s.place
+    s.expr()
+    let no = s.unless(place)
+    s.block(want)
+    if s.kind != K_ELSE && !want {
+        s.land(no)
+        return
+    }
+    let over = s.emit_at(I_JUMP, 0, 0, s.before)
+    s.land(no)
+    if want { s.depth -= 1 }
+    if s.kind == K_ELSE {
+        s.next()
+        if s.kind == K_IF {
+            if s.deeper() { s.when(want) }
+            s.deep -= 1
+        } else { s.block(want) }
+    } else {
+        s.emit(I_UNIT, 0, 0)
+        s.depth += 1
+    }
+    s.land(over)
+}
+
+/// All the loops.
+@overflow(wrap)
+pub fn Scribe.repeat(mut s: Scribe, want: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    let k = s.kind
+    let base = s.depth
+    let vars = s.vars.len
+    let l = s.loops.grow(LOOP)
+    s.loops.put32(l, base)
+    s.loops.put32(l + 8, 0)
+    s.loops.put32(l + 12, if want { 1 } else { 0 })
+    s.loops.put32(l + 16, s.tries)
+    s.next()
+    let head: u32 = 0
+    let out: u32 = 0
+    if k == K_FOR {
+        let count: u32 = 0
+        let paired = s.kind == S_OPEN
+        if paired { s.next() }
+        let name = s.name
+        if s.kind != S_NAME { s.expected("Expecting name of a variable") }
+        s.next()
+        if paired {
+            s.want(S_COMMA, "Expecting ',' after the iteration variable name")
+            count = s.name
+            if s.kind != S_NAME { s.expected("Expecting name of a variable") }
+            s.next()
+            s.want(S_CLOSE, "Expecting ')' to close the iteration variable")
+        }
+        s.want(S_IN, "Expecting 'in' after the iteration variable")
+        let place = s.place
+        let from = s.here()
+        s.expr()
+        let _ = s.emit_at(I_WALK, if paired { 1 } else { 0 }, 0, place)
+        // What is walked through, how far it got, and the variables.
+        s.depth = base + if paired { 4 } else { 3 }
+        s.name_var(name, base + 2, false)
+        if paired { s.name_var(count, base + 3, false) }
+        s.no_walk(from)
+        head = s.here()
+        out = s.emit_at(I_STEP, if paired { 1 } else { 0 }, 0, place) + 1
+    } else {
+        head = s.here()
+        if k == K_WHILE {
+            let place = s.place
+            s.expr()
+            out = s.unless(place) + 1
+        }
+    }
+    s.loops.put32(l + 4, s.depth)
+    let start = s.here()
+    s.block(false)
+    if k == K_DO {
+        // `continue` goes on to the question.
+        s.mend(start, l.to_u32(), s.here())
+        let until = s.kind == K_UNTIL
+        if s.kind != K_WHILE && s.kind != K_UNTIL { s.expected("Expecting 'while' or 'until' for the do statement") }
+        s.next()
+        let place = s.place
+        s.expr()
+        if until { s.emit(I_NOT, 0, 0) }
+        out = s.unless(place) + 1
+        s.emit(I_BACK, 0, head)
+    } else {
+        s.mend(start, l.to_u32(), head)
+        s.emit(I_BACK, 0, head)
+    }
+    if out > 0 { s.land(out - 1) }
+    s.leave(vars)
+    s.shed(base, false)
+    if want {
+        s.emit(I_UNIT, 0, 0)
+        s.depth += 1
+    }
+    let i = s.loops.get32(l + 8)
+    while i > 0 {
+        let next = s.b_at(i - 1)
+        s.land(i - 1)
+        i = next
+    }
+    s.loops.len = l
+}
+
+/// Says so when what a loop is to walk through is plainly nothing of the kind.
+@overflow(wrap)
+priv fn Scribe.no_walk(mut s: Scribe, from: u32) needs { marrow.Win, std.Unsafe } {
+    let op = s.op_at(s.here() - 2) & 255
+    if s.wrong || (op != I_CHART && from + 2 != s.here()) { return }
+    if op == I_INT || (op == I_CONST && val_at(s.tome.pool, s.b_at(from).to_u64() * 16).kind() == REAL) { s.blame("Expecting an iterable value, not a number") } else if op == I_CHART { s.blame("Expecting an iterable value, not an object map") } else if op == I_CONST && val_at(s.tome.pool, s.b_at(from).to_u64() * 16).kind() != TEXT { s.blame("Expecting an iterable value") }
+}
+
+/// Has the `continue`s since `from` that belong to a loop go to `to`.
+@overflow(wrap)
+pub fn Scribe.mend(s: Scribe, from: u32, loop_at: u32, to: u32) needs { std.Unsafe } {
+    for i in from..s.here() { if s.op_at(i) == (I_BACK | 256) && s.b_at(i) == loop_at {
+        s.tome.code.put32(i.to_u64() * 8, I_BACK)
+        s.tome.code.put32(i.to_u64() * 8 + 4, to)
+    } }
+}
+
+@overflow(wrap)
+pub fn Scribe.attempt(mut s: Scribe, want: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    s.next()
+    let try_at = s.emit_at(I_TRY, 0, 0, s.before)
+    s.tries += 1
+    let base = s.depth
+    s.block(false)
+    s.tries -= 1
+    s.emit(I_TRIED, 0, 1)
+    let over = s.emit_at(I_JUMP, 0, 0, s.before)
+    s.land(try_at)
+    s.want(K_CATCH, "Expecting 'catch' for the 'try' statement")
+    // What went wrong is on the pile.
+    s.depth = base + 1
+    let vars = s.vars.len
+    if s.kind == S_OPEN {
+        s.next()
+        if s.kind != S_NAME { s.expected("Expecting name of a variable") }
+        s.name_var(s.name, base, false)
+        s.next()
+        s.want(S_CLOSE, "Expecting ')' to enclose the catch variable")
+    }
+    s.block(false)
+    s.leave(vars)
+    s.shed(base, false)
+    s.land(over)
+    // It never has a value.
+    if want {
+        s.emit(I_UNIT, 0, 0)
+        s.depth += 1
+    }
+}
+
+/// `switch`: one look into a table, however many cases there are.
+@overflow(wrap)
+pub fn Scribe.choose(mut s: Scribe, want: bool) needs { marrow.Win, std.Unsafe, Runes } {
+    s.next()
+    let place = s.place
+    s.expr()
+    s.want(S_BLOCK, "Expecting '{' to start a switch block")
+    let base = s.depth
+    let look = s.emit_at(I_SWITCH, 0, 0, place)
+    let arms = s.arms.len
+    let ends: u32 = 0
+    let other: u32 = 0
+    let n: u32 = 0
+    while s.kind != S_BLOCK_END && !s.wrong {
+        if other != 0 {
+            s.blame("Default switch case must be the last")
+            break
+        }
+        let from = s.arms.len
+        if s.kind == S_ANY {
+            s.next()
+            if s.kind == K_IF { s.blame("This switch case cannot have a condition") }
+            other = s.here() + 1
+        } else {
+            while !s.wrong {
+                s.case_value(n)
+                if s.kind != S_OR { break }
+                s.next()
+            }
+        }
+        let skip: u32 = 0
+        let start = s.here()
+        if s.kind == K_IF && other == 0 {
+            s.next()
+            let p = s.place
+            s.expr()
+            skip = s.unless(p) + 1
+        }
+        s.want(S_ARROW, "Expecting '=>' in this switch case")
+        let i = from
+        while i < s.arms.len {
+            s.arms.put32(i + 36, start)
+            i += ARM
+        }
+        let closed = false
+        let depth = s.depth
+        if s.deeper() {
+            let vars = s.vars.len
+            let left = s.statement(want, mut closed)
+            if want && !left {
+                s.emit(I_UNIT, 0, 0)
+                s.depth += 1
+            }
+            if !want && left { s.drop(1) }
+            s.shed(depth, want)
+            s.leave(vars)
+        }
+        s.deep -= 1
+        let e = s.here()
+        s.emit(I_JUMP, 0, ends)
+        ends = e + 1
+        s.depth = base
+        if skip > 0 {
+            // Looks again, but only among the cases after this one.
+            s.land(skip - 1)
+            let _ = s.emit_at(I_SWITCH, n + 1, look, place)
+        }
+        n += 1
+        if s.kind == S_COMMA { s.next() } else if s.kind != S_BLOCK_END && !closed { s.expected("Expecting ',' to separate the items in this switch block") }
+    }
+    s.want(S_BLOCK_END, "Expecting '}' to end this switch block")
+    // Nothing fits.
+    if other == 0 {
+        other = s.here() + 1
+        if want { s.emit(I_UNIT, 0, 0) }
+    }
+    let i = ends
+    while i > 0 {
+        let next = s.b_at(i - 1)
+        s.land(i - 1)
+        i = next
+    }
+    if want {
+        s.emit(I_SLIDE, 0, 1)
+        s.depth = base
+    } else {
+        s.emit(I_POP, 0, 1)
+        s.depth = base - 1
+    }
+    if !s.wrong {
+        let table = s.write_table(arms, other - 1)
+        for j in look..s.here() { if (s.op_at(j) & 255) == I_SWITCH && (j == look || ((s.op_at(j) >> 8) > 0 && s.b_at(j) == look)) { s.tome.code.put32(j.to_u64() * 8 + 4, table | 0x8000_0000) } }
+    }
+    s.arms.len = arms
+}
+
+/// One value of a case: its kind and itself, the end if it is a range, and the number of its case.
+@overflow(wrap)
+pub fn Scribe.case_value(mut s: Scribe, n: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    let a = s.literal()
+    let at = s.arms.grow(ARM)
+    let kind: u32 = 0
+    let ranged = at > 0 && s.arms.get32(at - ARM + 40) != 0 && s.arms.get32(at - ARM + 32) != n && s.kind != S_SPAN && s.kind != S_SPAN_TO
+    if ranged && a.kind() == WHOLE && n > 0 && at / ARM >= n.to_u64() { s.blame("Numeric switch case cannot follow a range case") }
+    if s.kind == S_SPAN || s.kind == S_SPAN_TO {
+        kind = s.kind
+        s.next()
+        let b = s.literal()
+        if a.kind() != WHOLE || b.kind() != WHOLE { s.blame("Expecting a literal expression") }
+        s.arms.put64(at + 16, b.of)
+    }
+    put_val(s.arms, at, a)
+    s.arms.put32(at + 32, n)
+    s.arms.put32(at + 40, kind)
+}
+
+@overflow(wrap)
+pub fn Scribe.literal(mut s: Scribe) -> Val needs { marrow.Win, std.Unsafe, Runes } {
+    let minus = s.kind == S_MINUS
+    if minus || s.kind == S_PLUS { s.next() }
+    let v = nothing()
+    if s.kind == S_VALUE { v = s.solid() } else if s.kind == K_TRUE || s.kind == K_FALSE { v = truth(s.kind == K_TRUE) } else if s.kind == S_OPEN {
+        s.next()
+        if s.kind != S_CLOSE { s.expected("Expecting a literal expression") }
+    } else { s.expected("Expecting a literal expression") }
+    if minus {
+        if v.kind() == WHOLE { v = whole(0 - v.int()) } else if v.kind() == REAL { v = real(flip(v.float())) }
+    }
+    s.next()
+    v
+}
+
+/// The value of the current word. Texts are only a number while they are read.
+@overflow(wrap)
+pub fn Scribe.solid(s: Scribe) -> Val needs { std.Unsafe } { if s.val.kind() == TEXT { val_at(s.tome.pool, s.val.of * 16) } else { s.val } }
+
+@overflow(wrap)
+pub fn hash_val(v: Val) -> u64 needs { std.Unsafe } {
+    if v.kind() == TEXT { return hash_text(v.text()) }
+    let h = (v.of + v.kind()) * 0x9E37_79B9_7F4A_7C15
+    h ^ (h >> 32)
+}
+
+/// Writes the table of a `switch`: how many places it has less one, where to go if nothing fits, how many ranges, the
+/// ranges, and the places: a value, its case's number plus one and where that starts.
+@overflow(wrap)
+pub fn Scribe.write_table(mut s: Scribe, from: u64, other: u32) -> u32 needs { marrow.Win, std.Unsafe } {
+    let ranges: u64 = 0
+    let singles: u64 = 0
+    let i = from
+    while i < s.arms.len {
+        if s.arms.get32(i + 40) != 0 { ranges += 1 } else { singles += 1 }
+        i += ARM
+    }
+    let slots: u64 = 2
+    while slots < singles * 2 { slots *= 2 }
+    let t = s.tome.tables
+    let at = t.grow(16 + ranges * 24 + slots * 24)
+    t.put32(at, (slots - 1).to_u32())
+    t.put32(at + 4, other)
+    t.put32(at + 8, ranges.to_u32())
+    let r = at + 16
+    let places = r + ranges * 24
+    i = from
+    while i < s.arms.len {
+        let v = val_at(s.arms, i)
+        let n = s.arms.get32(i + 32) + 1
+        let to = s.arms.get32(i + 36)
+        let kind = s.arms.get32(i + 40)
+        let p = r
+        if kind != 0 {
+            t.put64(r, v.of)
+            t.put64(r + 8, if kind == S_SPAN { s.arms.get64(i + 16) } else { s.arms.get64(i + 16) + 1 })
+            r += 24
+        } else {
+            let k = hash_val(v) & (slots - 1)
+            while t.get32(places + k * 24 + 16) != 0 { k = (k + 1) & (slots - 1) }
+            p = places + k * 24
+            put_val(t, p, v)
+        }
+        t.put32(p + 16, n)
+        t.put32(p + 20, to)
+        i += ARM
+    }
+    s.tome.tables = t
+    (at / 8).to_u32()
+}
+
+// Functions.
+
+@overflow(wrap)
+pub fn Scribe.function(mut s: Scribe) needs { marrow.Win, std.Unsafe, Runes } {
+    if s.level > 0 || s.deep > 0 {
+        s.blame("Function definitions must be at global level and cannot be inside a block or another function")
+        return
+    }
+    s.next()
+    let owner: u32 = 0
+    if s.kind == S_VALUE && s.val.kind() == TEXT {
+        // A function for one kind of `this` only.
+        s.kind = S_NAME
+        s.name = s.val.of.to_u32()
+    }
+    if s.kind != S_NAME { s.expected("Expecting function name in function declaration") }
+    let name = s.name
+    s.next()
+    if s.kind == S_DOT && !s.wrong {
+        owner = name + 1
+        s.next()
+        if s.kind != S_NAME { s.expected("Expecting function name in function declaration") }
+        name = s.name
+        s.next()
+    }
+    if s.wrong { return }
+    if s.kind != S_OPEN {
+        s.why.write("Expecting parameters for function ")
+        s.why.append(val_at(s.tome.pool, name.to_u64() * 16).text())
+        s.stop_here()
+    }
+    s.next()
+    s.enclose(name, owner, S_CLOSE)
+}
+
+/// A function's parameters up to `end` and what it does. It is written where it stands, and jumped over there.
+@overflow(wrap)
+pub fn Scribe.enclose(mut s: Scribe, name: u32, owner: u32, end: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    let over = s.emit_at(I_JUMP, 0, 0, s.before)
+    let anon = end != S_CLOSE
+    let vars = s.vars.len
+    let vars_from = s.vars_from
+    let loops_from = s.loops_from
+    let depth = s.depth
+    let tries = s.tries
+    if !anon { s.vars_from = vars }
+    s.loops_from = s.loops.len
+    s.level += 1
+    s.tries = 0
+    s.depth = 2
+    let args: u32 = 0
+    while s.kind != end && !s.wrong {
+        if s.kind != S_NAME {
+            s.expected("Expecting name of a variable")
+            break
+        }
+        let i = vars
+        while i < s.vars.len {
+            if s.vars.get32(i) == s.name && s.vars.get32(i + 8) == s.level {
+                s.blame("Duplicated parameter in this function")
+                break
+            }
+            i += VAR
+        }
+        s.name_var(s.name, s.depth, false)
+        s.depth += 1
+        args += 1
+        s.next()
+        if s.kind == S_COMMA { s.next() } else if s.kind != end { s.expected("Expecting ',' to separate the parameters of this function") }
+    }
+    s.next()
+    let me = s.tome.rites.grow(RITE_LEN)
+    let r = s.tome.rites
+    let i: u64 = RITE_LEN
+    while i < me {
+        if !anon && r.get32(i) == name && r.get32(i + 4) == args && r.get32(i + 16) == owner {
+            s.why.write("Function ")
+            s.why.append(val_at(s.tome.pool, name.to_u64() * 16).text())
+            s.why.write(" with ")
+            if args == 0 { s.why.write("no parameters already exists") } else {
+                s.why.write_u64(args.to_u64())
+                if args == 1 { s.why.write(" parameter already exists") } else { s.why.write(" parameters already exists") }
+            }
+            s.stop_here()
+        }
+        i += RITE_LEN
+    }
+    let known = name
+    if anon {
+        s.spare.len = 0
+        s.spare.write("anon$$")
+        s.spare.write_u64(me / RITE_LEN)
+        let v = s.spare
+        known = s.keep(v)
+    }
+    r.put32(me, known)
+    r.put32(me + 4, args)
+    r.put32(me + 8, s.here())
+    r.put32(me + 16, owner)
+    if anon {
+        let closed = false
+        if s.deeper() { if !s.statement(true, mut closed) {
+            s.emit(I_UNIT, 0, 0)
+            s.depth += 1
+        } }
+        s.deep -= 1
+    } else {
+        if s.kind != S_BLOCK {
+            s.why.write("Expecting body statement block for function ")
+            s.why.append(val_at(s.tome.pool, name.to_u64() * 16).text())
+            s.stop_here()
+        }
+        s.block(true)
+    }
+    s.give()
+    s.land(over)
+    // What it holds on to, in order, and out of the list again.
+    let kept: u64 = 0
+    let n: u32 = 0
+    i = 0
+    s.depth = depth
+    while i < s.helds.len {
+        if s.helds.get32(i) == s.level {
+            s.emit(I_WEAVE, 0, s.helds.get32(i + 4))
+            n += 1
+        } else {
+            s.helds.put64(kept, s.helds.get64(i))
+            kept += HELD
+        }
+        i += HELD
+    }
+    s.helds.len = kept
+    s.tome.rites.put32(me + 12, n)
+    if anon {
+        s.emit(I_CLOSURE, n, (me / RITE_LEN).to_u32())
+        s.depth += 1
+    }
+    s.level -= 1
+    s.leave(vars)
+    s.vars_from = vars_from
+    s.loops_from = loops_from
+    s.tries = tries
+}
+
+// Expressions.
+
+/// One expression, whose value is on the pile afterwards.
+@overflow(wrap)
+pub fn Scribe.expr(mut s: Scribe) needs { marrow.Win, std.Unsafe, Runes } {
+    if s.deeper() {
+        s.unary()
+        s.climb(0)
+    }
+    s.deep -= 1
+}
+
+@overflow(wrap)
+priv fn power_of(k: u32) -> u32 {
+    if k < S_PLUS || k > S_NOT_IN { 0 } else if k == S_EITHER || k == S_XOR || k == S_OR { 30 } else if k == S_BOTH || k == S_AND { 60 } else if k == S_IS || k == S_ISNT { 90 } else if k == S_IN || k == S_NOT_IN { 110 } else if k >= S_BELOW && k <= S_FROM { 130 } else if k == S_ORELSE { 135 } else if k == S_SPAN || k == S_SPAN_TO { 140 } else if k == S_PLUS || k == S_MINUS { 150 } else if k == S_TIMES || k == S_OVER || k == S_MOD { 180 } else if k == S_POWER { 190 } else { 210 }
+}
+
+/// Goes on with the operators that bind more than `least`. The left side is on the pile.
+@overflow(wrap)
+pub fn Scribe.climb(mut s: Scribe, least: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    while !s.wrong {
+        let op = s.kind
+        let power = power_of(op)
+        if power <= least { return }
+        let place = s.place
+        s.next()
+        if op == S_BOTH || op == S_EITHER {
+            // The right side only counts if the left one leaves it open.
+            s.need_truth()
+            if op == S_EITHER { let _ = s.emit_at(I_NOT, 1, 0, place) }
+            let no = s.emit_at(I_UNLESS, 0, 0, place)
+            s.depth -= 1
+            s.right(power)
+            s.need_truth()
+            let _ = s.emit_at(I_TRUTH, 0, 0, place)
+            let over = s.emit_at(I_JUMP, 0, 0, place)
+            s.land(no)
+            let _ = s.emit_at(I_CONST, 0, s.keep_val(truth(op == S_EITHER)), place)
+            s.land(over)
+            continue
+        }
+        if op == S_ORELSE {
+            let some = s.emit_at(I_IF_ANY, 0, 0, place)
+            s.depth -= 1
+            s.right(power)
+            s.land(some)
+            continue
+        }
+        if (op == S_SPAN || op == S_SPAN_TO) && (s.kind == S_CLOSE || s.kind == S_INDEX_END || s.kind == S_COMMA || s.kind == S_STOP || s.kind == S_BLOCK || s.kind == S_BLOCK_END || s.kind == S_ARROW) {
+            // An open end.
+            let _ = s.emit_at(I_CONST, 0, s.keep_val(whole(std.i64.MAX)), place)
+            let _ = s.emit_at(I_DO, op, 0, place)
+            continue
+        }
+        let start = s.here()
+        s.right(if op == S_POWER { power - 1 } else { power })
+        s.depth -= 1
+        if s.here() == start + 1 && s.op_at(start) == I_INT {
+            let n = s.b_at(start)
+            s.forget(start)
+            let _ = s.emit_at(I_DO_INT, op, n, place)
+        } else { let _ = s.emit_at(I_DO, op, 0, place) }
+    }
+}
+
+@overflow(wrap)
+pub fn Scribe.right(mut s: Scribe, power: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    if s.deeper() {
+        s.unary()
+        s.climb(power)
+    }
+    s.deep -= 1
+}
+
+@overflow(wrap)
+pub fn Scribe.unary(mut s: Scribe) needs { marrow.Win, std.Unsafe, Runes } {
+    let k = s.kind
+    let place = s.place
+    if k == S_MINUS || k == S_PLUS || k == S_NOT {
+        s.next()
+        if k == S_MINUS && s.kind == S_VALUE && (s.val.kind() == WHOLE || s.val.kind() == REAL) {
+            // The sign is part of the number.
+            if s.val.kind() == WHOLE { s.val = whole(0 - s.val.int()) } else if marrow.is(s.spare, "9223372036854775808") { s.val = whole(std.i64.MIN) } else { s.val = real(flip(s.val.float())) }
+            let h = s.chain()
+            s.lay(h)
+            return
+        }
+        if s.deeper() { s.unary() }
+        s.deep -= 1
+        let _ = s.emit_at(if k == S_MINUS { I_NEG } else if k == S_NOT { I_NOT } else { I_POSITIVE }, 0, 0, place)
+        return
+    }
+    let h = s.chain()
+    s.lay(h)
+}
+
+/// Puts on the pile what a hint stands for.
+@overflow(wrap)
+pub fn Scribe.lay(mut s: Scribe, h: Hint) needs { marrow.Win, std.Unsafe } {
+    if h.root == R_NONE {
+        if h.name > 0 {
+            let _ = s.emit_at(I_NAME, 0, h.name - 1, h.place)
+            s.depth += 1
+        }
+        return
+    }
+    if h.steps == 0 {
+        let _ = s.emit_at(I_LOAD, 0, h.root, h.place)
+        s.depth += 1
+        return
+    }
+    let last = s.here() - 1
+    s.depth = s.depth - h.steps + if h.root == R_TOP { 0 } else { 1 }
+    if h.steps == 1 && h.root < R_HELD {
+        if s.op_at(last) == I_CONST && s.fused != last + 1 && (val_at(s.tome.pool, s.b_at(last).to_u64() * 16).tag & PROP) != 0 {
+            let k = s.b_at(last)
+            s.forget(last)
+            let _ = s.emit_at(I_GET_NAME, h.root, k, h.place)
+            return
+        }
+        let _ = s.emit_at(I_GET_INDEX, h.root, 0, h.place)
+        return
+    }
+    let _ = s.emit_at(I_GET, h.steps, h.root, h.place)
+}
+
+/// Arguments up to the `)`. Returns how many. `me` becomes the instruction that names the first one, if that is a
+/// variable: some functions change it.
+@overflow(wrap)
+pub fn Scribe.arguments(mut s: Scribe, mut me: u32) -> u32 needs { marrow.Win, std.Unsafe, Runes } {
+    let n: u32 = 0
+    while s.kind != S_CLOSE && !s.wrong {
+        if n == 0 && (s.kind == S_NAME || s.kind == K_THIS) && s.deeper() {
+            let h = s.chain()
+            if h.root != R_NONE && h.steps == 0 && (s.kind == S_COMMA || s.kind == S_CLOSE) {
+                me = s.emit_at(I_POINT, 0, h.root, h.place) + 1
+                s.depth += 1
+            } else {
+                s.lay(h)
+                s.climb(0)
+            }
+            s.deep -= 1
+        } else { s.expr() }
+        n += 1
+        if s.kind == S_COMMA { s.next() } else if s.kind != S_CLOSE { s.expected("Expecting ',' to separate the arguments to this function call") }
+    }
+    s.next()
+    n
+}
+
+@overflow(wrap)
+pub fn Scribe.note_call(mut s: Scribe, at: u32, args: u32, me: u32) needs { marrow.Win, std.Unsafe } {
+    let c = s.calls.grow(CALL)
+    s.calls.put32(c, at)
+    s.calls.put32(c + 4, args)
+    s.calls.put32(c + 8, me)
+}
+
+/// A value and the steps into it: `a.b[1].c(2)`. A path to a place stays a hint, since it may be given a value.
+@overflow(wrap)
+pub fn Scribe.chain(mut s: Scribe) -> Hint needs { marrow.Win, std.Unsafe, Runes } {
+    let h = s.primary()
+    while !s.wrong {
+        let k = s.kind
+        if k != S_DOT && k != S_MAYBE_DOT && k != S_INDEX && k != S_MAYBE_INDEX { break }
+        let maybe = if k == S_MAYBE_DOT || k == S_MAYBE_INDEX { MAYBE } else { 0 }
+        let place = s.place
+        if h.root == R_NONE {
+            // From here on the path starts at what is on the pile.
+            s.lay(h)
+            h = Hint { root: R_TOP, steps: 0, name: 0, place, fixed: false }
+        }
+        if k == S_INDEX || k == S_MAYBE_INDEX {
+            s.next()
+            place = s.place
+            s.expr()
+            s.want(S_INDEX_END, "Expecting ']' for matching [ in this index expression")
+            if maybe != 0 {
+                s.emit(I_MAYBE, 0, 0)
+            }
+            h.steps += 1
+            h.place = place
+            s.fused = s.here()
+            continue
+        }
+        s.after_dot = true
+        s.next()
+        s.after_dot = false
+        if s.kind >= K_TRUE && s.kind <= K_THIS {
+            s.expected("Expecting name of a property")
+            break
+        }
+        if s.kind != S_NAME {
+            s.expected("Expecting name of a property")
+            break
+        }
+        let name = s.name
+        let at = s.place
+        s.next()
+        if s.kind == S_OPEN {
+            s.next()
+            s.emit(I_HOLE, 0, 0)
+            s.emit(I_HOLE, 0, 0)
+            let depth = s.depth
+            s.depth += 2
+            let n = s.arguments_plain()
+            let i = s.emit_at(I_ASK, n | h.steps << 8 | if maybe != 0 { A_MAYBE } else { 0 } | if h.fixed { A_FIXED } else { 0 }, name, at)
+            let _ = s.emit_at(0, 0, h.root, at)
+            s.note_call(i, n, 0)
+            s.depth = depth - h.steps + if h.root == R_TOP { 0 } else { 1 }
+            h = done(at)
+            s.fused = s.here()
+            continue
+        }
+        if h.steps == 255 { s.blame("Expression exceeds maximum complexity") }
+        let v = val_at(s.tome.pool, name.to_u64() * 16)
+        let getter = getter_of(v.text())
+        let k2 = s.keep_val(Val { tag: v.tag | PROP | maybe | getter.to_u64() << 16, of: v.of })
+        let _ = s.emit_at(I_CONST, 0, k2, at)
+        s.depth += 1
+        h.steps += 1
+        h.place = at
+    }
+    h
+}
+
+@overflow(wrap)
+pub fn Scribe.arguments_plain(mut s: Scribe) -> u32 needs { marrow.Win, std.Unsafe, Runes } {
+    let n: u32 = 0
+    while s.kind != S_CLOSE && !s.wrong {
+        s.expr()
+        n += 1
+        if s.kind == S_COMMA { s.next() } else if s.kind != S_CLOSE { s.expected("Expecting ',' to separate the arguments to this function call") }
+    }
+    s.next()
+    n
+}
+
+@overflow(wrap)
+pub fn Scribe.push_val(mut s: Scribe, v: Val, place: u32) needs { marrow.Win, std.Unsafe } {
+    s.depth += 1
+    if v.kind() == WHOLE && v.int() >= -2_000_000_000 && v.int() <= 2_000_000_000 {
+        let _ = s.emit_at(I_INT, 0, v.of.to_u32(), place)
+        return
+    }
+    if v.kind() == TEXT {
+        let _ = s.emit_at(I_CONST, 0, v.of.to_u32(), place)
+        return
+    }
+    let _ = s.emit_at(I_CONST, 0, s.keep_val(v), place)
+}
+
+@overflow(wrap)
+pub fn Scribe.primary(mut s: Scribe) -> Hint needs { marrow.Win, std.Unsafe, Runes } {
+    let k = s.kind
+    let place = s.place
+    let h = done(place)
+    if k == S_VALUE {
+        let v = s.val
+        s.next()
+        s.push_val(v, place)
+        return h
+    }
+    if k == S_NAME {
+        let name = s.name
+        s.next()
+        if s.kind == S_OPEN {
+            s.call(name, place)
+            return h
+        }
+        let root = s.find_var(name, mut h.fixed)
+        h.root = root
+        h.name = if root == R_NONE { name + 1 } else { name }
+        return h
+    }
+    if k == K_IF {
+        s.when(true)
+        return h
+    }
+    if k == K_SWITCH {
+        s.choose(true)
+        return h
+    }
+    if k == S_BLOCK {
+        s.block(true)
+        return h
+    }
+    if k == K_WHILE || k == K_LOOP || k == K_FOR || k == K_DO {
+        s.repeat(true)
+        return h
+    }
+    if k == S_PART {
+        let n: u32 = 0
+        while !s.wrong {
+            let more = s.kind == S_PART
+            let v = s.val
+            if val_at(s.tome.pool, v.of * 16).tag >> 32 > 0 {
+                s.push_val(v, place)
+                n += 1
+            }
+            if !more { break }
+            // What stands in the braces is a block of its own.
+            s.next()
+            s.body(S_BLOCK_END, true)
+            n += 1
+            if !s.wrong { s.read_part() }
+        }
+        s.next()
+        let _ = s.emit_at(I_JOIN, 0, n, place)
+        s.depth = s.depth + 1 - n
+        return h
+    }
+    if k == S_EITHER {
+        // No parameters.
+        s.enclose(0, 0, S_EITHER)
+        return h
+    }
+    if k != K_THIS && k != K_TRUE && k != K_FALSE && k != S_OPEN && k != S_INDEX && k != S_CHART && k != S_OR && k != S_SPAN && k != S_SPAN_TO {
+        if k == S_END { s.expected("") } else if !s.wrong {
+            s.why.write("Unexpected '")
+            s.why.ink(s.src.get16(s.line_at + ((s.place & 4095) - 1).to_u64() * 2))
+            s.why.ink(39)
+            s.stop_here()
+        }
+        return h
+    }
+    s.next()
+    if k == K_THIS {
+        h.root = 0
+        return h
+    }
+    if k == K_TRUE || k == K_FALSE {
+        s.push_val(truth(k == K_TRUE), place)
+        return h
+    }
+    if k == S_OPEN {
+        if s.kind == S_CLOSE {
+            s.next()
+            s.emit(I_UNIT, 0, 0)
+            s.depth += 1
+            return h
+        }
+        s.expr()
+        s.want(S_CLOSE, "Expecting ')' for a matching ( in this expression")
+        s.fused = s.here()
+        return h
+    }
+    if k == S_INDEX {
+        let n: u32 = 0
+        while s.kind != S_INDEX_END && !s.wrong {
+            s.expr()
+            n += 1
+            if s.kind == S_COMMA { s.next() } else if s.kind != S_INDEX_END { s.expected("Expecting ',' to separate the items of this array literal") }
+        }
+        s.next()
+        let _ = s.emit_at(I_LIST, 0, n, place)
+        s.depth = s.depth + 1 - n
+        return h
+    }
+    if k == S_CHART {
+        let n: u32 = 0
+        let keys = s.arms.len
+        while s.kind != S_BLOCK_END && !s.wrong {
+            let key = s.name
+            if s.kind == S_VALUE && s.val.kind() == TEXT { key = s.val.of.to_u32() } else if s.kind != S_NAME {
+                s.expected("Expecting name of a property")
+                break
+            }
+            let i = keys
+            while i < s.arms.len {
+                if s.arms.get32(i) == key {
+                    s.why.write("Duplicated property for object map literal: ")
+                    s.why.append(val_at(s.tome.pool, key.to_u64() * 16).text())
+                    s.stop_here()
+                    break
+                }
+                i += 8
+            }
+            let at = s.arms.grow(8)
+            s.arms.put32(at, key)
+            let _ = s.emit_at(I_CONST, 0, key, s.place)
+            s.depth += 1
+            s.next()
+            s.want(S_COLON, "Expecting ':' to follow the property in this object map literal")
+            s.expr()
+            n += 1
+            if s.kind == S_COMMA { s.next() } else if s.kind != S_BLOCK_END { s.expected("Expecting ',' to separate the items of this object map literal") }
+        }
+        s.arms.len = keys
+        s.next()
+        let _ = s.emit_at(I_CHART, 0, n, place)
+        s.depth = s.depth + 1 - n * 2
+        return h
+    }
+    if k == S_OR {
+        s.enclose(0, 0, S_OR)
+        return h
+    }
+    // `..5` and `..=5` start at nought.
+    s.push_val(whole(0), place)
+    s.right(140)
+    let _ = s.emit_at(I_DO, k, 0, place)
+    s.depth -= 1
+    h
+}
+
+/// `name(..)`, from what follows the bracket on.
+@overflow(wrap)
+pub fn Scribe.call(mut s: Scribe, name: u32, place: u32) needs { marrow.Win, std.Unsafe, Runes } {
+    s.next()
+    let word = val_at(s.tome.pool, name.to_u64() * 16).text()
+    if marrow.is(word, "is_def_var") && s.kind == S_VALUE && s.val.kind() == TEXT {
+        let fixed = false
+        let known = s.find_var(s.val.of.to_u32(), mut fixed) != R_NONE
+        s.next()
+        s.want(S_CLOSE, "Expecting ')' to close the arguments list of this function call")
+        s.push_val(truth(known), place)
+        return
+    }
+    s.emit(I_HOLE, 0, 0)
+    s.emit(I_HOLE, 0, 0)
+    let depth = s.depth
+    s.depth += 2
+    let me: u32 = 0
+    let n = s.arguments(mut me)
+    let i = s.emit_at(I_CALL, n, name, place)
+    let _ = s.emit_at(0, 0, 0, place)
+    s.note_call(i, n, me)
+    s.depth = depth + 1
+    s.fused = s.here()
+}
+
+/// Now that all functions are known, says whom every call reaches.
+@overflow(wrap)
+pub fn Scribe.bind(mut s: Scribe) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < s.calls.len {
+        let at = s.calls.get32(i).to_u64() * 8
+        let args = s.calls.get32(i + 4)
+        let me = s.calls.get32(i + 8)
+        let name = s.tome.code.get32(at + 4)
+        let to = C_NONE
+        let r: u64 = RITE_LEN
+        while r < s.tome.rites.len {
+            if s.tome.rites.get32(r) == name && s.tome.rites.get32(r + 4) == args { if s.tome.rites.get32(r + 16) == 0 { to = (r / RITE_LEN).to_u32() } else { s.tome.code.put32(at, s.tome.code.get32(at) | A_OWNED << 8) } }
+            r += RITE_LEN
+        }
+        if to == C_NONE { to = reach(val_at(s.tome.pool, name.to_u64() * 16).text(), s.tome.hosts) } else if me > 0 { s.tome.code.put32((me - 1).to_u64() * 8, I_LOAD) }
+        s.tome.code.put32(at + 8, to)
+        i += CALL
+    }
+}
+
+/// Whom a name reaches that is no function of the script. The host's functions come before ours.
+@overflow(wrap)
+pub fn reach(name: marrow.Vein, hosts: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let i: u64 = 0
+    let n: u32 = 0
+    while i < hosts.len {
+        let stop = i
+        while stop < hosts.len && hosts.get16(stop) != 32 { stop += 2 }
+        if stop - i == name.len && order_text(hosts.window(i, stop - i), name) == 0 { return C_HOST | n }
+        i = stop + 2
+        n += 1
+    }
+    let m = which_word(name, NATIVES)
+    if m < count_words(NATIVES) { C_NATIVE | m } else { C_NONE }
+}
+/// The function that reads a property of something other than a map, plus one.
+@overflow(wrap)
+priv fn getter_of(name: marrow.Vein) -> u32 needs { std.Unsafe } { if which_word(name, GETTERS) < count_words(GETTERS) { which_word(name, NATIVES) + 1 } else { 0 } }
+
+@overflow(wrap)
+pub fn count_words(list: str) -> u32 {
+    let n: u32 = 1
+    for i in 0..list.len() { if list.byte(i) == 32 { n += 1 } }
+    n
+}

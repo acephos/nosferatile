@@ -1,0 +1,17 @@
+/// What revenant watches. Kept apart so that the rehearsal can swap in made-up names and shorter waits.
+namespace revenant
+
+pub const BAR: str = "topbar.exe"
+/// The scheduled task that starts the bar at logon.
+pub const TASK: str = "topbar"
+pub const TASKBAR: str = "Shell_TrayWnd"
+/// The original's own name, so that the two never both keep watch.
+pub const LOCK: str = "Local\\reshell-hotkeys"
+/// Milliseconds between looks for a bar while there is none.
+pub const LOOK: u32 = 5000
+/// How long a bar that ended gets to come back by itself, as it does for an update.
+pub const GRACE: u32 = 3000
+/// Launchers that keep a PC awake, and those that belong to a game that may be running.
+pub const LAUNCHERS: str = "steam.exe|steamwebhelper.exe|discord.exe|epicgameslauncher.exe|battle.net.exe|riotclientservices.exe|galaxyclient.exe|eadesktop.exe|origin.exe"
+pub const RIOT: str = "riotclientservices.exe"
+pub const GAMES: str = "valorant-win64-shipping.exe|league of legends.exe"

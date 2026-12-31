@@ -1,0 +1,1042 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what
+# WinRust has no translation for was translated by a machine and nobody has checked it yet.
+
+not restored (the place is taken): {0}
+  ru не восстановлено (место занято): {0}
+  ja 復元できません (場所が使われています): {0}
+  pt não restaurado (o local está ocupado): {0}
+  zh 未恢复（原位置已被占用）：{0}
+  cs neobnoveno (místo je obsazené): {0}
+  es no restaurado (el lugar está ocupado): {0}
+  de nicht wiederhergestellt (Ziel bereits belegt): {0}
+  fr non restauré (l’emplacement est occupé) : {0}
+  tr geri yüklenmedi (konum dolu): {0}
+  tw 未還原（原位置已有檔案）：{0}
+  ko 복원하지 못함(그 자리에 이미 파일이 있음): {0}
+  uk не відновлено (місце зайняте): {0}
+  ar لم يُستعَد (الموضع مشغول): {0}
+  pl nie przywrócono (miejsce jest zajęte): {0}
+
+could not remove: {0}
+  ru не удалось убрать: {0}
+  ja 削除できませんでした: {0}
+  pt não foi possível remover: {0}
+  zh 无法移除：{0}
+  cs nelze odstranit: {0}
+  es no se pudo eliminar: {0}
+  de konnte nicht entfernt werden: {0}
+  fr impossible de supprimer : {0}
+  tr kaldırılamadı: {0}
+  tw 無法移除：{0}
+  ko 제거할 수 없음: {0}
+  uk не вдалося прибрати: {0}
+  ar تعذّرت إزالة: {0}
+  pl nie udało się usunąć: {0}
+
+restored
+  ru восстановлено
+  ja 復元しました
+  pt restaurado
+  zh 已恢复
+  cs obnoveno
+  es restaurado
+  de wiederhergestellt
+  fr restauré
+  tr geri yüklendi
+  tw 已還原
+  ko 복원됨
+  uk відновлено
+  ar تمت الاستعادة
+  pl przywrócono
+
+quarantine emptied: {0} freed
+  ru карантин очищен: освобождено {0}
+  ja 隔離を空にしました: {0} を解放
+  pt quarentena esvaziada: {0} liberados
+  zh 隔离区已清空：释放了 {0}
+  cs karanténa vyprázdněna: uvolněno {0}
+  es cuarentena vaciada: {0} liberados
+  de Quarantäne geleert: {0} freigegeben
+  fr quarantaine vidée : {0} libérés
+  tr karantina boşaltıldı: {0} alan açıldı
+  tw 隔離區已清空：已釋放 {0}
+  ko 격리 보관함을 비웠습니다: {0} 확보
+  uk карантин очищено: звільнено {0}
+  ar أُفرغ الحجر: حُرّرت {0}
+  pl opróżniono kwarantannę: zwolniono {0}
+
+Nothing worth cleaning on this drive.
+  ru На этом диске нечего чистить.
+  ja このドライブに掃除するほどのものはありません。
+  pt Não há nada que valha a pena limpar nesta unidade.
+  zh 此驱动器上没有值得清理的内容。
+  cs Na tomto disku není co čistit.
+  es No hay nada que merezca la pena limpiar en esta unidad.
+  de Auf diesem Laufwerk gibt es nichts Lohnendes zu bereinigen.
+  fr Rien à nettoyer sur ce lecteur.
+  tr Bu sürücüde temizlemeye değer bir şey yok.
+  tw 此磁碟機上沒有值得清理的內容。
+  ko 이 드라이브에는 정리할 만한 것이 없습니다.
+  uk На цьому диску нічого чистити.
+  ar لا يوجد ما يستحق التنظيف على محرك الأقراص هذا.
+  pl Na tym dysku nie ma czego czyścić.
+
+(preview only; --apply deletes the safe items, --apply --all everything, --apply --safe only the green ones)
+  ru (только просмотр; --apply удалит безопасное, --apply --all всё, --apply --safe только зелёное)
+  ja (プレビューのみ。--apply で安全な項目を削除、--apply --all ですべて、--apply --safe で緑の項目のみ)
+  pt (apenas visualização; --apply exclui os itens seguros, --apply --all tudo, --apply --safe só os verdes)
+  zh （仅预览；--apply 删除安全项，--apply --all 删除全部，--apply --safe 只删除绿色项）
+  cs (pouze náhled; --apply smaže bezpečné položky, --apply --all všechno, --apply --safe jen zelené)
+  es (solo vista previa; --apply elimina lo seguro, --apply --all todo, --apply --safe solo lo verde)
+  de (nur Vorschau; --apply löscht die sicheren Elemente, --apply --all alles, --apply --safe nur die grünen)
+  fr (aperçu uniquement ; --apply supprime les éléments sans risque, --apply --all supprime tout, --apply --safe supprime uniquement les éléments verts)
+  tr (yalnızca önizleme; --apply güvenli öğeleri, --apply --all hepsini, --apply --safe yalnızca yeşilleri siler)
+  tw （僅供預覽；--apply 刪除安全項目，--apply --all 刪除全部，--apply --safe 僅刪除綠色項目）
+  ko (미리 보기만 함. --apply는 안전한 항목, --apply --all은 전부, --apply --safe는 녹색 항목만 삭제)
+  uk (лише перегляд; --apply видалить безпечні, --apply --all — усе, --apply --safe — лише зелені)
+  ar (معاينة فقط؛ --apply يحذف العناصر الآمنة، و--apply --all كل شيء، و--apply --safe الخضراء فقط)
+  pl (tylko podgląd; --apply usuwa elementy bezpieczne, --apply --all wszystko, --apply --safe tylko zielone)
+
+Nothing was deleted. Press Enter to close.
+  ru Ничего не удалено. Нажмите Enter, чтобы закрыть.
+  ja 何も削除されませんでした。Enter キーを押すと閉じます。
+  pt Nada foi excluído. Pressione Enter para fechar.
+  zh 未删除任何内容。按 Enter 关闭。
+  cs Nic nebylo smazáno. Stisknutím klávesy Enter okno zavřete.
+  es No se eliminó nada. Pulsa Enter para cerrar.
+  de Es wurde nichts gelöscht. Drücken Sie Enter zum Schließen.
+  fr Aucun élément n’a été supprimé. Appuyez sur Entrée pour fermer.
+  tr Hiçbir şey silinmedi. Kapatmak için Enter'a basın.
+  tw 未刪除任何項目。按 Enter 鍵關閉。
+  ko 아무것도 삭제하지 않았습니다. 닫으려면 Enter 키를 누르세요.
+  uk Нічого не видалено. Натисніть Enter, щоб закрити.
+  ar لم يُحذف شيء. اضغط Enter للإغلاق.
+  pl Nic nie usunięto. Naciśnij Enter, aby zamknąć.
+
+Could not write the list of files beside the program, so nothing was deleted.
+  ru Не удалось записать список файлов рядом с программой, поэтому ничего не удалено.
+  ja プログラムの隣にファイルの一覧を書き込めなかったため、何も削除しませんでした。
+  pt Não foi possível gravar a lista de arquivos ao lado do programa, por isso nada foi excluído.
+  zh 无法在程序旁写入文件列表，因此未删除任何内容。
+  cs Seznam souborů se nepodařilo zapsat vedle programu, proto nebylo nic smazáno.
+  es No se pudo escribir la lista de archivos junto al programa, así que no se eliminó nada.
+  de Die Dateiliste konnte nicht neben dem Programm gespeichert werden, daher wurde nichts gelöscht.
+  fr Impossible d’écrire la liste des fichiers à côté du programme ; rien n’a donc été supprimé.
+  tr Dosya listesi programın yanına yazılamadı, bu yüzden hiçbir şey silinmedi.
+  tw 無法在程式旁寫入檔案清單，因此未刪除任何內容。
+  ko 프로그램 옆에 파일 목록을 쓸 수 없어 아무것도 삭제하지 않았습니다.
+  uk Не вдалося записати список файлів поруч із програмою, тому нічого не видалено.
+  ar تعذرت كتابة قائمة الملفات بجانب البرنامج، لذلك لم يُحذف أي شيء.
+  pl Nie udało się zapisać listy plików obok programu, więc niczego nie usunięto.
+
+\nFreed: {0}. In quarantine: {1} (the space returns in 30 days or after leech --purge).
+  ru \nОсвобождено: {0}. В карантине: {1} (место вернётся через 30 дней или после leech --purge).
+  ja \n解放: {0}。隔離中: {1} (30 日後、または leech --purge の後に容量が戻ります)。
+  pt \nLiberado: {0}. Em quarentena: {1} (o espaço volta em 30 dias ou após leech --purge).
+  zh \n已释放：{0}。隔离区中：{1}（这部分空间将在 30 天后或执行 leech --purge 后收回）。
+  cs \nUvolněno: {0}. V karanténě: {1} (místo se uvolní za 30 dní nebo po leech --purge).
+  es \nLiberado: {0}. En cuarentena: {1} (el espacio vuelve en 30 días o tras leech --purge).
+  de \nFreigegeben: {0}. In Quarantäne: {1} (der Platz wird in 30 Tagen oder nach leech --purge frei).
+  fr \nEspace libéré : {0}. En quarantaine : {1} (l’espace sera récupéré dans 30 jours ou après leech --purge).
+  tr \nAçılan alan: {0}. Karantinada: {1} (alan 30 gün sonra veya leech --purge ile geri alınır).
+  tw \n已釋放：{0}。隔離區中：{1}（空間將於 30 天後或執行 leech --purge 後釋出）。
+  ko \n확보됨: {0}. 격리됨: {1} (공간은 30일 후 또는 leech --purge 실행 후 반환됩니다).
+  uk \nЗвільнено: {0}. У карантині: {1} (місце повернеться через 30 днів або після leech --purge).
+  ar \nحُرّرت: {0}. في الحجر: {1} (تعود المساحة بعد 30 يومًا أو بعد leech --purge).
+  pl \nZwolniono: {0}. W kwarantannie: {1} (miejsce wróci za 30 dni lub po leech --purge).
+
+List: {0}
+  ru Список: {0}
+  ja 一覧: {0}
+  pt Lista: {0}
+  zh 列表：{0}
+  cs Seznam: {0}
+  es Lista: {0}
+  de Liste: {0}
+  fr Liste : {0}
+  tr Liste: {0}
+  tw 清單：{0}
+  ko 목록: {0}
+  uk Список: {0}
+  ar القائمة: {0}
+  pl Lista: {0}
+
+Press Enter to close.
+  ru Нажмите Enter, чтобы закрыть.
+  ja Enter キーを押すと閉じます。
+  pt Pressione Enter para fechar.
+  zh 按 Enter 关闭。
+  cs Stisknutím klávesy Enter okno zavřete.
+  es Pulsa Enter para cerrar.
+  de Drücken Sie Enter zum Schließen.
+  fr Appuyez sur Entrée pour fermer.
+  tr Kapatmak için Enter'a basın.
+  tw 按 Enter 鍵關閉。
+  ko 닫으려면 Enter 키를 누르세요.
+  uk Натисніть Enter, щоб закрити.
+  ar اضغط Enter للإغلاق.
+  pl Naciśnij Enter, aby zamknąć.
+
+partially left {0} (in use by a program or no rights): {1}
+  ru частично осталось {0} (занято программой или нет прав): {1}
+  ja {0} が残りました (プログラムが使用中、または権限がありません): {1}
+  pt {0} restaram parcialmente (em uso por um programa ou sem permissão): {1}
+  zh 部分残留 {0}（被程序占用或没有权限）：{1}
+  cs částečně zůstalo {0} (používá je program nebo chybí práva): {1}
+  es quedó en parte {0} (en uso por un programa o sin permisos): {1}
+  de teilweise übrig geblieben: {0} (von einem Programm verwendet oder keine Rechte): {1}
+  fr {0} partiellement conservé (utilisé par un programme ou droits insuffisants) : {1}
+  tr {0} kısmen kaldı (program kullanıyor veya izin yok): {1}
+  tw 部分殘留 {0}（正被程式使用中或權限不足）：{1}
+  ko 일부 남음 {0} (프로그램이 사용 중이거나 권한 없음): {1}
+  uk частково залишилося {0} (зайнято програмою або немає прав): {1}
+  ar بقي جزئيًا {0} (قيد الاستخدام من برنامج أو بلا صلاحيات): {1}
+  pl częściowo pozostawiono {0} (używane przez program lub brak uprawnień): {1}
+
+It goes to quarantine for 30 days and can be restored (leech --restore).
+  ru Уйдёт в карантин на 30 дней, можно вернуть (leech --restore).
+  ja 30 日間は隔離され、復元できます (leech --restore)。
+  pt Vai para a quarentena por 30 dias e pode ser restaurado (leech --restore).
+  zh 会进入隔离区保留 30 天，可以恢复（leech --restore）。
+  cs Přesune se na 30 dní do karantény a lze to obnovit (leech --restore).
+  es Va a cuarentena durante 30 días y se puede restaurar (leech --restore).
+  de Es kommt für 30 Tage in die Quarantäne und kann wiederhergestellt werden (leech --restore).
+  fr Il est mis en quarantaine pendant 30 jours et peut être restauré (leech --restore).
+  tr 30 gün karantinada tutulur ve geri yüklenebilir (leech --restore).
+  tw 將移至隔離區保留 30 天，可透過 leech --restore 還原。
+  ko 30일 동안 격리 보관되며 복원할 수 있습니다(leech --restore).
+  uk Переміститься до карантину на 30 днів, можна відновити (leech --restore).
+  ar يذهب إلى الحجر لمدة 30 يومًا ويمكن استعادته (leech --restore).
+  pl Trafi do kwarantanny na 30 dni i można to przywrócić (leech --restore).
+
+It is deleted permanently.
+  ru Удалится навсегда.
+  ja 完全に削除されます。
+  pt É excluído permanentemente.
+  zh 将永久删除。
+  cs Smaže se natrvalo.
+  es Se elimina de forma permanente.
+  de Es wird dauerhaft gelöscht.
+  fr Il est SUPPRIMÉ DÉFINITIVEMENT.
+  tr Kalıcı olarak silinir.
+  tw 將永久刪除。
+  ko 영구적으로 삭제됩니다.
+  uk Буде видалено назавжди.
+  ar يُحذف نهائيًا.
+  pl Zostanie trwale usunięte.
+
+SAFE: Windows and programs recreate this on their own
+  ru БЕЗОПАСНО: Windows и программы создадут это заново сами
+  ja 安全: Windows とプログラムが自動的に再作成します
+  pt SEGURO: o Windows e os programas recriam isso sozinhos
+  zh 安全：Windows 和程序会自行重新创建
+  cs BEZPEČNÉ: Windows a programy si to samy vytvoří znovu
+  es SEGURO: Windows y los programas lo vuelven a crear solos
+  de SICHER: Windows und Programme erstellen dies selbst neu
+  fr SANS RISQUE : Windows et les programmes les recréent automatiquement
+  tr GÜVENLİ: Windows ve programlar kendileri yeniden oluşturur
+  tw 安全：Windows 與程式會自行重新建立
+  ko 안전: Windows와 프로그램이 스스로 다시 만듭니다
+  uk БЕЗПЕЧНО: Windows і програми створять це заново самі
+  ar آمن: يعيد Windows والبرامج إنشاء هذا بنفسها
+  pl BEZPIECZNE: Windows i programy same to odtworzą
+
+CAN BE DELETED: it is recreated, but may run a little slower for a while
+  ru МОЖНО УДАЛИТЬ: пересоздастся, но первое время может работать чуть медленнее
+  ja 削除可能: 再作成されますが、しばらく動作が少し遅くなることがあります
+  pt PODE EXCLUIR: é recriado, mas pode ficar um pouco mais lento por um tempo
+  zh 可以删除：会自动重建，但可能暂时运行稍慢
+  cs LZE SMAZAT: vytvoří se znovu, ale chvíli může vše běžet o něco pomaleji
+  es SE PUEDE ELIMINAR: se vuelve a crear, pero puede ir un poco más lento durante un tiempo
+  de KANN GELÖSCHT WERDEN: wird neu erstellt, kann aber eine Weile etwas langsamer laufen
+  fr SUPPRIMABLE : l’élément est recréé, mais le système peut être un peu plus lent pendant un moment
+  tr SİLİNEBİLİR: yeniden oluşturulur ama bir süre yavaş çalışabilir
+  tw 可刪除：會自動重建，但短時間內執行可能稍微變慢
+  ko 삭제 가능: 다시 만들어지지만 한동안 조금 느려질 수 있습니다
+  uk МОЖНА ВИДАЛИТИ: створиться знову, але спершу може працювати трохи повільніше
+  ar يمكن حذفه: يُعاد إنشاؤه، لكنه قد يعمل أبطأ قليلًا لبعض الوقت
+  pl MOŻNA USUNĄĆ: zostanie odtworzone, ale przez chwilę może działać nieco wolniej
+
+YOUR CHOICE ONLY: make sure you do not need this
+  ru ТОЛЬКО ПО ВАШЕМУ ВЫБОРУ: проверьте, что это вам не нужно
+  ja ご自身で判断: 不要かどうか確認してください
+  pt SÓ VOCÊ DECIDE: confirme que você não precisa disso
+  zh 仅由你决定：请确认你不需要此项
+  cs JEN PODLE VÁS: ujistěte se, že to nepotřebujete
+  es SOLO SI TÚ LO DECIDES: asegúrate de que no lo necesitas
+  de NUR NACH IHRER WAHL: Stellen Sie sicher, dass Sie das nicht brauchen
+  fr À VOUS DE DÉCIDER : vérifiez que vous n’en avez pas besoin
+  tr YALNIZCA SENİN KARARIN: buna gerçekten ihtiyacın olmadığından emin ol
+  tw 自行決定：請確認您不再需要此項目
+  ko 직접 선택: 필요하지 않은지 꼭 확인하세요
+  uk ЛИШЕ НА ВАШ РОЗСУД: переконайтеся, що це вам не потрібно
+  ar اختيارك فقط: تأكد أنك لا تحتاج هذا
+  pl TYLKO TWOJA DECYZJA: upewnij się, że tego nie potrzebujesz
+
+\nYou can free: {0} safely, {1} in total
+  ru \nМожно освободить: {0} безопасно, {1} всего
+  ja \n解放できる容量: 安全なもの {0}、合計 {1}
+  pt \nVocê pode liberar: {0} com segurança, {1} no total
+  zh \n可以安全释放：{0}，总计 {1}
+  cs \nLze uvolnit: {0} bezpečně, {1} celkem
+  es \nPuedes liberar: {0} de forma segura, {1} en total
+  de \nSie können {0} sicher freigeben, insgesamt {1}
+  fr \nEspace récupérable : {0} sans risque, {1} au total
+  tr \nGüvenle açılabilecek alan: {0}. Toplam: {1}
+  tw \n可安全釋放：{0}，總計 {1}
+  ko \n확보할 수 있는 공간: 안전하게 {0}, 총 {1}
+  uk \nМожна звільнити: {0} безпечно, {1} усього
+  ar \nيمكنك تحرير: {0} بأمان، و{1} إجمالًا
+  pl \nMożesz zwolnić: {0} bezpiecznie, {1} łącznie
+
+Enter = clean the safe items (green and yellow), a = everything, 12,13 = safe + these numbers, n = cancel:
+  ru Enter = очистить безопасное (зелёное и жёлтое), a = всё, 12,13 = безопасное + эти номера, n = отмена:
+  ja Enter = 安全な項目 (緑と黄) を削除、a = すべて、12,13 = 安全な項目 + 指定番号、n = キャンセル:
+  pt Enter = limpar os itens seguros (verdes e amarelos), a = tudo, 12,13 = seguros + esses números, n = cancelar:
+  zh Enter = 清理安全项（绿色和黄色），a = 全部，12,13 = 安全项 + 这些编号，n = 取消：
+  cs Enter = vyčistit bezpečné položky (zelené a žluté), a = všechno, 12,13 = bezpečné + tato čísla, n = zrušit:
+  es Enter = limpiar lo seguro (verde y amarillo), a = todo, 12,13 = lo seguro + esos números, n = cancelar:
+  de Enter = sichere Elemente bereinigen (grün und gelb), a = alles, 12,13 = sichere + diese Nummern, n = abbrechen:
+  fr Entrée = nettoyer les éléments sans risque (verts et jaunes), a = tout, 12,13 = sans risque + ces numéros, n = annuler :
+  tr Enter = güvenli öğeleri temizle (yeşil ve sarı), a = hepsi, 12,13 = güvenliler + bu numaralar, n = iptal:
+  tw Enter = 清理安全項目（綠色與黃色）、a = 全部、12,13 = 安全項目 + 指定編號、n = 取消：
+  ko Enter = 안전한 항목(녹색과 노란색) 정리, a = 전부, 12,13 = 안전한 항목 + 이 번호들, n = 취소:
+  uk Enter = очистити безпечне (зелене й жовте), a = усе, 12,13 = безпечне + ці номери, n = скасувати:
+  ar Enter = تنظيف العناصر الآمنة (الخضراء والصفراء)، a = كل شيء، 12,13 = الآمنة + هذه الأرقام، n = إلغاء:
+  pl Enter = wyczyść elementy bezpieczne (zielone i żółte), a = wszystko, 12,13 = bezpieczne + te numery, n = anuluj:
+
+{0} records, {1} total
+  ru записей {0}, всего {1}
+  ja {0} レコード、合計 {1}
+  pt {0} registros, {1} no total
+  zh {0} 条记录，共 {1}
+  cs záznamů: {0}, celkem {1}
+  es {0} registros, {1} en total
+  de {0} Einträge, {1} gesamt
+  fr {0} enregistrements, {1} au total
+  tr {0} kayıt, toplam {1}
+  tw {0} 筆記錄，總計 {1}
+  ko 레코드 {0}개, 총 {1}
+  uk записів {0}, усього {1}
+  ar {0} سجل، {1} إجمالًا
+  pl rekordów: {0}, łącznie: {1}
+
+logical
+  ru логический
+  ja 論理
+  pt lógico
+  zh 逻辑大小
+  cs logická velikost
+  es lógico
+  de logisch
+  fr logique
+  tr mantıksal
+  tw 邏輯大小
+  ko 논리적 크기
+  uk логічний
+  ar منطقي
+  pl logiczny
+
+on disk
+  ru на диске
+  ja ディスク上
+  pt no disco
+  zh 占用空间
+  cs na disku
+  es en disco
+  de auf dem Datenträger
+  fr sur le disque
+  tr diskte
+  tw 磁碟佔用
+  ko 디스크 할당 크기
+  uk на диску
+  ar على القرص
+  pl na dysku
+
+\nFolders (depth <= {0}):
+  ru \nПапки (глубина <= {0}):
+  ja \nフォルダー (深さ <= {0}):
+  pt \nPastas (profundidade <= {0}):
+  zh \n文件夹（深度 <= {0}）：
+  cs \nSložky (hloubka <= {0}):
+  es \nCarpetas (profundidad <= {0}):
+  de \nOrdner (Tiefe <= {0}):
+  fr \nDossiers (profondeur <= {0}) :
+  tr \nKlasörler (derinlik <= {0}):
+  tw \n資料夾（深度 <= {0}）：
+  ko \n폴더 (깊이 <= {0}):
+  uk \nТеки (глибина <= {0}):
+  ar \nالمجلدات (العمق <= {0}):
+  pl \nFoldery (głębokość <= {0}):
+
+\nFiles:
+  ru \nФайлы:
+  ja \nファイル:
+  pt \nArquivos:
+  zh \n文件：
+  cs \nSoubory:
+  es \nArchivos:
+  de \nDateien:
+  fr \nFichiers :
+  tr \nDosyalar:
+  tw \n檔案：
+  ko \n파일:
+  uk \nФайли:
+  ar \nالملفات:
+  pl \nPliki:
+
+cannot open volume {0}: (run as administrator), error {1}
+  ru не удалось открыть том {0}: (нужны права администратора), код {1}
+  ja ボリューム {0}: を開けません (管理者として実行してください)、エラー {1}
+  pt não foi possível abrir o volume {0}: (execute como administrador), erro {1}
+  zh 无法打开卷 {0}:（请以管理员身份运行），错误 {1}
+  cs nelze otevřít svazek {0}: (spusťte jako správce), chyba {1}
+  es no se puede abrir el volumen {0}: (ejecuta como administrador), error {1}
+  de Volume {0}: kann nicht geöffnet werden (als Administrator ausführen), Fehler {1}
+  fr impossible d’ouvrir le volume {0}: (exécutez en tant qu’administrateur), erreur {1}
+  tr {0} birimi açılamadı: (yönetici olarak aç), hata {1}
+  tw 無法開啟磁碟區 {0}:（請以系統管理員身分執行），錯誤 {1}
+  ko {0}: 볼륨을 열 수 없습니다(관리자 권한으로 실행하세요), 오류 {1}
+  uk не вдалося відкрити том {0}: (потрібні права адміністратора), код {1}
+  ar تعذر فتح وحدة التخزين {0}: (شغّل كمسؤول)، الخطأ {1}
+  pl nie można otworzyć woluminu {0}: (uruchom jako administrator), błąd {1}
+
+cannot read drive {0}: (error {1})
+  ru не удалось прочитать диск {0}: (ошибка {1})
+  ja ドライブ {0}: を読み取れません (エラー {1})
+  pt não foi possível ler a unidade {0}: (erro {1})
+  zh 无法读取驱动器 {0}: (错误 {1})
+  cs nelze číst disk {0}: (chyba {1})
+  es no se puede leer la unidad {0}: (error {1})
+  de Laufwerk {0}: kann nicht gelesen werden (Fehler {1})
+  fr impossible de lire le lecteur {0}: (erreur {1})
+  tr {0}: sürücüsü okunamıyor (hata {1})
+  tw 無法讀取磁碟機 {0}: (錯誤 {1})
+  ko {0}: 드라이브를 읽을 수 없습니다(오류 {1})
+  uk не вдалося прочитати диск {0}: (помилка {1})
+  ar تعذرت قراءة محرك الأقراص {0}: (خطأ {1})
+  pl nie można odczytać dysku {0}: (błąd {1})
+
+Could not open {0} (error {1}); skipped
+  ru не удалось открыть {0} (код {1}); пропущено
+  ja {0} を開けませんでした (エラー {1})。スキップしました
+  pt Não foi possível abrir {0} (erro {1}); ignorado
+  zh 无法打开 {0}（错误 {1}）；已跳过
+  cs Nelze otevřít {0} (chyba {1}); přeskočeno
+  es No se pudo abrir {0} (error {1}); omitido
+  de {0} konnte nicht geöffnet werden (Fehler {1}); übersprungen
+  fr Impossible d’ouvrir {0} (erreur {1}) ; ignoré
+  tr {0} açılamadı (hata {1}); atlandı
+  tw 無法開啟 {0}（錯誤 {1}）；已略過
+  ko {0}을(를) 열 수 없어 건너뜁니다(오류 {1})
+  uk не вдалося відкрити {0} (код {1}); пропущено
+  ar تعذر فتح {0} (الخطأ {1})؛ تم التخطي
+  pl Nie można otworzyć {0} (błąd {1}); pominięto
+
+Nothing in quarantine.
+  ru Карантин пуст.
+  ja 隔離されているものはありません。
+  pt Não há nada na quarentena.
+  zh 隔离区中没有任何内容。
+  cs V karanténě nic není.
+  es No hay nada en cuarentena.
+  de Die Quarantäne ist leer.
+  fr La quarantaine est vide.
+  tr Karantinada bir şey yok.
+  tw 隔離區中沒有任何內容。
+  ko 격리된 항목이 없습니다.
+  uk Карантин порожній.
+  ar لا يوجد شيء في الحجر.
+  pl Kwarantanna jest pusta.
+
+Temporary files
+  ru Временные файлы
+  ja 一時ファイル
+  pt Arquivos temporários
+  zh 临时文件
+  cs Dočasné soubory
+  es Archivos temporales
+  de Temporäre Dateien
+  fr Fichiers temporaires
+  tr Geçici dosyalar
+  tw 暫存檔
+  ko 임시 파일
+  uk Тимчасові файли
+  ar الملفات المؤقتة
+  pl Pliki tymczasowe
+
+Windows internet cache
+  ru Кеш интернета Windows
+  ja Windows のインターネット キャッシュ
+  pt Cache de internet do Windows
+  zh Windows 互联网缓存
+  cs Internetová mezipaměť Windows
+  es Caché de internet de Windows
+  de Windows-Internet-Cache
+  fr Cache Internet de Windows
+  tr Windows internet önbelleği
+  tw Windows 網際網路快取
+  ko Windows 인터넷 캐시
+  uk Кеш інтернету Windows
+  ar ذاكرة Windows المؤقتة للإنترنت
+  pl Internetowa pamięć podręczna Windows
+
+Error reports and crash dumps
+  ru Отчёты об ошибках и дампы падений
+  ja エラーレポートとクラッシュダンプ
+  pt Relatórios de erros e despejos de falhas
+  zh 错误报告和崩溃转储
+  cs Hlášení chyb a výpisy paměti po pádech
+  es Informes de errores y volcados de bloqueo
+  de Fehlerberichte und Absturzabbilder
+  fr Rapports d’erreurs et vidages sur incident
+  tr Hata raporları ve çökme dökümleri
+  tw 錯誤報告與損毀傾印
+  ko 오류 보고서와 크래시 덤프
+  uk Звіти про помилки та дампи збоїв
+  ar تقارير الأخطاء وملفات تفريغ الأعطال
+  pl Raporty o błędach i zrzuty awaryjne
+
+Windows Update cache
+  ru Кеш обновлений Windows
+  ja Windows Update のキャッシュ
+  pt Cache do Windows Update
+  zh Windows 更新缓存
+  cs Mezipaměť Windows Update
+  es Caché de Windows Update
+  de Windows-Update-Cache
+  fr Cache de Windows Update
+  tr Windows Update önbelleği
+  tw Windows Update 快取
+  ko Windows 업데이트 캐시
+  uk Кеш оновлень Windows
+  ar ذاكرة Windows Update المؤقتة
+  pl Pamięć podręczna Windows Update
+
+Telegram: media cache
+  ru Telegram: кеш медиа
+  ja Telegram: メディア キャッシュ
+  pt Telegram: cache de mídia
+  zh Telegram：媒体缓存
+  cs Telegram: mezipaměť médií
+  es Telegram: caché multimedia
+  de Telegram: Medien-Cache
+  fr Telegram : cache des médias
+  tr Telegram: medya önbelleği
+  tw Telegram：媒體快取
+  ko Telegram: 미디어 캐시
+  uk Telegram: кеш медіа
+  ar Telegram: ذاكرة الوسائط المؤقتة
+  pl Telegram: pamięć podręczna multimediów
+
+GPU shader cache (NVIDIA, AMD, DirectX)
+  ru Кеш шейдеров видеокарты (NVIDIA, AMD, DirectX)
+  ja GPU シェーダー キャッシュ (NVIDIA、AMD、DirectX)
+  pt Cache de shaders da GPU (NVIDIA, AMD, DirectX)
+  zh GPU 着色器缓存（NVIDIA、AMD、DirectX）
+  cs Mezipaměť shaderů grafické karty (NVIDIA, AMD, DirectX)
+  es Caché de sombreadores de la GPU (NVIDIA, AMD, DirectX)
+  de GPU-Shader-Cache (NVIDIA, AMD, DirectX)
+  fr Cache des nuanceurs GPU (NVIDIA, AMD, DirectX)
+  tr GPU shader önbelleği (NVIDIA, AMD, DirectX)
+  tw GPU 著色器快取（NVIDIA、AMD、DirectX）
+  ko GPU 셰이더 캐시(NVIDIA, AMD, DirectX)
+  uk Кеш шейдерів відеокарти (NVIDIA, AMD, DirectX)
+  ar ذاكرة تظليل GPU المؤقتة (NVIDIA, AMD, DirectX)
+  pl Pamięć podręczna shaderów GPU (NVIDIA, AMD, DirectX)
+
+Steam: browser cache
+  ru Steam: кеш браузера
+  ja Steam: ブラウザー キャッシュ
+  pt Steam: cache do navegador
+  zh Steam：浏览器缓存
+  cs Steam: mezipaměť prohlížeče
+  es Steam: caché del navegador
+  de Steam: Browser-Cache
+  fr Steam : cache du navigateur
+  tr Steam: tarayıcı önbelleği
+  tw Steam：瀏覽器快取
+  ko Steam: 브라우저 캐시
+  uk Steam: кеш браузера
+  ar Steam: ذاكرة المتصفح المؤقتة
+  pl Steam: pamięć podręczna przeglądarki
+
+Developer caches (cargo, npm, pip, NuGet)
+  ru Кеши программистов (cargo, npm, pip, NuGet)
+  ja 開発者向けキャッシュ (cargo、npm、pip、NuGet)
+  pt Caches de desenvolvedor (cargo, npm, pip, NuGet)
+  zh 开发者缓存（cargo、npm、pip、NuGet）
+  cs Vývojářské mezipaměti (cargo, npm, pip, NuGet)
+  es Cachés de desarrollo (cargo, npm, pip, NuGet)
+  de Entwickler-Caches (cargo, npm, pip, NuGet)
+  fr Caches de développement (cargo, npm, pip, NuGet)
+  tr Geliştirici önbellekleri (cargo, npm, pip, NuGet)
+  tw 開發人員快取（cargo、npm、pip、NuGet）
+  ko 개발자 캐시(cargo, npm, pip, NuGet)
+  uk Кеші розробників (cargo, npm, pip, NuGet)
+  ar ذاكرات المطوّرين المؤقتة (cargo, npm, pip, NuGet)
+  pl Pamięci podręczne programistów (cargo, npm, pip, NuGet)
+
+Windows.old (previous Windows version)
+  ru Windows.old (прежняя версия Windows)
+  ja Windows.old (以前の Windows)
+  pt Windows.old (versão anterior do Windows)
+  zh Windows.old（以前的 Windows 版本）
+  cs Windows.old (předchozí verze Windows)
+  es Windows.old (versión anterior de Windows)
+  de Windows.old (vorherige Windows-Version)
+  fr Windows.old (version précédente de Windows)
+  tr Windows.old (önceki Windows sürümü)
+  tw Windows.old（舊版 Windows）
+  ko Windows.old(이전 Windows 버전)
+  uk Windows.old (попередня версія Windows)
+  ar Windows.old (إصدار Windows السابق)
+  pl Windows.old (poprzednia wersja Windows)
+
+Copies of pages and images. Sites open a little slower the first time. Passwords, bookmarks and history are not touched.
+  ru Копии страниц и картинок. Сайты первый раз откроются чуть медленнее. Пароли, закладки и история не затрагиваются.
+  ja ページと画像のコピーです。初回はサイトの表示が少し遅くなります。パスワード、ブックマーク、履歴は削除されません。
+  pt Cópias de páginas e imagens. Os sites abrem um pouco mais devagar na primeira vez. Senhas, favoritos e histórico não são afetados.
+  zh 页面和图片的副本。网站首次打开会稍慢。密码、书签和历史记录不受影响。
+  cs Kopie stránek a obrázků. Weby se poprvé otevřou o něco pomaleji. Hesla, záložky a historie zůstanou nedotčené.
+  es Copias de páginas e imágenes. Los sitios abren un poco más lento la primera vez. No se tocan las contraseñas, los marcadores ni el historial.
+  de Kopien von Seiten und Bildern. Websites öffnen sich beim ersten Mal etwas langsamer. Kennwörter, Lesezeichen und Verlauf bleiben unberührt.
+  fr Copies de pages et d’images. Les sites s’ouvrent un peu plus lentement la première fois. Les mots de passe, favoris et historique ne sont pas modifiés.
+  tr Sayfa ve resim kopyaları. Siteler ilk açılışta biraz yavaş olabilir. Parolalar, yer imleri ve geçmiş korunur.
+  tw 網頁與圖片的複本。網站首次開啟會稍微變慢。密碼、書籤與瀏覽歷程記錄不受影響。
+  ko 페이지와 이미지의 사본입니다. 처음에는 사이트가 조금 느리게 열립니다. 비밀번호, 북마크, 방문 기록은 건드리지 않습니다.
+  uk Копії сторінок і зображень. Сайти вперше відкриються трохи повільніше. Паролі, закладки та історія не зачіпаються.
+  ar نسخ من الصفحات والصور. تفتح المواقع أبطأ قليلًا في المرة الأولى. لا تُمسّ كلمات المرور ولا الإشارات المرجعية ولا السجل.
+  pl Kopie stron i obrazów. Strony za pierwszym razem otworzą się nieco wolniej. Hasła, zakładki i historia pozostają nienaruszone.
+
+Junk left by programs and installers. Programs will recreate what they need.
+  ru Мусор от программ и установщиков. Программы создадут нужное заново.
+  ja プログラムやインストーラーが残した不要ファイルです。必要なものはプログラムが再作成します。
+  pt Lixo deixado por programas e instaladores. Os programas recriam o que precisarem.
+  zh 程序和安装程序留下的垃圾文件。程序会重新创建所需内容。
+  cs Zbytky po programech a instalátorech. Co programy potřebují, vytvoří si znovu.
+  es Restos que dejan los programas y los instaladores. Los programas vuelven a crear lo que necesitan.
+  de Überreste von Programmen und Installationsprogrammen. Programme erstellen bei Bedarf neu, was sie brauchen.
+  fr Fichiers inutiles laissés par les programmes et les installeurs. Les programmes recréeront ce dont ils ont besoin.
+  tr Programların ve kurucuların bıraktığı kalıntılar. Gerekeni yeniden oluştururlar.
+  tw 程式與安裝程式留下的垃圾檔案。程式需要時會自行重新建立。
+  ko 프로그램과 설치 프로그램이 남긴 찌꺼기입니다. 필요한 것은 프로그램이 다시 만듭니다.
+  uk Залишки від програм та інсталяторів. Програми створять потрібне знову.
+  ar مخلّفات تركتها البرامج والمثبّتات. ستعيد البرامج إنشاء ما تحتاجه.
+  pl Śmieci pozostawione przez programy i instalatory. Programy odtworzą to, czego potrzebują.
+
+Temporary copies of pages and images for system programs.
+  ru Временные копии страниц и картинок для системных программ.
+  ja システム プログラム用のページと画像の一時コピーです。
+  pt Cópias temporárias de páginas e imagens para programas do sistema.
+  zh 系统程序使用的页面和图片临时副本。
+  cs Dočasné kopie stránek a obrázků pro systémové programy.
+  es Copias temporales de páginas e imágenes para programas del sistema.
+  de Temporäre Kopien von Seiten und Bildern für Systemprogramme.
+  fr Copies temporaires de pages et d’images utilisées par les programmes système.
+  tr Sistem programları için sayfa ve resimlerin geçici kopyaları.
+  tw 系統程式使用的網頁與圖片暫存複本。
+  ko 시스템 프로그램이 쓰는 페이지와 이미지의 임시 사본입니다.
+  uk Тимчасові копії сторінок і зображень для системних програм.
+  ar نسخ مؤقتة من الصفحات والصور لبرامج النظام.
+  pl Tymczasowe kopie stron i obrazów dla programów systemowych.
+
+Program crash data for developers. You do not need it.
+  ru Данные о сбоях программ для разработчиков. Вам они не нужны.
+  ja 開発者向けのプログラムのクラッシュデータです。通常は不要です。
+  pt Dados de falhas de programas para desenvolvedores. Você não precisa deles.
+  zh 供开发者使用的程序崩溃数据。你不需要它。
+  cs Údaje o pádech programů pro vývojáře. Vy je nepotřebujete.
+  es Datos de bloqueos de programas para sus desarrolladores. No los necesitas.
+  de Absturzdaten von Programmen für Entwickler. Sie brauchen sie nicht.
+  fr Données de plantage des programmes destinées aux développeurs. Vous n’en avez pas besoin.
+  tr Geliştiriciler için program çökme verileri. Bunlara ihtiyacın yok.
+  tw 供開發人員使用的程式當機資料。您不需要這些檔案。
+  ko 개발자를 위한 프로그램 충돌 데이터입니다. 사용자에게는 필요하지 않습니다.
+  uk Дані про збої програм для розробників. Вам вони не потрібні.
+  ar بيانات أعطال البرامج للمطوّرين. لا تحتاجها.
+  pl Dane o awariach programów dla programistów. Nie są Ci potrzebne.
+
+Updates that are already installed. Windows re-downloads what it needs.
+  ru Уже установленные обновления. Что понадобится, Windows скачает заново.
+  ja インストール済みの更新プログラムです。必要なものは Windows が再ダウンロードします。
+  pt Atualizações já instaladas. O Windows baixa de novo o que precisar.
+  zh 已安装的更新。Windows 会重新下载所需内容。
+  cs Aktualizace, které už jsou nainstalované. Co Windows potřebuje, stáhne znovu.
+  es Actualizaciones que ya están instaladas. Windows vuelve a descargar lo que necesite.
+  de Bereits installierte Updates. Was benötigt wird, lädt Windows erneut herunter.
+  fr Mises à jour déjà installées. Windows retéléchargera ce dont il a besoin.
+  tr Zaten yüklenmiş güncellemeler. Gerekeni Windows yeniden indirir.
+  tw 已安裝的更新。Windows 需要時會重新下載。
+  ko 이미 설치된 업데이트입니다. 필요한 것은 Windows가 다시 다운로드합니다.
+  uk Уже встановлені оновлення. Усе потрібне Windows завантажить повторно.
+  ar التحديثات المثبّتة بالفعل. يعيد Windows تنزيل ما يحتاجه.
+  pl Aktualizacje, które są już zainstalowane. Windows pobierze ponownie to, czego potrzebuje.
+
+Pictures and videos from chats. They download again when you open a chat.
+  ru Картинки и видео из чатов. Скачаются снова, когда откроете чат.
+  ja チャットの画像と動画です。チャットを開くと再ダウンロードされます。
+  pt Fotos e vídeos dos chats. Eles são baixados de novo ao abrir um chat.
+  zh 聊天中的图片和视频。打开聊天时会重新下载。
+  cs Obrázky a videa z chatů. Po otevření chatu se stáhnou znovu.
+  es Fotos y videos de los chats. Se vuelven a descargar al abrir un chat.
+  de Bilder und Videos aus Chats. Sie werden erneut heruntergeladen, wenn Sie einen Chat öffnen.
+  fr Images et vidéos des discussions. Elles seront retéléchargées à l’ouverture d’une discussion.
+  tr Sohbetlerdeki resim ve videolar. Sohbeti açınca yeniden indirilir.
+  tw 聊天中的圖片與影片。開啟聊天室時會重新下載。
+  ko 채팅의 사진과 동영상입니다. 채팅을 열면 다시 다운로드됩니다.
+  uk Зображення та відео з чатів. Завантажаться знову, коли відкриєте чат.
+  ar الصور ومقاطع الفيديو من المحادثات. تُنزّل مجددًا عند فتح محادثة.
+  pl Zdjęcia i filmy z czatów. Pobiorą się ponownie po otwarciu czatu.
+
+Games rebuild it themselves, the first launch of a game may stutter a little.
+  ru Игры пересоберут его сами, первый запуск игры может чуть подтормаживать.
+  ja ゲームが自動的に再構築します。ゲームの初回起動時に少しカクつくことがあります。
+  pt Os jogos o recriam sozinhos; a primeira abertura de um jogo pode engasgar um pouco.
+  zh 游戏会自行重建，首次启动游戏时可能略有卡顿。
+  cs Hry si ji vytvoří znovu samy, první spuštění hry se může trochu zasekávat.
+  es Los juegos la reconstruyen solos; el primer inicio de un juego puede dar algunos tirones.
+  de Spiele bauen ihn selbst neu auf, der erste Start eines Spiels kann etwas ruckeln.
+  fr Les jeux le reconstruisent eux-mêmes ; leur premier démarrage peut être légèrement saccadé.
+  tr Oyunlar bunu yeniden oluşturur; ilk açılışta kısa takılmalar olabilir.
+  tw 遊戲會自行重建，首次啟動遊戲時可能會稍微頓一下。
+  ko 게임이 스스로 다시 만듭니다. 게임을 처음 실행할 때 조금 끊길 수 있습니다.
+  uk Ігри перезберуть його самі, перший запуск гри може трохи пригальмовувати.
+  ar تعيد الألعاب بناءها بنفسها، وقد يتقطّع أول تشغيل للعبة قليلًا.
+  pl Gry same ją odbudują; pierwsze uruchomienie gry może się lekko przycinać.
+
+Cache of Steam's built-in browser. Games are not touched.
+  ru Кеш встроенного браузера Steam. Игры не затрагиваются.
+  ja Steam 内蔵ブラウザーのキャッシュです。ゲームには影響しません。
+  pt Cache do navegador integrado do Steam. Os jogos não são afetados.
+  zh Steam 内置浏览器的缓存。不会影响游戏。
+  cs Mezipaměť prohlížeče vestavěného ve Steamu. Her se to netýká.
+  es Caché del navegador integrado de Steam. No se tocan los juegos.
+  de Cache des in Steam eingebauten Browsers. Spiele bleiben unberührt.
+  fr Cache du navigateur intégré à Steam. Les jeux ne sont pas concernés.
+  tr Steam'in yerleşik tarayıcısının önbelleği. Oyunlara dokunulmaz.
+  tw Steam 內建瀏覽器的快取。不會影響遊戲檔案。
+  ko Steam 내장 브라우저의 캐시입니다. 게임은 건드리지 않습니다.
+  uk Кеш вбудованого браузера Steam. Ігри не зачіпаються.
+  ar ذاكرة التخزين المؤقت لمتصفح Steam المدمج. لا تُمسّ الألعاب.
+  pl Pamięć podręczna wbudowanej przeglądarki Steam. Gry pozostają nienaruszone.
+
+Downloaded packages. They download again on the next build.
+  ru Скачанные пакеты. Загрузятся снова при следующей сборке.
+  ja ダウンロード済みのパッケージです。次回のビルドで再ダウンロードされます。
+  pt Pacotes baixados. Eles são baixados de novo na próxima compilação.
+  zh 已下载的软件包。下次构建时会重新下载。
+  cs Stažené balíčky. Při příštím sestavení se stáhnou znovu.
+  es Paquetes descargados. Se vuelven a descargar en la próxima compilación.
+  de Heruntergeladene Pakete. Sie werden beim nächsten Build erneut heruntergeladen.
+  fr Paquets téléchargés. Ils seront téléchargés à nouveau à la prochaine compilation.
+  tr İndirilen paketler. Sonraki derlemede yeniden indirilir.
+  tw 已下載的套件。下次建置時會重新下載。
+  ko 다운로드한 패키지입니다. 다음 빌드 때 다시 다운로드됩니다.
+  uk Завантажені пакети. Завантажаться знову під час наступної збірки.
+  ar الحزم المنزّلة. تُنزّل مجددًا عند البناء التالي.
+  pl Pobrane pakiety. Pobiorą się ponownie przy następnej kompilacji.
+
+Only needed to roll back to the old Windows.
+  ru Нужна только для отката на старую Windows.
+  ja 以前の Windows に戻すときにのみ必要です。
+  pt Necessário apenas para voltar ao Windows anterior.
+  zh 仅在回滚到旧版 Windows 时才需要。
+  cs Potřebné jen k návratu ke starým Windows.
+  es Solo hace falta para volver al Windows anterior.
+  de Wird nur zum Zurücksetzen auf das alte Windows benötigt.
+  fr Nécessaire uniquement pour restaurer l’ancienne version de Windows.
+  tr Yalnızca eski Windows sürümüne dönmek için gerekli.
+  tw 僅在回復至舊版 Windows 時需要。
+  ko 이전 Windows로 되돌릴 때만 필요합니다.
+  uk Потрібна лише для відкату до старої Windows.
+  ar لا يلزم إلا للرجوع إلى Windows القديم.
+  pl Potrzebne tylko do powrotu do starej wersji Windows.
+
+Rust build folders (target)
+  ru Папки сборки Rust (target)
+  ja Rust のビルド フォルダー (target)
+  pt Pastas de compilação do Rust (target)
+  zh Rust 构建文件夹 (target)
+  cs Složky sestavení Rustu (target)
+  es Carpetas de compilación de Rust (target)
+  de Rust-Build-Ordner (target)
+  fr Dossiers de compilation Rust (target)
+  tr Rust derleme klasörleri (target)
+  tw Rust 建置資料夾 (target)
+  ko Rust 빌드 폴더(target)
+  uk Теки збірки Rust (target)
+  ar مجلدات بناء Rust (target)
+  pl Foldery kompilacji Rust (target)
+
+node_modules folders
+  ru Папки node_modules
+  ja node_modules フォルダー
+  pt Pastas node_modules
+  zh node_modules 文件夹
+  cs Složky node_modules
+  es Carpetas node_modules
+  de node_modules-Ordner
+  fr Dossiers node_modules
+  tr node_modules klasörleri
+  tw node_modules 資料夾
+  ko node_modules 폴더
+  uk Теки node_modules
+  ar مجلدات node_modules
+  pl Foldery node_modules
+
+Recycle Bin
+  ru Корзина
+  ja ごみ箱
+  pt Lixeira
+  zh 回收站
+  cs Koš
+  es Papelera de reciclaje
+  de Papierkorb
+  fr Corbeille
+  tr Geri Dönüşüm Kutusu
+  tw 資源回收筒
+  ko 휴지통
+  uk Кошик
+  ar سلة المحذوفات
+  pl Kosz
+
+Old installers and archives in Downloads ({0} items, older than 90 days)
+  ru Старые установщики и архивы в «Загрузках» ({0} шт., старше 90 дней)
+  ja ダウンロード フォルダー内の古いインストーラーとアーカイブ ({0} 個、90 日以上前)
+  pt Instaladores e arquivos antigos em Downloads ({0} itens, com mais de 90 dias)
+  zh 下载文件夹中的旧安装程序和压缩包（{0} 项，超过 90 天）
+  cs Staré instalátory a archivy ve Stažených souborech (položek: {0}, starší než 90 dní)
+  es Instaladores y archivos comprimidos viejos en Descargas ({0} elementos, de más de 90 días)
+  de Alte Installationsprogramme und Archive in Downloads ({0} Elemente, älter als 90 Tage)
+  fr Anciens installeurs et archives dans Téléchargements ({0} éléments datant de plus de 90 jours)
+  tr İndirilenler'deki eski kurucular ve arşivler ({0} öğe, 90 günden eski)
+  tw 「下載」資料夾中的舊安裝程式與壓縮檔（{0} 個項目，超過 90 天）
+  ko 다운로드 폴더의 오래된 설치 파일과 압축 파일({0}개, 90일 넘음)
+  uk Старі інсталятори й архіви в теці «Завантаження» ({0} шт., старші за 90 днів)
+  ar المثبّتات والأرشيفات القديمة في التنزيلات ({0} عنصر، أقدم من 90 يومًا)
+  pl Stare instalatory i archiwa w Pobranych (elementów: {0}, starsze niż 90 dni)
+
+Yandex Browser
+  ru Яндекс Браузер
+  ja Yandex ブラウザー
+  pt Yandex Browser
+  zh Yandex 浏览器
+  cs Prohlížeč Yandex
+  es Yandex Browser
+  de Yandex Browser
+  fr Navigateur Yandex
+  tr Yandex Tarayıcı
+  tw Yandex 瀏覽器
+  ko Yandex 브라우저
+  uk Яндекс Браузер
+  ar Yandex Browser
+  pl Yandex Browser
+
+They are rebuilt on the next build.
+  ru Пересоберутся при следующей сборке.
+  ja 次回のビルドで作り直されます。
+  pt São recriadas na próxima compilação.
+  zh 下次构建时会重新生成。
+  cs Při příštím sestavení se vytvoří znovu.
+  es Se reconstruyen en la siguiente compilación.
+  de Sie werden beim nächsten Build neu erstellt.
+  fr Ils sont recréés à la prochaine compilation.
+  tr Bir sonraki derlemede yeniden oluşturulur.
+  tw 下次建置時會自動重新產生。
+  ko 다음 빌드 때 다시 만들어집니다.
+  uk Перезберуться під час наступної збірки.
+  ar يُعاد بناؤها عند البناء التالي.
+  pl Zostaną odbudowane przy następnej kompilacji.
+
+Projects get them back with npm install, portable programs that carry such folders stop working.
+  ru Проекты восстановят их через npm install, а переносные программы с такими папками перестанут работать.
+  ja プロジェクトは npm install で元に戻せますが、このフォルダーを含むポータブル プログラムは動かなくなります。
+  pt Os projetos as recuperam com npm install; programas portáteis que contêm essas pastas param de funcionar.
+  zh 项目可用 npm install 恢复；自带此类文件夹的便携程序将无法运行。
+  cs Projekty je získají zpět přes npm install, přenosné programy s těmito složkami přestanou fungovat.
+  es Los proyectos las recuperan con npm install; los programas portátiles que llevan esas carpetas dejan de funcionar.
+  de Projekte stellen sie mit npm install wieder her, portable Programme mit solchen Ordnern funktionieren nicht mehr.
+  fr Les projets les récupèrent avec npm install ; les programmes portables qui contiennent ces dossiers cessent de fonctionner.
+  tr Projeler bunları npm install ile geri alır; bu klasörleri içeren taşınabilir programlar çalışmaz olur.
+  tw 專案可透過 npm install 還原，但內含此資料夾的可攜式程式將會無法運作。
+  ko 프로젝트는 npm install로 되찾을 수 있지만, 이런 폴더가 들어 있는 포터블 프로그램은 작동하지 않게 됩니다.
+  uk Проєкти відновлять їх через npm install, а портативні програми з такими теками перестануть працювати.
+  ar تستعيدها المشاريع بـnpm install، وتتوقف البرامج المحمولة التي تحمل مثل هذه المجلدات عن العمل.
+  pl Projekty odzyskają je przez npm install, a programy przenośne zawierające takie foldery przestaną działać.
+
+Files you have already deleted.
+  ru Файлы, которые вы уже удалили.
+  ja すでに削除したファイルです。
+  pt Arquivos que você já excluiu.
+  zh 你已经删除的文件。
+  cs Soubory, které jste už smazali.
+  es Archivos que ya eliminaste.
+  de Dateien, die Sie bereits gelöscht haben.
+  fr Fichiers que vous avez déjà supprimés.
+  tr Zaten silmiş olduğun dosyalar.
+  tw 您已經刪除的檔案。
+  ko 이미 삭제한 파일입니다.
+  uk Файли, які ви вже видалили.
+  ar الملفات التي حذفتها بالفعل.
+  pl Pliki, które już zostały przez Ciebie usunięte.
+
+Most likely the programs are already installed.
+  ru Скорее всего, программы уже установлены.
+  ja おそらくそのプログラムはすでにインストール済みです。
+  pt Provavelmente os programas já estão instalados.
+  zh 程序很可能已经安装。
+  cs Programy už jsou nejspíš nainstalované.
+  es Lo más probable es que esos programas ya estén instalados.
+  de Die Programme sind höchstwahrscheinlich bereits installiert.
+  fr Les programmes sont probablement déjà installés.
+  tr Programlar büyük olasılıkla zaten yüklü.
+  tw 這些程式多半已經安裝完成。
+  ko 아마 이미 설치된 프로그램들입니다.
+  uk Найімовірніше, програми вже встановлено.
+  ar على الأرجح البرامج مثبّتة بالفعل.
+  pl Najprawdopodobniej te programy są już zainstalowane.
+
+A large file that has not been opened for a long time.
+  ru Большой файл, который давно не открывали.
+  ja 長期間開かれていない大きなファイルです。
+  pt Um arquivo grande que não é aberto há muito tempo.
+  zh 很久没有打开过的大文件。
+  cs Velký soubor, který už dlouho nikdo neotevřel.
+  es Un archivo grande que no se abre desde hace mucho.
+  de Eine große Datei, die lange nicht geöffnet wurde.
+  fr Fichier volumineux qui n’a pas été ouvert depuis longtemps.
+  tr Uzun süredir açılmamış büyük bir dosya.
+  tw 很久沒有開啟過的大型檔案。
+  ko 오랫동안 열지 않은 큰 파일입니다.
+  uk Великий файл, який давно не відкривали.
+  ar ملف كبير لم يُفتح منذ مدة طويلة.
+  pl Duży plik, którego od dawna nie otwierano.
+
+A large file that has not changed for a long time. Whether it was opened is unknown: Windows does not record access times here.
+  ru Большой файл, который давно не менялся. Открывали ли его, неизвестно: Windows не записывает время доступа.
+  ja 長期間変更されていない大きなファイルです。Windows がアクセス日時を記録していないため、開かれたかどうかは不明です。
+  pt Um arquivo grande que não muda há muito tempo. Não dá para saber se foi aberto: o Windows não registra a hora de acesso aqui.
+  zh 很久没有更改过的大文件。是否打开过未知：Windows 未记录访问时间。
+  cs Velký soubor, který se dlouho nezměnil. Zda byl otevřen, není známo: Windows zde nezaznamenává časy přístupu.
+  es Un archivo grande que no cambia desde hace mucho. No se sabe si se abrió: Windows no registra aquí la hora de acceso.
+  de Eine große Datei, die lange nicht geändert wurde. Ob sie geöffnet wurde, ist unbekannt: Windows zeichnet hier keine Zugriffszeiten auf.
+  fr Fichier volumineux qui n’a pas changé depuis longtemps. Impossible de savoir s’il a été ouvert : Windows n’enregistre pas les dates d’accès ici.
+  tr Uzun süredir değişmemiş büyük bir dosya. Açılıp açılmadığı bilinmiyor: Windows burada erişim zamanını kaydetmiyor.
+  tw 很久沒有變更過的大型檔案。是否開啟過不得而知：Windows 未記錄存取時間。
+  ko 오랫동안 바뀌지 않은 큰 파일입니다. 열었는지는 알 수 없습니다. 여기서는 Windows가 액세스 시간을 기록하지 않습니다.
+  uk Великий файл, який давно не змінювався. Чи відкривали його, невідомо: Windows не записує час доступу.
+  ar ملف كبير لم يتغيّر منذ مدة طويلة. ولا يُعرف إن كان قد فُتح: فـWindows لا يسجّل أوقات الوصول هنا.
+  pl Duży plik, który od dawna się nie zmienił. Nie wiadomo, czy był otwierany: Windows nie zapisuje tu czasu dostępu.
+
+Image and UI cache. It will be recreated.
+  ru Кеш картинок и интерфейса. Создастся заново.
+  ja 画像と UI のキャッシュです。再作成されます。
+  pt Cache de imagens e da interface. Será recriado.
+  zh 图片和界面缓存。会自动重建。
+  cs Mezipaměť obrázků a rozhraní. Vytvoří se znovu.
+  es Caché de imágenes y de la interfaz. Se volverá a crear.
+  de Bild- und Oberflächen-Cache. Er wird neu erstellt.
+  fr Cache des images et de l’interface. Il sera recréé.
+  tr Resim ve arayüz önbelleği. Yeniden oluşturulur.
+  tw 圖片與介面快取。系統會自動重建。
+  ko 이미지와 UI 캐시입니다. 다시 만들어집니다.
+  uk Кеш зображень та інтерфейсу. Створиться заново.
+  ar ذاكرة الصور وواجهة المستخدم المؤقتة. سيُعاد إنشاؤها.
+  pl Pamięć podręczna obrazów i interfejsu. Zostanie odtworzona.
+
+UI and attachment cache. It will be recreated.
+  ru Кеш интерфейса и вложений. Создастся заново.
+  ja UI と添付ファイルのキャッシュです。再作成されます。
+  pt Cache da interface e de anexos. Será recriado.
+  zh 界面和附件缓存。会自动重建。
+  cs Mezipaměť rozhraní a příloh. Vytvoří se znovu.
+  es Caché de la interfaz y de los adjuntos. Se volverá a crear.
+  de Oberflächen- und Anhangs-Cache. Er wird neu erstellt.
+  fr Cache de l’interface et des pièces jointes. Il sera recréé.
+  tr Arayüz ve ek önbelleği. Yeniden oluşturulur.
+  tw 介面與附件快取。系統會自動重建。
+  ko UI와 첨부 파일 캐시입니다. 다시 만들어집니다.
+  uk Кеш інтерфейсу та вкладень. Створиться заново.
+  ar ذاكرة واجهة المستخدم والمرفقات المؤقتة. سيُعاد إنشاؤها.
+  pl Pamięć podręczna interfejsu i załączników. Zostanie odtworzona.
+
+Editor cache. It will be recreated.
+  ru Кеш редактора. Создастся заново.
+  ja エディターのキャッシュです。再作成されます。
+  pt Cache do editor. Será recriado.
+  zh 编辑器缓存。会自动重建。
+  cs Mezipaměť editoru. Vytvoří se znovu.
+  es Caché del editor. Se volverá a crear.
+  de Editor-Cache. Er wird neu erstellt.
+  fr Cache de l’éditeur. Il sera recréé.
+  tr Editör önbelleği. Yeniden oluşturulur.
+  tw 編輯器快取。系統會自動重建。
+  ko 편집기 캐시입니다. 다시 만들어집니다.
+  uk Кеш редактора. Створиться заново.
+  ar ذاكرة المحرّر المؤقتة. سيُعاد إنشاؤها.
+  pl Pamięć podręczna edytora. Zostanie odtworzona.
+
+Old versions of Windows components (WinSxS)
+  ru Старые версии компонентов Windows (WinSxS)
+  ja Windows コンポーネントの古いバージョン (WinSxS)
+  pt Versões antigas de componentes do Windows (WinSxS)
+  zh Windows 组件的旧版本 (WinSxS)
+  cs Staré verze součástí Windows (WinSxS)
+  es Versiones antiguas de componentes de Windows (WinSxS)
+  de Alte Versionen von Windows-Komponenten (WinSxS)
+  fr Anciennes versions des composants de Windows (WinSxS)
+  tr Windows bileşenlerinin eski sürümleri (WinSxS)
+  tw Windows 元件的舊版本 (WinSxS)
+  ko Windows 구성 요소의 이전 버전(WinSxS)
+  uk Старі версії компонентів Windows (WinSxS)
+  ar الإصدارات القديمة لمكونات Windows (WinSxS)
+  pl Stare wersje składników Windows (WinSxS)
+
+Hibernation file: halve it
+  ru Файл гибернации: уменьшить вдвое
+  ja 休止状態ファイル: 半分に縮小
+  pt Arquivo de hibernação: reduzir à metade
+  zh 休眠文件：缩小一半
+  cs Soubor hibernace: zmenšit na polovinu
+  es Archivo de hibernación: reducirlo a la mitad
+  de Ruhezustandsdatei: halbieren
+  fr Fichier de veille prolongée : le réduire de moitié
+  tr Hazırda bekletme dosyası: yarıya indir
+  tw 休眠檔案：縮小一半
+  ko 최대 절전 모드 파일: 절반으로 줄이기
+  uk Файл гібернації: зменшити вдвічі
+  ar ملف الإسبات: تقليصه إلى النصف
+  pl Plik hibernacji: zmniejsz o połowę
+
+Left behind by updates; you can no longer go back to them. Windows cleans them itself (DISM), which takes several minutes.
+  ru Остались после обновлений, вернуться к ним будет нельзя. Чистит сама Windows (DISM), это занимает несколько минут.
+  ja 更新後に残ったもので、削除すると元に戻せません。Windows 自身 (DISM) が削除し、数分かかります。
+  pt Sobraram de atualizações; não será possível voltar a elas. O próprio Windows (DISM) limpa, o que leva alguns minutos.
+  zh 更新后留下的内容，清理后无法再回退。由 Windows 自身 (DISM) 清理，需要几分钟。
+  cs Zůstaly po aktualizacích; už se k nim nelze vrátit. Windows je vyčistí sám (DISM), trvá to několik minut.
+  es Quedaron tras las actualizaciones; ya no se podrá volver a ellas. Las limpia el propio Windows (DISM) y tarda varios minutos.
+  de Reste von Updates; ein Zurück zu ihnen gibt es dann nicht mehr. Windows räumt selbst auf (DISM), das dauert mehrere Minuten.
+  fr Restes des mises à jour ; il ne sera plus possible d’y revenir. Windows les nettoie lui-même (DISM), ce qui prend plusieurs minutes.
+  tr Güncellemelerden kalanlar; artık bunlara geri dönülemez. Windows kendisi temizler (DISM), birkaç dakika sürer.
+  tw 更新後留下的內容，清理後無法再復原。由 Windows 本身 (DISM) 清理，需要幾分鐘。
+  ko 업데이트 후 남은 것으로, 정리하면 되돌아갈 수 없습니다. Windows가 직접 정리하며(DISM) 몇 분 걸립니다.
+  uk Лишилися після оновлень, повернутися до них буде неможливо. Чистить сама Windows (DISM), це триває кілька хвилин.
+  ar تركتها التحديثات؛ ولم يعد بإمكانك الرجوع إليها. ينظّفها Windows بنفسه (DISM)، ويستغرق ذلك عدة دقائق.
+  pl Pozostałość po aktualizacjach; nie będzie już można do nich wrócić. Windows czyści je sam (DISM), co trwa kilka minut.
+
+Fast Startup stays, hibernation goes: a laptop whose battery runs out turns off and unsaved work is lost. To undo: powercfg /h /type full.
+  ru Быстрый запуск останется, а гибернация пропадёт: ноутбук с севшей батареей выключится, и несохранённое потеряется. Вернуть: powercfg /h /type full.
+  ja 高速スタートアップは残りますが、休止状態は使えなくなります。バッテリーが切れたノート PC は電源が切れ、保存していない作業は失われます。元に戻す: powercfg /h /type full
+  pt A Inicialização Rápida continua, a hibernação some: um notebook sem bateria desliga e o que não foi salvo se perde. Para desfazer: powercfg /h /type full.
+  zh 快速启动保留，但休眠不再可用：笔记本电量耗尽时会直接关机，未保存的内容会丢失。恢复：powercfg /h /type full
+  cs Rychlé spuštění zůstane, hibernace zmizí: notebook s vybitou baterií se vypne a neuložená práce se ztratí. Vrácení: powercfg /h /type full.
+  es El inicio rápido se mantiene, la hibernación desaparece: un portátil sin batería se apaga y se pierde lo no guardado. Para deshacerlo: powercfg /h /type full.
+  de Der Schnellstart bleibt, der Ruhezustand entfällt: Ein Laptop mit leerem Akku schaltet sich aus, nicht Gespeichertes geht verloren. Rückgängig: powercfg /h /type full.
+  fr Le démarrage rapide reste, la veille prolongée disparaît : un portable à la batterie vide s’éteint et le travail non enregistré est perdu. Pour annuler : powercfg /h /type full.
+  tr Hızlı Başlatma kalır, hazırda bekletme gider: pili biten dizüstü kapanır ve kaydedilmemiş işler kaybolur. Geri almak için: powercfg /h /type full.
+  tw 快速啟動會保留，但無法再使用休眠：筆電電量耗盡時會直接關機，未儲存的內容會遺失。還原：powercfg /h /type full
+  ko 빠른 시작은 유지되고 최대 절전 모드는 사라집니다. 배터리가 다 되면 노트북이 꺼지고 저장하지 않은 작업을 잃습니다. 되돌리기: powercfg /h /type full.
+  uk Швидкий запуск залишиться, а гібернація зникне: ноутбук із розрядженою батареєю вимкнеться, і незбережене буде втрачено. Повернути: powercfg /h /type full.
+  ar يبقى بدء التشغيل السريع، ويذهب الإسبات: الحاسوب المحمول الذي تنفد بطاريته ينطفئ ويضيع العمل غير المحفوظ. للتراجع: powercfg /h /type full.
+  pl Szybkie uruchamianie zostaje, hibernacja znika: laptop z rozładowaną baterią wyłączy się, a niezapisana praca przepadnie. Aby cofnąć: powercfg /h /type full.

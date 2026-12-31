@@ -1,0 +1,1585 @@
+/// `familiar`: comes when called, and fetches programs, files and answers.
+namespace familiar
+
+// Sizes at 100 %.
+priv const WIDE: i32 = 680
+priv const FIELD: i32 = 64
+priv const ROW_H: i32 = 52
+priv const PAD: i32 = 8
+priv const FOOT: i32 = 34
+priv const PAST_H: i32 = 36
+priv const CORNER: i32 = 14
+priv const MOST_ROWS: u64 = 7
+priv const MENU_W: i32 = 270
+priv const ITEM_H: i32 = 32
+priv const MENU_PAD: i32 = 6
+
+// Timers.
+priv const PAUSE: u64 = 1
+priv const BLINK: u64 = 3
+priv const KEYS: u64 = 5
+priv const LEFT: u64 = 6
+
+// Things a menu can do.
+priv const DO_OPEN: u32 = 0
+priv const DO_ADMIN: u32 = 1
+priv const DO_REVEAL: u32 = 2
+priv const DO_COPY: u32 = 3
+priv const DO_ROOST: u32 = 4
+priv const DO_PIN: u32 = 5
+priv const DO_RENAME: u32 = 6
+priv const DO_BIN: u32 = 7
+priv const DO_DOOM: u32 = 8
+
+/// Says that Windows should do what it does for all windows.
+priv const USUAL: u64 = 0xFFFF_FFFF_FFFF_FFF5
+
+// Room in `rect`: a RECT or POINT, a second one, a PAINTSTRUCT, a MONITORINFO, a message.
+priv const PAINT: u64 = 128
+priv const MONITOR: u64 = 256
+priv const MSG: u64 = 320
+priv const FORM: u64 = 384
+
+@derive(Copy)
+pub struct Body {
+    /// Where this lies between two messages.
+    home: u64
+    window: u64
+    /// The thread that searches, and the one that fetches icons.
+    master: u32
+    painter: u32
+    quill: Quill
+    /// Half of a letter that Windows sends in two.
+    half: u16
+    rows: Litter
+    /// The rows are files opened lately, not found ones.
+    recent: bool
+    run: bool
+    /// The number of the last question. Answers to others are not wanted any more.
+    ticket: u64
+    /// The rows are not those of the text yet, and what Enter shall do once they are: 1 open, 2 show in folder.
+    stale: bool
+    enter: u32
+    entered: u64
+    sel: u64
+    top: u64
+    /// Shown, or on its way to be.
+    open: bool
+    /// All this moves: how solid the window is, its height, how far below its place, where the selection is.
+    alpha: f64
+    height: f64
+    slide: f64
+    sel_at: f64
+    menu_at: f64
+    moving: bool
+    lively: bool
+    last: i64
+    x: i32
+    y: i32
+    room: i32
+    dpi: i32
+    caret: bool
+    drag: bool
+    mouse_x: i32
+    mouse_y: i32
+    wheel: i32
+    finger: i32
+    /// How far the text is scrolled, and where each letter ends.
+    offset: i32
+    ends: marrow.Vein
+    ime_x: i32
+    naming: bool
+    old: marrow.Vein
+    kept: marrow.Vein
+    past: marrow.Vein
+    /// A question is open: the window stays.
+    busy: bool
+    menu: bool
+    menu_x: i32
+    menu_y: i32
+    hot: u32
+    items: u64
+    count: u32
+    picked: marrow.Vein
+    roosting: bool
+    pinned: bool
+    /// How far deleting something forever is, which attempt it is, and the chosen button; what it is about; and what the
+    /// panel says.
+    fate: u32
+    fate_turn: u64
+    fate_hot: u32
+    doomed: marrow.Vein
+    verdict: marrow.Vein
+    /// Drives without an index, as `prowl` says.
+    lacks: u64
+    prowling: bool
+    icons: marrow.Vein
+    icon_count: u64
+    fonts: marrow.Vein
+    flesh: visage.Flesh
+    /// The corners have to be cut out by hand.
+    cut: bool
+    words: litany.Litany
+    tongue: u32
+    grips: marrow.Vein
+    looks: u32
+    keys: u32
+    bar: bool
+    taken: bool
+    comma: bool
+    veil: visage.Veil
+    rect: marrow.Vein
+    scratch: marrow.Vein
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Body.px(b: Body, n: i32) -> i32 { (n * b.dpi + 48) / 96 }
+
+/// Some calls make Windows send messages at once, and what those change must not be lost.
+@overflow(wrap)
+pub fn Body.save(b: Body) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Body>(b.home).write(b) }
+
+@overflow(wrap)
+pub fn Body.load(mut b: Body) needs { std.Unsafe } { b = std.ffi.Ptr.from_raw<Body>(b.home).read() }
+
+@overflow(wrap)
+pub fn Body.spoil(b: Body) needs { visage.Gui } { let _ = visage.Gui.spoil(b.window, .None, 0) }
+
+@overflow(wrap)
+pub fn Body.set_rect(b: Body, x: i32, y: i32, r: i32, d: i32) -> Option<marrow.Addr> needs { std.Unsafe } {
+    b.rect.put32(0, x.to_u32())
+    b.rect.put32(4, y.to_u32())
+    b.rect.put32(8, r.to_u32())
+    b.rect.put32(12, d.to_u32())
+    marrow.addr(b.rect.base)
+}
+
+@overflow(wrap)
+pub fn Body.grip(b: Body, i: u64) -> u32 needs { std.Unsafe } { b.grips.get32(i * 4) }
+
+// Sizes of the moment.
+
+@overflow(wrap)
+pub fn Body.pasts(b: Body) -> u64 needs { std.Unsafe } { if b.run { 0 } else { past_count(b.past) } }
+
+/// Where the field starts: below what was searched for before.
+@overflow(wrap)
+pub fn Body.brow(b: Body) -> i32 needs { std.Unsafe } { if b.pasts() == 0 { 0 } else { PAST_H } }
+
+/// Whether to say that a drive has no index.
+@overflow(wrap)
+pub fn Body.lacking(b: Body) -> bool { !b.prowling && b.lacks != 0 && b.quill.text.len > 0 && !b.run && !b.naming && !b.menu && b.fate == NO_DOOM }
+
+/// How many rows fit.
+@overflow(wrap)
+pub fn Body.page(b: Body) -> u64 needs { std.Unsafe } {
+    if !b.lacking() || b.room <= 0 { return MOST_ROWS }
+    let n = (b.room * 96 / b.dpi - (b.brow() + FIELD + 2 * (PAD + FOOT))) / ROW_H
+    std.num.min(std.num.max(n, 1).to_u64(), MOST_ROWS)
+}
+
+/// How high the window should be, in pixels.
+@overflow(wrap)
+pub fn Body.want(b: Body) -> i32 needs { std.Unsafe } {
+    if b.fate != NO_DOOM { return b.px(b.brow() + FIELD + PAD + PANEL) }
+    let n = b.rows.count()
+    let shown = std.num.min(std.num.max(n, 1), b.page()).to_i32()
+    let h = b.brow() + FIELD
+    if b.quill.text.len > 0 || n > 0 { h += PAD + shown * ROW_H + (if n == 0 { PAD } else { FOOT }) }
+    if b.menu { h = std.num.max(h, b.brow() + FIELD + PAD + MENU_PAD * 2 + b.count.to_i32() * ITEM_H + 6) } else if b.lacking() { h += FOOT + PAD }
+    b.px(h)
+}
+
+/// Has the window move to where it should be, a step with each picture on the screen.
+@overflow(wrap)
+pub fn Body.stir(mut b: Body) needs { visage.Gui } {
+    b.moving = true
+    b.spoil()
+}
+
+@overflow(wrap)
+priv fn ease(x: f64, to: f64, part: f64, near: f64, mut moving: bool) -> f64 {
+    let now = x + (to - x) * part
+    if std.f64.abs(now - to) < near { return to }
+    moving = true
+    now
+}
+
+/// One step of the way.
+@overflow(wrap)
+pub fn Body.step(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    let now: i64 = 0
+    let rate: i64 = 1
+    let _ = marrow.Win.ticks(mut now)
+    let _ = marrow.Win.tick_rate(mut rate)
+    let dt: f64 = 0.016
+    if b.last != 0 { dt = (now - b.last).to_f64() / rate.to_f64() }
+    if dt > 0.05 { dt = 0.05 }
+    b.last = now
+    let moving = false
+    let solid: f64 = if b.open { 1.0 } else { 0.0 }
+    let row = b.sel.to_f64() - b.top.to_f64()
+    let high = b.want().to_f64()
+    if b.lively {
+        let one: f64 = 1.0
+        let zero: f64 = 0.0
+        let k = one - std.f64.exp(zero - dt * 20.0)
+        b.alpha = ease(b.alpha, solid, k, 0.004, mut moving)
+        // On its way out it keeps its height.
+        if b.open { b.height = ease(b.height, high, k, 0.6, mut moving) }
+        b.slide = ease(b.slide, 0.0, k, 0.6, mut moving)
+        b.sel_at = ease(b.sel_at, row, one - std.f64.exp(zero - dt * 32.0), 0.01, mut moving)
+        if b.menu { b.menu_at = ease(b.menu_at, 1.0, one - std.f64.exp(zero - dt * 22.0), 0.01, mut moving) }
+    } else {
+        b.alpha = solid
+        b.height = high
+        b.slide = 0.0
+        b.sel_at = row
+        b.menu_at = 1.0
+    }
+    b.moving = moving
+    b.place()
+    if !moving { b.last = 0 }
+    if !b.open && b.alpha == 0.0 {
+        b.moving = false
+        let _ = visage.Gui.no_timer(b.window, BLINK)
+        b.save()
+        let _ = visage.Gui.show(b.window, 0)
+        b.load()
+        // Nothing to paint: no need to hold on to a picture.
+        b.veil.drop()
+    }
+}
+
+/// Puts the window where the last step left it.
+@overflow(wrap)
+pub fn Body.place(mut b: Body) needs { std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    let _ = Limbs.thin(b.window, 0, (b.alpha * 255.0 + 0.5).to_u8(), 2)
+    let w = b.px(WIDE)
+    let h = (b.height + 0.5).to_i32()
+    b.save()
+    // Not to the front each time: that would cover the input method's list.
+    let _ = visage.Gui.set_pos(b.window, 0, b.x, b.y + b.slide.to_i32(), w, h, 0x14)
+    if b.cut {
+        let r = b.px(CORNER) * 2
+        let _ = Limbs.shape(b.window, visage.Gui.round_region(0, 0, w + 1, h + 1, r, r), 1)
+    }
+    b.load()
+    b.spoil()
+}
+
+/// Goes all the way at once, before something that stops the window's own steps.
+@overflow(wrap)
+pub fn Body.settle(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    if !b.moving { return }
+    let was = b.lively
+    b.lively = false
+    b.step()
+    b.lively = was
+}
+
+// Looks.
+
+@overflow(wrap)
+pub fn Body.no_fonts(b: Body) needs { std.Unsafe, visage.Gui } {
+    for i in 0..5u64 {
+        if b.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(b.fonts.get64(i * 8)) }
+        b.fonts.put64(i * 8, 0)
+    }
+}
+
+/// Puts on what is chosen in WinRust.
+@overflow(wrap)
+pub fn Body.dress(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    b.words.close()
+    b.words = litany.Litany.open()
+    b.tongue = litany.tongue()
+    b.flesh = visage.Flesh.wear()
+    b.no_fonts()
+    let v = b.scratch
+    v.len = 0
+    b.words.tell(mut v, "WinRust Search")
+    b.save()
+    let _ = visage.Gui.title(b.window, v.sealed())
+    b.load()
+    let corner: u32 = if b.flesh.square { 1 } else { 2 }
+    let dark: u32 = if b.flesh.light { 0 } else { 1 }
+    let line = b.flesh.line
+    // Windows 10 knows no round corners.
+    b.cut = visage.Gui.dwm(b.window, 33, mut corner, 4) != 0 && !b.flesh.square
+    let _ = visage.Gui.dwm(b.window, 20, mut dark, 4)
+    let _ = visage.Gui.dwm(b.window, 34, mut line, 4)
+    if !b.cut { let _ = Limbs.shape(b.window, 0, 1) }
+    b.spoil()
+}
+
+@overflow(wrap)
+pub fn Body.font(b: Body, which: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    if b.fonts.get64(which * 8) != 0 { return b.fonts.get64(which * 8) }
+    let face = b.scratch
+    face.len = 0
+    if which == F_ICON {
+        let _ = face.grow(1024)
+        face.len = marrow.Win.windows_folder(marrow.addr(face.base), 260).to_u64() * 2
+        face.write("\\Fonts\\SegoeIcons.ttf")
+        let new = marrow.Win.attributes(face.sealed()) != std.u32.MAX
+        face.len = 0
+        if new { face.write("Segoe Fluent Icons") } else { face.write("Segoe MDL2 Assets") }
+    } else { b.flesh.write_voice(mut face) }
+    let size: i32 = if which == F_INPUT { 22 } else if which == F_NAME { 16 } else if which == F_ICON { 20 } else if which == F_HINT { 12 } else { 13 }
+    let f = visage.Gui.font(0 - b.px(size), 0, 0, 0, if which == F_NAME { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed())
+    b.fonts.put64(which * 8, f)
+    f
+}
+
+/// Reads the shortcuts anew and asks for those that work everywhere. Another program may have let go of ours.
+@overflow(wrap)
+pub fn Body.take_keys(mut b: Body, first: bool) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, Servants, visage.Brushes } {
+    let bar = there_is("topbar")
+    visage.inherit()
+    let new = visage.grips(GRIPS)
+    let same = !first && bar == b.bar
+    for i in 0..8u64 { if new.get32(i * 4) != b.grips.get32(i * 4) { same = false } }
+    b.grips.close()
+    b.grips = new
+    b.bar = bar
+    if same && !b.taken { return }
+    let was = b.taken
+    b.taken = !claim(b.window, b.grips, bar)
+    b.spoil()
+    if b.taken && !(same && was) {
+        let v = marrow.Vein.open(4096)
+        let name = marrow.Vein.open(256)
+        visage.write_grip(mut name, b.grip(G_OPEN))
+        b.words.chant(mut v, "Shortcut {0} is already in use by another program", name, name)
+        // Said by another thread: the search button and Run still need this one.
+        let _ = send_off(parcel(SAY, 0, 0, v, name.window(0, 0)), b.window, b.master)
+        v.close()
+        name.close()
+    }
+}
+
+// Asking and answers.
+
+/// Asks the other thread for rows.
+@overflow(wrap)
+pub fn Body.ask(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.no_timer(b.window, PAUSE)
+    b.ticket += 1
+    hand_to(b.master, ASK, parcel(0, if b.run { 1 } else { 0 }, b.ticket, b.quill.text, marrow.Vein.over(0, 0)))
+}
+
+/// The text is another one now.
+@overflow(wrap)
+pub fn Body.changed(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    b.half = 0
+    b.caret = true
+    // Whatever is on its way belongs to an older text.
+    b.ticket += 1
+    if !b.naming {
+        b.stale = true
+        b.enter = 0
+        // Reading files is worth waiting for a pause. Names are found before the next letter is typed.
+        if !b.run && marrow.starts(pared(b.quill.text), "text:") {
+            let _ = visage.Gui.post_thread(b.master, DROP_IT, 0, 0)
+            let _ = visage.Gui.timer(b.window, PAUSE, 70, 0)
+        } else { b.ask() }
+    }
+    b.follow()
+    b.stir()
+}
+
+/// Takes in the rows that have come.
+@overflow(wrap)
+pub fn Body.receive(mut b: Body, ticket: u64, at: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    let new = Litter.at(at)
+    if ticket != b.ticket || !b.open || b.naming {
+        new.close()
+        return
+    }
+    // A search in files adds rows below the old ones, and the selection stays where it is.
+    let n = b.rows.count()
+    let grown = n > 0 && new.count() >= n
+    for i in 0..n { if grown && !equal(new.text(i, ACT), b.rows.text(i, ACT)) { grown = false } }
+    // The same answer once more, with rows that came late: whoever has chosen one keeps it.
+    let chosen = NOWHERE
+    if !b.stale && !grown && b.sel > 0 && b.sel < n { for i in 0..new.count() { if chosen == NOWHERE && equal(new.text(i, ACT), b.rows.text(b.sel, ACT)) { chosen = i } } }
+    b.rows.close()
+    b.rows = new
+    b.stale = false
+    b.recent = !b.run && b.quill.text.len == 0 && new.count() > 0
+    if !grown {
+        b.menu = false
+        b.sel = 0
+        b.top = 0
+        b.sel_at = 0.0
+        if chosen != NOWHERE { b.move_by(chosen.to_i64()) }
+    }
+    b.stir()
+    let how = b.enter
+    b.enter = 0
+    if how != 0 && Servants.clock() - b.entered < 3000 { b.open_it(how == 2) }
+}
+
+/// Takes out the files that are gone.
+@overflow(wrap)
+pub fn Body.forsake(mut b: Body, p: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.recent && !b.menu && !b.naming && p.get64(TICKET) == b.ticket {
+        let all = first_in(p)
+        let at: u64 = 0
+        while at < all.len {
+            let rest = all.window(at, all.len - at)
+            let path = rest.window(0, first_of(rest, 10))
+            at += path.len + 2
+            b.lose(path)
+        }
+    }
+    p.close()
+}
+
+/// Takes the row of something that is gone away.
+@overflow(wrap)
+pub fn Body.lose(mut b: Body, path: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    for i in 0..b.rows.count() {
+        if equal(b.rows.text(i, ACT), path) {
+            b.rows.drop(i)
+            if b.sel > i || b.sel >= b.rows.count() && b.sel > 0 { b.sel -= 1 }
+            break
+        }
+    }
+    let n = b.rows.count()
+    b.top = std.num.min(std.num.min(b.top, if n > MOST_ROWS { n - MOST_ROWS } else { 0 }), b.sel)
+    b.recent = b.recent && n > 0
+    b.stir()
+}
+
+/// Whether a picture is there for these texts, by a number made from them.
+@overflow(wrap)
+pub fn Body.icon(mut b: Body, what: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    let hash: u64 = if b.run { 0x9E37_79B9_7F4A_7C15 } else { 0xCBF2_9CE4_8422_2325 }
+    let i: u64 = 0
+    while i < what.len {
+        hash = (hash ^ what.get16(i).to_u64()) * 0x100_0000_01B3
+        i += 2
+    }
+    if hash == 0 { hash = 1 }
+    let at = b.icon_place(hash)
+    if b.icons.get64(at) == hash { return b.icons.get64(at + 8) }
+    if b.icon_count >= 300 {
+        b.no_icons()
+        at = b.icon_place(hash)
+    }
+    // Asked for once, even if no answer ever comes.
+    b.icons.put64(at, hash)
+    b.icon_count += 1
+    hand_to(b.painter, FETCH, parcel(0, if b.run { 1 } else { 0 }, hash, what, marrow.Vein.over(0, 0)))
+    0
+}
+
+@overflow(wrap)
+pub fn Body.icon_place(b: Body, hash: u64) -> u64 needs { std.Unsafe } {
+    let i = hash & 511
+    while b.icons.get64(i * 16) != 0 && b.icons.get64(i * 16) != hash { i = (i + 1) & 511 }
+    i * 16
+}
+
+@overflow(wrap)
+pub fn Body.no_icons(mut b: Body) needs { std.Unsafe, Limbs, visage.Brushes } {
+    for i in 0..512u64 {
+        if b.icons.get64(i * 16 + 8) != 0 { let _ = Limbs.drop_icon(b.icons.get64(i * 16 + 8)) }
+        b.icons.put64(i * 16, 0)
+        b.icons.put64(i * 16 + 8, 0)
+    }
+    b.icon_count = 0
+}
+
+@overflow(wrap)
+pub fn Body.hang(b: Body, hash: u64, icon: u64) needs { std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    if icon == 0 { return }
+    let at = b.icon_place(hash)
+    if b.icons.get64(at) != hash || b.icons.get64(at + 8) != 0 {
+        let _ = Limbs.drop_icon(icon)
+        return
+    }
+    b.icons.put64(at + 8, icon)
+    b.spoil()
+}
+
+// Coming and going.
+
+@overflow(wrap)
+pub fn Body.appear(mut b: Body, run: bool) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    // On the monitor with the pointer.
+    let r = b.rect
+    let _ = visage.Gui.pointer(marrow.addr(r.base))
+    r.put32(MONITOR, 40)
+    let _ = visage.Gui.monitor_facts(Limbs.monitor_at(r.get64(0), 1), marrow.addr(r.base + MONITOR))
+    let left = r.get32(MONITOR + 20).to_i32()
+    let top = r.get32(MONITOR + 24).to_i32()
+    let right = r.get32(MONITOR + 28).to_i32()
+    let bottom = r.get32(MONITOR + 32).to_i32()
+    b.save()
+    if !b.open { let _ = visage.Gui.set_pos(b.window, 0, (left + right) / 2, top + 1, 0, 0, 0x15) }
+    b.load()
+    let dpi = visage.Gui.dpi(b.window).to_i32()
+    if dpi != b.dpi && dpi > 0 {
+        b.dpi = dpi
+        b.no_fonts()
+    }
+    b.y = top + (bottom - top) / 5
+    b.room = bottom - b.y
+    b.x = left + (right - left - b.px(WIDE)) / 2
+    let on: u32 = 1
+    r.put32(0, 1)
+    if visage.Gui.facts(0x1042, 0, marrow.addr(r.base), 0) != 0 { on = r.get32(0) }
+    b.lively = on != 0
+
+    b.run = run
+    b.comma = comma_here()
+    b.quill.most = if run { 2048 } else { 200 }
+    b.quill.load(if run || past_count(b.past) == 0 { r.window(0, 0) } else { past_at(b.past, 0) }, true)
+    b.rows.close()
+    b.rows = Litter.at(0)
+    b.recent = false
+    b.naming = false
+    b.menu = false
+    // A question from before has to be asked anew. What was done meanwhile is still to be told.
+    if b.fate == ASKING { b.end_doom() }
+    b.stale = true
+    b.enter = 0
+    b.lacks = 0
+    b.sel = 0
+    b.top = 0
+    b.caret = true
+    b.drag = false
+    b.half = 0
+    b.offset = 0
+    let _ = visage.Gui.post_thread(b.master, OPENING, if run { 1 } else { 0 }, 0)
+    b.ask()
+    b.open = true
+    // The first rows are there in no time, as a rule; with them the window comes in its right size.
+    b.expect(50)
+    b.height = b.want().to_f64()
+    b.sel_at = 0.0
+    b.slide = if b.lively { b.px(16).to_f64() } else { 0.0 }
+    b.alpha = if b.lively { 0.0 } else { 1.0 }
+    b.last = 0
+    let _ = Limbs.thin(b.window, 0, (b.alpha * 255.0).to_u8(), 2)
+    b.save()
+    let _ = visage.Gui.set_pos(b.window, std.u64.MAX, b.x, b.y + b.slide.to_i32(), b.px(WIDE), b.height.to_i32(), 0x40)
+    let _ = Limbs.to_front(b.window)
+    b.load()
+    b.follow()
+    let _ = visage.Gui.no_timer(b.window, LEFT)
+    let _ = visage.Gui.timer(b.window, BLINK, 530, 0)
+    b.stir()
+    if !run { b.look_about(0) }
+}
+
+/// Waits a moment for the answer to the last question.
+@overflow(wrap)
+pub fn Body.expect(mut b: Body, ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    let end = Servants.clock() + ms
+    let msg = b.rect.base + MSG
+    while b.stale {
+        b.save()
+        let come = visage.Gui.peek_message(marrow.addr(msg), b.window, BROUGHT, BROUGHT, 1) != 0
+        b.load()
+        if come {
+            b.receive(b.rect.get64(MSG + 16), b.rect.get64(MSG + 24))
+            continue
+        }
+        let now = Servants.clock()
+        if now >= end { return }
+        // Until something is posted.
+        let _ = Limbs.await_any(0, 0, 0, (end - now).to_u32(), 8)
+    }
+}
+
+@overflow(wrap)
+pub fn Body.vanish(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    b.confirm()
+    let _ = visage.Gui.no_timer(b.window, LEFT)
+    let _ = visage.Gui.no_timer(b.window, PAUSE)
+    // Nobody waits for an answer any more.
+    b.ticket += 1
+    let _ = visage.Gui.post_thread(b.master, DROP_IT, 0, 0)
+    if b.open { let _ = visage.Gui.post_thread(b.master, SHUT, 0, 0) }
+    if b.open && !b.run { past_add(b.past, if b.naming { b.kept } else { b.quill.text }) }
+    b.open = false
+    b.drag = false
+    b.menu = false
+    b.stir()
+}
+
+/// Sends somebody to see which drives have no index; with a drive, to have one made for it.
+@overflow(wrap)
+pub fn Body.look_about(mut b: Body, drive: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if b.prowling { return }
+    b.prowling = send_off(parcel(PROWL, drive, 0, marrow.Vein.over(0, 0), marrow.Vein.over(0, 0)), b.window, b.master) != 0
+    if drive != 0 && b.prowling {
+        b.busy = true
+        b.stir()
+    }
+}
+
+/// A question or a remark in front of the window. Returns what was pressed.
+@overflow(wrap)
+pub fn Body.speak(mut b: Body, text: marrow.Vein, how: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    b.settle()
+    let title = marrow.Vein.open(1024)
+    b.words.tell(mut title, "WinRust Search")
+    b.busy = true
+    b.save()
+    let r = visage.Gui.box_up(b.window, text.sealed(), title.sealed(), how | 0x5_0000)
+    b.load()
+    b.busy = false
+    title.close()
+    r
+}
+
+// What the user does.
+
+@overflow(wrap)
+pub fn Body.move_by(mut b: Body, by: i64) needs { std.Unsafe, visage.Gui } {
+    let n = b.rows.count()
+    if n == 0 || b.naming || b.fate != NO_DOOM { return }
+    let to = std.num.min(std.num.max(b.sel.to_i64() + by, 0), n.to_i64() - 1).to_u64()
+    if to != b.sel {
+        // Chosen among the rows on show: Enter is about that one.
+        b.stale = false
+        b.enter = 0
+    }
+    b.sel = to
+    let page = b.page()
+    if b.sel >= b.top + page { b.top = b.sel + 1 - page }
+    if b.sel < b.top { b.top = b.sel }
+    b.stir()
+}
+
+@overflow(wrap)
+pub fn Body.press_enter(mut b: Body, reveal: bool) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    // On its way out: a second Enter must not open the row again.
+    if !b.open { return }
+    if b.stale {
+        b.enter = if reveal { 2 } else { 1 }
+        b.entered = Servants.clock()
+        return
+    }
+    b.open_it(reveal)
+}
+
+/// Opens the selected row.
+@overflow(wrap)
+pub fn Body.open_it(mut b: Body, reveal: bool) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, Glyphs, Census, visage.Brushes, Sigils, Rites, Servants } {
+    if b.naming || b.sel >= b.rows.count() { return }
+    let act = b.rows.text(b.sel, ACT)
+    if b.run {
+        b.run_it(act, reveal && visage.Gui.key(16) < 0)
+        return
+    }
+    let kind = b.rows.kind(b.sel)
+    // "Reading files" is not to be opened.
+    if act.len == 0 { return }
+    let shift = visage.Gui.key(16) < 0
+    // While this window is still in front, it may say who comes next.
+    let _ = Limbs.let_front(std.u32.MAX)
+    b.vanish()
+    if kind == AN_ACT {
+        b.perform(act, shift)
+        return
+    }
+    let none = act.window(0, 0)
+    if !reveal && kind == AN_APP {
+        // Apps that are opened often come first; the bar's Start counts in the same place.
+        let name = marrow.Vein.open(65_536)
+        name.append(b.rows.text(b.sel, TITLE))
+        hush(name)
+        hand_to(b.master, REVISE, parcel(0, USED << 8 | COUNT_ON, 0, name, none))
+        name.close()
+    }
+    if app_id(act).len == 0 { hand_to(b.master, REVISE, parcel(0, OPENED << 8 | FIRST, 0, act, none)) } else if marrow.starts(app_id(act), "microsoft.xboxgamingoverlay_") {
+        // This one leaves again when another window goes after it came.
+        b.alpha = 0.0
+        b.step()
+    }
+    let _ = send_off(parcel(OPEN, if reveal { 1 } else { 0 }, 0, act, none), b.window, b.master)
+}
+
+@overflow(wrap)
+pub fn Body.run_it(mut b: Body, line: marrow.Vein, admin: bool) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    if admin && !may_exalt(line) { return }
+    let _ = Limbs.let_front(std.u32.MAX)
+    b.vanish()
+    let _ = send_off(parcel(RUN, if admin { AS_ADMIN | TYPED_IN } else { TYPED_IN }, 0, line, line.window(0, 0)), b.window, b.master)
+}
+
+/// Does what a quick answer offers.
+@overflow(wrap)
+pub fn Body.perform(b: Body, act: marrow.Vein, shift: bool) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, Census, visage.Brushes } {
+    let cut = first_of(act, 58)
+    let rest = if cut < act.len { act.window(cut + 2, act.len - cut - 2) } else { act.window(0, 0) }
+    if marrow.starts(act, "copy:") {
+        let v = marrow.Vein.open(65_536)
+        if shift {
+            // The whole equation.
+            let sum = marrow.Vein.open(16_384)
+            if plain_sum(b.quill.text, b.comma, mut sum) >= 0 {
+                for i in 0..sum.len { v.ink(sum.get8(i).to_u16()) }
+                v.ink(61)
+            }
+            sum.close()
+        }
+        v.append(rest)
+        let _ = give(b.window, v)
+        v.close()
+    } else if marrow.starts(act, "sopen:") {
+        // A mod says so. The same rules hold as for what it opens itself.
+        if may_open(rest, false, act.window(0, 0)) { let _ = send_off(parcel(VISIT, 0, 0, pared(rest), act.window(0, 0)), b.window, b.master) }
+    } else if marrow.starts(act, "vow:") { hand_to(b.master, BIDDING, parcel(0, 0, 0, rest, act.window(0, 0))) } else if marrow.starts(act, "run:") { let _ = send_off(parcel(RUN, 0, 0, rest, rest.window(0, 0)), b.window, b.master) } else if marrow.starts(act, "kill:") { slay(rest) } else if marrow.one_of(act, "store|apps|issue") { let _ = send_off(parcel(PARLOUR, if marrow.is(act, "store") { S_MODS } else if marrow.is(act, "apps") { S_APPS } else { S_PLAINT }, 0, rest, rest), b.window, b.master) } else if marrow.one_of(act, "mods") {
+        let v = open_ground()
+        let _ = send_off(parcel(OPEN, 0, 0, v, v.window(0, 0)), b.window, b.master)
+        v.close()
+    }
+}
+
+// The menu.
+
+@overflow(wrap)
+pub fn Body.item(b: Body, i: u32) -> u32 { (b.items >> (i * 4).to_u64() & 15).to_u32() }
+
+@overflow(wrap)
+pub fn Body.open_menu(mut b: Body, row: u64, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    if b.naming || b.fate != NO_DOOM || row >= b.rows.count() || b.rows.kind(row) == AN_ACT { return }
+    b.sel = row
+    b.enter = 0
+    let act = b.rows.text(row, ACT)
+    b.picked.len = 0
+    b.picked.append(act)
+    // In the order of their numbers.
+    b.items = 0x8_7654_3210
+    b.count = 9
+    if b.run { b.count = if may_exalt(act) { 2 } else { 1 } } else {
+        // An app without a file.
+        if app_id(act).len > 0 {
+            b.items = (DO_OPEN | DO_ROOST << 4 | DO_PIN << 8).to_u64()
+            b.count = 3
+        }
+        b.roosting = roosts(act)
+        let pins = relics(PINNED)
+        b.pinned = among(PINNED, pins, act)
+        litany.furl(pins)
+    }
+    b.menu = true
+    b.menu_at = 0.0
+    b.menu_x = x
+    b.menu_y = y
+    b.hot = 0
+    b.stir()
+}
+
+@overflow(wrap)
+pub fn Body.close_menu(mut b: Body) needs { visage.Gui } {
+    if !b.menu { return }
+    b.menu = false
+    b.stir()
+}
+
+@overflow(wrap)
+pub fn Body.menu_left(b: Body) -> i32 { std.num.max(std.num.min(b.menu_x, b.px(WIDE) - b.px(MENU_W) - b.px(6)), b.px(6)) }
+
+@overflow(wrap)
+pub fn Body.menu_top(b: Body) -> i32 { std.num.max(std.num.min(b.menu_y, (b.height + 0.5).to_i32() - b.menu_high() - b.px(6)), 0) }
+
+@overflow(wrap)
+pub fn Body.menu_high(b: Body) -> i32 { b.px(MENU_PAD) * 2 + b.count.to_i32() * b.px(ITEM_H) }
+
+/// The item at a point, or a number past the last.
+@overflow(wrap)
+pub fn Body.item_at(b: Body, x: i32, y: i32) -> u32 {
+    let left = b.menu_left()
+    let top = b.menu_top()
+    if x < left || x >= left + b.px(MENU_W) || y < top || y >= top + b.menu_high() { return b.count }
+    std.num.min((std.num.max(y - top - b.px(MENU_PAD), 0) / b.px(ITEM_H)).to_u32(), b.count - 1)
+}
+
+@overflow(wrap)
+pub fn Body.choose(mut b: Body, i: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    if !b.menu || i >= b.count { return }
+    let what = b.item(i)
+    let path = b.picked
+    let none = path.window(0, 0)
+    b.close_menu()
+    if b.run {
+        b.run_it(path, what == DO_ADMIN)
+        return
+    }
+    if what == DO_OPEN || what == DO_REVEAL { b.open_it(what == DO_REVEAL) } else if what == DO_ADMIN {
+        let _ = Limbs.let_front(std.u32.MAX)
+        b.vanish()
+        hand_to(b.master, REVISE, parcel(0, OPENED << 8 | FIRST, 0, path, none))
+        let _ = send_off(parcel(OPEN, 2, 0, path, none), b.window, b.master)
+    } else if what == DO_COPY { b.copy_path(path) } else if what == DO_ROOST { let _ = flip_roost(path) } else if what == DO_PIN {
+        hand_to(b.master, REVISE, parcel(0, PINNED << 8 | FLIP, 0, path, none))
+        // Its row has another place now.
+        b.stale = true
+        b.ask()
+    } else if warded(path) {
+        let v = marrow.Vein.open(4096)
+        b.words.tell(mut v, "This is a protected system location.")
+        let _ = b.speak(v, 0x30)
+        v.close()
+    } else if what == DO_RENAME { b.start_naming(path) } else if what == DO_DOOM { b.begin_doom(path) } else if what == DO_BIN {
+        b.vanish()
+        hand_to(b.master, REVISE, parcel(0, OPENED << 8 | FORGET, 0, path, none))
+        let _ = send_off(parcel(BIN, 0, 0, path, none), b.window, b.master)
+    }
+}
+
+/// Copies a path the way Explorer does, between quotes. An app has the path of its program.
+@overflow(wrap)
+pub fn Body.copy_path(b: Body, row: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Sigils, Limbs, visage.Brushes } {
+    let v = marrow.Vein.open(row.len + 65_536)
+    v.ink(34)
+    let id = app_id(row)
+    if id.len > 0 {
+        let program = program_path(id)
+        v.append(program)
+        program.close()
+    } else { v.append(row) }
+    if v.len > 2 {
+        v.ink(34)
+        let _ = give(b.window, v)
+    }
+    v.close()
+}
+
+// A new name is typed into the field itself.
+
+@overflow(wrap)
+pub fn Body.start_naming(mut b: Body, path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, litany.Choir, visage.Brushes } {
+    let _ = visage.Gui.no_timer(b.window, PAUSE)
+    b.old.len = 0
+    b.old.append(path)
+    b.kept.len = 0
+    b.kept.append(b.quill.text)
+    let cut = last_of(path, 92)
+    b.quill.load(if cut == path.len { path } else { path.window(cut + 2, path.len - cut - 2) }, true)
+    b.naming = true
+    b.half = 0
+    b.caret = true
+    b.offset = 0
+    b.follow()
+    b.stir()
+}
+
+@overflow(wrap)
+pub fn Body.stop_naming(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, litany.Choir, visage.Brushes } {
+    b.naming = false
+    b.quill.load(b.kept, false)
+    b.offset = 0
+    // The search that was under way had to stop for it.
+    if b.stale { b.ask() }
+    b.follow()
+    b.stir()
+}
+
+@overflow(wrap)
+pub fn Body.name_it(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Servants } {
+    let new = pared(b.quill.text)
+    let old = b.old
+    let cut = last_of(old, 92)
+    let was = old.window(cut + 2, old.len - cut - 2)
+    let v = marrow.Vein.open(262_144)
+    defer v.close()
+    let bad = new.len == 0
+    let i: u64 = 0
+    while i < new.len {
+        let c = new.get16(i)
+        if c == 92 || c == 47 || c == 58 || c == 42 || c == 63 || c == 34 || c == 60 || c == 62 || c == 124 { bad = true }
+        i += 2
+    }
+    if bad {
+        b.words.tell(mut v, "A name cannot be empty or contain \\ / : * ? \" < > |")
+        let _ = b.speak(v, 0x30)
+        return
+    }
+    if equal(new, was) {
+        b.stop_naming()
+        return
+    }
+    let to = marrow.Vein.open(262_144)
+    defer to.close()
+    to.append(old.window(0, cut + 2))
+    to.append(new)
+    let code: u32 = 0
+    // Without leave to replace, Windows refuses a name that is taken; another case of the same letters is no other name.
+    if marrow.Win.move_file(old.sealed(), to.sealed(), 0) == 0 { code = std.num.max(marrow.Win.last_error(), 1) }
+    if code != 0 {
+        b.words.tell(mut v, "Cannot rename")
+        v.write(":\n")
+        write_error(code, mut v)
+        let _ = b.speak(v, 0x10)
+        return
+    }
+    hand_to(b.master, REVISE, parcel(0, OPENED << 8 | RENAME, 0, old, to))
+    hand_to(b.master, REVISE, parcel(0, PINNED << 8 | RENAME, 0, old, to))
+    // The rows once more, this one with its new name.
+    let rows = Litter.new()
+    for k in 0..b.rows.count() {
+        let act = b.rows.text(k, ACT)
+        let this = equal(act, old)
+        rows.start(b.rows.kind(k), b.rows.sign(k))
+        rows.v.append(if this { to } else { act })
+        rows.turn(ACT)
+        rows.v.append(if this { new } else { b.rows.text(k, TITLE) })
+        rows.turn(TITLE)
+        rows.v.append(b.rows.text(k, SUBTITLE))
+        rows.turn(SUBTITLE)
+    }
+    b.rows.close()
+    b.rows = rows
+    b.stop_naming()
+}
+
+// The field and the input method.
+
+/// Works out where each letter of the text ends, with the field's font.
+@overflow(wrap)
+pub fn Body.measure(b: Body, dc: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes } {
+    b.ends.put32(0, 0)
+    let n = b.quill.units()
+    if n == 0 { return }
+    let old = visage.Gui.select(dc, b.font(F_INPUT))
+    if visage.Brushes.widths(dc, marrow.addr(b.quill.text.base), n.to_i32(), 0, 0, marrow.addr(b.ends.base + 4), marrow.addr(b.rect.base + FORM)) == 0 { for i in 1..n + 1 { b.ends.put32(i * 4, 0) } }
+    let _ = visage.Gui.select(dc, old)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Body.end(b: Body, i: u64) -> i32 needs { std.Unsafe } { b.ends.get32(i * 4).to_i32() }
+
+/// Scrolls the text so that the caret is in sight, and tells the input method where that is.
+@overflow(wrap)
+pub fn Body.follow(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    if !b.open { return }
+    let dc = visage.Gui.screen(b.window)
+    b.measure(dc)
+    let _ = visage.Gui.leave_screen(b.window, dc)
+    let room = std.num.max(b.px(WIDE) - b.px(86), 1)
+    let at = b.end(b.quill.at)
+    b.offset = std.num.min(std.num.max(std.num.min(b.offset, at), at - room), std.num.max(b.end(b.quill.units()) - room, 0))
+    // The list stays below the start of the word that is being written.
+    b.ime_x = b.px(60) + std.num.max(b.end(if b.quill.raw { b.quill.raw_from } else { b.quill.at }) - b.offset, 0)
+    let scribe = Limbs.scribe(b.window)
+    if scribe != 0 {
+        let f = marrow.Vein.over(b.rect.base + FORM, 0)
+        f.put32(0, 2)
+        f.put32(4, b.ime_x.to_u32())
+        f.put32(8, b.ime_y().to_u32())
+        let _ = Limbs.write_at(scribe, marrow.addr(f.base))
+        f.put32(0, 0)
+        f.put32(4, 0x40)
+        f.put32(8, b.ime_x.to_u32())
+        f.put32(12, b.list_y().to_u32())
+        let _ = Limbs.list_at(scribe, marrow.addr(f.base))
+        let _ = Limbs.dismiss(b.window, scribe)
+    }
+}
+
+@overflow(wrap)
+pub fn Body.ime_y(b: Body) -> i32 needs { std.Unsafe } { b.px(b.brow() + FIELD / 2 - 12) }
+@overflow(wrap)
+pub fn Body.list_y(b: Body) -> i32 needs { std.Unsafe } { b.px(b.brow() + FIELD + 6) }
+
+/// Has the input method finish its text before the caret goes elsewhere.
+@overflow(wrap)
+pub fn Body.confirm(mut b: Body) needs { std.Unsafe, Limbs, visage.Brushes } {
+    if !b.quill.raw { return }
+    let scribe = Limbs.scribe(b.window)
+    if scribe == 0 { return }
+    b.save()
+    let _ = Limbs.bid_scribe(scribe, 0x15, 1, 0)
+    b.load()
+    let _ = Limbs.dismiss(b.window, scribe)
+}
+
+/// Reads one of the input method's texts. `false` when it has none to give.
+@overflow(wrap)
+priv fn scribbled(scribe: u64, what: u32, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Limbs, visage.Brushes } {
+    let n = Limbs.scribbled(scribe, what, .None, 0)
+    if n < 0 { return false }
+    if n > 8000 { n = 8000 }
+    let _ = out.grow(8000)
+    out.len = 0
+    let got = Limbs.scribbled(scribe, what, marrow.addr(out.base), n.to_u32())
+    if got < 0 { return false }
+    out.len = got.to_u64() & 0xFFFE
+    true
+}
+
+/// A step of the input method. `false` when Windows has to deal with it.
+@overflow(wrap)
+pub fn Body.compose(mut b: Body, flags: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    let scribe = Limbs.scribe(b.window)
+    if scribe == 0 { return false }
+    let sure = marrow.Vein.open(16_384)
+    let raw = marrow.Vein.open(16_384)
+    let ok = (flags & 0x800) == 0 || scribbled(scribe, 0x800, mut sure)
+    if (flags & 0xB8) != 0 && !scribbled(scribe, 8, mut raw) { raw.len = 0 }
+    let at = Limbs.scribbled(scribe, 0x80, .None, 0)
+    let _ = Limbs.dismiss(b.window, scribe)
+    if ok { b.murmur(sure, raw, if at < 0 { NOWHERE >> 1 } else { at.to_u64() }) }
+    sure.close()
+    raw.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn Body.murmur(mut b: Body, sure: marrow.Vein, raw: marrow.Vein, at: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    // Below a menu nobody types.
+    if b.menu || b.fate != NO_DOOM { return }
+    b.caret = true
+    if b.quill.murmur(sure, raw, at) { b.changed() } else {
+        b.follow()
+        b.spoil()
+    }
+}
+
+/// Puts the caret where the pointer is. `false` when that is not in the field.
+@overflow(wrap)
+pub fn Body.press(mut b: Body, x: i32, y: i32, drag: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    if b.menu || b.fate != NO_DOOM { return false }
+    if !drag { b.confirm() }
+    let top = b.px(b.brow())
+    if !drag && y < top {
+        if !b.naming {
+            let n = b.pasts()
+            for i in 0..n {
+                if x >= b.chip(i, n) && x < b.chip(i + 1, n) - b.px(5) && y >= b.px(9) && y < b.px(35) {
+                    b.quill.load(past_at(b.past, i), true)
+                    b.offset = 0
+                    b.changed()
+                    break
+                }
+            }
+        }
+        return true
+    }
+    if !drag && y >= top + b.px(FIELD) { return false }
+    let dc = visage.Gui.screen(b.window)
+    b.measure(dc)
+    let _ = visage.Gui.leave_screen(b.window, dc)
+    let px = x - b.px(58) + b.offset
+    let best: u64 = 0
+    let near = std.i32.MAX
+    let n = b.quill.units()
+    for i in 0..n + 1 {
+        if i < n && (b.quill.text.get16(i * 2) & 0xFC00) == 0xDC00 { continue }
+        let far = gap(px, b.end(i))
+        if far < near {
+            near = far
+            best = i
+        }
+    }
+    b.quill.place(best, drag || visage.Gui.key(16) < 0)
+    b.caret = true
+    b.half = 0
+    if !drag {
+        b.save()
+        let _ = visage.Gui.capture(b.window)
+        b.load()
+    }
+    b.drag = true
+    b.follow()
+    b.spoil()
+    true
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn gap(a: i32, b: i32) -> i32 { if a > b { a - b } else { b - a } }
+
+/// Where chip `i` of `n` starts.
+@overflow(wrap)
+pub fn Body.chip(b: Body, i: u64, n: u64) -> i32 { b.px(14 + i.to_i32() * std.num.min((WIDE - 28) / std.num.max(n, 1).to_i32(), 192)) }
+
+/// The row at a height, or `NOWHERE`.
+@overflow(wrap)
+pub fn Body.row_at(b: Body, y: i32) -> u64 needs { std.Unsafe } {
+    let from = y - b.px(b.brow() + FIELD + PAD)
+    if from < 0 || b.fate != NO_DOOM { return NOWHERE }
+    let i = (from / b.px(ROW_H)).to_u64()
+    if i >= b.page() || b.top + i >= b.rows.count() { NOWHERE } else { b.top + i }
+}
+
+@overflow(wrap)
+pub fn Body.key_down(mut b: Body, key: u32, l: u64, system: bool) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    let grip = visage.gripped(key)
+    let held = (l & 0x4000_0000) != 0
+    if b.fate != NO_DOOM {
+        if system { return USUAL }
+        b.key_fate(key, held)
+        return 0
+    }
+    if grip == b.grip(G_COPY) && !b.run && !b.naming && !b.menu {
+        if b.sel < b.rows.count() && b.rows.kind(b.sel) != AN_ACT { b.copy_path(b.rows.text(b.sel, ACT)) }
+        return 0
+    }
+    if !held && grip == b.grip(G_INDEX) && b.lacking() && b.open && !b.busy && (b.lacks >> 32) == 0 {
+        b.offer_index()
+        return 0
+    }
+    let menu = grip == b.grip(G_MENU)
+    let by: i64 = if menu { 0 } else if grip == b.grip(G_UP) || (!system && key == 0x26) { 0 - 1 } else if grip == b.grip(G_DOWN) || (!system && key == 0x28) { 1 } else { 0 }
+    if system && !menu && by == 0 { return USUAL }
+    // Holding Enter must not start one thing after another.
+    if key == 13 && held && b.run { return 0 }
+    // AltGr counts as Ctrl and Alt, and is for typing.
+    let ctrl = visage.Gui.key(17) < 0 && visage.Gui.key(18) >= 0
+    let shift = visage.Gui.key(16) < 0
+    if b.menu {
+        if key == 27 { b.close_menu() } else if key == 13 { if !held { b.choose(if b.run && ctrl && shift { 1 } else { b.hot }) } } else if by != 0 {
+            b.hot = if by > 0 { if b.hot + 1 >= b.count { 0 } else { b.hot + 1 } } else if b.hot == 0 { b.count - 1 } else { b.hot - 1 }
+            b.spoil()
+        }
+        return 0
+    }
+    if key == 27 { if b.naming { b.stop_naming() } else { b.vanish() } } else if menu && !b.naming {
+        if !held {
+            b.confirm()
+            b.open_menu(b.sel, b.px(WIDE / 3), b.px(b.brow() + FIELD + PAD + (b.sel - b.top).to_i32() * ROW_H + ROW_H / 2))
+        }
+    } else if key == 13 { if b.naming { b.name_it() } else { b.press_enter(ctrl) } } else if by != 0 { b.move_by(by) } else if key == 0x22 { b.move_by(b.page().to_i64()) } else if key == 0x21 { b.move_by(0 - b.page().to_i64()) } else if key == 8 || key == 0x2E {
+        b.quill.erase(key == 0x2E, ctrl)
+        b.changed()
+    } else if ctrl && key == 0x41 {
+        b.quill.rest(true)
+        b.moved()
+    } else if ctrl && (key == 0x43 || key == 0x58) {
+        let some = b.quill.chosen()
+        if some.len > 0 && give(b.window, some) && key == 0x58 {
+            let _ = b.quill.swap(some.window(0, 0))
+            b.changed()
+        }
+    } else if ctrl && key == 0x56 {
+        let v = marrow.Vein.open(2_097_152)
+        take(b.window, mut v)
+        if b.quill.paste(v) { b.changed() }
+        v.close()
+    } else if key == 0x25 || key == 0x27 || key == 0x24 || key == 0x23 {
+        b.quill.go(key, shift, ctrl)
+        b.moved()
+    } else if key == 9 && b.run {
+        // A folder ends with a backslash: what is in it comes next.
+        if b.sel < b.rows.count() {
+            b.quill.load(b.rows.text(b.sel, ACT), false)
+            b.offset = 0
+            b.changed()
+        }
+    } else if key == 9 && !ctrl && !b.naming { if b.quill.close_sum(b.comma) { b.changed() } }
+    0
+}
+
+/// The caret is elsewhere, or more is selected.
+@overflow(wrap)
+pub fn Body.moved(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    b.caret = true
+    b.half = 0
+    b.follow()
+    b.spoil()
+}
+
+/// A letter, or half of one.
+@overflow(wrap)
+pub fn Body.type_in(mut b: Body, c: u16) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    if c < 32 || c == 127 || b.menu || b.fate != NO_DOOM { return }
+    if (c & 0xFC00) == 0xD800 {
+        b.half = c
+        return
+    }
+    let v = marrow.Vein.over(b.rect.base + FORM, 2)
+    if (c & 0xFC00) == 0xDC00 {
+        if b.half == 0 { return }
+        v.put16(0, b.half)
+        v.put16(2, c)
+        v.len = 4
+    } else { v.put16(0, c) }
+    b.half = 0
+    if b.quill.swap(v) { b.changed() }
+}
+
+/// Asks which drive, if there are several, and whether to have an index made for it.
+@overflow(wrap)
+pub fn Body.offer_index(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    b.settle()
+    let v = marrow.Vein.open(4096)
+    let drive: u32 = 0
+    let n: u32 = 0
+    for i in 0..26u32 {
+        if (b.lacks >> i.to_u64() & 1) != 0 {
+            n += 1
+            drive = 65 + i
+        }
+    }
+    if n > 1 {
+        let menu = visage.Gui.new_menu()
+        for i in 0..26u32 {
+            if (b.lacks >> i.to_u64() & 1) != 0 {
+                v.len = 0
+                v.ink(38)
+                v.ink((65 + i).to_u16())
+                v.ink(58)
+                let _ = visage.Gui.add_item(menu, 0, (65 + i).to_u64(), v.sealed())
+            }
+        }
+        b.rect.put32(0, b.px(PAD).to_u32())
+        b.rect.put32(4, (b.want() - b.px(PAD)).to_u32())
+        let _ = Limbs.to_screen(b.window, marrow.addr(b.rect.base))
+        b.busy = true
+        b.save()
+        drive = visage.Gui.pop_up(menu, 0x180, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0).to_u32()
+        b.load()
+        b.busy = false
+        let _ = visage.Gui.drop_menu(menu)
+    }
+    if drive != 0 {
+        let d = marrow.Vein.open(64)
+        d.ink(drive.to_u16())
+        v.len = 0
+        b.words.chant(mut v, "Create a system task to index file names on {0}: now and at every Windows startup?", d, d)
+        d.close()
+        // Yes or no, and no unless one moves.
+        if b.speak(v, 0x124) == 6 { b.look_about(drive) }
+    }
+    v.close()
+}
+
+/// Which drives have no index, and how the attempt to make one went.
+@overflow(wrap)
+pub fn Body.learn(mut b: Body, lacks: u64, how: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    b.prowling = false
+    b.lacks = lacks
+    if (how & 4) != 0 { b.busy = false }
+    let page = b.page()
+    if b.sel >= b.top + page { b.top = b.sel + 1 - page }
+    if !b.open || b.run { return }
+    b.stir()
+    if (how & 3) != 0 {
+        let v = marrow.Vein.open(4096)
+        if (how & 3) == 1 { b.words.tell(mut v, "Task started. Search again in a few minutes.") } else { b.words.tell(mut v, "Could not start indexing. Check the rust-search installation and Task Scheduler.") }
+        let _ = b.speak(v, if (how & 3) == 1 { 0x40 } else { 0x30 })
+        v.close()
+    }
+}
+
+@overflow(wrap)
+priv fn low(l: u64) -> i32 { (l & 0xFFFF).to_u16().to_i16().to_i32() }
+
+/// Everything Windows tells the window.
+@overflow(wrap)
+pub fn Body.hear(mut b: Body, m: u32, w: u64, l: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants } {
+    let x = low(l)
+    let y = low(l >> 16)
+    if m == 0x0F { b.paint() } else if m == 0x14 { return 1 } else if m == BROUGHT { b.receive(w, l) } else if m == ICON { b.hang(w, l) } else if m == LOST { b.forsake(parcel_at(l)) } else if m == LACKS { b.learn(w, l) } else if m == DOOM { b.hear_doom(w, parcel_at(l)) } else if m == LEARNED {
+        // More names for Run. Not under a menu, nor once somebody chose.
+        if b.run && b.open && !b.menu && b.sel == 0 && !b.quill.all && b.quill.text.len > 0 { b.ask() }
+    } else if m == 0x312 {
+        // The bar sends 1, 2 and 4 too.
+        if w == 1 || w == 2 || w == 4 { if b.open && b.run == (w == 2) { b.vanish() } else { b.appear(w == 2) } }
+    } else if m == 0x06 {
+        if (w & 0xFFFF) == 0 {
+            // The front may only be gone for a moment.
+            if b.open && !b.bound() { let _ = visage.Gui.timer(b.window, LEFT, 200, 0) }
+        } else {
+            let _ = visage.Gui.no_timer(b.window, LEFT)
+            b.take_focus()
+        }
+    } else if m == 0x113 {
+        if w == PAUSE { b.ask() } else if w == BLINK {
+            b.caret = !b.caret
+            b.spoil()
+        } else if w == KEYS { b.take_keys(false) } else if w == LEFT {
+            let _ = visage.Gui.no_timer(b.window, LEFT)
+            let front = Limbs.in_front() == b.window
+            if front { b.take_focus() } else if b.open && !b.bound() { b.vanish() }
+        }
+    } else if m == 0x102 { b.type_in((w & 0xFFFF).to_u16()) } else if m == 0x100 || m == 0x104 { return b.key_down(w.to_u32(), l, m == 0x104) } else if m == 0x201 { let _ = b.press(x, y, false) } else if m == 0x203 {
+        if b.press(x, y, false) && b.drag {
+            // A hand that shakes must not drag the selection away from the word.
+            b.let_go()
+            b.quill.word()
+            b.moved()
+        }
+    } else if m == 0x215 { b.drag = false } else if m == 0x200 { b.point(x, y) } else if m == 0x202 {
+        if b.drag {
+            b.let_go()
+            return 0
+        }
+        if b.menu {
+            let i = b.item_at(x, y)
+            if i < b.count { b.choose(i) } else { b.close_menu() }
+            return 0
+        }
+        // On its way out: the second press of a double click.
+        if !b.open { return 0 }
+        if b.fate != NO_DOOM {
+            b.press_fate(b.fate_at(x, y))
+            return 0
+        }
+        if b.lacking() && !b.busy && (b.lacks >> 32) == 0 && b.on_notice(x, y) {
+            b.offer_index()
+            return 0
+        }
+        let i = b.row_at(y)
+        if i != NOWHERE {
+            b.sel = i
+            b.open_it(false)
+        }
+    } else if m == 0x205 {
+        b.confirm()
+        let i = b.row_at(y)
+        if b.fate != NO_DOOM { return 0 }
+        if i != NOWHERE && !b.naming && b.rows.kind(i) != AN_ACT { b.open_menu(i, x, y) } else { b.close_menu() }
+    } else if m == 0x20A { if !b.menu { b.turn_wheel(low(w >> 16)) } } else if m == 0x11A {
+        // One finger up and down, and the rows go on for a while after it lets go.
+        let f = marrow.Vein.over(b.rect.base + FORM, 0)
+        f.put32(0, 4)
+        f.put32(4, 0x1B)
+        f.put32(8, 4)
+        let _ = Limbs.gestures(b.window, 0, 1, marrow.addr(f.base), 12)
+        return USUAL
+    } else if m == 0x119 { return b.stroke(l) } else if m == 0x10D { b.follow() } else if m == 0x10F { if !b.compose(l) { return USUAL } } else if m == 0x10E { b.murmur(b.rect.window(0, 0), b.rect.window(0, 0), 0) } else if m == 0x51 || m == 0x281 || m == 0x07 {
+        b.follow()
+        // The field shows unfinished text itself.
+        b.save()
+        let r = visage.Gui.usual(b.window, m, w, if m == 0x281 { l & 0xFFFF_FFFF_7FFF_FFFF } else { l })
+        b.load()
+        return r
+    } else if m == 0x288 && l != 0 && b.open && (w == 1 || w == 2) {
+        // Some input methods ask where to be instead of being told.
+        let f = marrow.Vein.over(l, 0)
+        if w == 1 {
+            f.put32(0, 2)
+            f.put32(4, b.ime_x.to_u32())
+            f.put32(8, b.ime_y().to_u32())
+        } else {
+            f.put32(0, 0)
+            f.put32(4, 0x40)
+            f.put32(8, b.ime_x.to_u32())
+            f.put32(12, b.list_y().to_u32())
+        }
+        return 1
+    } else if m == 0x1A {
+        let what = marrow.Vein.over(l, 0)
+        while l != 0 && what.len < 24 && what.get16(what.len) != 0 { what.len += 2 }
+        if marrow.one_of(what, "environment") { breathe() }
+        return USUAL
+    } else if m == 0x02 { visage.Gui.quit(0) } else if m == b.looks && m != 0 {
+        b.dress()
+        let _ = visage.Gui.post_thread(b.master, DRESS, 0, 0)
+    } else if m == b.keys && m != 0 { b.take_keys(false) } else { return USUAL }
+    0
+}
+
+@overflow(wrap)
+pub fn Body.take_focus(mut b: Body) needs { std.Unsafe, Limbs, visage.Brushes } {
+    if Limbs.focused() == b.window { return }
+    b.save()
+    let _ = Limbs.focus(b.window)
+    b.load()
+}
+
+@overflow(wrap)
+pub fn Body.let_go(mut b: Body) needs { std.Unsafe, visage.Gui } {
+    b.drag = false
+    b.save()
+    let _ = visage.Gui.release()
+    b.load()
+}
+
+/// The pointer is at this place now.
+@overflow(wrap)
+pub fn Body.point(mut b: Body, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Limbs, visage.Brushes } {
+    if b.drag {
+        let _ = b.press(x, y, true)
+        return
+    }
+    if b.menu {
+        let i = b.item_at(x, y)
+        if i < b.count && i != b.hot {
+            b.hot = i
+            b.spoil()
+        }
+        return
+    }
+    if b.fate != NO_DOOM {
+        let i = b.fate_at(x, y)
+        if i < b.fates() && i != b.fate_hot {
+            b.fate_hot = i
+            b.spoil()
+        }
+        return
+    }
+    // Windows says so too when the window comes to lie below a pointer that rests, and a resting hand is never still.
+    if gap(x, b.mouse_x) + gap(y, b.mouse_y) < 8 { return }
+    b.mouse_x = x
+    b.mouse_y = y
+    let i = b.row_at(y)
+    if i != NOWHERE && i != b.sel && !b.naming {
+        b.sel = i
+        b.stir()
+    }
+}
+
+@overflow(wrap)
+pub fn Body.turn_wheel(mut b: Body, by: i32) needs { std.Unsafe, visage.Gui } {
+    // A touchpad sends parts of a notch. Turning back starts over.
+    if (b.wheel > 0 && by < 0) || (b.wheel < 0 && by > 0) { b.wheel = 0 }
+    b.wheel += by
+    let n = b.wheel / 120
+    b.wheel -= n * 120
+    if n != 0 { b.move_by((0 - n).to_i64()) }
+}
+
+/// A finger on the screen.
+@overflow(wrap)
+pub fn Body.stroke(mut b: Body, l: u64) -> u64 needs { std.Unsafe, visage.Gui, Limbs, visage.Brushes } {
+    let f = marrow.Vein.over(b.rect.base + FORM, 0)
+    f.put32(0, 56)
+    if Limbs.gesture(l, marrow.addr(f.base)) == 0 || f.get32(8) != 4 { return USUAL }
+    let _ = Limbs.gesture_done(l)
+    let y = f.get16(26).to_i16().to_i32()
+    if (f.get32(4) & 1) != 0 { b.finger = y }
+    let n = (b.finger - y) / 28
+    b.finger -= n * 28
+    if n != 0 && !b.menu { b.move_by(n.to_i64()) }
+    0
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants, Hands, Pens } {
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        if (at & 1) != 0 {
+            // One of the stores.
+            let p = std.ffi.Ptr.from_raw<Parlour>(at - 1).read()
+            let r = p.hear(m, w, l)
+            p.save()
+            return if r == USUAL { visage.Gui.usual(h, m, w, l) } else { r }
+        }
+        let b = std.ffi.Ptr.from_raw<Body>(at).read()
+        let r = b.hear(m, w, l)
+        b.save()
+        if r == USUAL { visage.Gui.usual(h, m, w, l) } else { r }
+    }
+}
+
+/// Makes the window. Windows doesn't show it yet.
+@overflow(wrap)
+priv fn embody() -> u64 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
+    let name = marrow.Vein.open(64)
+    name.write("familiar")
+    let _ = name.sealed()
+    let module = visage.Gui.module(.None)
+    // A shadow, and double clicks; and room for the stores' lists while the stores are closed.
+    let _ = visage.Gui.register(visage.Class { style: 0x2_0008, proc: visage.Gui.proc_at(), extra: 0, window_extra: 16, module, icon: visage.Gui.icon(module, 1), cursor: visage.Gui.cursor(0, 32_512), brush: 0, menu: 0, name: name.base })
+    let h = visage.Gui.create(0x8_0088, name.sealed(), name.sealed(), 0x8000_0000, 0, 0, 10, 10, 0, 0, module, 0)
+    name.close()
+    h
+}
+
+/// Has Windows start the program when the user signs in.
+@overflow(wrap)
+priv fn stay() -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let path = marrow.Vein.open(131_072)
+    path.ink(34)
+    let _ = path.grow(65_536)
+    path.len = 2 + marrow.Win.program_path(0, marrow.addr(path.base + 2), 32_000).to_u64() * 2
+    path.ink(34)
+    let _ = path.sealed()
+    let key = marrow.Vein.open(256)
+    key.write("Software\\Microsoft\\Windows\\CurrentVersion\\Run")
+    let name = marrow.Vein.open(64)
+    name.write("familiar")
+    let ok = visage.Gui.keep(0xFFFF_FFFF_8000_0001, key.sealed(), name.sealed(), 1, marrow.addr(path.base), path.len.to_u32() + 2) == 0
+    for v in [path, key, name] { v.close() }
+    ok
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, Limbs, visage.Brushes, Glyphs, Sigils, Rites, Census, Servants, grimoire.Runes, Hands } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let first = marrow.next_word(line, mut at)
+        if marrow.one_of(first, "--autostart") { return if stay() { 0 } else { 1 } }
+        if marrow.one_of(first, "--check") {
+            let which = marrow.Vein.open(65_536)
+            which.append(marrow.next_word(line, mut at))
+            return if which.len == 0 { 2 } else { examine(which) }
+        }
+        // One is enough.
+        if there_is("familiar") { return 0 }
+        let h = embody()
+        if h == 0 { return 1 }
+        let none = marrow.Vein.over(0, 0)
+        let home = marrow.Vein.open(8192)
+        let _ = home.grow(4096)
+        let rect = marrow.Vein.open(4096)
+        let _ = rect.grow(1024)
+        let ends = marrow.Vein.open(65_536)
+        let _ = ends.grow(32_768)
+        let past = marrow.Vein.open(PAST * PASTS)
+        let _ = past.grow(PAST * PASTS)
+        let icons = marrow.Vein.open(8192)
+        let _ = icons.grow(8192)
+        let fonts = marrow.Vein.open(64)
+        let _ = fonts.grow(64)
+        let grips = marrow.Vein.open(64)
+        let _ = grips.grow(32)
+        let b = Body {
+            home: home.base, window: h, master: send_off(parcel(SERVE, 0, 0, none, none), h, 0), painter: send_off(parcel(PAINTER, 0, 0, none, none), h, 0),
+            quill: Quill.new(200), half: 0, rows: Litter.at(0), recent: false, run: false, ticket: 0, stale: false, enter: 0, entered: 0, sel: 0, top: 0, open: false,
+            alpha: 0.0, height: 0.0, slide: 0.0, sel_at: 0.0, menu_at: 0.0, moving: false, lively: true, last: 0, x: 0, y: 0, room: 0, dpi: visage.Gui.dpi(h).to_i32(),
+            caret: false, drag: false, mouse_x: 0, mouse_y: 0, wheel: 0, finger: 0, offset: 0, ends, ime_x: 0,
+            naming: false, old: marrow.Vein.open(262_144), kept: marrow.Vein.open(8192), past, busy: false, menu: false, menu_x: 0, menu_y: 0, hot: 0, items: 0, count: 0,
+            picked: marrow.Vein.open(262_144), roosting: false, pinned: false, fate: NO_DOOM, fate_turn: 0, fate_hot: 0, doomed: marrow.Vein.open(262_144), verdict: none, lacks: 0, prowling: false, icons, icon_count: 0, fonts, flesh: visage.Flesh.bare(), cut: false,
+            words: litany.mute(), tongue: 0, grips, looks: visage.omen(h, "WinRustStyleChanged"), keys: visage.omen(h, "WinRustShortcutsChanged"), bar: false, taken: false, comma: false,
+            veil: visage.Veil.none(), rect, scratch: marrow.Vein.open(65_536),
+        }
+        // They can be sent to once they have looked for messages.
+        while visage.Gui.post_thread(b.master, DROP_IT, 0, 0) == 0 { visage.Gui.sleep(1) }
+        while visage.Gui.post_thread(b.painter, 0, 0, 0) == 0 { visage.Gui.sleep(1) }
+        b.save()
+        let _ = visage.Gui.set_long(h, -21, home.base)
+        b.dress()
+        b.take_keys(true)
+        b.save()
+        let _ = visage.Gui.timer(h, KEYS, 30_000, 0)
+        let msg = marrow.Vein.open(64)
+        let _ = msg.grow(64)
+        let to = marrow.addr(msg.base)
+        while true {
+            // Everything that waits comes first; when nothing does and the window moves, the next picture is due.
+            let moving = std.ffi.Ptr.from_raw<Body>(home.base).read().moving
+            if moving && visage.Gui.peek_message(to, 0, 0, 0, 1) == 0 {
+                let _ = Limbs.next_frame()
+                let now = std.ffi.Ptr.from_raw<Body>(home.base).read()
+                now.step()
+                now.save()
+                continue
+            }
+            if !moving && visage.Gui.next_message(to, 0, 0, 0) <= 0 { break }
+            if msg.get32(8) == 0x12 { break }
+            let _ = Limbs.translate(to)
+            let _ = visage.Gui.dispatch(to)
+        }
+        0
+    }
+}

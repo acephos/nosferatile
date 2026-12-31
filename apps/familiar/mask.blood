@@ -1,0 +1,300 @@
+/// How the window looks: all of it drawn anew for each picture, into memory first.
+namespace familiar
+
+priv const F_INPUT: u64 = 0
+priv const F_NAME: u64 = 1
+priv const F_PATH: u64 = 2
+priv const F_ICON: u64 = 3
+priv const F_HINT: u64 = 4
+
+// How DrawText writes: one line in the middle of its height; and with "…" when there is no room.
+priv const ONE_LINE: u32 = 0x824
+priv const DOTS: u32 = 0x8000
+/// With "…" in the middle, so that the end of a path is there.
+priv const IN_PATH: u32 = 0x4000
+priv const TOP_LINE: u32 = 0x8820
+priv const CENTRE: u32 = 1
+
+priv const DANGER: u32 = 0x0071_71F8
+
+@overflow(wrap)
+pub fn Body.say(b: Body, font: u64, colour: u32, x: i32, y: i32, r: i32, d: i32, text: marrow.Vein, how: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    // Making the font uses the same memory as some texts.
+    let f = b.fonts.get64(font * 8)
+    let _ = visage.Gui.select(b.veil.dc, f)
+    let _ = visage.Gui.text_colour(b.veil.dc, colour)
+    let _ = visage.Gui.draw_text(b.veil.dc, marrow.addr(text.base), (text.len / 2).to_i32(), b.set_rect(x, y, r, d), how)
+}
+
+/// One letter of the icon face.
+@overflow(wrap)
+pub fn Body.sign(b: Body, c: u16, colour: u32, x: i32, y: i32, r: i32, d: i32, how: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let v = marrow.Vein.over(b.rect.base + FORM, 2)
+    v.put16(0, c)
+    b.say(F_ICON, colour, x, y, r, d, v, how)
+}
+
+/// A line or a caret, over text or below it.
+@overflow(wrap)
+pub fn Body.bar_at(b: Body, colour: u32, x: i32, y: i32, r: i32, d: i32) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.brush_colour(b.veil.dc, colour)
+    let _ = visage.Gui.fill(b.veil.dc, b.set_rect(x, y, r, d), visage.Gui.stock(18))
+}
+
+@overflow(wrap)
+pub fn Body.slab(b: Body, x: i32, y: f64, w: i32, h: f64, r: i32, colour: u32) needs { std.Unsafe } {
+    b.veil.round(x.to_f64(), y, w.to_f64(), h, if b.flesh.square { 0.0 } else { b.px(r).to_f64() }, colour)
+}
+
+@overflow(wrap)
+pub fn Body.paint(mut b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes, Limbs } {
+    let ps = marrow.addr(b.rect.base + PAINT)
+    let dc = visage.Gui.begin_paint(b.window, ps)
+    let _ = visage.Gui.client(b.window, marrow.addr(b.rect.base))
+    let w = b.rect.get32(8).to_i32()
+    let h = b.rect.get32(12).to_i32()
+    // Room for the highest it can get, so that it is made once each time the window opens. Rows of the picture that
+    // are never touched take no memory.
+    if w > 0 && h > 0 && b.veil.fit(dc, w, std.num.max(h, b.px(PAST_H + FIELD + 2 * (PAD + FOOT) + 7 * ROW_H))) {
+        for i in 0..5u64 { let _ = b.font(i) }
+        let _ = visage.Brushes.finish()
+        b.draw(w, h)
+        let _ = visage.Brushes.copy_over(dc, 0, 0, w, h, b.veil.dc, 0, 0, 0x00CC_0020)
+        let _ = visage.Brushes.finish()
+    }
+    let _ = visage.Gui.end_paint(b.window, ps)
+}
+
+@overflow(wrap)
+pub fn Body.draw(mut b: Body, w: i32, h: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes, Limbs } {
+    let f = b.flesh
+    let faint = visage.mix(f.quiet, f.back, 40)
+    let dc = b.veil.dc
+    let _ = visage.Gui.see_through(dc, 1)
+    let brow = b.px(b.brow())
+    let rows = brow + b.px(FIELD + PAD)
+    let high = b.px(ROW_H)
+    let doomed = b.fate != NO_DOOM
+    let shown = if doomed { 0 } else { std.num.min(b.rows.count() - std.num.min(b.top, b.rows.count()), b.page()) }
+    let past = b.pasts()
+    let notice = b.lacking()
+
+    // Shapes come first: Windows writes over them.
+    b.veil.block(0, 0, w, h, f.back)
+    b.slab(0, 0.0, w, h.to_f64(), CORNER, visage.mix(f.back, f.text, if f.light { 31 } else { 37 }))
+    b.slab(1, 1.0, w - 2, (h - 2).to_f64(), CORNER - 1, f.back)
+    for i in 0..past { b.slab(b.chip(i, past), b.px(9).to_f64(), b.chip(i + 1, past) - b.px(5) - b.chip(i, past), b.px(26).to_f64(), 12, f.active) }
+    if shown > 0 {
+        let y = rows.to_f64() + b.sel_at * high.to_f64()
+        b.slab(b.px(PAD), y + b.px(2).to_f64(), w - 2 * b.px(PAD), (high - 2 * b.px(2)).to_f64(), 10, f.active)
+        b.slab(b.px(PAD + 4), y + ((high - b.px(20)) / 2).to_f64(), b.px(3), b.px(20).to_f64(), 2, f.accent)
+    }
+    let low = b.want() - b.px(PAD)
+    if notice { b.slab(b.px(PAD), (low - b.px(FOOT)).to_f64(), w - 2 * b.px(PAD), b.px(FOOT).to_f64(), 8, f.active) }
+
+    let v = b.scratch
+    for i in 0..past { b.say(F_PATH, f.text, b.chip(i, past) + b.px(8), b.px(9), b.chip(i + 1, past) - b.px(13), b.px(35), past_at(b.past, i), ONE_LINE | DOTS | CENTRE) }
+    b.draw_field(w, brow, faint)
+    let any = b.quill.text.len > 0
+    if any || shown > 0 || doomed { b.bar_at(f.line, b.px(PAD + 6), brow + b.px(FIELD) - 1, w - b.px(PAD + 6), brow + b.px(FIELD)) }
+    if notice {
+        v.len = 0
+        b.write_notice(mut v)
+        b.say(F_PATH, f.text, b.px(PAD + 16), low - b.px(FOOT), w - b.px(PAD + 16), low, v, ONE_LINE | DOTS)
+    }
+    if doomed { b.draw_fate(w, faint) } else if shown == 0 {
+        // While the first answer is on its way there may well be some.
+        if any && !b.stale {
+            v.len = 0
+            b.words.tell(mut v, "No results")
+            b.say(F_NAME, f.quiet, 0, rows, w, rows + high, v, ONE_LINE | CENTRE)
+        }
+    } else { for i in 0..shown { b.draw_row(b.top + i, rows + i.to_i32() * high, w, high) } }
+    if shown > 0 {
+        let foot = rows + shown.to_i32() * high
+        v.len = 0
+        b.write_foot(mut v, shown)
+        b.say(F_HINT, faint, b.px(PAD + 16), foot + b.px(4), w - b.px(PAD + 14), foot + b.px(FOOT), v, ONE_LINE | DOTS)
+    }
+    if b.menu { b.draw_menu() }
+}
+
+@overflow(wrap)
+pub fn Body.draw_field(b: Body, w: i32, brow: i32, faint: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes } {
+    let f = b.flesh
+    let dc = b.veil.dc
+    let mid = brow + b.px(FIELD) / 2
+    // Run has a prompt instead of a magnifier.
+    if b.run { b.sign(0xE756, f.accent, b.px(22), mid - b.px(14), b.px(52), mid + b.px(14), ONE_LINE) } else { b.sign(0xE721, f.quiet, b.px(22), mid - b.px(14), b.px(52), mid + b.px(14), ONE_LINE) }
+    let left = b.px(58)
+    let right = w - b.px(24)
+    let up = mid - b.px(18)
+    let down = mid + b.px(18)
+    let v = b.scratch
+    v.len = 0
+    if b.quill.text.len == 0 {
+        if b.run { b.words.tell(mut v, "Type a program, folder, document or website") } else { b.words.tell(mut v, "Files, apps, commands  ·  mods opens the mod store") }
+        b.say(F_INPUT, faint, left, up, right, down, v, ONE_LINE | DOTS)
+        if b.caret { b.bar_at(f.accent, left, mid - b.px(13), left + b.px(2), mid + b.px(13)) }
+        return
+    }
+    b.measure(dc)
+    let saved = visage.Brushes.keep(dc)
+    let _ = visage.Brushes.only(dc, left, up, right, down)
+    let from = left - b.offset
+    let a = b.quill.left()
+    let z = b.quill.right()
+    if z > a { b.bar_at(visage.mix(f.back, f.accent, 36), from + b.end(a), mid - b.px(14), from + b.end(z), mid + b.px(14)) }
+    let end = from + b.end(b.quill.units())
+    b.say(F_INPUT, f.text, from, up, end + b.px(8), down, b.quill.text, ONE_LINE | 0x100)
+    if !b.run && !b.naming {
+        // The brackets that Tab would close.
+        let sum = marrow.Vein.open(16_384)
+        let open = plain_sum(b.quill.text, b.comma, mut sum)
+        sum.close()
+        if open > 0 && b.quill.units() + open.to_u64() <= b.quill.most && !std.f64.is_nan(reckon(b.quill.text, b.comma)) {
+            for _ in 0..open { v.ink(41) }
+            b.say(F_INPUT, faint, end + b.px(4), up, right, down, v, ONE_LINE)
+        }
+    }
+    if b.quill.raw { b.bar_at(f.text, from + b.end(b.quill.raw_from), mid + b.px(14), from + b.end(b.quill.raw_to), mid + b.px(15)) }
+    if b.caret && a == z {
+        let at = from + b.end(b.quill.at)
+        b.bar_at(f.accent, at, mid - b.px(13), at + b.px(2), mid + b.px(13))
+    }
+    let _ = visage.Brushes.back(dc, saved)
+}
+
+@overflow(wrap)
+pub fn Body.draw_row(mut b: Body, i: u64, y: i32, w: i32, high: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes, Limbs } {
+    let f = b.flesh
+    let size = b.px(28)
+    let x = b.px(PAD + 16)
+    let sign = b.rows.sign(i)
+    if sign != 0 { b.sign(sign, f.accent, x, y, x + size, y + high, ONE_LINE | CENTRE) } else {
+        let icon = b.icon(b.rows.text(i, ACT))
+        if icon != 0 { let _ = visage.Brushes.put_icon(b.veil.dc, x, y + (high - size) / 2, icon, size, size, 0, 0, 3) }
+    }
+    let left = b.px(PAD + 58)
+    let right = w - b.px(PAD + 14)
+    b.say(F_NAME, f.text, left, y + b.px(7), right, y + b.px(29), b.rows.text(i, TITLE), TOP_LINE)
+    b.say(F_PATH, f.quiet, left, y + b.px(29), right, y + b.px(47), b.rows.text(i, SUBTITLE), TOP_LINE)
+}
+
+/// The keys, and how many rows there are when not all fit.
+@overflow(wrap)
+pub fn Body.write_foot(b: Body, mut v: marrow.Vein, shown: u64) needs { marrow.Win, std.Unsafe } {
+    if b.run {
+        b.words.tell(mut v, "↵ run     Ctrl+Shift+↵ as administrator     Tab complete     Esc close")
+        return
+    }
+    if b.naming {
+        b.words.tell(mut v, "Type the new name     ↵ rename     Esc cancel")
+        return
+    }
+    if b.recent {
+        b.words.tell(mut v, "Recent")
+        v.write("   ")
+        v.ink(0xB7)
+        v.write("   ")
+    }
+    let moves = marrow.Vein.open(1024)
+    visage.write_grip(mut moves, b.grip(G_UP))
+    moves.ink(47)
+    visage.write_grip(mut moves, b.grip(G_DOWN))
+    let menu = marrow.Vein.open(1024)
+    visage.write_grip(mut menu, b.grip(G_MENU))
+    b.words.chant(mut v, "{0} select     ↵ open     Ctrl+↵ folder     {1} menu     Esc close", moves, menu)
+    let n = b.rows.count()
+    if n > shown {
+        v.write("   ")
+        v.ink(0x2022)
+        v.write("   ")
+        menu.len = 0
+        if b.recent { b.words.tell(mut menu, "item/items") } else { b.words.tell(mut menu, "result/results") }
+        write_count(mut v, menu, b.tongue, n)
+    }
+    moves.close()
+    menu.close()
+}
+
+/// The form a language uses for `n` of something, out of all its forms with a slash between.
+@overflow(wrap)
+priv fn form_of(all: marrow.Vein, tongue: u32, n: u64) -> marrow.Vein needs { std.Unsafe } {
+    let one = n % 10
+    let two = n % 100
+    let few = one >= 2 && one <= 4 && !(two >= 12 && two <= 14)
+    let which: u32 = if tongue == T_RUSSIAN || tongue == T_UKRAINIAN { if one == 1 && two != 11 { 0 } else if few { 1 } else { 2 } } else if tongue == T_POLISH { if n == 1 { 0 } else if few { 1 } else { 2 } } else if tongue == T_CZECH { if n == 1 { 0 } else if n <= 4 { 1 } else { 2 } } else if tongue == T_ARABIC { if n == 1 || n == 2 { n.to_u32() - 1 } else if n == 0 { 4 } else if two >= 3 && two <= 10 { 2 } else if two >= 11 { 3 } else { 4 } } else if n == 1 { 0 } else { 1 }
+    let rest = all
+    for _ in 0..which {
+        let cut = first_of(rest, 47)
+        // Some languages have one form for all.
+        if cut == rest.len { break }
+        rest = rest.window(cut + 2, rest.len - cut - 2)
+    }
+    rest.window(0, first_of(rest, 47))
+}
+
+// Their places among the languages.
+priv const T_RUSSIAN: u32 = 1
+priv const T_CZECH: u32 = 5
+priv const T_KOREAN: u32 = 11
+priv const T_UKRAINIAN: u32 = 12
+priv const T_ARABIC: u32 = 13
+priv const T_POLISH: u32 = 14
+
+@overflow(wrap)
+pub fn Body.write_notice(b: Body, mut v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let list = marrow.Vein.open(1024)
+    for i in 0..26u64 {
+        if (b.lacks >> i & 1) != 0 {
+            if list.len > 0 { list.write(", ") }
+            list.ink(65 + i.to_u16())
+            list.ink(58)
+        }
+    }
+    b.words.chant(mut v, "Not indexed: {0}", list, list)
+    list.close()
+    v.write("   ")
+    v.ink(0xB7)
+    v.write("   ")
+    if (b.lacks >> 32) != 0 {
+        b.words.tell(mut v, "Reinstall rust-search")
+        return
+    }
+    b.words.tell(mut v, "Index a drive")
+    if b.grip(G_INDEX) != 0 {
+        v.write("   ")
+        visage.write_grip(mut v, b.grip(G_INDEX))
+    }
+}
+
+@overflow(wrap)
+pub fn Body.on_notice(b: Body, x: i32, y: i32) -> bool needs { std.Unsafe } {
+    let low = b.want() - b.px(PAD)
+    x >= b.px(PAD) && x < b.px(WIDE - PAD) && y >= low - b.px(FOOT) && y < low
+}
+
+/// The menu rises a little into its place, out of the colour behind it.
+@overflow(wrap)
+pub fn Body.draw_menu(b: Body) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes } {
+    let f = b.flesh
+    let part = (b.menu_at * 100.0 + 0.5).to_u32()
+    let x = b.menu_left()
+    let y = b.menu_top() + ((1.0 - b.menu_at) * b.px(6).to_f64() + 0.5).to_i32()
+    let w = b.px(MENU_W)
+    let pad = b.px(MENU_PAD)
+    let item = b.px(ITEM_H)
+    let _ = visage.Brushes.finish()
+    b.slab(x, y.to_f64(), w, b.menu_high().to_f64(), 10, visage.mix(f.back, f.line, part))
+    b.slab(x + 1, y.to_f64() + 1.0, w - 2, (b.menu_high() - 2).to_f64(), 9, visage.mix(f.back, visage.mix(f.back, f.line, 50), part))
+    b.slab(x + pad, (y + pad + b.hot.to_i32() * item).to_f64(), w - 2 * pad, item.to_f64(), 7, visage.mix(f.back, f.active, part))
+    let v = b.scratch
+    for i in 0..b.count {
+        let what = b.item(i)
+        v.len = 0
+        if what == DO_OPEN { b.words.tell(mut v, "Open") } else if what == DO_ADMIN { b.words.tell(mut v, "Run as administrator") } else if what == DO_REVEAL { b.words.tell(mut v, "Show in folder") } else if what == DO_COPY { b.words.tell(mut v, "Copy as path") } else if what == DO_ROOST { if b.roosting { b.words.tell(mut v, "Remove from Start") } else { b.words.tell(mut v, "Add to Start") } } else if what == DO_PIN { if b.pinned { b.words.tell(mut v, "Unpin from search") } else { b.words.tell(mut v, "Pin to top of search") } } else if what == DO_RENAME { b.words.tell(mut v, "Rename") } else if what == DO_BIN { b.words.tell(mut v, "Move to Recycle Bin") } else { b.words.tell(mut v, "Delete forever + clean registry") }
+        let top = y + pad + i.to_i32() * item
+        b.say(F_PATH, visage.mix(f.back, if what == DO_DOOM { DANGER } else { f.text }, part), x + pad + b.px(12), top, x + w - pad, top + item, v, ONE_LINE | DOTS)
+    }
+}

@@ -1,0 +1,276 @@
+/// What a mod keeps: settings that people can change, its own memory, and its log. They are the same files as WinRust's:
+/// `settings\name.ini`, `data\name.txt` and `logs\name.log` next to the mods.
+namespace familiar
+
+/// The longest file that is read. One that is longer isn't touched.
+priv const HOARD: u64 = 67_108_864
+/// From this size on the older half of a log goes.
+priv const LOG: u64 = 262_144
+
+/// The path of such a file. With `make` its folders are there afterwards.
+@overflow(wrap)
+pub fn Pact.own_file(p: Pact, kind: str, ending: str, make: bool) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(p.folder.len + p.name.len + 256)
+    v.append(p.folder)
+    if make { let _ = marrow.Win.make_folder(v.sealed(), .None) }
+    v.ink(92)
+    v.write(kind)
+    if make { let _ = marrow.Win.make_folder(v.sealed(), .None) }
+    v.ink(92)
+    v.append(p.name)
+    v.ink(46)
+    v.write(ending)
+    v
+}
+
+/// The name in a line `name = value`. Its `base` is 0 in other lines.
+@overflow(wrap)
+priv fn named_in(line: marrow.Vein, mut value: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let l = litany.trim(line)
+    let none = marrow.Vein.over(0, 0)
+    if l.len == 0 || l.get8(0) == 35 || l.get8(0) == 59 { return none }
+    let cut: u64 = 0
+    while cut < l.len && l.get8(cut) != 61 { cut += 1 }
+    if cut == l.len { return none }
+    value = litany.trim(l.window(cut + 1, l.len - cut - 1))
+    litany.trim(l.window(0, cut))
+}
+
+@overflow(wrap)
+priv fn next_line(all: marrow.Vein, mut at: u64) -> marrow.Vein needs { std.Unsafe } {
+    let from = at
+    while at < all.len && all.get8(at) != 10 { at += 1 }
+    if at < all.len { at += 1 }
+    all.window(from, at - from)
+}
+
+@overflow(wrap)
+priv fn same_bytes(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a.get8(i) != b.get8(i) { return false } }
+    true
+}
+
+/// The value of a name. `base` is 0 without one.
+@overflow(wrap)
+pub fn kept(all: marrow.Vein, name: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let at: u64 = 0
+    let value = marrow.Vein.over(0, 0)
+    while at < all.len {
+        let n = named_in(next_line(all, mut at), mut value)
+        if n.base != 0 && same_bytes(n, name) { return value }
+    }
+    marrow.Vein.over(0, 0)
+}
+
+/// Whether these bytes are UTF-8.
+@overflow(wrap)
+pub fn sound(v: marrow.Vein) -> bool needs { Hands } { v.len == 0 || Hands.from_utf8(65001, 8, marrow.addr(v.base), v.len.to_i32(), .None, 0) != 0 }
+
+/// The file as text. `base` is 0 when there is none, or it is something else.
+@overflow(wrap)
+pub fn read_hoard(path: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Hands } {
+    let v = litany.read_first(path, HOARD)
+    if v.base == 0 { return v }
+    if v.len >= HOARD || !sound(v) {
+        v.close()
+        return marrow.Vein.over(0, 0)
+    }
+    v
+}
+
+/// Gives a name a value and leaves all other lines as they are. A new file starts with `head`; one that can't be read isn't
+/// touched.
+@overflow(wrap)
+pub fn keep_value(path: marrow.Vein, name: marrow.Vein, value: marrow.Vein, head: marrow.Vein) needs { marrow.Win, std.Unsafe, Hands } {
+    let old = read_hoard(path)
+    if old.base == 0 && marrow.Win.attributes(path.sealed()) != std.u32.MAX { return }
+    let all = if old.base == 0 { head } else { old }
+    let line = marrow.Vein.open(name.len + value.len + 64)
+    litany.engrave(mut line, name)
+    litany.scrawl(mut line, " = ")
+    let from = line.len
+    litany.engrave(mut line, value)
+    for i in from..line.len { if line.get8(i) == 10 || line.get8(i) == 13 { line.put8(i, 32) } }
+    // A name such as `#a` or `a=b` would not be found again, and be added once more every time.
+    let same = marrow.Vein.over(0, 0)
+    let n = named_in(line, mut same)
+    let left = n.base != 0 && same_bytes(n, name)
+    litany.scrawl(mut line, "\n")
+    let out = marrow.Vein.open(all.len + line.len + 64)
+    let at: u64 = 0
+    let has = marrow.Vein.over(0, 0)
+    while at < all.len {
+        let l = next_line(all, mut at)
+        if left {
+            let which = named_in(l, mut has)
+            if which.base != 0 && same_bytes(which, name) {
+                left = false
+                if !same_bytes(has, value) {
+                    litany.engrave(mut out, line)
+                    continue
+                }
+            }
+        }
+        litany.engrave(mut out, l)
+    }
+    if out.len > 0 && out.get8(out.len - 1) != 10 { litany.scrawl(mut out, "\n") }
+    if left { litany.engrave(mut out, line) }
+    let _ = enshrine(path, out)
+    out.close()
+    line.close()
+    litany.furl(old)
+}
+
+/// Writes a line to the mod's log.
+@overflow(wrap)
+pub fn Pact.log(p: Pact, text: marrow.Vein) needs { marrow.Win, std.Unsafe, Hands } {
+    let path = p.own_file("logs", "log", true)
+    let line = marrow.Vein.open(text.len * 2 + 128)
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    let stamp = marrow.Vein.open(128)
+    stamp.ink(91)
+    stamp.write_u64((now - 116_444_736_000_000_000) / 10_000_000)
+    stamp.write("] ")
+    narrow(stamp, mut line)
+    narrow(text, mut line)
+    litany.scrawl(mut line, "\n")
+    let facts = stamp
+    facts.len = 0
+    let _ = facts.grow(40)
+    if marrow.Win.stat(path.sealed(), 0, marrow.addr(facts.base)) != 0 && facts.get32(32).to_u64() > LOG {
+        let old = read_hoard(path)
+        let at = old.len / 2
+        while at < old.len && old.get8(at) != 10 { at += 1 }
+        let out = marrow.Vein.open(old.len + line.len + 64)
+        // Half a line is no use to anybody.
+        if at < old.len { litany.engrave(mut out, old.window(at + 1, old.len - at - 1)) }
+        litany.engrave(mut out, line)
+        let _ = enshrine(path, out)
+        out.close()
+        litany.furl(old)
+    } else {
+        let file = marrow.Win.create_file(path.sealed(), 4, 7, .None, 4, 0x80, 0)
+        if file != std.u64.MAX {
+            let got: u32 = 0
+            let _ = marrow.Win.write_file(marrow.addr(file), marrow.addr(line.base), line.len.to_u32(), mut got, .None)
+            let _ = marrow.Win.close(file)
+        }
+    }
+    stamp.close()
+    line.close()
+    path.close()
+}
+
+// Memory holds any text on one line: `\\`, `\n`, `\|r` for the other half of a line's end, and `\|`, which is nothing, where
+// it starts or ends with a blank.
+
+@overflow(wrap)
+pub fn write_folded(v: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at_start = v.len > 0 && v.get8(0) <= 32
+    let at_end = v.len > 0 && v.get8(v.len - 1) <= 32
+    if at_start { litany.scrawl(mut out, "\\|") }
+    for i in 0..v.len {
+        let c = v.get8(i)
+        if c == 92 { litany.scrawl(mut out, "\\\\") } else if c == 10 { litany.scrawl(mut out, "\\n") } else if c == 13 { litany.scrawl(mut out, "\\|r") } else { litany.engrave(mut out, v.window(i, 1)) }
+    }
+    if at_end { litany.scrawl(mut out, "\\|") }
+}
+
+@overflow(wrap)
+pub fn write_unfolded(v: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len {
+        let next = if v.get8(i) == 92 && i + 1 < v.len { v.get8(i + 1) } else { 0 }
+        if next == 110 || next == 92 {
+            if next == 110 { litany.scrawl(mut out, "\n") } else { litany.scrawl(mut out, "\\") }
+            i += 2
+        } else if next == 124 {
+            i += 2
+            if i < v.len && v.get8(i) == 114 {
+                litany.scrawl(mut out, "\r")
+                i += 1
+            }
+        } else {
+            litany.engrave(mut out, v.window(i, 1))
+            i += 1
+        }
+    }
+}
+
+// Values as text.
+
+priv const DEEPEST: u32 = 64
+
+/// Writes a value as it is kept: lists and maps as JSON. `false` when lists lie in lists too deeply.
+@overflow(wrap)
+pub fn write_kept(mut out: marrow.Vein, v: grimoire.Val, deep: u32) -> bool needs { marrow.Win, std.Unsafe, grimoire.Runes } {
+    let k = v.kind()
+    if k == grimoire.LIST || k == grimoire.CHART {
+        if deep >= DEEPEST { return false }
+        let map = k == grimoire.CHART
+        let r = v.room()
+        out.ink(if map { 123 } else { 91 })
+        let i: u64 = 0
+        while i < r.len {
+            if i > 0 { out.write(", ") }
+            if map {
+                write_kept_text(mut out, grimoire.val_at(r, i).text())
+                out.write(": ")
+                i += 16
+            }
+            if !write_kept(mut out, grimoire.val_at(r, i), deep + 1) { return false }
+            i += 16
+        }
+        out.ink(if map { 125 } else { 93 })
+        return true
+    }
+    if deep == 0 { grimoire.write_val(mut out, v) } else if k == grimoire.NOTHING { out.write("null") } else if k == grimoire.TRUTH || k == grimoire.WHOLE { grimoire.write_val(mut out, v) } else if k == grimoire.REAL && std.f64.is_finite(v.float()) { grimoire.write_real(mut out, v.float(), false) } else {
+        let t = marrow.Vein.open(8_000_000)
+        grimoire.write_val(mut t, v)
+        write_kept_text(mut out, t)
+        t.close()
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn write_kept_text(mut out: marrow.Vein, t: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.ink(34)
+    let i: u64 = 0
+    while i < t.len {
+        let c = t.get16(i)
+        i += 2
+        if c < 32 || (c >= 127 && c < 160) {
+            out.write("\\u00")
+            out.ink(if c < 160 { 48 + (c >> 4) } else { 48 })
+            out.ink(if (c & 15) < 10 { 48 + (c & 15) } else { 87 + (c & 15) })
+        } else {
+            if c == 34 || c == 92 { out.ink(92) }
+            out.ink(c)
+        }
+    }
+    out.ink(34)
+}
+
+/// What a kept text stands for where `usual` is what the mod starts with: a value of the same kind if it is one, and
+/// otherwise the text. In place of a list or a map a mod gets the usual one, though.
+@overflow(wrap)
+pub fn value_of(mut d: grimoire.Deed, t: marrow.Vein, usual: grimoire.Val) -> grimoire.Val needs { marrow.Win, std.Unsafe, grimoire.Runes } {
+    let k = usual.kind()
+    if k == grimoire.LIST || k == grimoire.CHART {
+        let v = d.read_json(t)
+        return if v.kind() == k { v } else { usual }
+    }
+    if k == grimoire.TRUTH {
+        if marrow.is(t, "true") { return grimoire.truth(true) }
+        if marrow.is(t, "false") { return grimoire.truth(false) }
+    }
+    let n: i64 = 0
+    if k == grimoire.WHOLE && grimoire.read_int(t, 10, mut n) { return grimoire.whole(n) }
+    let x: f64 = 0.0
+    // 2.5 where the usual is 2.
+    if (k == grimoire.WHOLE || k == grimoire.REAL) && grimoire.read_real(t, mut x) && std.f64.is_finite(x) { return grimoire.real(x) }
+    d.den.text(t)
+}

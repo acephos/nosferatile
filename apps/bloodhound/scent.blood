@@ -1,0 +1,361 @@
+/// The index: every name on a drive and which folder it is in, packed as tightly as can still be searched.
+namespace bloodhound
+
+/// Names in UTF-8, each ending in a zero, and for each the slot of its folder.
+@derive(Copy)
+pub struct Pool {
+    pub names: marrow.Vein
+    /// Where every `1 << shift`th name starts.
+    pub starts: marrow.Vein
+    pub shift: u64
+    /// Slot of the folder it is in; `FOLDER` is set when it is one itself, and `DEAD` means gone.
+    pub up: marrow.Vein
+    pub count: u64
+}
+
+pub const FOLDER: u32 = 0x8000_0000
+pub const DEAD: u32 = 0xFFFF_FFFF
+pub const SLOT: u32 = 0x7FFF_FFFF
+/// The slot of a drive's top folder. Those before 24 are the file system's own.
+pub const ROOT: u64 = 5
+priv const OWN: u64 = 24
+pub const NOWHERE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+@overflow(wrap)
+priv fn Pool.open(most: u64, shift: u64) -> Pool needs { marrow.Win } {
+    let p = Pool { names: marrow.Vein.open(most * 256 + 65_536), starts: marrow.Vein.open((most >> shift) * 4 + 64), shift, up: marrow.Vein.open(most * 4 + 64), count: 0 }
+    // Searching reads a little past the end.
+    let _ = p.names.grow(64)
+    p.names.len = 0
+    p
+}
+
+/// Adds a name, given as UTF-16 of `len` bytes at `at` in `from`.
+@overflow(wrap)
+priv fn Pool.add(mut p: Pool, up: u32, from: marrow.Vein, at: u64, len: u64) needs { marrow.Win, std.Unsafe } {
+    if (p.count & ((1u64 << p.shift) - 1)) == 0 {
+        let s = p.starts.grow(4)
+        p.starts.put32(s, p.names.len.to_u32())
+    }
+    let u = p.up.grow(4)
+    p.up.put32(u, up)
+    p.count += 1
+    // Three bytes a unit at most, and always 64 to spare.
+    let was = p.names.len
+    let _ = p.names.grow(len / 2 * 3 + 65)
+    p.names.len = narrow(from, at, len, p.names.base + was) - p.names.base + 1
+}
+
+/// Writes UTF-16 as UTF-8 and a zero after it; returns where that is. Lone halves of a pair, which file names may hold,
+/// become three bytes like any other unit, and come back the same.
+@overflow(wrap)
+pub fn narrow(from: marrow.Vein, at: u64, len: u64, into: u64) -> u64 needs { std.Unsafe } {
+    let to = marrow.Vein.over(into, 0)
+    let o: u64 = 0
+    let i = at
+    let end = at + len
+    while i < end {
+        let c = from.get16(i).to_u32()
+        i += 2
+        if c < 0x80 {
+            // A zero would end the name early. NTFS allows it, Windows doesn't.
+            to.put8(o, if c == 0 { 1 } else { c.to_u8() })
+            o += 1
+        } else if c < 0x800 {
+            to.put8(o, (0xC0 | c >> 6).to_u8())
+            to.put8(o + 1, (0x80 | c & 63).to_u8())
+            o += 2
+        } else {
+            if (c & 0xFC00) == 0xD800 && i < end && (from.get16(i).to_u32() & 0xFC00) == 0xDC00 {
+                let whole = 0x1_0000 + ((c & 0x3FF) << 10) + (from.get16(i).to_u32() & 0x3FF)
+                i += 2
+                to.put8(o, (0xF0 | whole >> 18).to_u8())
+                to.put8(o + 1, (0x80 | whole >> 12 & 63).to_u8())
+                to.put8(o + 2, (0x80 | whole >> 6 & 63).to_u8())
+                to.put8(o + 3, (0x80 | whole & 63).to_u8())
+                o += 4
+                continue
+            }
+            to.put8(o, (0xE0 | c >> 12).to_u8())
+            to.put8(o + 1, (0x80 | c >> 6 & 63).to_u8())
+            to.put8(o + 2, (0x80 | c & 63).to_u8())
+            o += 3
+        }
+    }
+    to.put8(o, 0)
+    into + o
+}
+
+/// Appends the UTF-8 name of `len` bytes at `at` as UTF-16.
+@overflow(wrap)
+pub fn widen(names: marrow.Vein, at: u64, len: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i = at
+    let end = at + len
+    while i < end {
+        let c = names.get8(i).to_u32()
+        if c < 0x80 {
+            out.ink(c.to_u16())
+            i += 1
+        } else if c < 0xE0 {
+            out.ink(((c & 31) << 6 | names.get8(i + 1).to_u32() & 63).to_u16())
+            i += 2
+        } else if c < 0xF0 {
+            out.ink(((c & 15) << 12 | (names.get8(i + 1).to_u32() & 63) << 6 | names.get8(i + 2).to_u32() & 63).to_u16())
+            i += 3
+        } else {
+            let whole = ((c & 7) << 18 | (names.get8(i + 1).to_u32() & 63) << 12 | (names.get8(i + 2).to_u32() & 63) << 6 | names.get8(i + 3).to_u32() & 63) - 0x1_0000
+            out.ink((0xD800 | whole >> 10).to_u16())
+            out.ink((0xDC00 | whole & 0x3FF).to_u16())
+            i += 4
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn sixteen(at: u64) -> simd<u8, 16> needs { std.Unsafe } { std.simd.u8x16.from_array(std.ffi.Ptr.from_raw<[u8; 16]>(at).read()) }
+
+/// Where the zero at or after `at` is.
+@overflow(wrap)
+pub fn end_of(names: marrow.Vein, at: u64) -> u64 needs { std.Unsafe } {
+    let i = at
+    let none = std.simd.u8x16.splat(0)
+    while true {
+        let m = std.simd.boolx16.bitmask(sixteen(names.base + i) == none)
+        if m != 0 { return i + m.trailing_zeros().to_u64() }
+        i += 16
+    }
+    i
+}
+
+/// Where name `e` starts.
+@overflow(wrap)
+pub fn Pool.start(p: Pool, e: u64) -> u64 needs { std.Unsafe } {
+    let at = p.starts.get32((e >> p.shift) * 4).to_u64()
+    for _ in 0..(e & ((1u64 << p.shift) - 1)) { at = end_of(p.names, at) + 1 }
+    at
+}
+
+/// A drive's index.
+@derive(Copy)
+pub struct Scent {
+    pub drive: u8
+    /// One bit per slot of the file table that has a name in `main`, whose entries are in the same order.
+    priv used: marrow.Vein
+    /// How many bits are set before every 512th.
+    priv ranks: marrow.Vein
+    pub main: Pool
+    /// Second names of files, and whatever came after the drive was read.
+    pub stray: Pool
+    pub slots: marrow.Vein
+    /// One bit per slot with second names from the reading itself.
+    priv twins: marrow.Vein
+    /// Entries of `stray` from that reading.
+    pub first_new: u64
+    pub read: u64
+}
+
+@overflow(wrap)
+priv fn bit(v: marrow.Vein, at: u64) -> bool needs { std.Unsafe } { at / 8 < v.len && (v.get8(at / 8) >> (at % 8).to_u8() & 1) != 0 }
+@overflow(wrap)
+priv fn mark(v: marrow.Vein, at: u64) needs { std.Unsafe } { v.put8(at / 8, v.get8(at / 8) | 1u8 << (at % 8).to_u8()) }
+
+@overflow(wrap)
+pub fn Scent.open(drive: u8, slots: u64) -> Scent needs { marrow.Win } {
+    let s = Scent {
+        drive, used: marrow.Vein.open(slots / 8 + 64), ranks: marrow.Vein.open(slots / 128 + 64), main: Pool.open(slots, 3),
+        stray: Pool.open(slots * 2 + 65_536, 0), slots: marrow.Vein.open(slots * 8 + 262_144), twins: marrow.Vein.open(slots / 8 + 64), first_new: 0, read: 0,
+    }
+    let _ = s.used.grow(slots / 8 + 8)
+    let _ = s.twins.grow(slots / 8 + 8)
+    s
+}
+
+@overflow(wrap)
+pub fn Scent.close(s: Scent) needs { marrow.Win } {
+    for v in [s.used, s.ranks, s.main.names, s.main.starts, s.main.up, s.stray.names, s.stray.starts, s.stray.up, s.slots, s.twins] { v.close() }
+}
+
+/// Reads a whole drive.
+@overflow(wrap)
+pub fn track(drive: u8) -> Scent needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
+    let f = marrow.Fang.bite(drive)?
+    defer f.withdraw()
+    let s = Scent.open(drive, f.slots)
+    errdefer s.close()
+    let g = marrow.Gulp { first: 0, count: 0, size: 0, room: marrow.Vein.over(0, 0) }
+    let empty: u64 = 0
+    while f.sip(mut g, empty)? {
+        empty = 0
+        for k in 0..g.count {
+            let r = g.room.window(k * g.size, g.size)
+            if !marrow.alive(r) {
+                empty += 1
+                continue
+            }
+            if g.first + k >= OWN && marrow.mend(r) { s.take(g.first + k, r) }
+        }
+    }
+    s.settle()
+    s.read = f.read
+    s
+}
+
+/// Adds every name in one record.
+@overflow(wrap)
+pub fn Scent.take(mut s: Scent, slot: u64, r: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    // Overflow records belong to another one; their names are second ones here.
+    let base = r.get64(32) & 0xFFFF_FFFF_FFFF
+    let kind: u32 = if (r.get16(22) & 2) != 0 { FOLDER } else { 0 }
+    let first = base == 0
+    let at = r.get16(20).to_u64()
+    while at + 24 <= r.len {
+        let what = r.get32(at)
+        if what > 0x30 { break }
+        let len = r.get32(at + 4).to_u64()
+        if len < 24 || at + len > r.len { break }
+        let body = at + r.get16(at + 20).to_u64()
+        // Names of kind 2 are the short ones for DOS.
+        if what == 0x30 && body + 66 <= at + len && r.get8(body + 65) != 2 {
+            let bytes = r.get8(body + 64).to_u64() * 2
+            if body + 66 + bytes > at + len { break }
+            let up = (r.get64(body) & 0x7FFF_FFFF).to_u32() | kind
+            if first {
+                first = false
+                mark(s.used, slot)
+                s.main.add(up, r, body + 66, bytes)
+            } else {
+                let of = if base == 0 { slot } else { base }
+                if of / 8 < s.twins.len { mark(s.twins, of) }
+                s.add_stray(of, up, r, body + 66, bytes)
+            }
+        }
+        at += len
+    }
+}
+
+@overflow(wrap)
+priv fn Scent.add_stray(mut s: Scent, slot: u64, up: u32, from: marrow.Vein, at: u64, len: u64) needs { marrow.Win, std.Unsafe } {
+    let i = s.slots.grow(4)
+    s.slots.put32(i, slot.to_u32())
+    s.stray.add(up, from, at, len)
+}
+
+/// Makes entries findable by slot. Needed once everything is in.
+@overflow(wrap)
+pub fn Scent.settle(mut s: Scent) needs { marrow.Win, std.Unsafe } {
+    let sum: u64 = 0
+    let _ = s.ranks.grow(s.used.len / 64 * 4 + 4)
+    for w in 0..s.used.len / 8 {
+        if w % 8 == 0 { s.ranks.put32(w / 8 * 4, sum.to_u32()) }
+        sum += s.used.get64(w * 8).popcount()
+    }
+    s.first_new = s.stray.count
+}
+
+/// The entry of a slot in `main`, or `NOWHERE`.
+@overflow(wrap)
+pub fn Scent.entry(s: Scent, slot: u64) -> u64 needs { std.Unsafe } {
+    if !bit(s.used, slot) { return NOWHERE }
+    let w = slot / 64
+    let n = s.ranks.get32(w / 8 * 4).to_u64()
+    for i in w / 8 * 8..w { n += s.used.get64(i * 8).popcount() }
+    n + (s.used.get64(w * 8) & ((1u64 << (slot % 64)) - 1)).popcount()
+}
+
+/// A folder by its slot: its name's place, and what it is in. `false` when it is gone.
+@overflow(wrap)
+pub fn Scent.folder(s: Scent, slot: u64, mut names: marrow.Vein, mut at: u64, mut up: u32) -> bool needs { std.Unsafe } {
+    let e = s.entry(slot)
+    if e != NOWHERE && s.main.up.get32(e * 4) != DEAD {
+        names = s.main.names
+        at = s.main.start(e)
+        up = s.main.up.get32(e * 4)
+        return true
+    }
+    // A folder from the reading itself is only here when its name was in an overflow record.
+    let least = if bit(s.twins, slot) { 0 } else { s.first_new }
+    let i = s.stray.count
+    while i > least {
+        i -= 1
+        if s.slots.get32(i * 4).to_u64() == slot && s.stray.up.get32(i * 4) != DEAD {
+            names = s.stray.names
+            at = s.stray.start(i)
+            up = s.stray.up.get32(i * 4)
+            return true
+        }
+    }
+    false
+}
+
+/// Whether entry `e` of `p` is `name` in the folder `up`.
+@overflow(wrap)
+priv fn Pool.is(p: Pool, e: u64, up: u32, name: marrow.Vein) -> bool needs { std.Unsafe } {
+    let mine = p.up.get32(e * 4)
+    if mine == DEAD || (mine & SLOT) != (up & SLOT) { return false }
+    let at = p.start(e)
+    let i: u64 = 0
+    while i < name.len && p.names.get8(at + i) == name.get8(i) { i += 1 }
+    i == name.len && p.names.get8(at + i) == 0
+}
+
+/// Forgets the names of a slot: one, or with an empty `name` all. Returns how many.
+@overflow(wrap)
+pub fn Scent.forget(mut s: Scent, slot: u64, up: u32, name: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    let e = s.entry(slot)
+    if e != NOWHERE && s.main.up.get32(e * 4) != DEAD && (name.len == 0 || s.main.is(e, up, name)) {
+        s.main.up.put32(e * 4, DEAD)
+        n += 1
+    }
+    let i = if bit(s.twins, slot) { 0 } else { s.first_new }
+    while i < s.stray.count {
+        if s.slots.get32(i * 4).to_u64() == slot && s.stray.up.get32(i * 4) != DEAD && (name.len == 0 || s.stray.is(i, up, name)) {
+            s.stray.up.put32(i * 4, DEAD)
+            n += 1
+        }
+        i += 1
+    }
+    n
+}
+
+/// Whether the slot has this name.
+@overflow(wrap)
+pub fn Scent.knows(s: Scent, slot: u64, up: u32, name: marrow.Vein) -> bool needs { std.Unsafe } {
+    let e = s.entry(slot)
+    if e != NOWHERE && s.main.is(e, up, name) { return true }
+    let i = if bit(s.twins, slot) { 0 } else { s.first_new }
+    while i < s.stray.count {
+        if s.slots.get32(i * 4).to_u64() == slot && s.stray.is(i, up, name) { return true }
+        i += 1
+    }
+    false
+}
+
+/// Takes in what the drive's journal says happened to one name. `there` answers for links, whose records don't say
+/// whether they came or went.
+@overflow(wrap)
+pub fn Scent.follow(mut s: Scent, slot: u64, up: u32, reason: u32, from: marrow.Vein, at: u64, len: u64, there: bool) needs { marrow.Win, std.Unsafe } {
+    if slot < OWN { return }
+    // Gone for good.
+    if (reason & 0x200) != 0 {
+        let _ = s.forget(slot, 0, marrow.Vein.over(0, 0))
+        return
+    }
+    let small = marrow.Vein.open(4096)
+    let _ = small.grow(4096)
+    let end = narrow(from, at, len, small.base)
+    let name = marrow.Vein.over(small.base, end - small.base)
+    // New name, old name, made, link made or removed.
+    let stays = if (reason & 0x2000) != 0 { true } else if (reason & 0x1000) != 0 { false } else if (reason & 0x100) != 0 { true } else { there }
+    if !stays { let _ = s.forget(slot, up, name) } else if !s.knows(slot, up, name) { s.add_stray(slot, up, from, at, len) }
+    small.close()
+}
+
+/// Bytes in use.
+@overflow(wrap)
+pub fn Scent.weight(s: Scent) -> u64 {
+    let all: u64 = 0
+    for v in [s.used, s.ranks, s.main.names, s.main.starts, s.main.up, s.stray.names, s.stray.starts, s.stray.up, s.slots, s.twins] { all += v.len }
+    all
+}

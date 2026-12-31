@@ -1,0 +1,235 @@
+/// What may be shown: the user's list of what to leave out, and for searches inside files the folder they are in.
+/// Decided once for each folder, as thousands of hits share theirs.
+namespace bloodhound
+
+priv const UNKNOWN: u8 = 0
+priv const OPEN: u8 = 1
+/// Not below the folder that was asked for, though that may be further down.
+priv const OUTSIDE: u8 = 2
+priv const HIDDEN: u8 = 3
+
+/// A rule: its drive or 0, how many names it has, where the first is in `parts`. A name there: where its text starts
+/// in `text` and how long it is, in bytes of UTF-16.
+priv const RULE: u64 = 24
+priv const PART: u64 = 16
+
+@derive(Copy)
+pub struct Ward {
+    priv rules: marrow.Vein
+    priv parts: marrow.Vein
+    priv text: marrow.Vein
+    /// The verdict on each folder by its slot.
+    priv seen: marrow.Vein
+    /// Only what is below this folder is shown; 0 means everything.
+    priv under: u64
+    priv room: marrow.Vein
+    /// Whether anything can be hidden at all.
+    pub idle: bool
+    /// Whether a rule hides the whole drive.
+    pub shut: bool
+}
+
+/// Makes a ward from rules, one a line: `D:\Builds` hides that folder and all in it, `W:` a whole drive, and
+/// `node_modules` or `AppData\Local\Temp` everything of that name anywhere. Whole names, any case; `#` starts a remark.
+@overflow(wrap)
+pub fn Ward.open(drive: u8, lines: marrow.Vein, under: u64) -> Ward needs { marrow.Win, std.Unsafe } {
+    let w = Ward { rules: marrow.Vein.open(lines.len * 12 + 64), parts: marrow.Vein.open(lines.len * 8 + 64), text: marrow.Vein.open(lines.len + 64), seen: marrow.Vein.open(0x8000_0000), under, room: marrow.Vein.open(4096), idle: false, shut: false }
+    let at: u64 = 0
+    while at < lines.len {
+        let end = at
+        while end < lines.len && lines.get16(end) != 10 && lines.get16(end) != 13 { end += 2 }
+        let a = at
+        at = end + 2
+        while a < end && (lines.get16(a) <= 32 || lines.get16(a) == 0xFEFF) { a += 2 }
+        if a >= end || lines.get16(a) == 35 { continue }
+        let of: u64 = 0
+        if a + 4 <= end && lines.get16(a + 2) == 58 && (lines.get16(a) | 32) >= 97 && (lines.get16(a) | 32) <= 122 {
+            of = (lines.get16(a) & 0xDF).to_u64()
+            a += 4
+        }
+        let first = w.parts.len
+        while a < end {
+            let b = a
+            while b < end && lines.get16(b) != 92 && lines.get16(b) != 47 { b += 2 }
+            let from = a
+            let to = b
+            a = b + 2
+            while from < to && lines.get16(from) <= 32 { from += 2 }
+            while to > from && lines.get16(to - 2) <= 32 { to -= 2 }
+            if to > from {
+                let p = w.parts.grow(PART)
+                w.parts.put64(p, w.text.len)
+                w.parts.put64(p + 8, to - from)
+                w.text.append(lines.window(from, to - from))
+            }
+        }
+        let n = (w.parts.len - first) / PART
+        if (n == 0 && of == 0) || (of != 0 && of != drive.to_u64()) { continue }
+        if n == 0 { w.shut = true }
+        let r = w.rules.grow(RULE)
+        w.rules.put64(r, of)
+        w.rules.put64(r + 8, n)
+        w.rules.put64(r + 16, first)
+    }
+    w.idle = w.rules.len == 0 && under == 0
+    w
+}
+
+@overflow(wrap)
+pub fn Ward.close(w: Ward) needs { marrow.Win } { for v in [w.rules, w.parts, w.text, w.seen, w.room] { v.close() } }
+
+/// Whether a name in UTF-8 is a part of a rule, in any case.
+@overflow(wrap)
+priv fn Ward.same(mut w: Ward, names: marrow.Vein, at: u64, p: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let from = w.parts.get64(p)
+    let units = w.parts.get64(p + 8) / 2
+    let i: u64 = 0
+    while i < units {
+        let a = names.get8(at + i)
+        let b = w.text.get16(from + i * 2)
+        if a >= 0x80 || b >= 0x80 {
+            // Windows knows better.
+            w.room.len = 0
+            widen(names, at, end_of(names, at) - at, mut w.room)
+            return marrow.same(w.room, w.text.window(from, units * 2))
+        }
+        if lower(a) != lower(b.to_u8()) { return false }
+        i += 1
+    }
+    names.get8(at + units) == 0
+}
+
+/// Whether a rule hides something with this name in this folder, given that nothing hides the folder.
+@overflow(wrap)
+priv fn Ward.hides(mut w: Ward, s: Scent, names: marrow.Vein, at: u64, up: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let r: u64 = 0
+    while r < w.rules.len {
+        let n = w.rules.get64(r + 8)
+        let first = w.rules.get64(r + 16)
+        let whole = w.rules.get64(r) != 0
+        r += RULE
+        // From its last name upwards.
+        let v = names
+        let a = at
+        let above = up
+        let k = n
+        while k > 0 && w.same(v, a, first + (k - 1) * PART) {
+            k -= 1
+            if k > 0 {
+                let next: u32 = 0
+                if above == ROOT || !s.folder(above, mut v, mut a, mut next) { break }
+                above = (next & SLOT).to_u64()
+            }
+        }
+        if k == 0 && (!whole || above == ROOT) { return true }
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn Ward.verdict(mut w: Ward, s: Scent, slot: u64, depth: u64) -> u8 needs { marrow.Win, std.Unsafe } {
+    let top = if w.under == 0 || w.under == slot { OPEN } else { OUTSIDE }
+    if w.shut { return HIDDEN }
+    if slot == ROOT { return top }
+    if slot >= 0x7FFF_0000 || depth > 512 { return HIDDEN }
+    if slot >= w.seen.len { let _ = w.seen.grow((slot + 65_536) / 65_536 * 65_536 - w.seen.len) }
+    let known = w.seen.get8(slot)
+    if known != UNKNOWN { return known }
+    let names = s.main.names
+    let at: u64 = 0
+    let up: u32 = 0
+    let v = HIDDEN
+    if s.folder(slot, mut names, mut at, mut up) {
+        let above = (up & SLOT).to_u64()
+        v = w.verdict(s, above, depth + 1)
+        if v != HIDDEN {
+            if w.hides(s, names, at, above) { v = HIDDEN } else if top == OPEN { v = OPEN }
+        }
+    }
+    w.seen.put8(slot, v)
+    v
+}
+
+/// Whether something with this name in the folder `up` is shown.
+@overflow(wrap)
+pub fn Ward.shows(mut w: Ward, s: Scent, names: marrow.Vein, at: u64, up: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    w.idle || (w.verdict(s, up, 0) == OPEN && !w.hides(s, names, at, up))
+}
+
+@overflow(wrap)
+priv fn stamp(v: marrow.Vein, from: u64, to: u64) -> u64 needs { std.Unsafe } {
+    let h: u64 = 0xCBF2_9CE4_8422_2325
+    for i in from..to { h = (h ^ lower(v.get8(i)).to_u64()) * 0x0000_0100_0000_01B3 }
+    h | 1
+}
+
+/// The files with one of these endings (`txt,md`) that the ward shows, as `ichor.devour` wants them, after 16 bytes that
+/// stay free: the length of all of it, and how many there are.
+@overflow(wrap)
+pub fn Scent.roll(s: Scent, kinds: marrow.Vein, mut w: Ward) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(0x1_0000_0000)
+    let _ = out.grow(16)
+    let table = marrow.Vein.open(65_536)
+    let _ = table.grow(65_536)
+    let small = marrow.Vein.open(kinds.len * 2 + 64)
+    let _ = small.grow(kinds.len * 2 + 64)
+    let longest: u64 = 0
+    let at: u64 = 0
+    while at < kinds.len {
+        let end = at
+        while end < kinds.len && kinds.get16(end) != 44 { end += 2 }
+        let long = narrow(kinds, at, end - at, small.base) - small.base
+        if long > 0 && long < 256 {
+            let h = stamp(small, 0, long)
+            let i = h >> 51 & 0x1FFF
+            while table.get64(i % 8192 * 8) != 0 && table.get64(i % 8192 * 8) != h { i += 1 }
+            table.put64(i % 8192 * 8, h)
+            longest = std.num.max(longest, long)
+        }
+        at = end + 2
+    }
+    let count: u64 = 0
+    // The folder of the file before, whose path the next one mostly shares.
+    let last = NOWHERE
+    let same_at: u64 = 0
+    let same_len: u64 = 0
+    for turn in 0..2u32 {
+        let p = if turn == 0 { s.main } else { s.stray }
+        let a: u64 = 0
+        for e in 0..p.count {
+            let end = end_of(p.names, a)
+            let from = a
+            a = end + 1
+            let dot = end
+            while dot > from && end - dot <= longest && p.names.get8(dot - 1) != 46 { dot -= 1 }
+            if dot == from || end - dot > longest || dot == end { continue }
+            let up = p.up.get32(e * 4)
+            if (up & FOLDER) != 0 { continue }
+            let h = stamp(p.names, dot, end)
+            let i = h >> 51 & 0x1FFF
+            while table.get64(i % 8192 * 8) != 0 && table.get64(i % 8192 * 8) != h { i += 1 }
+            if table.get64(i % 8192 * 8) == 0 || !w.shows(s, p.names, from, up.to_u64()) { continue }
+            let head = out.grow(4)
+            if up.to_u64() == last { out.append(out.window(same_at, same_len)) } else {
+                out.write("\\??\\")
+                out.ink(s.drive.to_u16())
+                out.ink(58)
+                s.climb(up.to_u64(), mut out)
+                out.ink(92)
+                last = up.to_u64()
+                same_at = head + 4
+                same_len = out.len - same_at
+            }
+            widen(p.names, from, end - from, mut out)
+            out.put32(head, (out.len - head - 4).to_u32())
+            out.ink(0)
+            if out.len % 4 != 0 { out.ink(0) }
+            count += 1
+        }
+    }
+    table.close()
+    small.close()
+    out.put64(0, out.len)
+    out.put64(8, count)
+    out
+}

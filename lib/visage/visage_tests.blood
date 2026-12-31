@@ -1,0 +1,129 @@
+namespace visage
+
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    litany.scrawl(mut v, s)
+    v
+}
+
+priv fn grip(s: str) -> u32 needs { marrow.Win, std.Unsafe } { grip_of(bytes(s), 999) }
+
+priv fn shown(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(256)
+    write_grip(mut v, grip(s))
+    v
+}
+
+test "shortcuts as people write them" {
+    provide { std.Unsafe, marrow.Win } {
+        assert grip("Right") == 0x27 && grip("f") == 70 && grip("1") == 49 && grip("F5") == 0x74 && grip("f24") == 0x87
+        assert grip("Ctrl+Alt+T") == (3 << 16 | 84) && grip(" shift + r ") == (4 << 16 | 82) && grip("Win+control+Num5") == (10 << 16 | 0x65)
+        // The plus itself, and keys with one in their names.
+        assert grip("+") == 0xBB && grip("Ctrl++") == (2 << 16 | 0xBB) && grip("Num+") == 0x6B && grip("Ctrl+Num+") == (2 << 16 | 0x6B)
+        assert grip("-") == 0xBD && grip("\\") == 0xDC && grip("Ctrl+=") == (2 << 16 | 0xBB) && grip("Num*") == 0x6A
+        assert grip("PageDown") == 0x22 && grip("Del") == 0x2E && grip("0xa6") == 0xA6 && grip("0x7") == 7
+        assert grip("none") == 0 && grip("OFF") == 0
+        for bad in ["", "Ctrl", "Ctrl+", "Meta+A", "F25", "F0", "0x10", "0xFF", "0xZZ", "Num", "Ctrl+Alt", "ab"] { assert grip(bad) == 999 }
+    }
+}
+
+test "shortcuts as we show them" {
+    provide { std.Unsafe, marrow.Win } {
+        assert marrow.is(shown("shift+alt+ctrl+win+del"), "Win+Ctrl+Alt+Shift+Delete")
+        assert marrow.is(shown("Ctrl++"), "Ctrl+=") && marrow.is(shown("num7"), "Num7") && marrow.is(shown("f12"), "F12")
+        assert marrow.is(shown("0xa6"), "0xA6") && marrow.is(shown("x"), "X")
+    }
+}
+
+test "own shortcuts in place of the usual ones" {
+    provide { std.Unsafe, marrow.Win } {
+        let g = read_grips("a.up Backspace a.next Tab a.again F5 a.last End", bytes("a.next = Ctrl+N\na.again=none\na.last=what\nb.up=X"))
+        assert g.len == 16
+        assert g.get32(0) == 8 && g.get32(4) == (2 << 16 | 78) && g.get32(8) == 0 && g.get32(12) == 0x23
+        assert which_grip(g, 2 << 16 | 78) == 1 && which_grip(g, 0x23) == 3 && which_grip(g, 78) == 4
+    }
+}
+
+test "every style has its seven colours" {
+    provide { std.Unsafe, marrow.Win } {
+        let p = marrow.Vein.open(64)
+        let _ = p.grow(PALETTE)
+        for s in ["normal", "Terminal", "dock", "tiling", "road", "ruby", "win98", "win7", "win7-dark", "win11-light", "win11-dark", "oxid", "oxid+", "sakura", "lagoon", "caelestia", "1+", "2+", "3+", "4+", "5+"] {
+            p.put32(0, 0xFF00_0000)
+            p.put32(24, 0xFF00_0000)
+            assert palette(bytes(s), p)
+            for i in 0..7u64 { assert p.get32(i * 4) <= 0xFF_FFFF }
+        }
+        assert palette(bytes("normal"), p) && p.get32(0) == 0x18_1616 && p.get32(16) == 0xFF_840A && p.get32(24) == 0x93_8E8E
+        assert palette(bytes("5+"), p) && p.get32(0) == 0x19_1919 && p.get32(24) == 0x9C_9C9C
+        assert !palette(bytes("win"), p) && !palette(bytes("1616182e2e322424282c2c310a84fff5f5f78e8e93"), p) && !palette(bytes(""), p)
+    }
+}
+
+test "own colours" {
+    provide { std.Unsafe, marrow.Win } {
+        let p = marrow.Vein.open(64)
+        let _ = p.grow(PALETTE)
+        assert dye(bytes("bg=102030;accent = #AABBCC\r\ntext=12345\nicon=FFFFFF\ndim=zzzzzz"), p, 0) == (BG | 16)
+        assert p.get32(0) == 0x30_2010 && p.get32(16) == 0xCC_BBAA && p.get32(20) == 0
+        assert dye(bytes("bg=000000;line=010101"), p, BG) == 2 && p.get32(0) == 0x30_2010
+        assert mix(0x00_00FF, 0xFF_0000, 0) == 0xFF && mix(0, 0x64_6464, 12) == 0x0C_0C0C && mix(0, 0xFF_FFFF, 50) == 0x80_8080
+    }
+}
+
+test "themes and looks" {
+    provide { std.Unsafe, marrow.Win } {
+        let style = marrow.Vein.open(256)
+        let own = marrow.Vein.open(256)
+        let themes = bytes("My look\truby\t200\tbg=010203;text=FFFFFF\r\nBroken\truby\t300\t\nOdd\tnothing\t9\tx\n")
+        assert look(themes, bytes("My look"), mut style, mut own) && litany.reads(style, "ruby") && litany.reads(own, "bg=010203;text=FFFFFF")
+        assert !look(themes, bytes("Broken"), mut style, mut own) && !look(themes, bytes("Odd"), mut style, mut own) && !look(themes, bytes("My"), mut style, mut own)
+        assert look(themes, bytes("\tlagoon"), mut style, mut own) && litany.reads(style, "lagoon") && own.len == 0
+        let looks = bytes("light=\twin11-light\r\ndark=My look\r\n")
+        assert litany.reads(exactly(looks, 108), "\twin11-light") && litany.reads(exactly(looks, 100), "My look")
+        assert theme_of(bytes("theme=3\ntransparency=35\ngrain=500")) == 3
+        assert theme_of(bytes("theme=6")) == 0 && theme_of(bytes("theme=3\ngrain=501")) == 0 && theme_of(bytes("transparency=1")) == 0
+    }
+}
+
+test "shortcuts that work everywhere" {
+    provide { std.Unsafe, marrow.Win } {
+        assert grip_for(bytes("Q"), true, 9) == 9 && grip_for(bytes("Q"), false, 9) == 0x51 && grip_for(bytes("F5"), true, 9) == 0x74
+        assert grip_for(bytes("-"), true, 9) == 0 && grip_for(bytes("-"), false, 9) == 0xBD && grip_for(bytes("PrintScreen"), true, 9) == 0x2C
+        assert grip_for(bytes("+"), true, 9) == 9 && grip_for(bytes("Ctrl++"), true, 9) == (2 << 16 | 0xBB) && grip_for(bytes("A+B"), false, 9) == 9
+        // A line that makes no sense leaves the one before it alone.
+        let g = read_grips("*a.up Win+U *a.down Win+D a.left Left", bytes("a.up = F9\na.up = Q\na.down = -\n# a.left = X\na.left=Q\na.left=Ctrl+Shift"))
+        assert g.get32(0) == 0x78 && g.get32(4) == 0 && g.get32(8) == 0x51
+    }
+}
+
+priv fn lay(path: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe } { assert litany.inscribe(path, bytes(s)) == 0 }
+
+priv fn after(will: str, own: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let path = litany.whereabouts("TEMP")
+    path.write("\\nosferatile-heir\\")
+    path.write_u64(will.len() * 100 + own.len())
+    path.write("\\shortcuts.txt")
+    if own.len() > 0 { lay(path, own) } else { let _ = marrow.Win.remove_file(path.sealed()) }
+    assert bequeath(bytes(will), path)
+    litany.read_whole(path)
+}
+
+test "the shortcut of the first launcher" {
+    provide { std.Unsafe, marrow.Win, litany.Choir } {
+        let base = litany.whereabouts("TEMP")
+        base.write("\\nosferatile-heir")
+        let _ = marrow.Win.make_folder(base.sealed(), .None)
+        assert litany.reads(litany.trim(after("\u{FEFF} OFF \r\n", "")), "search.open = none")
+        assert after("Alt+Space", "").base == 0 && after("Q", "").base == 0
+        let v = read_grips("*search.open Alt+Space *topbar.tile Win+Alt+T", after("Ctrl+Alt+Space\n", "topbar.tile = Ctrl+Shift+T"))
+        assert v.get32(0) == (3 << 16 | 0x20) && v.get32(4) == (6 << 16 | 0x54)
+        assert litany.reads(after("off", "search.open = Win+Q\n"), "search.open = Win+Q\n")
+        // Notepad can save UTF-16. Nobody touches that.
+        base.write("\\other.txt")
+        let odd = marrow.Vein.open(64)
+        odd.ink(0xFEFF)
+        odd.ink(35)
+        assert litany.inscribe(base, odd) == 0 && !bequeath(bytes("off"), base) && litany.read_whole(base).len == 4
+    }
+}

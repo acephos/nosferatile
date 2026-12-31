@@ -1,0 +1,260 @@
+namespace sigil
+
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    litany.scrawl(mut v, s)
+    v
+}
+
+priv fn wide(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    litany.widen(bytes(s), mut v)
+    v
+}
+
+priv fn table_of(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let t = marrow.Vein.open(1024)
+    let _ = t.grow(DEED_COUNT.to_u64() * 4)
+    read_table(bytes(s), t)
+    t
+}
+
+priv fn saved(t: marrow.Vein, s: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    write_table(t, mut v)
+    v.len == s.len() && (v.len == 0 || litany.reads(v, s))
+}
+
+/// The number of a deed by its name.
+priv fn deed(s: str) -> u32 needs { marrow.Win, std.Unsafe } { known(DEEDS, bytes(s), false) }
+
+/// A window with every program, at 96 dots per inch, that is never shown.
+priv fn codex(kin: u32) -> Codex needs { marrow.Win, std.Unsafe, Seals } {
+    let b = blank_codex(0)
+    b.table = table_of("")
+    b.there = 63
+    b.kin = kin
+    b.w = 960
+    b.h = 640
+    b.gather()
+    b
+}
+
+test "the names and the usual keys" {
+    provide { std.Unsafe, marrow.Win } {
+        assert deed("search.open") == 0 && deed("wiztree.next_drive") == DEED_COUNT - 1 && deed("search.Open") == NOBODY && deed("Open search") == NOBODY && deed("") == NOBODY
+        // The first and the last of each program.
+        assert kin_of(deed("search.index")) == 0 && kin_of(deed("shell.open_files")) == 1 && kin_of(deed("tiler.narrower")) == 1
+        assert kin_of(deed("explorer.new_tab")) == 2 && kin_of(deed("explorer.fullscreen")) == 2 && kin_of(deed("taskmgr.toggle")) == 3 && kin_of(deed("taskmgr.refresh")) == 3
+        assert kin_of(deed("photoview.next")) == 4 && kin_of(deed("photoview.delete")) == 4 && kin_of(deed("wiztree.up")) == 5
+        assert all_over(deed("search.run")) && !all_over(deed("search.up")) && all_over(deed("shell.open_files")) && all_over(deed("tiler.narrower")) && !all_over(deed("explorer.new_tab")) && all_over(deed("taskmgr.toggle")) && !all_over(deed("taskmgr.search"))
+        assert usual(deed("search.open")) == (1 << 16 | 32) && usual(deed("topbar.close_window")) == (8 << 16 | 0x51) && usual(deed("topbar.emoji")) == (8 << 16 | 0xBE) && usual(deed("wiztree.next_drive")) == 9
+        // Every deed has a name of its own, and what is usual is allowed, clashes with nothing and can be read again.
+        for d in 0..DEED_COUNT {
+            let from: u64 = 0
+            let to: u64 = 0
+            spot(DEEDS, d.to_u64() * 2, mut from, mut to)
+            let v = marrow.Vein.open(256)
+            for i in from..to {
+                let at = v.grow(1)
+                v.put8(at, DEEDS.byte(i))
+            }
+            assert known(DEEDS, v, false) == d
+            v.len = 0
+            visage.scrawl_grip(mut v, usual(d))
+            assert visage.grip_for(v, all_over(d), 9) == usual(d)
+            assert clash(table_of(""), d, usual(d), 63) == NOBODY
+        }
+    }
+}
+
+test "only changes are kept" {
+    provide { std.Unsafe, marrow.Win } {
+        assert saved(table_of(""), "")
+        let t = table_of("")
+        set_grip(t, deed("topbar.tile"), 6 << 16 | 0x54)
+        set_grip(t, deed("wiztree.up"), 0)
+        assert saved(t, "topbar.tile = Ctrl+Shift+T\nwiztree.up = none\n")
+        assert saved(table_of("tiler.gap_more = Ctrl++\n"), "tiler.gap_more = Ctrl+=\n")
+        assert saved(table_of("# c\nbogus = x\ntopbar.tile = Q\nwiztree.up = F9\n"), "wiztree.up = F9\n")
+        assert saved(table_of("\u{FEFF}topbar.close_window = none\r\n"), "topbar.close_window = none\n") && saved(table_of("explorer.back=-"), "explorer.back = -\n")
+        assert count_changed(t, EVERY) == 2 && count_changed(t, 1) == 1 && count_changed(t, 0) == 0
+    }
+}
+
+test "what clashes with what" {
+    provide { std.Unsafe, marrow.Win } {
+        let t = table_of("")
+        // F5 means the same in three programs that never share a window.
+        assert clash(t, deed("wiztree.refresh"), 0x74, 63) == NOBODY && clash(t, deed("explorer.rename"), 0x74, 63) == deed("explorer.refresh")
+        assert clash(t, deed("taskmgr.toggle"), 9 << 16 | 0x54, 63) == deed("topbar.tile")
+        // But not with a program that isn't there, nor when it is turned off.
+        assert clash(t, deed("taskmgr.toggle"), 9 << 16 | 0x54, 61) == NOBODY && clash(t, deed("topbar.tile"), 0, 63) == NOBODY
+    }
+}
+
+test "what the program is asked for" {
+    provide { std.Unsafe, marrow.Win } {
+        let all = false
+        assert heed(bytes("rust-explorer"), mut all) == 2 && heed(bytes(" WizTree "), mut all) == 5 && heed(bytes(""), mut all) == EVERY && heed(bytes("Search (rust-search)"), mut all) == EVERY && !all
+        assert heed(bytes("--ALL"), mut all) == EVERY && all
+    }
+}
+
+test "the search" {
+    provide { std.Unsafe, marrow.Win, Seals } {
+        let b = codex(EVERY)
+        assert b.rows() == 100 && b.row_at(0) == HEAD
+        for (s, n) in [("win+alt", 24u64), ("TOPBAR", 48), ("close tab", 2), ("  Alt+Space ", 4), ("диск", 0)] {
+            b.query = wide(s)
+            b.gather()
+            if s.len() == 7 && n == 24 { assert b.rows() > 10 && b.rows() < 40 } else { assert b.rows() == n }
+        }
+        set_grip(b.table, 0, 0)
+        b.query = wide("disabled")
+        b.gather()
+        // Four have no keys at first.
+        assert b.top_of(0) != LOST && b.top_of(1) == LOST
+    }
+}
+
+test "typing" {
+    provide { std.Unsafe, marrow.Win, Seals } {
+        let b = codex(EVERY)
+        assert !b.type_in(32) && !b.type_in(27) && !b.type_in(9) && b.query.len == 0
+        for c in [97u16, 98, 32, 0x416, 0xD83D, 0xDE00] {
+            assert b.type_in(c)
+            b.keen = true
+        }
+        assert b.query.len == 12 && b.type_in(8) && b.query.len == 8 && marrow.same(b.query, wide("ab Ж"))
+        assert b.type_in(127) && marrow.same(b.query, wide("ab ")) && b.type_in(127) && b.query.len == 0 && b.type_in(8)
+        for i in 0..60 { let _ = b.type_in(120) }
+        assert b.query.len == 96
+        b.rec = 3
+        assert !b.type_in(97)
+    }
+}
+
+test "the keyboard walks past the names and keeps the row in view" {
+    provide { std.Unsafe, marrow.Win, Seals } {
+        let b = codex(EVERY)
+        // Room for three rows.
+        b.h = 3 * ROW + BROW + FOOT + 16
+        b.pick(1)
+        assert b.row == 0 && b.scroll == 0 && b.top_of(0) == BROW + 8 + CROWN
+        for d in 1..DEED_COUNT {
+            b.pick(1)
+            let top = b.top_of(d) - BROW - 8
+            assert b.row == d && top >= 0 && top + ROW <= b.span()
+        }
+        b.pick(1)
+        assert b.row == DEED_COUNT - 1
+        b.pick(0 - FAR)
+        assert b.row == 0 && b.scroll == 0
+        // The wheel went one row down.
+        b.row = NOBODY
+        b.scroll_to(CROWN + ROW)
+        b.pick(-1)
+        assert b.row == 1 && b.scroll == CROWN + ROW
+        b.query = wide("no such shortcut")
+        b.gather()
+        b.pick(1)
+        assert b.rows() == 0 && b.top_of(1) == LOST
+    }
+}
+
+test "what a click meets" {
+    provide { std.Unsafe, marrow.Win, Seals } {
+        let b = codex(5)
+        assert b.rows() == 3 && b.deep() == 0 && b.pages() == 7 && b.page() == 6
+        assert b.at(20, 30) == ON_SEARCH && b.at(20, 610) == ON_ALL && b.at(900, 30) == ON_RESET && b.at(20, 70) == ON_KIN && b.at(20, 305) == (ON_KIN | 6) && b.at(-1, -1) == ON_NONE
+        let up = deed("wiztree.up")
+        assert b.at(300, 80) == (ON_ROW | up) && b.at(300, 130) == (ON_ROW | up + 1) && b.at(300, 300) == ON_NONE && b.at(260, 80) == ON_NONE
+        // The button that puts a row back is only there when it is needed.
+        assert b.at(910, 99) == (ON_ROW | up)
+        set_grip(b.table, up, 0x78)
+        assert b.at(910, 99) == (ON_UNDO | up)
+        b.rec = up
+        assert b.at(910, 99) == ON_CANCEL && b.at(840, 99) == ON_OFF && b.at(770, 99) == ON_WIN && b.at(500, 99) == (ON_ROW | up)
+        // Only what is installed.
+        b.there = 0b100010
+        assert b.pages() == 3 && b.shelf(0) == 1 && b.shelf(1) == 5 && b.page() == 2 && b.at(20, 305) == ON_NONE
+        b.all = true
+        assert b.pages() == 7
+    }
+}
+
+test "scales" {
+    provide { std.Unsafe, marrow.Win } {
+        let b = blank_codex(0)
+        for d in [96i32, 120, 144, 168, 192] {
+            b.dpi = d
+            for n in 0..700i32 { assert b.plain(b.px(n)) == n && b.px(0 - n) == 0 - b.px(n) }
+        }
+        assert eased(0) == 0 && eased(50) == 50 && eased(100) == 100 && eased(11) < 11
+    }
+}
+
+test "a pasted text gives its first line" {
+    provide { std.Unsafe, marrow.Win } {
+        assert marrow.same(first_line(wide("\r\n  Close tab \r\nNew tab")), wide("Close tab"))
+        let v = wide("Поиск")
+        v.ink(0)
+        v.ink(65)
+        assert first_line(v).len == 10 && first_line(wide(" \r\n")).len == 0
+        let none = marrow.Vein.open(64)
+        none.ink(0)
+        none.ink(65)
+        assert first_line(none).len == 0
+    }
+}
+
+/// As far apart as WCAG asks for text: 4.5 times.
+priv fn readable(a: u32, b: u32) -> bool {
+    let x = light_of(a)
+    let y = light_of(b)
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05) >= 4.5
+}
+
+priv fn light_of(c: u32) -> f64 {
+    let out: f64 = 0.0
+    for i in 0..3u32 {
+        let s = (c >> (i * 8) & 255).to_f64() / 255.0
+        let part = if s <= 0.04045 { s / 12.92 } else { std.f64.pow((s + 0.055) / 1.055, 2.4) }
+        out += part * (if i == 0 { 0.2126 } else if i == 1 { 0.7152 } else { 0.0722 })
+    }
+    out
+}
+
+test "warnings can be read" {
+    for (back, text) in [(0x18_1616u32, 0xF7_F5F5u32), (0x1E_090B, 0xD4_E8CC), (0x20_2020, 0xFF_FFFF), (0x26_1410, 0xD7_E2E0)] {
+        let card = visage.mix(back, text, 6)
+        assert alarm(card) == 0x0A_D6FF && readable(alarm(card), card) && readable(alarm(card), visage.mix(card, text, 5))
+    }
+    assert alarm(visage.WHITE) == 0x00_5D9D && readable(alarm(visage.WHITE), visage.WHITE) && readable(alarm(visage.WHITE), visage.mix(visage.WHITE, 0x1A_1A1A, 5))
+    assert ink_on(0x0A_9FFF) == 0x10_1010 && ink_on(0xE6_5C5E) == visage.WHITE
+}
+
+test "changes go to the file as it is now" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, Seals } {
+        let path = litany.whereabouts("TEMP")
+        path.write("\\nosferatile-sigil.txt")
+        let _ = marrow.Win.remove_file(path.sealed())
+        let t = table_of("")
+        assert read_choices(path, t) == 0 && saved(t, "")
+        // Somebody else was here in the meantime.
+        assert litany.inscribe(path, bytes("# mine\ntopbar.emoji = none\n")) == 0
+        assert change(path, t, 0, 0, NOBODY) == 0
+        assert litany.reads(litany.read_whole(path), "search.open = none\ntopbar.emoji = none\n") && grip_in(t, deed("topbar.emoji")) == 0
+        assert change(path, t, NOBODY, 0, 0) == 0 && litany.reads(litany.read_whole(path), "topbar.emoji = none\n")
+        // Nothing left to say.
+        assert change(path, t, NOBODY, 0, EVERY) == 0 && marrow.Win.attributes(path.sealed()) == std.u32.MAX && saved(t, "")
+        assert change(path, t, NOBODY, 0, EVERY) == 0
+        // What can't be read stays as it is.
+        let odd = marrow.Vein.open(64)
+        odd.ink(0xFEFF)
+        odd.ink(35)
+        assert litany.inscribe(path, odd) == 0 && change(path, t, 0, 0, NOBODY) == 1113 && litany.read_whole(path).len == 4 && saved(t, "")
+        let _ = marrow.Win.remove_file(path.sealed())
+    }
+}

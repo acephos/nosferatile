@@ -1,0 +1,464 @@
+/// Reads a script word by word.
+namespace grimoire
+
+// What a word can be. The numbers of the operators are also those of the instructions that do them.
+pub const S_END: u32 = 0
+pub const S_NAME: u32 = 1
+/// A number, a letter or a whole text.
+pub const S_VALUE: u32 = 2
+/// The first part of a text with values in it.
+pub const S_PART: u32 = 4
+
+pub const S_PLUS: u32 = 10
+pub const S_MINUS: u32 = 11
+pub const S_TIMES: u32 = 12
+pub const S_OVER: u32 = 13
+pub const S_MOD: u32 = 14
+pub const S_POWER: u32 = 15
+pub const S_LEFT: u32 = 16
+pub const S_RIGHT: u32 = 17
+pub const S_AND: u32 = 18
+pub const S_OR: u32 = 19
+pub const S_XOR: u32 = 20
+pub const S_BOTH: u32 = 21
+pub const S_EITHER: u32 = 22
+pub const S_IS: u32 = 23
+pub const S_ISNT: u32 = 24
+pub const S_BELOW: u32 = 25
+pub const S_UPTO: u32 = 26
+pub const S_ABOVE: u32 = 27
+pub const S_FROM: u32 = 28
+pub const S_ORELSE: u32 = 29
+pub const S_SPAN: u32 = 30
+pub const S_SPAN_TO: u32 = 31
+pub const S_IN: u32 = 32
+pub const S_NOT_IN: u32 = 33
+/// `+=` is this much more than `+`, and so on.
+pub const S_ASSIGN: u32 = 30
+pub const S_SET: u32 = 60
+pub const S_ARROW: u32 = 61
+pub const S_DOT: u32 = 62
+pub const S_MAYBE_DOT: u32 = 63
+pub const S_MAYBE_INDEX: u32 = 64
+pub const S_OPEN: u32 = 65
+pub const S_CLOSE: u32 = 66
+pub const S_INDEX: u32 = 67
+pub const S_INDEX_END: u32 = 68
+pub const S_BLOCK: u32 = 69
+pub const S_BLOCK_END: u32 = 70
+pub const S_COMMA: u32 = 71
+pub const S_STOP: u32 = 72
+pub const S_COLON: u32 = 73
+pub const S_CHART: u32 = 74
+pub const S_NOT: u32 = 75
+pub const S_ANY: u32 = 76
+
+priv const KEYWORDS: str = "true false let const if else switch do while until loop for fn continue break return throw try catch private this in"
+pub const K_TRUE: u32 = 80
+pub const K_FALSE: u32 = 81
+pub const K_LET: u32 = 82
+pub const K_CONST: u32 = 83
+pub const K_IF: u32 = 84
+pub const K_ELSE: u32 = 85
+pub const K_SWITCH: u32 = 86
+pub const K_DO: u32 = 87
+pub const K_WHILE: u32 = 88
+pub const K_UNTIL: u32 = 89
+pub const K_LOOP: u32 = 90
+pub const K_FOR: u32 = 91
+pub const K_FN: u32 = 92
+pub const K_CONTINUE: u32 = 93
+pub const K_BREAK: u32 = 94
+pub const K_RETURN: u32 = 95
+pub const K_THROW: u32 = 96
+pub const K_TRY: u32 = 97
+pub const K_CATCH: u32 = 98
+pub const K_PRIVATE: u32 = 99
+pub const K_THIS: u32 = 100
+priv const K_IN: u32 = 101
+priv const RESERVED: str = "var static begin end shared with is goto unless match case public protected new use module package super thread spawn go sync async await yield default void null nil eval import export as"
+
+/// Which of the words in a list, with blanks between them, this is; or how many there are.
+@overflow(wrap)
+pub fn which_word(v: marrow.Vein, list: str) -> u32 needs { std.Unsafe } {
+    let i: u64 = 0
+    let n: u32 = 0
+    while i < list.len() {
+        let stop = marrow.until(list, i, 32)
+        if (stop - i) * 2 == v.len {
+            let k = i
+            while k < stop && v.get16((k - i) * 2) == list.byte(k).to_u16() { k += 1 }
+            if k == stop { return n }
+        }
+        i = stop + 1
+        n += 1
+    }
+    n
+}
+
+@overflow(wrap)
+pub fn hash_text(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let h: u64 = 0xCBF2_9CE4_8422_2325
+    let i: u64 = 0
+    while i < v.len {
+        h = (h ^ v.get16(i).to_u64()) * 0x100_0000_01B3
+        i += 2
+    }
+    h ^ (h >> 32)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Scribe.peek(s: Scribe, ahead: u64) -> u16 needs { std.Unsafe } { if s.at + ahead * 2 < s.src.len { s.src.get16(s.at + ahead * 2) } else { 0 } }
+
+/// Something is wrong at the current word. Only the first thing counts, and nothing more is read.
+@overflow(wrap)
+pub fn Scribe.blame(mut s: Scribe, why: str) needs { marrow.Win, std.Unsafe } {
+    if s.wrong { return }
+    s.why.write(why)
+    s.stop_here()
+}
+
+@overflow(wrap)
+pub fn Scribe.stop_here(mut s: Scribe) {
+    if s.wrong { return }
+    s.wrong = true
+    s.fault = s.place
+    s.kind = S_END
+    s.at = s.src.len
+}
+
+/// Keeps a text for as long as the script lives, once for all its uses. Returns its number among the constants.
+@overflow(wrap)
+pub fn Scribe.keep(mut s: Scribe, v: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let slots = s.known.len / 4
+    let i = hash_text(v) & (slots - 1)
+    while true {
+        let n = s.known.get32(i * 4)
+        if n == 0 { break }
+        if order_text(val_at(s.tome.pool, (n - 1).to_u64() * 16).text(), v) == 0 { return n - 1 }
+        i = (i + 1) & (slots - 1)
+    }
+    let at = s.tome.ink.len
+    s.tome.ink.append(v)
+    // Every text starts at a full eight bytes.
+    while s.tome.ink.len % 8 != 0 { s.tome.ink.ink(0) }
+    let tag = TEXT | v.len << 32
+    let k: u64 = 0
+    while k < v.len {
+        if (v.get16(k) & 0xF800) == 0xD800 { tag |= PAIRS }
+        k += 2
+    }
+    let n = s.keep_val(Val { tag, of: s.tome.ink.base + at })
+    s.texts += 1
+    if s.texts * 2 < slots { s.known.put32(i * 4, n + 1) }
+    n
+}
+
+@overflow(wrap)
+pub fn Scribe.keep_val(mut s: Scribe, x: Val) -> u32 needs { marrow.Win, std.Unsafe } {
+    let at = s.tome.pool.grow(16)
+    put_val(s.tome.pool, at, x)
+    (at / 16).to_u32()
+}
+
+@overflow(wrap)
+pub fn Scribe.take(mut s: Scribe, kind: u32, units: u64) {
+    s.kind = kind
+    s.at += units * 2
+}
+
+/// Goes on to the next word.
+@overflow(wrap)
+pub fn Scribe.next(mut s: Scribe) needs { marrow.Win, std.Unsafe, Runes } {
+    s.before = s.place
+    // Blanks and comments.
+    while s.at < s.src.len {
+        let c = s.src.get16(s.at)
+        if c == 10 {
+            s.line += 1
+            s.line_at = s.at + 2
+            s.at += 2
+        } else if c == 47 && s.peek(1) == 47 { while s.at < s.src.len && s.src.get16(s.at) != 10 { s.at += 2 } } else if c == 47 && s.peek(1) == 42 {
+            let deep: u32 = 1
+            s.at += 4
+            while s.at < s.src.len && deep > 0 {
+                let d = s.src.get16(s.at)
+                let e = s.peek(1)
+                if d == 47 && e == 42 {
+                    deep += 1
+                    s.at += 2
+                } else if d == 42 && e == 47 {
+                    deep -= 1
+                    s.at += 2
+                } else if d == 10 {
+                    s.line += 1
+                    s.line_at = s.at + 2
+                }
+                s.at += 2
+            }
+        } else if blank(c) { s.at += 2 } else { break }
+    }
+    s.place = s.line << 12 | std.num.min((s.at - s.line_at) / 2 + 1, 4095).to_u32()
+    s.kind = S_END
+    if s.at >= s.src.len { return }
+    let c = s.src.get16(s.at)
+    let d = s.peek(1)
+    let e = s.peek(2)
+    if c >= 48 && c <= 57 {
+        s.read_number()
+        return
+    }
+    if wordy(c) {
+        s.read_name()
+        return
+    }
+    let eq = d == 61
+    if c == 34 { s.read_text(34, 0) } else if c == 39 { s.read_rune() } else if c == 96 {
+        s.at += 2
+        // A line's end right after the mark doesn't count.
+        if s.peek(0) == 13 && s.peek(1) == 10 { s.at += 2 }
+        if s.peek(0) == 10 {
+            s.at += 2
+            s.line += 1
+            s.line_at = s.at
+        }
+        s.read_part()
+    } else if c == 40 { if d == 42 { s.blame("'(*' is not a valid comment format. This is not Pascal! Should it be '/*'?") } else { s.take(S_OPEN, 1) } } else if c == 41 { s.take(S_CLOSE, 1) } else if c == 91 { s.take(S_INDEX, 1) } else if c == 93 { s.take(S_INDEX_END, 1) } else if c == 123 { s.take(S_BLOCK, 1) } else if c == 125 { s.take(S_BLOCK_END, 1) } else if c == 44 { s.take(S_COMMA, 1) } else if c == 59 { s.take(S_STOP, 1) } else if c == 46 { if d == 46 { if e == 61 { s.take(S_SPAN_TO, 3) } else if e == 46 { s.blame("'...' is a reserved symbol") } else { s.take(S_SPAN, 2) } } else { s.take(S_DOT, 1) } } else if c == 43 { if eq { s.take(S_PLUS + S_ASSIGN, 2) } else if d == 43 { s.blame("'++' is a reserved symbol") } else { s.take(S_PLUS, 1) } } else if c == 45 { if eq { s.take(S_MINUS + S_ASSIGN, 2) } else if d == 45 { s.blame("'--' is a reserved symbol") } else if d == 62 { s.blame("'->' is not a valid symbol. This is not C or C++!") } else { s.take(S_MINUS, 1) } } else if c == 42 { if d == 42 { if e == 61 { s.take(S_POWER + S_ASSIGN, 3) } else { s.take(S_POWER, 2) } } else if eq { s.take(S_TIMES + S_ASSIGN, 2) } else { s.take(S_TIMES, 1) } } else if c == 47 { if eq { s.take(S_OVER + S_ASSIGN, 2) } else { s.take(S_OVER, 1) } } else if c == 37 { if eq { s.take(S_MOD + S_ASSIGN, 2) } else { s.take(S_MOD, 1) } } else if c == 61 {
+        if eq { if e == 61 { s.blame("'===' is not a valid operator. This is not JavaScript! Should it be '=='?") } else { s.take(S_IS, 2) } } else if d == 62 { s.take(S_ARROW, 2) } else { s.take(S_SET, 1) }
+    } else if c == 33 {
+        if eq { if e == 61 { s.blame("'!==' is not a valid operator. This is not JavaScript! Should it be '!='?") } else { s.take(S_ISNT, 2) } } else if d == 105 && e == 110 && !wordy(s.peek(3)) { s.take(S_NOT_IN, 3) } else { s.take(S_NOT, 1) }
+    } else if c == 60 {
+        if d == 60 { if e == 61 { s.take(S_LEFT + S_ASSIGN, 3) } else { s.take(S_LEFT, 2) } } else if eq { s.take(S_UPTO, 2) } else if d == 45 { s.blame("'<-' is not a valid symbol. This is not Go! Should it be '<='?") } else { s.take(S_BELOW, 1) }
+    } else if c == 62 { if d == 62 { if e == 61 { s.take(S_RIGHT + S_ASSIGN, 3) } else { s.take(S_RIGHT, 2) } } else if eq { s.take(S_FROM, 2) } else { s.take(S_ABOVE, 1) } } else if c == 38 { if d == 38 { s.take(S_BOTH, 2) } else if eq { s.take(S_AND + S_ASSIGN, 2) } else { s.take(S_AND, 1) } } else if c == 124 { if d == 124 { s.take(S_EITHER, 2) } else if eq { s.take(S_OR + S_ASSIGN, 2) } else { s.take(S_OR, 1) } } else if c == 94 { if eq { s.take(S_XOR + S_ASSIGN, 2) } else { s.take(S_XOR, 1) } } else if c == 63 { if d == 63 { s.take(S_ORELSE, 2) } else if d == 46 { s.take(S_MAYBE_DOT, 2) } else if d == 91 { s.take(S_MAYBE_INDEX, 2) } else { s.blame("'?' is a reserved symbol") } } else if c == 58 { if d == 58 { s.blame("'::' is a reserved symbol") } else if eq { s.blame("':=' is not a valid assignment operator. This is not Go or Pascal! Should it be simply '='?") } else { s.take(S_COLON, 1) } } else if c == 35 {
+        if d == 123 { s.take(S_CHART, 2) } else if d == 34 || d == 35 {
+            let marks: u64 = 0
+            while s.peek(marks) == 35 { marks += 1 }
+            s.at += marks * 2
+            if s.peek(0) == 34 { s.read_text(34, marks) } else { s.blame("'#' is not a valid symbol. Should it be '#{'?") }
+        } else { s.blame("'#' is not a valid symbol. Should it be '#{'?") }
+    } else {
+        s.why.write("Unexpected '")
+        s.why.ink(c)
+        s.why.ink(39)
+        s.stop_here()
+    }
+}
+
+@overflow(wrap)
+pub fn Scribe.read_name(mut s: Scribe) needs { marrow.Win, std.Unsafe } {
+    let from = s.at
+    while s.at < s.src.len && wordy(s.src.get16(s.at)) { s.at += 2 }
+    let v = s.src.window(from, s.at - from)
+    if v.len == 2 && v.get16(0) == 95 {
+        s.kind = S_ANY
+        return
+    }
+    let k = which_word(v, KEYWORDS)
+    if k < 22 {
+        s.kind = if k == 21 { S_IN } else { K_TRUE + k }
+        return
+    }
+    if which_word(v, RESERVED) < count_words(RESERVED) && !s.after_dot {
+        s.why.ink(39)
+        s.why.append(v)
+        s.why.write("' is a reserved keyword")
+        s.stop_here()
+        return
+    }
+    s.kind = S_NAME
+    s.name = s.keep(v)
+}
+
+@overflow(wrap)
+priv fn digit_of(c: u16) -> u32 { if c >= 48 && c <= 57 { (c - 48).to_u32() } else if (c | 32) >= 97 && (c | 32) <= 122 { ((c | 32) - 87).to_u32() } else { 99 } }
+
+@overflow(wrap)
+pub fn Scribe.read_number(mut s: Scribe) needs { marrow.Win, std.Unsafe, Runes } {
+    s.kind = S_VALUE
+    let base: u32 = 10
+    if s.peek(0) == 48 {
+        let b = s.peek(1) | 32
+        base = if b == 120 { 16 } else if b == 111 { 8 } else if b == 98 { 2 } else { 10 }
+    }
+    if base != 10 {
+        s.at += 4
+        let n: u64 = 0
+        while s.peek(0) == 95 || digit_of(s.peek(0)) < base {
+            if s.peek(0) != 95 { n = n * base.to_u64() + digit_of(s.peek(0)).to_u64() }
+            s.at += 2
+        }
+        if digit_of(s.src.get16(s.at - 2)) >= base { s.blame("Invalid number: ''") }
+        s.val = whole(n.to_i64())
+        return
+    }
+    let v = s.spare
+    v.len = 0
+    let broken = false
+    let power = false
+    while true {
+        let c = s.peek(0)
+        let d = s.peek(1)
+        if c >= 48 && c <= 57 { v.ink(c) } else if c == 95 {} else if c == 46 && !broken && !power && d != 46 && !(wordy(d) && !(d >= 48 && d <= 57)) {
+            // `1.` is a number, too; `1..2` and `1.min` are not.
+            broken = true
+            v.ink(46)
+        } else if (c | 32) == 101 && !power && ((d >= 48 && d <= 57) || ((d == 43 || d == 45) && s.peek(2) >= 48 && s.peek(2) <= 57)) {
+            power = true
+            v.ink(101)
+            if d == 43 || d == 45 {
+                v.ink(d)
+                s.at += 2
+            }
+        } else { break }
+        s.at += 2
+    }
+    s.spare = v
+    let n: i64 = 0
+    let x: f64 = 0.0
+    if !broken && !power && read_int(v, 10, mut n) { s.val = whole(n) } else if read_real(v, mut x) { s.val = real(x) } else {
+        s.why.write("Invalid number: '")
+        s.why.append(v)
+        s.why.ink(39)
+        s.stop_here()
+    }
+}
+
+/// One letter of a text, after a backslash.
+@overflow(wrap)
+pub fn Scribe.escaped(mut s: Scribe, mut out: marrow.Vein, q: u16) needs { marrow.Win, std.Unsafe } {
+    let c = s.peek(0)
+    s.at += 2
+    let digits: u64 = if c == 120 { 2 } else if c == 117 { 4 } else if c == 85 { 8 } else { 0 }
+    if digits > 0 {
+        let n: u32 = 0
+        let bad = false
+        for _ in 0..digits {
+            let d = digit_of(s.peek(0))
+            if d > 15 { bad = true } else { n = n << 4 | d }
+            s.at += 2
+        }
+        if !bad && n < 0x11_0000 && (n & 0xFFFF_F800) != 0xD800 {
+            put_letter(mut out, n)
+            return
+        }
+    } else if c == 110 || c == 114 || c == 116 || c == 92 || c == q {
+        out.ink(if c == 110 { 10 } else if c == 114 { 13 } else if c == 116 { 9 } else { c })
+        return
+    }
+    if s.wrong { return }
+    s.why.write("Invalid escape sequence: '\\")
+    s.why.ink(c)
+    s.why.ink(39)
+    s.stop_here()
+}
+
+/// A text in `"`. With `#` before it, `marks` of them, nothing in it is special.
+@overflow(wrap)
+pub fn Scribe.read_text(mut s: Scribe, q: u16, marks: u64) needs { marrow.Win, std.Unsafe } {
+    s.at += 2
+    let v = s.spare
+    v.len = 0
+    while true {
+        if s.at >= s.src.len {
+            s.blame("Open string is not terminated")
+            break
+        }
+        let c = s.src.get16(s.at)
+        s.at += 2
+        if marks > 0 {
+            if c == q {
+                let n: u64 = 0
+                while n < marks && s.peek(n) == 35 { n += 1 }
+                if n == marks {
+                    s.at += marks * 2
+                    break
+                }
+            }
+        } else {
+            if c == q {
+                if s.peek(0) != q { break }
+                s.at += 2
+            } else if c == 92 {
+                let d = s.peek(0)
+                if d == 10 || d == 13 {
+                    // Goes on in the next line, after its blanks.
+                    if d == 13 { s.at += 2 }
+                    s.at += 2
+                    s.line += 1
+                    s.line_at = s.at
+                    while s.peek(0) != 10 && blank(s.peek(0)) { s.at += 2 }
+                } else { s.escaped(mut v, q) }
+                continue
+            } else if c == 10 {
+                s.blame("Open string is not terminated")
+                break
+            }
+        }
+        if c == 10 {
+            s.line += 1
+            s.line_at = s.at
+        }
+        v.ink(c)
+    }
+    s.spare = v
+    if s.wrong { return }
+    s.kind = S_VALUE
+    s.val = Val { tag: TEXT, of: s.keep(v).to_u64() }
+}
+
+@overflow(wrap)
+pub fn Scribe.read_rune(mut s: Scribe) needs { marrow.Win, std.Unsafe } {
+    s.at += 2
+    let v = s.spare
+    v.len = 0
+    while s.at < s.src.len && s.peek(0) != 39 && s.peek(0) != 10 {
+        s.at += 2
+        if s.src.get16(s.at - 2) == 92 { s.escaped(mut v, 39) } else { v.ink(s.src.get16(s.at - 2)) }
+    }
+    let closed = s.peek(0) == 39
+    s.at += 2
+    s.spare = v
+    let at: u64 = 0
+    let c = if v.len > 0 { letter(v, mut at) } else { 0 }
+    if !closed || at != v.len || v.len == 0 {
+        if s.wrong { return }
+        s.why.write("Invalid character: '")
+        s.why.append(v)
+        s.why.ink(39)
+        s.stop_here()
+        return
+    }
+    s.kind = S_VALUE
+    s.val = rune(c)
+}
+
+/// A piece of a text in backquotes, up to its end or to the next `${`.
+@overflow(wrap)
+pub fn Scribe.read_part(mut s: Scribe) needs { marrow.Win, std.Unsafe } {
+    let v = s.spare
+    v.len = 0
+    s.kind = S_VALUE
+    while true {
+        if s.at >= s.src.len {
+            s.blame("Open string is not terminated")
+            break
+        }
+        let c = s.src.get16(s.at)
+        s.at += 2
+        if c == 96 {
+            if s.peek(0) != 96 { break }
+            s.at += 2
+        } else if c == 36 && s.peek(0) == 123 {
+            s.at += 2
+            s.kind = S_PART
+            break
+        } else if c == 10 {
+            s.line += 1
+            s.line_at = s.at
+        }
+        v.ink(c)
+    }
+    s.spare = v
+    if !s.wrong { s.val = Val { tag: TEXT, of: s.keep(v).to_u64() } }
+}

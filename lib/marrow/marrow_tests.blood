@@ -1,0 +1,292 @@
+namespace marrow
+
+/// A 1,024-byte record with no attributes yet.
+priv fn blank(flags: u16, base: u64) -> Vein needs { Win, std.Unsafe } {
+    let r = Vein.open(1024)
+    let _ = r.grow(1024)
+    r.put32(0, 0x454C_4946)
+    r.put16(4, 48)
+    r.put16(6, 3)
+    r.put16(20, 56)
+    r.put16(22, flags)
+    r.put64(32, base)
+    r.put32(56, 0xFFFF_FFFF)
+    r
+}
+
+priv fn end_of(r: Vein) -> u64 needs { std.Unsafe } {
+    let at: u64 = 56
+    while r.get32(at) != 0xFFFF_FFFF { at += r.get32(at + 4).to_u64() }
+    at
+}
+
+priv fn name(r: Vein, parent: u64, text: str, space: u8) needs { std.Unsafe } {
+    let at = end_of(r)
+    let len = (24 + 66 + text.len() * 2 + 7) / 8 * 8
+    r.put32(at, 0x30)
+    r.put32(at + 4, len.to_u32())
+    r.put16(at + 20, 24)
+    r.put64(at + 24, parent | (7u64 << 48))
+    r.put8(at + 24 + 64, text.len().to_u8())
+    r.put8(at + 24 + 65, space)
+    for i in 0..text.len() { r.put16(at + 24 + 66 + i * 2, text.byte(i).to_u16()) }
+    r.put32(at + len, 0xFFFF_FFFF)
+}
+
+/// A stream stored outside the record. `first` is the first cluster this piece covers.
+priv fn stream(r: Vein, first: u64, on_disk: u64, size: u64, named: bool) needs { std.Unsafe } {
+    let at = end_of(r)
+    r.put32(at, 0x80)
+    r.put32(at + 4, 72)
+    r.put8(at + 8, 1)
+    r.put8(at + 9, if named { 4 } else { 0 })
+    r.put64(at + 16, first)
+    r.put64(at + 40, on_disk)
+    r.put64(at + 48, size)
+    r.put32(at + 72, 0xFFFF_FFFF)
+}
+
+/// Marks a record as having attributes elsewhere.
+priv fn list(r: Vein) needs { std.Unsafe } {
+    let at = end_of(r)
+    r.put32(at, 0x20)
+    r.put32(at + 4, 32)
+    r.put32(at + 32, 0xFFFF_FFFF)
+}
+
+priv fn folder(mut c: Clot, slot: u64, parent: u64, text: str) needs { Win, std.Unsafe } {
+    let r = blank(3, 0)
+    name(r, parent, text, 3)
+    c.add(slot, read_cell(r, false), r)
+}
+
+priv fn file(mut c: Clot, slot: u64, parent: u64, text: str, on_disk: u64) needs { Win, std.Unsafe } {
+    let r = blank(1, 0)
+    name(r, parent, text, 1)
+    stream(r, 0, on_disk, on_disk, false)
+    c.add(slot, read_cell(r, false), r)
+}
+
+/// Whether `v` holds exactly `s` as UTF-16.
+priv fn says(v: Vein, s: str) -> bool needs { std.Unsafe } {
+    if v.len != s.len() * 2 { return false }
+    for i in 0..s.len() {
+        if v.get16(i * 2) != s.byte(i).to_u16() { return false }
+    }
+    true
+}
+
+priv fn path_is(c: Clot, x: Ranked, json: bool, want: str) -> bool needs { Win, std.Unsafe } {
+    let out = Vein.open(4096)
+    c.write_path(x, 'D', json, mut out)
+    says(out, want)
+}
+
+test "check values are undone and torn records refused" {
+    provide { std.Unsafe, Win } {
+        let r = blank(1, 0)
+        r.put16(48, 0xABCD)
+        r.put16(50, 0x1111)
+        r.put16(52, 0x2222)
+        r.put16(510, 0xABCD)
+        r.put16(1022, 0xABCD)
+        assert alive(r)
+        assert mend(r)
+        assert r.get16(510) == 0x1111
+        assert r.get16(1022) == 0x2222
+        // Mending it twice finds the check values gone.
+        assert !mend(r)
+        r.put16(6, 9000)
+        assert !mend(r)
+        assert !alive(blank(0, 0))
+        r.put32(0, 0)
+        assert !alive(r)
+    }
+}
+
+test "disk size counts every stream, logical size only the main one" {
+    provide { std.Unsafe, Win } {
+        let r = blank(1, 0)
+        name(r, 5, "a.bin", 1)
+        stream(r, 0, 8192, 5000, false)
+        stream(r, 0, 4096, 100, true)
+        stream(r, 9, 65536, 65536, false)
+        assert read_cell(r, false).bytes == 12288
+        assert read_cell(r, true).bytes == 5000
+    }
+}
+
+test "attributes that run past the record are ignored" {
+    provide { std.Unsafe, Win } {
+        let r = blank(1, 0)
+        name(r, 5, "ok", 1)
+        let at = end_of(r)
+        r.put32(at, 0x80)
+        r.put32(at + 4, 5000)
+        assert read_cell(r, false).bytes == 0
+        assert read_cell(r, false).name_len == 2
+        // A name that claims to be longer than its attribute.
+        let bad = blank(1, 0)
+        name(bad, 5, "x", 1)
+        bad.put8(56 + 24 + 64, 255)
+        assert read_cell(bad, false).name_rank == 0
+        // A first attribute beyond the end.
+        bad.put16(20, 65000)
+        assert read_cell(bad, false).name_rank == 0
+    }
+}
+
+test "the first real name beats the DOS alias" {
+    provide { std.Unsafe, Win } {
+        let r = blank(1, 0)
+        name(r, 40, "SHORT~1", 2)
+        name(r, 41, "link", 0)
+        name(r, 42, "plain", 3)
+        assert read_cell(r, false).parent == 41
+    }
+}
+
+test "sizes climb the tree even when children come first" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(100, 10, false)
+        file(mut c, 30, 21, "deep.dat", 700)
+        folder(mut c, 21, 20, "sub")
+        folder(mut c, 20, 5, "top")
+        folder(mut c, 5, 5, ".")
+        folder(mut c, 22, 5, "empty")
+        file(mut c, 31, 20, "near.dat", 50)
+        file(mut c, 8, 5, "$$BadClus", 9_000_000)
+        c.finish(1)
+        assert c.total == 750
+        assert c.folders.len() == 1
+        assert c.folders.at(0).bytes == 750
+        assert path_is(c, c.folders.at(0), false, "D:\\top")
+        assert path_is(c, c.files.at(0), false, "D:\\top\\sub\\deep.dat")
+        assert path_is(c, c.files.at(0), true, "D:\\\\top\\\\sub\\\\deep.dat")
+        assert c.named == 7
+    }
+}
+
+test "names survive as UTF-16 and as safe JSON" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(100, 10, false)
+        folder(mut c, 5, 5, ".")
+        let r = blank(1, 0)
+        name(r, 5, "a?\"b", 0)
+        r.put16(56 + 24 + 66 + 2, 0x6587)
+        stream(r, 0, 4096, 1, false)
+        c.add(40, read_cell(r, false), r)
+        file(mut c, 41, 5, "a\nb", 10)
+        c.finish(1)
+        let out = Vein.open(4096)
+        c.write_path(c.files.at(0), 'D', false, mut out)
+        assert out.len == 14 && out.get16(8) == 0x6587
+        assert path_is(c, c.files.at(1), true, "D:\\\\a\\u000ab")
+    }
+}
+
+test "a split file is joined and named by its lowest slot" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(100, 10, false)
+        folder(mut c, 5, 5, ".")
+        let early = blank(1, 40)
+        name(early, 5, "early", 1)
+        stream(early, 0, 4096, 4096, false)
+        c.add(30, read_cell(early, false), early)
+        let main = blank(1, 0)
+        list(main)
+        name(main, 5, "main", 1)
+        c.add(40, read_cell(main, false), main)
+        // Overflow whose main record is gone counts for nothing.
+        let lost = blank(1, 60)
+        stream(lost, 0, 999, 999, false)
+        c.add(61, read_cell(lost, false), lost)
+        c.finish(2)
+        assert c.total == 4096
+        assert c.files.len() == 1
+        assert path_is(c, c.files.at(0), false, "D:\\early")
+    }
+}
+
+test "many split files sort into place" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(5000, 5000, false)
+        folder(mut c, 5, 5, ".")
+        for i in 0..1000u64 {
+            let extra = blank(1, 100 + (i * 377) % 1000)
+            stream(extra, 0, 4096, 4096, false)
+            c.add(2000 + i, read_cell(extra, false), extra)
+        }
+        for i in 0..1000u64 {
+            let main = blank(1, 0)
+            list(main)
+            name(main, 5, "m", 1)
+            c.add(100 + i, read_cell(main, false), main)
+        }
+        c.finish(2)
+        assert c.total == 4_096_000
+        assert c.files.len() == 1000
+    }
+}
+
+test "ranking keeps the largest of many, largest first" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(5000, 3, false)
+        folder(mut c, 5, 5, ".")
+        for i in 100..4000u64 { file(mut c, i, 5, "f", (i * 7919) % 100_003) }
+        c.finish(2)
+        let most: u64 = 0
+        for i in 100..4000u64 { most = std.num.max(most, (i * 7919) % 100_003) }
+        assert c.files.len() == 3
+        assert c.files.at(0).bytes == most
+        assert c.files.at(0).bytes >= c.files.at(1).bytes && c.files.at(1).bytes >= c.files.at(2).bytes
+        let none = Clot.new(100, 0, false)
+        file(mut none, 30, 5, "f", 10)
+        none.finish(2)
+        assert none.files.len() == 0
+    }
+}
+
+test "loops in the folder tree don't hang or count" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(100, 10, false)
+        folder(mut c, 5, 5, ".")
+        folder(mut c, 20, 21, "a")
+        folder(mut c, 21, 20, "b")
+        folder(mut c, 22, 22, "self")
+        file(mut c, 30, 20, "lost", 10)
+        file(mut c, 31, 4_000_000, "outside", 10)
+        c.finish(5)
+        assert c.total == 0
+        assert c.folders.len() == 0
+        assert path_is(c, c.files.at(0), false, "D:\\lost")
+    }
+}
+
+test "sizes print like the original" {
+    provide { std.Unsafe, Win } {
+        let out = Vein.open(4096)
+        write_size(mut out, 509_829_967_872, 7)
+        out.ink(124)
+        write_size(mut out, 1_048_524, 7)
+        out.ink(124)
+        write_size(mut out, 0, 0)
+        assert says(out, "  474.8 GB| 1023.9 KB|0.0 B")
+    }
+}
+
+test "a hoard keeps every file that has a size" {
+    provide { std.Unsafe, Win } {
+        let c = Clot.new(100, 0, true)
+        folder(mut c, 5, 5, ".")
+        folder(mut c, 20, 5, "a")
+        file(mut c, 30, 20, "one", 10)
+        file(mut c, 31, 5, "two", 20)
+        file(mut c, 32, 5, "none", 0)
+        c.finish(0)
+        assert c.hoard.len == 32
+        assert c.total == 30
+        assert c.hoard.get64(8) == 10 && c.hoard.get64(24) == 20
+        assert c.files.len() == 0
+    }
+}

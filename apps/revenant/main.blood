@@ -1,0 +1,29 @@
+namespace revenant
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, Rite, litany.Choir } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let word = marrow.next_word(line, mut at)
+        if word.len == 0 || marrow.is(word, "hotkeys") { return keep_vigil() }
+        let what = marrow.next_word(line, mut at)
+        let last = marrow.next_word(line, mut at)
+        let dry = marrow.is(last, "--dry")
+        let on = marrow.is(what, "on")
+        let out = marrow.Vein.open(262_144)
+        let words = litany.Litany.open()
+        // A program without a window of its own writes to the console it was started from.
+        if marrow.Win.std_handle(-11) is .None { let _ = Rite.console(std.u32.MAX) }
+        if !marrow.is(word, "saver") || !(on || marrow.is(what, "off")) || !(last.len == 0 || dry) {
+            words.tell(mut out, "usage: revenant saver on|off [--dry] | hotkeys (default)")
+            out.ink(10)
+            out.spill(-12)
+            return 2
+        }
+        let code = torpor(on, dry, words, mut out)
+        out.spill(-11)
+        code
+    }
+}

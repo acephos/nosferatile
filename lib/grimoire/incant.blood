@@ -1,0 +1,288 @@
+/// Mods may be written more simply than Rhai wants it: `every 5.min { .. }` stands for `every(5.min, || { .. });`, and a
+/// line's end ends a statement. This puts the rest in, and keeps every line where it was.
+namespace grimoire
+
+priv const MOST_BLOCKS: u32 = 64
+
+@overflow(wrap)
+pub fn blank(c: u16) -> bool { (c >= 9 && c <= 13) || c == 32 || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 }
+
+@overflow(wrap)
+pub fn wordy(c: u16) -> bool { (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 122 && c < 128) || c == 95 || (c >= 0xAA && !blank(c) && c != 0xAB && c != 0xBB && c != 0xD7 && c != 0xF7 && !(c >= 0x2010 && c < 0x2C00)) }
+
+/// The unit at `i`, or 0 past the end.
+@inline(always)
+@overflow(wrap)
+priv fn unit(c: marrow.Vein, i: u64) -> u16 needs { std.Unsafe } { if i < c.len { c.get16(i) } else { 0 } }
+
+/// Whether the word from `at` to `end` is in the list.
+@overflow(wrap)
+priv fn word_in(c: marrow.Vein, at: u64, end: u64, list: str) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < list.len() {
+        let stop = marrow.until(list, i, 32)
+        if (stop - i) * 2 == end - at {
+            let k = i
+            while k < stop && c.get16(at + (k - i) * 2) == list.byte(k).to_u16() { k += 1 }
+            if k == stop { return true }
+        }
+        i = stop + 1
+    }
+    false
+}
+
+/// Puts the missing parts into `src`. `false` when blocks are nested too deep.
+@overflow(wrap)
+pub fn incant(src: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let mid = marrow.Vein.open(src.len * 2 + 4096)
+    end_lines(src, mut mid)
+    let ok = rewrite(mid, 0, mut out)
+    mid.close()
+    ok
+}
+
+/// The most room `incant` needs.
+@overflow(wrap)
+pub fn incant_room(len: u64) -> u64 { len * 16 + 65_536 }
+
+/// The end of a text, letter or comment that starts at `i`; 0 if none does.
+@overflow(wrap)
+priv fn past_literal(c: marrow.Vein, i: u64) -> u64 needs { std.Unsafe } {
+    let q = unit(c, i)
+    let k = i + 2
+    if q == 47 {
+        if unit(c, k) == 47 {
+            while k < c.len && c.get16(k) != 10 { k += 2 }
+            return k
+        }
+        if unit(c, k) == 42 {
+            k += 2
+            while k + 2 < c.len {
+                if c.get16(k) == 42 && c.get16(k + 2) == 47 { return k + 4 }
+                k += 2
+            }
+            return c.len
+        }
+        return 0
+    }
+    if i >= c.len || (q != 34 && q != 96 && q != 39) { return 0 }
+    while k < c.len && c.get16(k) != q { k += if c.get16(k) == 92 { 4 } else { 2 } }
+    std.num.min(k + 2, c.len)
+}
+
+@overflow(wrap)
+priv fn past_blanks(c: marrow.Vein, i: u64) -> u64 needs { std.Unsafe } {
+    let k = i
+    while k < c.len && blank(c.get16(k)) { k += 2 }
+    k
+}
+
+@overflow(wrap)
+priv fn past_word(c: marrow.Vein, i: u64) -> u64 needs { std.Unsafe } {
+    let k = i
+    while k < c.len && wordy(c.get16(k)) { k += 2 }
+    k
+}
+
+@overflow(wrap)
+priv fn end_lines(c: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let open = marrow.Vein.open(c.len + 64)
+    let i: u64 = 0
+    // The last unit that is neither blank nor in a comment, and where it ends in `out`.
+    let last: u16 = 32
+    let end: u64 = 0
+    while i < c.len {
+        let stop = past_literal(c, i)
+        let ch = c.get16(i)
+        if stop > 0 {
+            out.append(c.window(i, stop - i))
+            if ch != 47 {
+                last = 34
+                end = out.len
+            }
+            i = stop
+            continue
+        }
+        if ch == 40 || ch == 91 || ch == 123 { open.ink(ch) }
+        if (ch == 41 || ch == 93 || ch == 125) && open.len > 0 { open.len -= 2 }
+        if ch == 10 && (open.len == 0 || open.get16(open.len - 2) == 123) && (wordy(last) || last == 41 || last == 93 || last == 34) {
+            let k = i + 2
+            while true {
+                k = past_blanks(c, k)
+                let over = past_literal(c, k)
+                if over == 0 || c.get16(k) != 47 { break }
+                k = over
+            }
+            let n = unit(c, k)
+            let word = past_word(c, k)
+            let goes_on = k >= c.len || n == 46 || n == 41 || n == 93 || n == 125 || n == 123 || (n >= 42 && n <= 47) || n == 37 || (n >= 60 && n <= 63) || n == 38 || n == 124 || n == 58 || n == 94 || (n == 33 && unit(c, k + 2) == 61) || word_in(c, k, word, "else in") || (n == 33 && word_in(c, k + 2, past_word(c, k + 2), "in"))
+            if !goes_on {
+                let from = end
+                while from > 0 && wordy(out.get16(from - 2)) { from -= 2 }
+                goes_on = word_in(out, from, end, "let const if else switch for in while until")
+            }
+            if !goes_on {
+                out.ink(0)
+                let j = out.len - 2
+                while j > end {
+                    out.put16(j, out.get16(j - 2))
+                    j -= 2
+                }
+                out.put16(end, 59)
+                last = 59
+            }
+        }
+        out.ink(ch)
+        if !blank(ch) {
+            last = ch
+            end = out.len
+        }
+        i += 2
+    }
+    open.close()
+}
+
+@overflow(wrap)
+priv fn rewrite(c: marrow.Vein, deep: u32, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    // Whether a statement could start here.
+    let fresh = true
+    while i < c.len {
+        let ch = c.get16(i)
+        let stop = past_literal(c, i)
+        if stop > 0 {
+            out.append(c.window(i, stop - i))
+            fresh = fresh && ch == 47
+            i = stop
+            continue
+        }
+        if blank(ch) {
+            out.ink(ch)
+            i += 2
+            continue
+        }
+        if wordy(ch) && !(ch >= 48 && ch <= 57) {
+            let j = past_word(c, i)
+            if fresh && word_in(c, i, j, "hotkey command every at on widget search expand") {
+                let b = head_of(c, i, j)
+                if b.close > 0 {
+                    if deep >= MOST_BLOCKS { return false }
+                    b.write(c, mut out)
+                    if !rewrite(c.window(b.open + 2, b.close - b.open - 2), deep + 1, mut out) { return false }
+                    out.write("});")
+                    i = b.close + 2
+                    continue
+                }
+            }
+            out.append(c.window(i, j - i))
+            i = j
+            fresh = false
+            continue
+        }
+        out.ink(ch)
+        fresh = ch == 59 || ch == 123 || ch == 125
+        i += 2
+    }
+    true
+}
+
+/// A block's head: its word, what is given to it and the name of what it gets, each from .. to ..; and its braces.
+@derive(Copy)
+priv struct Head { open: u64, close: u64, word: u64, word_end: u64, head: u64, head_end: u64, a: u64, a_end: u64, b: u64, b_end: u64, name: u64, name_end: u64, quote: bool, five: bool }
+
+@overflow(wrap)
+priv fn head_of(c: marrow.Vein, word: u64, j: u64) -> Head needs { std.Unsafe } {
+    let h = past_blanks(c, j)
+    let x = Head { open: 0, close: 0, word, word_end: j, head: h, head_end: h, a: h, a_end: h, b: h, b_end: h, name: h, name_end: h, quote: false, five: false }
+    let n = unit(c, h)
+    if h >= c.len || n == 40 || n == 61 || n == 46 || n == 59 || n == 44 || n == 41 { return x }
+    // The braces.
+    let k = h
+    let deep: i32 = 0
+    let found = false
+    let close: u64 = 0
+    while k < c.len && close == 0 {
+        let over = past_literal(c, k)
+        if over > 0 {
+            k = over
+            continue
+        }
+        let ch = c.get16(k)
+        if ch == 40 || ch == 91 || ch == 123 {
+            if ch == 123 && !found && deep == 0 {
+                found = true
+                x.open = k
+            }
+            deep += 1
+        } else if ch == 41 || ch == 93 { deep -= 1 } else if ch == 125 && found {
+            deep -= 1
+            if deep == 0 { close = k }
+        } else if ch == 59 && !found && deep == 0 { return x }
+        k += 2
+    }
+    if close == 0 { return x }
+    let end = x.open
+    while end > h && blank(c.get16(end - 2)) { end -= 2 }
+    x.head_end = end
+    let v = c.window(0, end)
+    let q = unit(v, h)
+    let first = if q == 34 || q == 96 { past_literal(v, h) } else { 0 }
+    if word_in(c, word, j, "hotkey command at expand") {
+        if first == 0 || first != end { return x }
+        x.a_end = end
+    } else if word_in(c, word, j, "every") {
+        if end == h { return x }
+        x.a_end = end
+    } else if word_in(c, word, j, "widget") {
+        if first == 0 { return x }
+        x.a_end = first
+        x.b = past_blanks(v, first)
+        x.b_end = end
+        x.five = x.b >= end
+    } else {
+        // A name first.
+        let e = past_word(v, h)
+        if e == h || (q >= 48 && q <= 57) { return x }
+        if word_in(c, word, j, "search") {
+            if e != end { return x }
+            x.name_end = e
+        } else {
+            x.a_end = e
+            x.quote = true
+            let p = past_blanks(v, e)
+            if p < end {
+                if v.get16(p) != 40 || v.get16(end - 2) != 41 { return x }
+                x.name = past_blanks(v, p + 2)
+                x.name_end = end - 2
+                while x.name_end > x.name && blank(v.get16(x.name_end - 2)) { x.name_end -= 2 }
+                if x.name_end > x.name && (past_word(v, x.name) != x.name_end || (v.get16(x.name) >= 48 && v.get16(x.name) <= 57)) { return x }
+                if x.name_end < x.name { x.name_end = x.name }
+            }
+        }
+    }
+    x.close = close
+    x
+}
+
+@overflow(wrap)
+priv fn Head.write(b: Head, c: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.append(c.window(b.word, b.word_end - b.word))
+    out.ink(40)
+    if b.quote { out.ink(34) }
+    out.append(c.window(b.a, b.a_end - b.a))
+    if b.quote { out.ink(34) }
+    if b.five { out.write(", 5") } else if b.b_end > b.b {
+        out.write(", ")
+        out.append(c.window(b.b, b.b_end - b.b))
+    }
+    if b.a_end > b.a { out.write(", ") }
+    out.ink(124)
+    out.append(c.window(b.name, b.name_end - b.name))
+    out.write("| {")
+    // The head's own lines go in here, so that the block's keep their numbers.
+    let i = b.head
+    while i < b.head_end {
+        if c.get16(i) == 10 { out.ink(10) }
+        i += 2
+    }
+}

@@ -1,0 +1,265 @@
+/// The longest life on battery: a power plan of its own, 60 Hz, and no game launchers.
+namespace revenant
+
+priv const PLAN: str = "SuperSaver"
+/// DEVMODEW, and where it keeps the refresh rate.
+priv const MODE: u64 = 220
+priv const RATE: u64 = 184
+
+/// Room for the ids handed to Windows (each 16 bytes) and a DEVMODE.
+@derive(Copy)
+priv struct Bench { v: marrow.Vein, out: marrow.Vein, dry: bool, words: litany.Litany }
+
+priv const NOW: u64 = 0
+priv const OURS: u64 = 16
+priv const GROUP: u64 = 32
+priv const SETTING: u64 = 48
+priv const BASE: u64 = 64
+priv const DISPLAY: u64 = 128
+priv const TEXT: u64 = 512
+
+/// Turns the battery mode on or off and writes what happened to `out`. `dry` only says what would.
+@overflow(wrap)
+pub fn torpor(on: bool, dry: bool, words: litany.Litany, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Rite } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(4096)
+    let b = Bench { v, out, dry, words }
+    let ok = if on { b.fall() } else { b.wake() }
+    out = b.out
+    if ok { 0 } else { 1 }
+}
+
+/// Prints a line with `what` in it.
+// Tells: note 0
+@overflow(wrap)
+priv fn Bench.note(mut b: Bench, text: str, what: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    b.words.chant(mut b.out, text, what, what)
+    b.out.ink(10)
+}
+
+@overflow(wrap)
+priv fn Bench.fail(mut b: Bench, code: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let n = marrow.Vein.open(64)
+    n.write_u64(code.to_u64())
+    b.note("failed, error {0}", n)
+    n.close()
+    false
+}
+
+@overflow(wrap)
+priv fn Bench.at(b: Bench, n: u64) -> Option<marrow.Addr> { marrow.addr(b.v.base + n) }
+
+@overflow(wrap)
+priv fn Bench.id(b: Bench, at: u64, lo: u64, hi: u64) needs { std.Unsafe } {
+    b.v.put64(at, lo)
+    b.v.put64(at + 8, hi)
+}
+
+@overflow(wrap)
+priv fn Bench.fall(mut b: Bench) -> bool needs { marrow.Win, std.Unsafe, Rite } {
+    let before: u64 = 0
+    let code = Rite.plan(0, mut before)
+    if code != 0 || before == 0 { return b.fail(code) }
+    let now = marrow.Vein.over(before, 16)
+    b.id(NOW, now.get64(0), now.get64(8))
+    let rate = b.rate()
+    let here = b.look()
+    // Turning it on twice must not take the battery mode itself for what was there before.
+    let kept = own_file("torpor.state")
+    let again = here && b.v.get64(NOW) == b.v.get64(OURS) && b.v.get64(NOW + 8) == b.v.get64(OURS + 8)
+    if !b.dry && !again && !b.keep(kept, rate) {
+        b.note("Could not save the settings to go back to, so nothing was changed.", b.v)
+        return false
+    }
+    if !b.dry && !here {
+        code = b.make()
+        if code != 0 {
+            b.note("could not create power scheme", b.v)
+            return b.fail(code)
+        }
+    }
+    let plans = marrow.Vein.open(8192)
+    b.write_plan(NOW, mut plans)
+    plans.write(" -> ")
+    plans.write(PLAN)
+    b.note("Power plan: {0}", plans)
+    plans.close()
+    if !b.dry {
+        b.tune()
+        code = Rite.set_plan(0, b.at(OURS))
+        if code != 0 { return b.fail(code) }
+    }
+    if rate > 60 { b.set_rate(rate, 60) }
+    b.close_launchers()
+    true
+}
+
+@overflow(wrap)
+priv fn Bench.wake(mut b: Bench) -> bool needs { marrow.Win, std.Unsafe, Rite } {
+    let kept = own_file("torpor.state")
+    let file = marrow.Win.create_file(kept.sealed(), 0x8000_0000, 1, .None, 3, 0, 0)
+    let got: u32 = 0
+    if file != std.u64.MAX {
+        let _ = marrow.Win.read_some(marrow.addr(file), b.at(NOW), 24, mut got, .None)
+        let _ = marrow.Win.close(file)
+    }
+    let rate: u32 = if got == 24 { b.v.get32(NOW + 16) } else { 0 }
+    if got != 24 {
+        // No memory of a plan before. Another plan than ours is the user's own choice, and stays.
+        let now: u64 = 0
+        if !b.look() || Rite.plan(0, mut now) != 0 || now == 0 || marrow.Vein.over(now, 16).get64(0) != b.v.get64(OURS) {
+            b.note("The battery mode is off already.", b.v)
+            return true
+        }
+        b.id(NOW, 0x41F0_F694_381B_4222, 0x2EDF_60B2_5BFF_8596)
+    }
+    let plans = marrow.Vein.open(8192)
+    plans.write(PLAN)
+    plans.write(" -> ")
+    b.write_plan(NOW, mut plans)
+    let code: u32 = 0
+    if !b.dry {
+        code = Rite.set_plan(0, b.at(NOW))
+        if code != 0 && got == 24 {
+            // That plan is gone. Balanced always exists.
+            b.id(NOW, 0x41F0_F694_381B_4222, 0x2EDF_60B2_5BFF_8596)
+            plans.write(" -> ")
+            b.write_plan(NOW, mut plans)
+            code = Rite.set_plan(0, b.at(NOW))
+        }
+    }
+    b.note("Power plan: {0}", plans)
+    plans.close()
+    if code != 0 { return b.fail(code) }
+    let current = b.rate()
+    if rate > 60 && current != 0 && current != rate { b.set_rate(current, rate) }
+    if !b.dry { let _ = marrow.Win.remove_file(kept.sealed()) }
+    true
+}
+
+/// Saves the plan and refresh rate from before.
+@overflow(wrap)
+priv fn Bench.keep(b: Bench, path: marrow.Vein, rate: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let file = marrow.Win.create_file(path.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    if file == std.u64.MAX { return false }
+    b.v.put64(BASE, b.v.get64(NOW))
+    b.v.put64(BASE + 8, b.v.get64(NOW + 8))
+    b.v.put64(BASE + 16, rate.to_u64())
+    let got: u32 = 0
+    let ok = marrow.Win.write_file(marrow.addr(file), b.at(BASE), 24, mut got, .None) != 0 && got == 24
+    let _ = marrow.Win.close(file)
+    ok
+}
+
+/// Finds the plan by its name and leaves its id at `OURS`.
+@overflow(wrap)
+priv fn Bench.look(b: Bench) -> bool needs { std.Unsafe, Rite } {
+    for i in 0..256u32 {
+        let len: u32 = 16
+        if Rite.each_plan(0, 0, 0, 16, i, b.at(OURS), mut len) != 0 { return false }
+        if marrow.is(b.name(OURS), PLAN) { return true }
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn Bench.name(b: Bench, plan: u64) -> marrow.Vein needs { std.Unsafe, Rite } {
+    let len: u32 = 1024
+    if Rite.plan_name(0, b.at(plan), 0, 0, b.at(TEXT), mut len) != 0 || len < 2 { return b.v.window(TEXT, 0) }
+    // Without the zero at its end.
+    b.v.window(TEXT, len.to_u64() - 2)
+}
+
+@overflow(wrap)
+priv fn Bench.write_plan(b: Bench, plan: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Rite } {
+    let name = b.name(plan)
+    if name.len > 0 { out.append(name) } else { out.ink(63) }
+}
+
+/// Makes the plan out of Windows' Power saver.
+@overflow(wrap)
+priv fn Bench.make(b: Bench) -> u32 needs { marrow.Win, std.Unsafe, Rite } {
+    b.id(BASE, 0x4FAB_3541_A184_1308, 0x4A0B_F256_15F7_81BC)
+    // Windows allocates the new id unless told where one is; a zero id asks for a fresh one.
+    let at = marrow.addr(b.v.base + TEXT)
+    b.v.put64(TEXT, 0)
+    let code = Rite.double_plan(0, b.at(BASE), at)
+    if code != 0 { return code }
+    let made = marrow.Vein.over(b.v.get64(TEXT), 16)
+    b.id(OURS, made.get64(0), made.get64(8))
+    let text = marrow.Vein.open(256)
+    text.write(PLAN)
+    code = Rite.name_plan(0, b.at(OURS), 0, 0, text.sealed(), (text.len + 2).to_u32())
+    text.len = 0
+    text.write("Max battery life")
+    let _ = Rite.describe_plan(0, b.at(OURS), 0, 0, text.sealed(), (text.len + 2).to_u32())
+    code
+}
+
+/// Sets what the plan does on battery. What a PC doesn't have is skipped.
+@overflow(wrap)
+priv fn Bench.tune(b: Bench) needs { std.Unsafe, Rite } {
+    b.id(GROUP, 0x4824_82BE_5453_3251, 0x000D_740B_B647_C196)
+    // At most 40% of the processor, no boost, quiet before cool.
+    b.set(0x4960_23E0_BC50_38F7, 0xEC35_59AF_AB33_DA96, 40)
+    b.set(0x4146_0D82_BE33_7238, 0xC770_D449_374F_60A9, 0)
+    b.set(0x4AC5_A899_94D3_A615, 0x7F36_34F6_D8E4_2BAE, 0)
+    b.id(GROUP, 0x4464_F776_7516_B95F, 0x99CC_407F_1606_538C)
+    // Screen off after a minute, brightness 20%.
+    b.set(0x4E07_C8A8_3C0B_C021, 0x7E2B_CBCB_146B_73A9, 60)
+    b.set(0x4619_B909_ADED_5E82, 0xCB0B_AC1D_D7F5_4999, 20)
+    b.id(GROUP, 0x41ED_0AAD_238C_9FA8, 0x208F_2C24_BE97_F483)
+    // Asleep after ten.
+    b.set(0x48C5_86DA_29F6_C1DB, 0xDA44_1F7B_B6F2_DB9F, 600)
+}
+
+@overflow(wrap)
+priv fn Bench.set(b: Bench, lo: u64, hi: u64, value: u32) needs { std.Unsafe, Rite } {
+    b.id(SETTING, lo, hi)
+    let _ = Rite.on_battery(0, b.at(OURS), b.at(GROUP), b.at(SETTING), value)
+}
+
+/// The main screen's refresh rate, or 0.
+@overflow(wrap)
+priv fn Bench.rate(b: Bench) -> u32 needs { std.Unsafe, Rite } {
+    b.v.put32(DISPLAY + 68, MODE.to_u32())
+    if Rite.display(.None, std.u32.MAX, b.at(DISPLAY)) == 0 { return 0 }
+    b.v.get32(DISPLAY + RATE)
+}
+
+/// Changes the refresh rate and nothing else, after asking the driver whether it can. `rate` came before.
+@overflow(wrap)
+priv fn Bench.set_rate(mut b: Bench, from: u32, to: u32) needs { marrow.Win, std.Unsafe, Rite } {
+    let n = marrow.Vein.open(64)
+    b.v.put32(DISPLAY + 72, 0x40_0000)
+    b.v.put32(DISPLAY + RATE, to)
+    if Rite.set_display(b.at(DISPLAY), 2) != 0 || (!b.dry && Rite.set_display(b.at(DISPLAY), 1) != 0) {
+        n.write_u64(to.to_u64())
+        b.note("{0} Hz not supported on this display", n)
+    } else {
+        n.write_u64(from.to_u64())
+        n.write(" -> ")
+        n.write_u64(to.to_u64())
+        b.note("Screen: {0} Hz", n)
+    }
+    n.close()
+}
+
+@overflow(wrap)
+priv fn Bench.close_launchers(mut b: Bench) needs { marrow.Win, std.Unsafe, Rite } {
+    // Not under a running game: its launcher and anti-cheat belong together.
+    let playing = find(GAMES) != 0
+    let c = Crowd.gather()
+    while true {
+        let id = c.next(LAUNCHERS)
+        if id == 0 { break }
+        if playing && marrow.one_of(c.name(), RIOT) { continue }
+        b.note("Closing {0}", c.name())
+        if !b.dry {
+            let p = Rite.open_process(1, 0, id)
+            if p == 0 || Rite.end_process(p, 1) == 0 { let _ = b.fail(marrow.Win.last_error()) }
+            if p != 0 { let _ = marrow.Win.close(p) }
+        }
+    }
+    c.part()
+}

@@ -1,0 +1,246 @@
+/// Checks a signature (Ed25519) and adds up bytes (SHA-2). Windows does the adding up. The curve is ours: Windows only has
+/// it since 2025. Nothing here is secret, so it needn't hide how long it takes.
+namespace signet
+
+pub extern service Wax {
+    fn press(kind: u64, secret: u64, secret_len: u32, from: Option<marrow.Addr>, len: u32, into: Option<marrow.Addr>, room: u32) -> i32 = "BCryptHash"
+}
+
+/// Appends the sum of some bytes: 32 bytes of SHA-256, or with `long` 64 of SHA-512. `false` when Windows can't.
+@overflow(wrap)
+pub fn digest(from: marrow.Vein, long: bool, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Wax } {
+    let n: u64 = if long { 64 } else { 32 }
+    let at = out.grow(n)
+    let ok = from.len <= 0xFFFF_FFFF && Wax.press(if long { 0x61 } else { 0x41 }, 0, 0, marrow.addr(from.base), from.len.to_u32(), marrow.addr(out.base + at), n.to_u32()) == 0
+    if !ok { out.len = at }
+    ok
+}
+
+// A number of the field is 16 pieces of 16 bits each, in a place of its own: here are the places' numbers. A point has
+// four places.
+priv const SUM: u64 = 0
+priv const KEY: u64 = 4
+priv const FIRM: u64 = 8
+priv const A: u64 = 12
+priv const B: u64 = 13
+priv const C: u64 = 14
+priv const E: u64 = 15
+priv const F: u64 = 16
+priv const G: u64 = 17
+priv const H: u64 = 18
+priv const J: u64 = 19
+priv const T: u64 = 20
+priv const TOP: u64 = 21
+priv const LOW: u64 = 22
+priv const D: u64 = 23
+priv const D_TWICE: u64 = 24
+priv const ROOT: u64 = 25
+priv const ONE: u64 = 26
+priv const RAISED: u64 = 27
+priv const LEFT: u64 = 28
+priv const LESS: u64 = 29
+/// Two places wide.
+priv const WIDE: u64 = 30
+priv const PLACES: u64 = 32
+
+/// The curve's number d, and a root of -1.
+priv const CURVE: str = "a3785913ca4deb75abd841414d0a700098e879777940c78c73fe6f2bee6c0352"
+priv const MINUS: str = "b0a00e4a271beec478e42fad0618432fa7d7fb3d99004d2b0bdfc14f8024832b"
+
+@derive(Copy)
+priv struct Field { v: marrow.Vein }
+
+@inline(always)
+@overflow(wrap)
+priv fn Field.get(f: Field, n: u64, i: u64) -> i64 needs { std.Unsafe } { f.v.get64(n * 128 + i * 8).to_i64() }
+@inline(always)
+@overflow(wrap)
+priv fn Field.put(f: Field, n: u64, i: u64, x: i64) needs { std.Unsafe } { f.v.put64(n * 128 + i * 8, x.to_u64()) }
+
+@overflow(wrap)
+priv fn Field.set(f: Field, to: u64, from: u64) needs { std.Unsafe } { for i in 0..16u64 { f.put(to, i, f.get(from, i)) } }
+
+@overflow(wrap)
+priv fn Field.add(f: Field, to: u64, a: u64, b: u64) needs { std.Unsafe } { for i in 0..16u64 { f.put(to, i, f.get(a, i) + f.get(b, i)) } }
+@overflow(wrap)
+priv fn Field.sub(f: Field, to: u64, a: u64, b: u64) needs { std.Unsafe } { for i in 0..16u64 { f.put(to, i, f.get(a, i) - f.get(b, i)) } }
+
+/// Hands on what is more than 16 bits. The last piece hands it to the first, 38 times.
+@overflow(wrap)
+priv fn Field.settle(f: Field, n: u64) needs { std.Unsafe } {
+    let more: i64 = 0
+    for i in 0..16u64 {
+        let x = f.get(n, i) + more
+        more = x >> 16
+        f.put(n, i, x & 0xFFFF)
+    }
+    f.put(n, 0, f.get(n, 0) + more * 38)
+}
+
+@overflow(wrap)
+priv fn Field.times(f: Field, to: u64, a: u64, b: u64) needs { std.Unsafe } {
+    for i in 0..32u64 { f.put(WIDE, i, 0) }
+    for i in 0..16u64 {
+        let x = f.get(a, i)
+        for k in 0..16u64 { f.put(WIDE, i + k, f.get(WIDE, i + k) + x * f.get(b, k)) }
+    }
+    for i in 0..16u64 { f.put(to, i, f.get(WIDE, i) + 38 * f.get(WIDE, i + 16)) }
+    f.settle(to)
+    f.settle(to)
+}
+
+/// Raises to a power whose lowest `bits` bits are all ones, but for the two that are named.
+@overflow(wrap)
+priv fn Field.raise(f: Field, to: u64, x: u64, bits: u64, gap: u64, other: u64) needs { std.Unsafe } {
+    f.set(RAISED, x)
+    for i in 1..bits {
+        let left = bits - 1 - i
+        f.times(RAISED, RAISED, RAISED)
+        if left != gap && left != other { f.times(RAISED, RAISED, x) }
+    }
+    f.set(to, RAISED)
+}
+
+/// Brings a number to the one form it has below the field's size, in `LEFT`.
+@overflow(wrap)
+priv fn Field.reduce(f: Field, n: u64) needs { std.Unsafe } {
+    f.set(LEFT, n)
+    for _ in 0..3u32 { f.settle(LEFT) }
+    for _ in 0..2u32 {
+        let borrow: i64 = 0
+        for i in 0..16u64 {
+            let part: i64 = if i == 0 { 0xFFED } else if i == 15 { 0x7FFF } else { 0xFFFF }
+            let x = f.get(LEFT, i) - borrow - part
+            borrow = x >> 16 & 1
+            f.put(LESS, i, x & 0xFFFF)
+        }
+        if borrow == 0 { f.set(LEFT, LESS) }
+    }
+}
+
+@overflow(wrap)
+priv fn Field.alike(f: Field, a: u64, b: u64) -> bool needs { std.Unsafe } {
+    f.sub(T, a, b)
+    f.reduce(T)
+    for i in 0..16u64 { if f.get(LEFT, i) != 0 { return false } }
+    true
+}
+
+/// Adds a point to another, or to itself.
+@overflow(wrap)
+priv fn Field.join(f: Field, p: u64, q: u64) needs { std.Unsafe } {
+    f.sub(A, p + 1, p)
+    f.sub(T, q + 1, q)
+    f.times(A, A, T)
+    f.add(B, p, p + 1)
+    f.add(T, q, q + 1)
+    f.times(B, B, T)
+    f.times(C, p + 3, q + 3)
+    f.times(C, C, D_TWICE)
+    f.times(E, p + 2, q + 2)
+    f.add(E, E, E)
+    f.sub(F, B, A)
+    f.sub(G, E, C)
+    f.add(H, E, C)
+    f.add(J, B, A)
+    f.times(p, F, G)
+    f.times(p + 1, J, H)
+    f.times(p + 2, H, G)
+    f.times(p + 3, F, J)
+}
+
+@overflow(wrap)
+priv fn Field.load(f: Field, n: u64, from: marrow.Vein) needs { std.Unsafe } {
+    for i in 0..16u64 { f.put(n, i, from.get16(i * 2).to_i64()) }
+    f.put(n, 15, f.get(n, 15) & 0x7FFF)
+}
+
+/// Unfolds a point, on the other side of the axis. `false` when the curve doesn't pass there.
+@overflow(wrap)
+priv fn Field.unfold(f: Field, p: u64, from: marrow.Vein) -> bool needs { std.Unsafe } {
+    f.set(p + 2, ONE)
+    f.load(p + 1, from)
+    f.times(TOP, p + 1, p + 1)
+    f.times(LOW, TOP, D)
+    f.sub(TOP, TOP, ONE)
+    f.add(LOW, LOW, ONE)
+    // The root of TOP / LOW, with a single power for the division and the root.
+    f.times(A, LOW, LOW)
+    f.times(B, A, A)
+    f.times(B, B, A)
+    f.times(B, B, TOP)
+    f.times(B, B, LOW)
+    f.raise(B, B, 252, 1, 1)
+    f.times(B, B, TOP)
+    f.times(B, B, LOW)
+    f.times(B, B, LOW)
+    f.times(p, B, LOW)
+    for again in 0..2u32 {
+        f.times(A, p, p)
+        f.times(A, A, LOW)
+        if f.alike(A, TOP) { break }
+        if again == 1 { return false }
+        f.times(p, p, ROOT)
+    }
+    f.reduce(p)
+    if (f.get(LEFT, 0) & 1) == (from.get8(31) >> 7).to_i64() {
+        f.sub(T, ONE, ONE)
+        f.sub(p, T, p)
+    }
+    f.times(p + 3, p, p + 1)
+    true
+}
+
+/// Whether the owner of `key` (32 bytes) signed the text's bytes with `sig` (64 bytes).
+@overflow(wrap)
+pub fn genuine(text: marrow.Vein, sig: marrow.Vein, key: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Wax } {
+    if sig.len != 64 || key.len != 32 { return false }
+    let room = marrow.Vein.open(PLACES * 128 + 256)
+    let _ = room.grow(PLACES * 128 + 128)
+    let all = marrow.Vein.open(text.len + 256)
+    litany.engrave(mut all, sig.window(0, 32))
+    litany.engrave(mut all, key)
+    litany.engrave(mut all, text)
+    let sum = marrow.Vein.open(256)
+    let ok = digest(all, true, mut sum) && check(Field { v: room }, sig, key, sum, room.window(PLACES * 128, 32))
+    for v in [room, all, sum] { v.close() }
+    ok
+}
+
+@overflow(wrap)
+priv fn check(f: Field, sig: marrow.Vein, key: marrow.Vein, sum: marrow.Vein, some: marrow.Vein) -> bool needs { std.Unsafe } {
+    for i in 0..32u64 { some.put8(i, byte_in(CURVE, i)) }
+    f.load(D, some)
+    f.add(D_TWICE, D, D)
+    for i in 0..32u64 { some.put8(i, byte_in(MINUS, i)) }
+    f.load(ROOT, some)
+    f.put(ONE, 0, 1)
+    if !f.unfold(KEY, key) { return false }
+    // The point that everybody starts from, turned over because it comes out turned over.
+    for i in 0..32u64 { some.put8(i, if i == 0 { 0x58 } else if i == 31 { 0xE6 } else { 0x66 }) }
+    let _ = f.unfold(FIRM, some)
+    // Nothing: 0, 1.
+    f.set(SUM + 1, ONE)
+    f.set(SUM + 2, ONE)
+    // From the highest bit down, both products at once.
+    for i in 0..512u64 {
+        let bit = 511 - i
+        f.join(SUM, SUM)
+        if (sum.get8(bit / 8) >> (bit % 8).to_u8() & 1) != 0 { f.join(SUM, KEY) }
+        if bit < 256 && (sig.get8(32 + bit / 8) >> (bit % 8).to_u8() & 1) != 0 { f.join(SUM, FIRM) }
+    }
+    f.raise(T, SUM + 2, 255, 2, 4)
+    f.times(A, SUM, T)
+    f.times(B, SUM + 1, T)
+    f.reduce(A)
+    let odd = f.get(LEFT, 0) & 1
+    f.reduce(B)
+    f.put(LEFT, 15, f.get(LEFT, 15) | odd << 15)
+    for i in 0..16u64 { if f.get(LEFT, i) != sig.get16(i * 2).to_i64() { return false } }
+    true
+}
+
+@overflow(wrap)
+priv fn nibble(c: u8) -> u8 { if c >= 97 { c - 87 } else { c - 48 } }
+@overflow(wrap)
+priv fn byte_in(s: str, i: u64) -> u8 { nibble(s.byte(i * 2)) << 4 | nibble(s.byte(i * 2 + 1)) }

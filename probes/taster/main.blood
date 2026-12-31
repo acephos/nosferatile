@@ -1,0 +1,109 @@
+/// `taster <file>` prints its text; `taster <file> <rounds> <seed>` spoils it in as many ways and reads each. One line
+/// before every round of a hundred says where it is, for when it doesn't come back.
+namespace taster
+
+@overflow(wrap)
+priv fn sip(raw: marrow.Vein, low: marrow.Vein, room: marrow.Vein, mut wide: marrow.Vein, mut part: marrow.Vein, mut whole: marrow.Vein, mut text: marrow.Vein) needs { marrow.Win, std.Unsafe, ichor.Depths } {
+    text.len = 0
+    wide.len = 0
+    whole.len = 0
+    let first = raw.get32(0)
+    if first == 0x4650_4446 || first == 0x4644_5025 {
+        ichor.unroll(raw, room, mut wide)
+        ichor.fold_wide(wide, false, low, mut text)
+    } else if first == 0x7472_5C7B {
+        ichor.unfold(raw, mut wide)
+        ichor.fold_wide(wide, false, low, mut text)
+    } else if (first & 0xFFFF) == 0x4B50 {
+        if ichor.unwrap(raw, room, mut part, mut whole) {
+            let _ = whole.grow(64)
+            whole.len -= 64
+            if !ichor.fold(whole, low, mut text) { ichor.plain(whole, low, 1252, mut wide, mut text) }
+        }
+    } else if ichor.old_office(raw) { ichor.dig(raw, low, mut wide, 1252, mut text) } else { ichor.plain(raw, low, 1252, mut wide, mut text) }
+}
+
+@overflow(wrap)
+priv fn number(w: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    for i in 0..w.len / 2 { n = n * 10 + w.get16(i * 2).to_u64() - 48 }
+    n
+}
+
+@overflow(wrap)
+priv fn roll(mut seed: u64) -> u64 {
+    seed = seed ^ seed << 13
+    seed = seed ^ seed >> 7
+    seed = seed ^ seed << 17
+    seed
+}
+
+@overflow(wrap)
+fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, ichor.Depths } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let path = marrow.next_word(line, mut at)
+        let name = marrow.Vein.open(path.len + 64)
+        name.append(path)
+        let rounds = number(marrow.next_word(line, mut at))
+        let seed = number(marrow.next_word(line, mut at)) * 0x9E37_79B9_7F4A_7C15 + 1
+        // From this round on, for one that went wrong before.
+        let first = number(marrow.next_word(line, mut at))
+        let file = marrow.Win.create_file(name.sealed(), 0x8000_0000, 7, .None, 3, 0, 0)
+        if file == std.u64.MAX { return 2 }
+        let raw = marrow.Vein.open(80_000_000)
+        while raw.len < 67_108_864 {
+            let was = raw.len
+            let _ = raw.grow(1_048_576)
+            let got: u32 = 0
+            let _ = marrow.Win.read_some(marrow.addr(file), marrow.addr(raw.base + was), 1_048_576, mut got, .None)
+            raw.len = was + got.to_u64()
+            if got == 0 { break }
+        }
+        let low = ichor.mirror()
+        let room = marrow.Vein.open(65_536)
+        let _ = room.grow(65_536)
+        let wide = marrow.Vein.open(100_663_296)
+        let part = marrow.Vein.open(34_603_008)
+        let whole = marrow.Vein.open(34_603_008)
+        let text = marrow.Vein.open(117_440_512)
+        if rounds == 0 {
+            sip(raw, low, room, mut wide, mut part, mut whole, mut text)
+            let got: u32 = 0
+            let _ = marrow.Win.write_file(marrow.Win.std_handle(-11), marrow.addr(text.base), text.len.to_u32(), mut got, .None)
+            return 0
+        }
+        let out = marrow.Vein.open(1024)
+        let bad = marrow.Vein.open(raw.len + 131_072)
+        for r in 0..rounds {
+            if r % 100 == 0 {
+                out.write_u64(r)
+                out.ink(10)
+                out.spill(-11)
+            }
+            bad.len = 0
+            let _ = bad.grow(raw.len + 64)
+            bad.len = raw.len
+            for i in 0..raw.len / 8 + 1 { bad.put64(i * 8, raw.get64(i * 8)) }
+            // Cut short, now and then.
+            if roll(mut seed) % 8 == 0 { bad.len = roll(mut seed) % (raw.len + 1) }
+            if bad.len < 8 { continue }
+            for _ in 0..1 + roll(mut seed) % 12 {
+                let a = 4 + roll(mut seed) % (bad.len - 4)
+                let how = roll(mut seed) % 5
+                if how == 0 { bad.put8(a, (roll(mut seed) & 255).to_u8()) } else if how == 1 { bad.put8(a, "0<>[]()/%{}\\ 9R".byte(roll(mut seed) % 15)) } else if how == 2 { bad.put8(a, 255) } else {
+                    // A piece of it somewhere else.
+                    let b = roll(mut seed) % bad.len
+                    let n = std.num.min(1 + roll(mut seed) % 64, bad.len - std.num.max(a, b))
+                    for i in 0..n { bad.put8(a + i, bad.get8(b + i)) }
+                }
+            }
+            if r >= first { sip(bad, low, room, mut wide, mut part, mut whole, mut text) }
+        }
+        out.write("done\n")
+        out.spill(-11)
+        0
+    }
+}

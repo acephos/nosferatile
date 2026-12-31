@@ -1,0 +1,754 @@
+namespace familiar
+
+/// Whether a sum comes to what it should, as it would be shown. An empty `want` is for what is no sum.
+priv fn comes_to(sum: str, want: str, comma: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    let q = marrow.Vein.open(8192)
+    q.write(sum)
+    let x = reckon(q, comma)
+    q.len = 0
+    if !std.f64.is_nan(x) { write_number(mut q, x, comma) }
+    let ok = marrow.is(q, want)
+    if !ok { q.spill(-12) }
+    q.close()
+    ok
+}
+
+test "sums" {
+    provide { std.Unsafe, marrow.Win } {
+        assert comes_to("2+2", "4", false)
+        assert comes_to("0.1+0.2", "0.3", false)
+        assert comes_to("2+2*2", "6", false)
+        assert comes_to("(2+2)*2", "8", false)
+        assert comes_to("(2+2", "4", false)
+        assert comes_to("-2^2", "-4", false)
+        assert comes_to("2^3^2", "512", false)
+        assert comes_to("2^-1", "0.5", false)
+        assert comes_to("7%3", "1", false)
+        assert comes_to("-7%3", "-1", false)
+        assert comes_to("5.5%2", "1.5", false)
+        assert comes_to("200+10%", "220", false)
+        assert comes_to("200-10%", "180", false)
+        assert comes_to("(200+10%)*2", "440", false)
+        assert comes_to("200*10%", "20", false)
+        assert comes_to("10/50%", "20", false)
+        assert comes_to("50%*10", "5", false)
+        assert comes_to("10 x 3", "30", false)
+        assert comes_to("1/3", "0.3333333333", false)
+        assert comes_to("2/3", "0.6666666667", false)
+        assert comes_to("1/0", "", false)
+        assert comes_to("5%0", "", false)
+        assert comes_to("0/5-0", "0", false)
+        assert comes_to("0-0", "0", false)
+        assert comes_to("0-5/1000000000000", "-5*10^-12", false)
+    }
+}
+
+test "numbers as people write them" {
+    provide { std.Unsafe, marrow.Win } {
+        assert comes_to("1,000+1", "1001", false)
+        assert comes_to("1,000+1", "2,0", true) == false
+        assert comes_to("1,000+1", "2", true)
+        assert comes_to("1,5+1", "2,5", true)
+        assert comes_to("1.234,56+1", "1235,56", true)
+        assert comes_to("1,234,567.5+1", "1234568.5", false)
+        assert comes_to("0,125*2", "0.25", false)
+        assert comes_to("1.2.3+1", "", false)
+        assert comes_to("5.+1", "6", false)
+        assert comes_to(".5+1", "1.5", false)
+        assert comes_to(".+1", "", false)
+    }
+}
+
+test "what is no sum" {
+    provide { std.Unsafe, marrow.Win } {
+        for s in ["42", "100%", "-5", "readme.txt", "2+", "2+)", "()", "a+b", "", "*2", "2**3", "report 2024"] { assert comes_to(s, "", false) }
+    }
+}
+
+test "very large and very small" {
+    provide { std.Unsafe, marrow.Win } {
+        assert comes_to("10^20*1", "1*10^20", false)
+        assert comes_to("15*10^19", "1.5*10^20", false)
+        assert comes_to("2^100", "1.26765060022823*10^30", false)
+        assert comes_to("2^1000", "1.07150860718627*10^301", false)
+        assert comes_to("1/3000000", "3.33333333333333*10^-7", false)
+        assert comes_to("10^-300*1", "1*10^-300", false)
+        assert comes_to("2^53-1", "9007199254740991", false)
+        assert comes_to("99999*99999", "9999800001", false)
+    }
+}
+
+priv fn holds_text(q: Quill, want: str, at: u64) -> bool needs { std.Unsafe } { marrow.is(q.text, want) && q.at == at }
+
+test "typing, selecting and erasing" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let v = marrow.Vein.open(8192)
+        let q = Quill.new(20)
+        v.write("hello big world")
+        assert q.pour(v)
+        assert holds_text(q, "hello big world", 15)
+        q.erase(false, true)
+        assert holds_text(q, "hello big ", 10)
+        q.go(0x25, false, true)
+        assert holds_text(q, "hello big ", 6)
+        q.go(0x27, true, false)
+        q.go(0x27, true, false)
+        v.len = 0
+        v.write("BI")
+        assert q.swap(v)
+        assert holds_text(q, "hello BIg ", 8)
+        q.rest(true)
+        assert q.chosen().len == 20
+        q.go(0x25, false, false)
+        assert q.at == 0 && q.chosen().len == 0
+        q.erase(true, true)
+        assert holds_text(q, " BIg ", 0)
+        // Only so much fits.
+        v.len = 0
+        v.write("0123456789ABCDEFGHIJ")
+        assert !q.swap(v)
+        assert q.pour(v)
+        assert holds_text(q, "0123456789ABCDE BIg ", 15)
+        // Tabs become blanks, and only the first line that says something counts.
+        q.rest(true)
+        v.len = 0
+        v.write("  \r\n a\tb\r\nc")
+        assert q.paste(v)
+        assert holds_text(q, " a b", 4)
+        // Never half a letter.
+        q.rest(true)
+        v.len = 0
+        v.write("0123456789012345678")
+        v.ink(0xD83D)
+        v.ink(0xDE00)
+        assert q.pour(v)
+        assert q.units() == 19
+    }
+}
+
+test "a double click takes the word" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let v = marrow.Vein.open(8192)
+        let q = Quill.new(200)
+        v.write("ab_1  cd.exe")
+        let _ = q.pour(v)
+        q.place(1, false)
+        q.word()
+        assert marrow.is(q.chosen(), "ab_1")
+        q.place(4, false)
+        q.word()
+        assert marrow.is(q.chosen(), "ab_1")
+        q.place(5, false)
+        q.word()
+        assert marrow.is(q.chosen(), "  ")
+        q.place(12, false)
+        q.word()
+        assert marrow.is(q.chosen(), "exe")
+    }
+}
+
+test "the input method's unfinished text" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let v = marrow.Vein.open(8192)
+        let none = marrow.Vein.over(v.base, 0)
+        let q = Quill.new(200)
+        v.write("ab")
+        let _ = q.pour(v)
+        v.len = 0
+        v.write("ni")
+        assert q.murmur(none, v, 1)
+        assert holds_text(q, "abni", 3)
+        assert q.raw && q.raw_from == 2 && q.raw_to == 4
+        v.len = 0
+        v.write("nihao")
+        assert q.murmur(none, v, 5)
+        assert holds_text(q, "abnihao", 7)
+        v.len = 0
+        v.write("XY")
+        assert q.murmur(v, none, 0)
+        assert holds_text(q, "abXY", 4)
+        assert !q.raw
+        // Given up: the text is as it was.
+        v.len = 0
+        v.write("zz")
+        assert q.murmur(none, v, 2)
+        assert q.murmur(none, none, 0)
+        assert holds_text(q, "abXY", 4)
+    }
+}
+
+test "Tab closes the brackets of a sum" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(8192)
+        let q = Quill.new(200)
+        v.write("2*(3+(4")
+        let _ = q.pour(v)
+        assert q.close_sum(false)
+        assert holds_text(q, "2*(3+(4))", 9)
+        assert !q.close_sum(false)
+    }
+}
+
+/// A text of its own.
+priv fn wide(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    v.write(s)
+    v
+}
+
+priv fn bytes(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    litany.scrawl(mut v, s)
+    v
+}
+
+/// Whether bytes are this text to the letter, and shows them when not.
+priv fn exactly(v: marrow.Vein, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let ok = v.len == want.len()
+    for i in 0..std.num.min(v.len, want.len()) { if v.get8(i) != want.byte(i) { ok = false } }
+    if !ok {
+        let w = marrow.Vein.open(262_144)
+        litany.widen(v, mut w)
+        w.write("|\n")
+        w.spill(-12)
+        w.close()
+    }
+    ok
+}
+
+priv fn changed(which: u32, how: u32, old: str, what: str, other: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(65_536)
+    let _ = rewrite(which, how, bytes(old), bytes(what), bytes(other), mut out)
+    exactly(out, want)
+}
+
+test "histories, pins and counts" {
+    provide { std.Unsafe, marrow.Win } {
+        assert changed(RAN, FIRST, "cmd\r\ncalc\nwinver", "CALC", "", "CALC\ncmd\nwinver")
+        assert changed(RAN, FIRST, "", "cmd", "", "cmd")
+        assert changed(PINNED, FLIP, "C:\\a\nC:\\b", "c:\\A", "", "C:\\b")
+        assert changed(PINNED, FLIP, "C:\\a\nC:\\b", "C:\\c", "", "C:\\a\nC:\\b\nC:\\c")
+        assert changed(PINNED, FLIP, "", "C:\\c", "", "C:\\c")
+        assert changed(PINNED, RENAME, "C:\\a\nC:\\b", "C:\\a", "C:\\z", "C:\\z\nC:\\b")
+        assert changed(OPENED, FORGET, "5\tC:\\a\n4\tC:\\b\n", "C:\\A", "", "4\tC:\\b\n")
+        assert changed(OPENED, RENAME, "5\tC:\\a\n4\tC:\\b\n", "C:\\b", "C:\\c", "5\tC:\\a\n4\tC:\\c\n")
+        // The new name was known already: one line is enough.
+        assert changed(OPENED, RENAME, "5\tC:\\a\n4\tC:\\b\n", "C:\\b", "C:\\a", "5\tC:\\a\n")
+        assert changed(USED, COUNT_ON, "calc\t3\nword\t1\n", "calc", "", "calc\t4\nword\t1\n")
+        assert changed(USED, COUNT_ON, "calc\t3\nword\t1\n", "paint", "", "calc\t3\npaint\t1\nword\t1\n")
+        assert changed(USED, COUNT_ON, "calc\t3\n", "zed", "", "calc\t3\nzed\t1\n")
+        assert changed(USED, COUNT_ON, "", "zed", "", "zed\t1\n")
+        // A file that isn't sorted loses nothing.
+        assert changed(USED, COUNT_ON, "word\t1\ncalc\t3\n", "calc", "", "calc\t4\nword\t1\n")
+    }
+}
+
+test "only so much is remembered" {
+    provide { std.Unsafe, marrow.Win } {
+        let old = marrow.Vein.open(65_536)
+        for i in 0..60u32 {
+            litany.scrawl(mut old, "run")
+            let d = old.grow(3)
+            old.put8(d, (48 + i / 10).to_u8())
+            old.put8(d + 1, (48 + i % 10).to_u8())
+            old.put8(d + 2, 10)
+        }
+        let out = marrow.Vein.open(65_536)
+        assert rewrite(RAN, FIRST, old, bytes("new"), bytes(""), mut out)
+        let lines: u32 = 1
+        for i in 0..out.len { if out.get8(i) == 10 { lines += 1 } }
+        assert lines == 50
+    }
+}
+
+test "names in order" {
+    provide { std.Unsafe, marrow.Win } {
+        let f = Flock.new()
+        for s in ["pear", "Apple", "fig", "apple", "Zoo", "banana", "FIG", "a"] { f.join(wide(s), 0) }
+        f.sort(0, f.count())
+        f.thin()
+        assert f.count() == 6
+        for i in 0..5u64 { assert order(f.name(i), f.name(i + 1)) < 0 }
+        assert marrow.is(f.name(0), "a")
+        assert f.seek(wide("b")) == 2
+        assert f.seek(wide("zz")) == 6
+        f.close()
+    }
+}
+
+priv fn cut_so(line: str, file: str, args: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let a = marrow.Vein.over(0, 0)
+    let f = split(wide(line), true, mut a)
+    marrow.is(f, file) && marrow.is(a, args)
+}
+
+test "what a typed line starts" {
+    provide { std.Unsafe, marrow.Win } {
+        assert cut_so("  cmd  /k dir ", "cmd", "/k dir")
+        assert cut_so("notepad", "notepad", "")
+        assert cut_so("\"C:\\a b\\c.exe\"  -x \"y z\"", "C:\\a b\\c.exe", "-x \"y z\"")
+        assert cut_so("https://example.com/a b", "https://example.com/a b", "")
+        assert cut_so("ms-settings:display", "ms-settings:display", "")
+        assert cut_so("C:\\Windows\\System32", "C:\\Windows\\System32", "")
+        assert cut_so("C:\\Program Files", "C:\\Program Files", "")
+        assert cut_so("C:\\Windows\\System32\\cmd /k echo hi", "C:\\Windows\\System32\\cmd", "/k echo hi")
+        assert cut_so("C:\\Windows\\System32\\cmd.exe /k echo hi", "C:\\Windows\\System32\\cmd.exe", "/k echo hi")
+        assert cut_so("", "", "")
+        for s in ["cmd", "C:\\a\\b.exe", "x.lnk", "services.msc"] { assert exalted(wide(s)) }
+        for s in ["https://a.b", "C:\\a", "readme.txt", "", "shell:startup"] { assert !exalted(wide(s)) }
+    }
+}
+
+test "names of folders in a line" {
+    provide { std.Unsafe, marrow.Win, litany.Choir } {
+        let out = marrow.Vein.open(1_048_576)
+        expand(wide("%SystemDrive%\\x %nosuchthing% 5% %%"), mut out)
+        assert marrow.is(out, "C:\\x %nosuchthing% 5% %%")
+        assert may_exalt(wide("%SystemRoot%\\regedit.exe"))
+        assert !may_exalt(wide("%SystemRoot%"))
+        let start = marrow.Vein.over(0, 0)
+        assert marrow.is(typed_folder(wide(" \"C:\\Win"), mut start), "C:")
+        assert marrow.is(start, "Win")
+        assert typed_folder(wide("cmd"), mut start).len == 0
+    }
+}
+
+/// The rows' first texts, with a bar after each.
+priv fn proposed(l: Lore, typed: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Glyphs } {
+    let out = Litter.new()
+    l.suggest(wide(typed), mut out)
+    let v = marrow.Vein.open(65_536)
+    for i in 0..out.count() {
+        v.append(out.text(i, ACT))
+        v.ink(124)
+    }
+    out.close()
+    v
+}
+
+test "what Run proposes" {
+    provide { std.Unsafe, marrow.Win, Glyphs, litany.Choir } {
+        let words = litany.mute()
+        let programs = Flock.new()
+        for s in ["regsvr32", "calcium", "CALC", "Registry Cleaner"] { programs.join(wide(s), 0) }
+        programs.sort(0, 4)
+        let entries = Flock.new()
+        entries.join(wide("Users"), 92)
+        entries.join(wide("a.txt"), 0)
+        let l = Lore { words, history: bytes("ping 1.1.1.1\nregedit /s x\n"), programs, known: read_lore(words), folder: wide("C:"), entries }
+        assert marrow.is(proposed(l, ""), "ping 1.1.1.1|regedit /s x|cmd|powershell|regedit|taskmgr|control|")
+        assert marrow.is(proposed(l, "calc"), "calc|calcium|")
+        assert marrow.is(proposed(l, "reg"), "reg|regedit /s x|regedit|Registry Cleaner|regsvr32|")
+        assert marrow.is(proposed(l, "registry"), "registry|Registry Cleaner|regedit|")
+        assert marrow.is(proposed(l, "1.1"), "1.1|ping 1.1.1.1|")
+        assert marrow.is(proposed(l, "C:\\"), "C:\\|C:\\Users\\|C:\\a.txt|")
+        assert marrow.is(proposed(l, "c:\\u"), "c:\\u|") 
+        assert marrow.is(proposed(l, "C:\\u"), "C:\\u|C:\\Users\\|")
+        let out = Litter.new()
+        l.suggest(wide("C:\\u"), mut out)
+        assert marrow.is(out.text(1, TITLE), "Users\\")
+        assert marrow.is(out.text(1, SUBTITLE), "C:")
+        assert marrow.is(out.text(0, SUBTITLE), "Run")
+    }
+}
+
+test "folders and programs of this PC" {
+    provide { std.Unsafe, marrow.Win, Glyphs, litany.Choir, Rites } {
+        let f = Flock.new()
+        read_folder(wide("C:\\Windows"), mut f, false)
+        let i: u64 = 0
+        while i < f.count() && !marrow.is(f.name(i), "System32\\") { i += 1 }
+        assert i < f.count()
+        let p = Flock.new()
+        read_programs(mut p)
+        p.sort(0, p.count())
+        p.thin()
+        assert p.count() > 100
+        assert marrow.same(p.name(p.seek(wide("cmd"))), wide("CMD"))
+    }
+}
+/// The names of the apps found, best first, with a bar after each.
+priv fn found_apps(c: Coven, typed: marrow.Vein, found: Flock, used: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Glyphs, litany.Choir } {
+    let taken = marrow.Vein.open(65_536)
+    let out = marrow.Vein.open(65_536)
+    c.rank(typed, found, bytes(used), mut taken, mut out)
+    let v = marrow.Vein.open(65_536)
+    for i in 0..out.len / 8 {
+        let x = out.get64(i * 8)
+        if (x & FROM_DRIVE) != 0 {
+            v.ink(42)
+            v.append(stem(found.name(x ^ FROM_DRIVE)))
+        } else { v.append(c.name(x)) }
+        v.ink(124)
+    }
+    v
+}
+
+test "apps by name" {
+    provide { std.Unsafe, marrow.Win, Glyphs, litany.Choir } {
+        let c = Coven.new()
+        for s in ["Google Chrome", "Character Map", "Visual Studio Code", "Notepad", "Uninstall Foo", "Foo - Uninstall", "Revo Uninstaller", "Calculator", "Telegram"] { c.join(wide(s), wide("shell:AppsFolder\\x!y")) }
+        assert c.count() == 7
+        let none = Flock.new()
+        assert marrow.is(found_apps(c, wide("ch"), none, ""), "Character Map|Google Chrome|")
+        // What is used every day comes first.
+        assert marrow.is(found_apps(c, wide("ch"), none, "google chrome\t9\n"), "Google Chrome|Character Map|")
+        assert marrow.is(found_apps(c, wide("vsc"), none, ""), "Visual Studio Code|")
+        assert marrow.is(found_apps(c, wide("code visual"), none, ""), "Visual Studio Code|")
+        assert marrow.is(found_apps(c, wide("Visual   Stu"), none, ""), "Visual Studio Code|")
+        assert marrow.is(found_apps(c, wide("lat"), none, ""), "Calculator|")
+        assert marrow.is(found_apps(c, wide("xyz"), none, ""), "")
+        assert marrow.is(found_apps(c, wide("  "), none, ""), "")
+        // "chrome", typed with the Russian keyboard on.
+        let ru = marrow.Vein.open(256)
+        for x in [0x441u16, 0x440, 0x43A, 0x449, 0x44C, 0x443] { ru.ink(x) }
+        assert marrow.is(found_apps(c, ru, none, ""), "Google Chrome|")
+        // A shortcut that the drives' service found takes the place of the app with its name.
+        let menu = start_menu(true)
+        let some = Flock.new()
+        let path = marrow.Vein.open(4096)
+        path.append(menu)
+        path.write("Notepad.lnk")
+        some.join(path, 0)
+        some.join(wide("D:\\Start Menu\\Notepad.lnk"), 0)
+        some.join(wide("C:\\notes.txt"), 0)
+        assert marrow.is(found_apps(c, wide("note"), some, ""), "*Notepad|")
+        let id = c.called(wide("notepad"))
+        assert id != NOWHERE && marrow.is(c.name(id), "Notepad")
+        assert c.called(wide("note")) == NOWHERE
+    }
+}
+
+test "the other keyboard" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(256)
+        v.write("Firefox 123 `~{}")
+        let there = turned(v)
+        assert there.get16(0) == 0x410 && there.get16(2) == 0x448
+        assert equal(turned(there), v)
+    }
+}
+
+test "the apps of this PC" {
+    provide { std.Unsafe, marrow.Win, Glyphs, litany.Choir, Sigils, visage.Gui } {
+        let _ = visage.Gui.com(0, 2)
+        let c = Coven.new()
+        let rate: i64 = 1
+        let t0: i64 = 0
+        let t1: i64 = 0
+        let _ = marrow.Win.tick_rate(mut rate)
+        let _ = marrow.Win.ticks(mut t0)
+        c.gather()
+        let _ = marrow.Win.ticks(mut t1)
+        let v = marrow.Vein.open(262_144)
+        v.write_u64(c.count())
+        v.write(" apps, ")
+        v.write_u64(c.gone.count())
+        v.write(" gone, ms: ")
+        v.write_u64(((t1 - t0) * 1000 / rate).to_u64())
+        v.ink(10)
+        let stores: u64 = 0
+        for i in 0..c.count() { if app_id(c.row(i)).len > 0 { stores += 1 } }
+        v.write_u64(stores)
+        v.write(" without a shortcut\n")
+        v.spill(-12)
+        assert c.count() > 20 && stores > 5
+        let p = program_path(wide("{6D809377-6AF0-444B-8957-A3773F02200E}\\a\\b.exe"))
+        assert marrow.is(p, "C:\\Program Files\\a\\b.exe")
+        assert program_path(wide("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")).len == 0
+        assert gone(wide("C:\\Program Files\\no such thing\\x.exe"))
+        assert !gone(wide("C:\\Windows\\explorer.exe"))
+        assert !gone(wide("Q:\\no such drive\\x.exe"))
+    }
+}
+/// What the quick answers do, with a bar after each.
+priv fn answered(lore: Flock, typed: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Glyphs, litany.Choir, Census } {
+    let out = Litter.new()
+    foretell(litany.mute(), lore, marrow.Vein.over(0, 0), typed, false, mut out)
+    let v = marrow.Vein.open(65_536)
+    for i in 0..out.count() {
+        v.append(out.text(i, ACT))
+        v.ink(124)
+    }
+    out.close()
+    v
+}
+
+test "quick answers" {
+    provide { std.Unsafe, marrow.Win, Glyphs, litany.Choir, Census } {
+        let lore = read_lore(litany.mute())
+        assert marrow.is(answered(lore, wide("2+2")), "copy:4|")
+        let said = marrow.Vein.open(256)
+        litany.mute().tell(mut said, "a · ↵")
+        assert said.len == 10 && said.get16(4) == 0xB7 && said.get16(8) == 0x21B5
+        assert marrow.is(answered(lore, wide("mods")), "store|mods|run:https://github.com/HuhDept/WinRust/blob/main/mods/README.md|")
+        assert marrow.is(answered(lore, wide("computer man")), "run:compmgmt.msc|")
+        // Typed itself it is always offered, whoever has a better one.
+        assert marrow.is(answered(lore, wide("diskmgmt")), "run:diskmgmt.msc|")
+        assert marrow.is(answered(lore, wide("time zone")), "run:ms-settings:dateandtime|")
+        assert marrow.is(answered(lore, wide("re")), "")
+        assert marrow.is(answered(lore, wide("settings:")), "run:ms-settings:display|run:ms-settings:bluetooth|run:ms-settings:network|")
+        assert marrow.is(answered(lore, wide("kill no such program")), "")
+        assert marrow.starts(answered(lore, wide("kill svchost")), "kill:")
+        // The mods' Russian name, as bytes.
+        let ru = marrow.Vein.open(64)
+        for x in [0x41Cu16, 0x43E, 0x434] { ru.ink(x) }
+        assert marrow.starts(answered(lore, ru), "store|mods|")
+        assert marrow.is(answered(lore, wide("issue")), "issue|") && marrow.is(answered(lore, wide("apps")), "apps|")
+        // "winver" with the Russian keyboard on.
+        ru.len = 0
+        for x in [0x446u16, 0x448, 0x442, 0x43C, 0x443, 0x43A] { ru.ink(x) }
+        assert marrow.is(answered(lore, ru), "run:winver|")
+    }
+}
+priv fn settled_so(list: str, path: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(65_536)
+    rearrange(bytes(list), wide(path), mut out)
+    exactly(out, want)
+}
+
+test "the Start list" {
+    provide { std.Unsafe, marrow.Win } {
+        assert settled_so("", "C:\\a", "C:\\a")
+        assert settled_so("C:\\a\r\nC:\\b\r\n", "C:\\c", "C:\\a\nC:\\b\nC:\\c")
+        assert settled_so("C:\\a\nC:\\b", "c:\\A", "C:\\b")
+        assert settled_so("[G]\n  C:\\a\n  C:\\b\n  C:\\c\nC:\\d", "C:\\b", "[G]\n  C:\\a\n  C:\\c\nC:\\d")
+        // The last one of a group stands for itself.
+        assert settled_so("[G]\n  C:\\a\n  C:\\b\nC:\\d", "C:\\b", "C:\\a\nC:\\d")
+        assert settled_so("C:\\x\n[G]\n  C:\\b", "C:\\b", "C:\\x")
+        // Adding changes no group.
+        assert settled_so("[G]\n  C:\\a", "C:\\b", "[G]\n  C:\\a\nC:\\b")
+    }
+}
+
+test "places to leave alone" {
+    provide { std.Unsafe, marrow.Win, litany.Choir } {
+        let user = litany.whereabouts("USERPROFILE")
+        let docs = marrow.Vein.open(4096)
+        docs.append(user)
+        docs.write("\\Documents\\")
+        assert warded(user) && warded(docs)
+        docs.write("letter.txt")
+        assert !warded(docs)
+        for s in ["C:", "C:\\", "C:\\Windows", "C:\\windows\\System32\\cmd.exe", "C:\\Users", "C:\\Users\\Somebody", "C:\\Program Files", "C:\\Program Files (x86)\\", "C:\\ProgramData", "C:\\Program Files\\WindowsApps", "C:\\Users\\Public\\Music"] { assert warded(wide(s)) }
+        for s in ["C:\\WindowsOld", "C:\\Program Files\\x", "D:\\a", "C:\\Users\\Public\\Music\\a.mp3"] { assert !warded(wide(s)) }
+    }
+}
+
+test "names with stars" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        assert suits(wide("Report 2024.pdf"), wide("report pdf"))
+        assert suits(wide("Report 2024.pdf"), wide("*.pdf"))
+        assert suits(wide("Report 2024.pdf"), wide("rep*20?4*"))
+        assert !suits(wide("Report 2024.pdf"), wide("*.doc"))
+        assert !suits(wide("Report 2024.pdf"), wide("report letter"))
+        assert suits(wide("aab"), wide("*ab"))
+        assert !suits(wide("aab"), wide("?ab?"))
+    }
+}
+
+/// What `refers`, `only_refers` or `lies_in` say about a text.
+priv fn points(how: u32, text: str, needle: str) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    let v = marrow.Vein.open(4096)
+    let n = marrow.Vein.open(4096)
+    v.write(text)
+    n.write(needle)
+    let ok = if how == 0 { refers(v, n) } else if how == 1 { only_refers(v, n) } else { lies_in(v, n) }
+    v.close()
+    n.close()
+    ok
+}
+
+test "a trace is a whole path" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let n = "c:\\tools\\foo"
+        assert points(0, "C:\\Tools\\Foo", n)
+        assert points(0, "\"C:\\Tools\\Foo\\bar.exe\" /x", n)
+        assert points(0, "C:\\Tools\\Foo,0", n)
+        assert !points(0, "C:\\Tools\\Foobar\\x.exe", n)
+        assert !points(0, "xc:\\tools\\foo", n)
+        // A wrong place first, the right one later.
+        assert points(0, "C:\\Tools\\Foobar;C:\\Tools\\Foo", n)
+        assert points(2, "\"C:\\Tools\\Foo\\u.exe\" /S", n)
+        assert points(2, "C:\\Tools\\Foo", n)
+        assert !points(2, "C:\\Tools\\Foobar", n)
+        assert !points(2, "C:\\Tools", n)
+        assert !points(2, "D:\\C:\\Tools\\Foo", n)
+        for how in [0u32, 2] {
+            assert !points(how, "C:\\Tools\\Foo 2\\x.exe", n)
+            assert !points(how, "C:\\Tools\\Foo Bar", n)
+            assert !points(how, "C:\\Tools\\Foo - Copy\\x.exe", n)
+        }
+        assert points(0, "C:\\Tools\\Foo /s", n)
+        assert points(0, "C:\\Tools\\Foo --tray", n)
+        assert points(0, "C:\\Tools\\Foo %1", n)
+        for how in 0..3u32 {
+            assert !points(how, "anything", "")
+            assert !points(how, "", "")
+            assert !points(how, "C:\\Tools\\Foo", "")
+        }
+    }
+}
+
+test "a list with other paths stays" {
+    provide { std.Unsafe, marrow.Win, Glyphs } {
+        let n = "c:\\foo"
+        assert points(1, "C:\\Foo", n)
+        assert points(1, "C:\\Foo\\a.dll;1", n)
+        assert points(1, "C:\\Foo\\a;C:\\Foo\\b", n)
+        assert points(1, "C:\\Foo\\a\nC:\\Foo\\b", n)
+        assert points(1, "\"C:\\Foo\\a.exe\" /s", n)
+        assert !points(1, "", n)
+        assert !points(1, "C:\\A;C:\\Foo;C:\\B", n)
+        assert !points(1, "%ProgramFiles%\\A;C:\\Foo", n)
+        assert !points(1, "C:\\Foo\nC:\\A", n)
+        assert !points(1, "C:\\Foo\nsetting", n)
+        assert !points(1, "C:\\Foobar", n)
+    }
+}
+
+priv fn needle_is(path: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    v.write(path)
+    let ok = marrow.is(needle_of(v), want)
+    v.close()
+    ok
+}
+
+test "nothing is looked for that is no place in a drive" {
+    provide { std.Unsafe, marrow.Win } {
+        assert needle_is("", "")
+        assert needle_is("\\", "")
+        assert needle_is("\\\\", "")
+        assert needle_is("C:", "")
+        assert needle_is("C:\\", "")
+        assert needle_is("C:\\\\", "")
+        assert needle_is("Foo", "")
+        assert needle_is("C:\\Tools\\Foo", "C:\\Tools\\Foo")
+        assert needle_is("C:\\Tools\\Foo\\", "C:\\Tools\\Foo")
+    }
+}
+
+/// A made-up part of the registry, of which the search sees nothing else.
+priv const GRAVE: str = "Software\\Nosferatile-made-up-for-a-test"
+
+priv fn bury(place: str, name: str, kind: u32, text: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let key = marrow.Vein.open(1024)
+    let n = marrow.Vein.open(1024)
+    let v = marrow.Vein.open(1024)
+    key.write(GRAVE)
+    key.write(place)
+    n.write(name)
+    // `|` stands for the zero between two texts of a list.
+    for i in 0..text.len() { v.ink(if text.byte(i) == 124 { 0 } else { text.byte(i).to_u16() }) }
+    let _ = v.sealed()
+    assert visage.Gui.keep(0xFFFF_FFFF_8000_0001, key.sealed(), n.sealed(), kind, marrow.addr(v.base), if kind == 4 { 4 } else { v.len.to_u32() + 2 }) == 0
+    for x in [key, n, v] { x.close() }
+}
+
+/// How long the text of a value there is, or -1.
+priv fn lies(place: str, name: str) -> i64 needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(1024)
+    let n = marrow.Vein.open(1024)
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(4096)
+    key.write(GRAVE)
+    key.write(place)
+    n.write(name)
+    let len: u32 = 4096
+    let code = marrow.Win.reg_text(0xFFFF_FFFF_8000_0001, key.sealed(), n.sealed(), 0x1000_FFFF, .None, marrow.addr(v.base), mut len)
+    for x in [key, n, v] { x.close() }
+    if code == 0 { len.to_i64() } else { -1 }
+}
+
+test "traces are found, written down and deleted, and nothing else" {
+    provide { std.Unsafe, marrow.Win, visage.Gui, Glyphs, Rites, Crypts, litany.Choir } {
+        bury("\\Run", "x", 1, "\"C:\\zz\\App\\a.exe\" /s")
+        bury("\\Run", "keep", 1, "C:\\zz\\Appendix\\a.exe")
+        bury("\\Run", "path", 1, "C:\\other;C:\\zz\\App")
+        bury("\\Run", "list", 7, "C:\\zz\\App\\1|C:\\zz\\App\\2|")
+        bury("\\Run", "n", 4, "7")
+        bury("\\Shared", "C:\\zz\\App\\b.dll", 4, "1")
+        bury("\\Uninstall\\Prod", "InstallLocation", 1, "C:\\zz\\App")
+        bury("\\Uninstall\\Prod\\Sub", "Size", 4, "5")
+        // A program elsewhere, with its icon in there.
+        bury("\\Uninstall\\Other", "DisplayIcon", 1, "C:\\zz\\App\\icon.ico")
+        bury("\\Uninstall\\Other", "InstallLocation", 1, "C:\\Elsewhere")
+        let name = marrow.Vein.open(256)
+        name.write(GRAVE)
+        let root: u64 = 0
+        assert Rites.open_key(0xFFFF_FFFF_8000_0001, name.sealed(), 0, 9, mut root) == 0
+        let needle = marrow.Vein.open(256)
+        needle.write("c:\\ZZ\\app")
+
+        let s = Sweep.new(needle, 0, 1)
+        s.go(OWN, root)
+        let traces = s.hits.window(8, s.hits.len - 8)
+        assert count_traces(traces) == 5
+        // Three threads find the same between them.
+        let n: u64 = 0
+        for i in 0..3u32 {
+            let part = Sweep.new(needle, i, 3)
+            part.go(OWN, root)
+            n += count_traces(part.hits.window(8, part.hits.len - 8))
+            part.hits.close()
+            part.close()
+        }
+        assert n == 5
+
+        // One of them is about something else by the time it is to go.
+        bury("\\Run", "list", 1, "C:\\new")
+        let reg = marrow.Vein.open(1_048_576)
+        assert s.preserve(root, 0, traces, mut reg) == 4
+        assert marrow.holds(reg, "\"x\"=hex(1):22,00,43,00,3a,00,")
+        assert marrow.holds(reg, "\"c:\\\\zz\\\\app\\\\b.dll\"=dword:")
+        assert marrow.holds(reg, "\\uninstall\\prod\\sub]\r\n\"size\"=dword:")
+        assert !marrow.holds(reg, "keep")
+        assert !marrow.holds(reg, "elsewhere")
+        assert !marrow.holds(reg, "\"list\"")
+        let kept: u64 = 0
+        assert s.cleanse(root, 0, traces, mut kept) == 4
+        assert kept == 0
+        assert lies("\\Run", "x") == -1
+        assert lies("\\Shared", "C:\\zz\\App\\b.dll") == -1
+        assert lies("\\Uninstall\\Prod", "InstallLocation") == -1
+        assert lies("\\Uninstall\\Prod\\Sub", "Size") == -1
+        assert lies("\\Uninstall\\Other", "DisplayIcon") == -1
+        assert lies("\\Uninstall\\Other", "InstallLocation") > 0
+        assert lies("\\Run", "keep") > 0
+        assert lies("\\Run", "path") > 0
+        assert lies("\\Run", "list") > 0
+        assert lies("\\Run", "n") > 0
+        // Deleting them again: they are gone, and that is no refusal.
+        assert s.cleanse(root, 0, traces, mut kept) == 0
+        assert kept == 0
+        let _ = Rites.close_key(root)
+
+        // The made-up part goes the same way.
+        let code: u32 = 0
+        let above = crypt(OWN)
+        name.len = 0
+        name.write("Nosferatile-made-up-for-a-test")
+        let key = enter(s.form, above, name, TO_DELETE, true, mut code)
+        assert key != 0 && s.raze(key)
+        let _ = marrow.Win.close(key)
+        let _ = Rites.close_key(above)
+        assert lies("\\Run", "keep") == -1
+        s.hits.close()
+        s.close()
+        for v in [name, needle, reg] { v.close() }
+    }
+}
+
+test "WinRust's programs in the Start menu" {
+    provide { std.Unsafe, marrow.Win, litany.Choir } {
+        let v = marrow.Vein.open(4096)
+        assert write_twin(wide("WinRust Notepad"), IN_TAIWAN, mut v) && v.len == 22 && v.get16(16) == 0x8A18
+        v.len = 0
+        assert write_twin(wide("WinRust Notifications"), IN_ARABIC, mut v) && marrow.ends(v, " winrust")
+        v.len = 0
+        for no in ["WinRust ", "WinRust Note", "WinRust Notepads", "WinRust Disk"] { assert !write_twin(wide(no), IN_TAIWAN, mut v) && v.len == 0 }
+        write_name(wide("My Notepad"), mut v)
+        assert marrow.is(v, "My Notepad")
+    }
+}

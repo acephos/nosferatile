@@ -1,0 +1,91 @@
+/// Decodes one NTFS file record, the cell a drive is made of.
+namespace marrow
+
+/// Low 48 bits of a file reference: the record's slot in the table.
+priv const REF_MASK: u64 = 0xFFFF_FFFF_FFFF
+
+priv const MAGIC_FILE: u32 = 0x454C_4946
+priv const ATTR_LIST: u32 = 0x20
+priv const ATTR_FILE_NAME: u32 = 0x30
+priv const ATTR_DATA: u32 = 0x80
+
+/// What one file record says about a file or folder.
+@derive(Copy, Eq, Show)
+pub struct Cell {
+    pub is_dir: bool = false
+    /// Slot of the main record when this one only holds overflow, else 0.
+    pub base: u64 = 0
+    /// More attributes live in other records.
+    pub has_list: bool = false
+    pub bytes: u64 = 0
+    pub parent: u64 = 0
+    /// Where the UTF-16 name sits in the record, and its length in characters.
+    pub name_at: u64 = 0
+    pub name_len: u64 = 0
+    /// 0 for no name, 1 for only a DOS alias, 2 for a real one.
+    pub name_rank: u8 = 0
+}
+
+/// Whether the slot holds a live record.
+@overflow(wrap)
+pub fn alive(r: Vein) -> bool needs { std.Unsafe } { r.get32(0) == MAGIC_FILE && (r.get16(22) & 1) != 0 }
+
+/// Undoes NTFS's per-sector check values. `false` means a torn record.
+@overflow(wrap)
+pub fn mend(r: Vein) -> bool needs { std.Unsafe } {
+    let at = r.get16(4).to_u64()
+    let count = r.get16(6).to_u64()
+    if count == 0 || at + count * 2 > r.len || (count - 1) * 512 > r.len { return false }
+    let mark = r.get16(at)
+    for i in 1..count {
+        if r.get16(i * 512 - 2) != mark { return false }
+        r.put16(i * 512 - 2, r.get16(at + i * 2))
+    }
+    true
+}
+
+/// Decodes a mended record.
+@overflow(wrap)
+pub fn read_cell(r: Vein, logical: bool) -> Cell needs { std.Unsafe } {
+    let out = Cell { is_dir: (r.get16(22) & 2) != 0, base: r.get64(32) & REF_MASK }
+    let at = r.get16(20).to_u64()
+    while at + 24 <= r.len {
+        let kind = r.get32(at)
+        // Attributes come sorted, and nothing after the data matters. The end mark is larger still.
+        if kind > ATTR_DATA { break }
+        let len = r.get32(at + 4).to_u64()
+        if len < 24 || at + len > r.len { break }
+        if kind == ATTR_FILE_NAME {
+            let body = at + r.get16(at + 20).to_u64()
+            if body + 66 <= at + len {
+                let chars = r.get8(body + 64).to_u64()
+                // Name space 2 is the short DOS alias, a last resort. Otherwise the first name stays.
+                let rank: u8 = if r.get8(body + 65) == 2 { 1 } else { 2 }
+                if rank > out.name_rank && body + 66 + chars * 2 <= at + len {
+                    out.name_rank = rank
+                    out.parent = r.get64(body) & REF_MASK
+                    out.name_at = body + 66
+                    out.name_len = chars
+                }
+            }
+        } else if kind == ATTR_DATA {
+            out.bytes += data_bytes(r, at, len, logical)
+        } else if kind == ATTR_LIST {
+            out.has_list = true
+        }
+        at += len
+    }
+    out
+}
+
+/// Size of one `$DATA` attribute. Only the piece that starts the stream carries its size.
+/// The logical size is the main stream's alone; space on disk counts named streams too.
+@overflow(wrap)
+priv fn data_bytes(r: Vein, at: u64, len: u64, logical: bool) -> u64 needs { std.Unsafe } {
+    if logical && r.get8(at + 9) != 0 { return 0 }
+    if r.get8(at + 8) == 0 { return if logical { r.get32(at + 16).to_u64() } else { 0 } }
+    if len < 64 || r.get64(at + 16) != 0 { return 0 }
+    // Compressed or sparse streams keep what they really use in one more field.
+    let squeezed = (r.get16(at + 12) & 0x80FF) != 0 && len >= 72
+    r.get64(at + if logical { 48 } else if squeezed { 64 } else { 40 })
+}

@@ -1,0 +1,814 @@
+/// PDF files. They hold drawing orders rather than text: which shape of which font goes where. What letters those
+/// shapes are is said elsewhere in the file, in one of several ways. All of that is followed here, by address.
+namespace ichor
+
+priv const NONE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+/// Somewhere in the file, or in a part of it that was unpacked.
+@derive(Copy)
+priv struct Spot { at: u64, end: u64 }
+
+@derive(Copy)
+priv struct Vellum {
+    raw: marrow.Vein
+    /// Where each numbered object is.
+    where_at: marrow.Vein
+    /// Unpacked parts that hold objects themselves.
+    attic: marrow.Vein
+    /// Fonts met so far: the address of each, and where its letters are in `shapes`.
+    fonts: marrow.Vein
+    shapes: marrow.Vein
+    /// Letters for shapes that stand for several: how many, then up to 7.
+    many: marrow.Vein
+    room: marrow.Vein
+    /// Unpacked for the moment.
+    slip: marrow.Vein
+    out: marrow.Vein
+    /// The same without the gaps that may or may not be spaces.
+    tight: marrow.Vein
+    /// Bytes unpacked so far, so that a trap can't go on for ever.
+    spent: u64
+    /// When to stop, whatever is left: a file can be made to take for ever.
+    until: u64
+}
+
+/// The most that is unpacked for one file.
+priv const PLENTY: u64 = 268_435_456
+/// The longest one file may take, in milliseconds.
+priv const PATIENCE: u64 = 10_000
+
+@inline(always)
+@overflow(wrap)
+priv fn peek(at: u64) -> u8 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u8>(at).read() }
+@overflow(wrap)
+priv fn blank(c: u8) -> bool { c <= 32 && (c == 32 || c == 10 || c == 13 || c == 9 || c == 0 || c == 12) }
+@overflow(wrap)
+priv fn edge(c: u8) -> bool { blank(c) || c == 40 || c == 41 || c == 60 || c == 62 || c == 91 || c == 93 || c == 123 || c == 125 || c == 47 || c == 37 }
+@overflow(wrap)
+priv fn figure(c: u8) -> bool { c >= 48 && c <= 57 }
+
+@overflow(wrap)
+priv fn Spot.says(s: Spot, what: str) -> bool needs { std.Unsafe } {
+    if s.at + what.len() > s.end { return false }
+    for i in 0..what.len() { if peek(s.at + i) != what.byte(i) { return false } }
+    true
+}
+
+/// Goes past blanks and remarks.
+@overflow(wrap)
+priv fn Spot.trim(mut s: Spot) needs { std.Unsafe } {
+    while s.at < s.end {
+        let c = peek(s.at)
+        if c == 37 { while s.at < s.end && peek(s.at) != 10 && peek(s.at) != 13 { s.at += 1 } } else if blank(c) { s.at += 1 } else { return }
+    }
+}
+
+/// Goes past one thing: a name, a number, a word, or something in brackets with all that is in it.
+@overflow(wrap)
+priv fn Spot.skip(mut s: Spot) needs { std.Unsafe } {
+    let deep: u64 = 0
+    while true {
+        s.trim()
+        if s.at >= s.end { return }
+        let c = peek(s.at)
+        s.at += 1
+        if c == 40 {
+            let open: u64 = 1
+            while s.at < s.end && open > 0 {
+                let d = peek(s.at)
+                if d == 92 { s.at += 1 } else if d == 40 { open += 1 } else if d == 41 { open -= 1 }
+                s.at += 1
+            }
+        } else if c == 91 { deep += 1 } else if c == 93 { deep -= std.num.min(deep, 1) } else if c == 60 {
+            if s.at < s.end && peek(s.at) == 60 {
+                s.at += 1
+                deep += 1
+            } else {
+                while s.at < s.end && peek(s.at) != 62 { s.at += 1 }
+                s.at += 1
+            }
+        } else if c == 62 {
+            if s.at < s.end && peek(s.at) == 62 { s.at += 1 }
+            deep -= std.num.min(deep, 1)
+        } else if c != 41 && c != 123 && c != 125 { while s.at < s.end && !edge(peek(s.at)) { s.at += 1 } }
+        if deep == 0 { return }
+    }
+}
+
+/// A whole number at `at`, or `NONE`. Goes past it.
+@overflow(wrap)
+priv fn Spot.count(mut s: Spot) -> u64 needs { std.Unsafe } {
+    s.trim()
+    if s.at >= s.end || !figure(peek(s.at)) { return NONE }
+    let n: u64 = 0
+    while s.at < s.end && figure(peek(s.at)) {
+        n = std.num.min(n * 10 + peek(s.at).to_u64() - 48, 0xFFFF_FFFF)
+        s.at += 1
+    }
+    n
+}
+
+/// The thing itself, when what is there only says where it is: `12 0 R`.
+@overflow(wrap)
+priv fn Vellum.real(v: Vellum, s: Spot) -> Spot needs { std.Unsafe } {
+    let at = s
+    for _ in 0..8u32 {
+        let t = at
+        t.trim()
+        at.at = t.at
+        let n = t.count()
+        if n == NONE || t.count() == NONE { return at }
+        t.trim()
+        if !t.says("R") { return at }
+        at = v.object(n)
+        if at.at == 0 { return at }
+    }
+    Spot { at: 0, end: 0 }
+}
+
+@overflow(wrap)
+priv fn Vellum.object(v: Vellum, n: u64) -> Spot needs { std.Unsafe } {
+    if n * 8 + 8 > v.where_at.len { return Spot { at: 0, end: 0 } }
+    let at = v.where_at.get64(n * 8)
+    if at == 0 { return Spot { at: 0, end: 0 } }
+    Spot { at, end: if at >= v.raw.base && at <= v.raw.base + v.raw.len { v.raw.base + v.raw.len } else { v.attic.base + v.attic.len } }
+}
+
+/// What a dictionary has under a name; its address is 0 if there is no such thing.
+@overflow(wrap)
+priv fn Vellum.entry(v: Vellum, dict: Spot, name: str) -> Spot needs { std.Unsafe } {
+    let s = dict
+    s.trim()
+    if s.at == 0 || !s.says("<<") { return Spot { at: 0, end: 0 } }
+    s.at += 2
+    while true {
+        s.trim()
+        if s.at >= s.end || peek(s.at) != 47 { return Spot { at: 0, end: 0 } }
+        let key = s
+        s.skip()
+        let hit = s.at - key.at == name.len() && key.says(name)
+        s.trim()
+        if hit { return v.real(s) }
+        // A reference is three things.
+        let t = s
+        s.skip()
+        if figure(peek(t.at)) && t.count() != NONE && t.count() != NONE {
+            t.trim()
+            if t.says("R") { s.at = t.at + 1 }
+        }
+    }
+    Spot { at: 0, end: 0 }
+}
+
+@overflow(wrap)
+priv fn Vellum.is(v: Vellum, dict: Spot, name: str, what: str) -> bool needs { std.Unsafe } {
+    let s = v.entry(dict, name)
+    s.at != 0 && s.says(what) && (s.at + what.len() >= s.end || edge(peek(s.at + what.len())))
+}
+
+/// Where `what` next is, or `NONE`.
+@overflow(wrap)
+priv fn seek(s: Spot, what: str) -> u64 needs { std.Unsafe } {
+    let len = what.len()
+    if s.at + len > s.end { return NONE }
+    let v1 = std.simd.u8x16.splat(what.byte(0))
+    let v2 = std.simd.u8x16.splat(what.byte(len - 1))
+    let at = s.at
+    while at + len <= s.end {
+        let m = std.simd.boolx16.bitmask((sixteen(at) == v1) & (sixteen(at + len - 1) == v2))
+        while m != 0 {
+            let hit = at + m.trailing_zeros().to_u64()
+            m = m & (m - 1)
+            if hit + len > s.end { return NONE }
+            if (Spot { at: hit, end: s.end }).says(what) { return hit }
+        }
+        at += 16
+    }
+    NONE
+}
+
+/// Appends what is in a stream, unpacked. `false` if it is packed in a way nobody uses for text.
+@overflow(wrap)
+priv fn Vellum.pour(mut v: Vellum, dict: Spot, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let s = dict
+    s.trim()
+    if s.at == 0 || !s.says("<<") { return false }
+    s.skip()
+    s.trim()
+    if !s.says("stream") { return false }
+    s.at += 6
+    if s.at < s.end && peek(s.at) == 13 { s.at += 1 }
+    if s.at < s.end && peek(s.at) == 10 { s.at += 1 }
+    let size = v.entry(dict, "/Length")
+    let len: u64 = if size.at == 0 { NONE } else { size.count() }
+    let good = false
+    if len != NONE && s.at + len <= s.end {
+        let after = Spot { at: s.at + len, end: s.end }
+        after.trim()
+        good = after.says("endstream")
+    }
+    if !good {
+        if s.at >= s.end { return false }
+        let end = seek(s, "endstream")
+        len = if end == NONE { s.end - s.at } else { end - s.at }
+    }
+    // Even one with nothing in it costs something.
+    v.spent += 256
+    if v.spent > PLENTY || into.len > PLENTY { return false }
+    let data = marrow.Vein.over(s.at, len)
+    let how = v.entry(dict, "/Filter")
+    if how.at != 0 && how.says("[") {
+        how.at += 1
+        how = v.real(how)
+        let rest = how
+        rest.skip()
+        rest.trim()
+        // Several, one after the other.
+        if !rest.says("]") && how.says("/") { return false }
+        if how.says("]") { how.at = 0 }
+    }
+    if how.at == 0 {
+        len = std.num.min(len, MOST)
+        v.spent += len
+        let at = into.grow(len + 64)
+        for i in 0..len { into.put8(at + i, data.get8(i)) }
+        into.len = at + len
+        return true
+    }
+    if !how.says("/Fl") || len < 3 { return false }
+    let was = into.len
+    // Whatever came out before something went wrong is worth having.
+    let _ = inflate(data.window(2, len - 2), v.room, MOST, mut into)
+    v.spent += into.len - was
+    let _ = into.grow(64)
+    into.len -= 64
+    true
+}
+
+/// Notes where all objects are. Going through the file is safer than its own list, which is wrong in many.
+@overflow(wrap)
+priv fn Vellum.survey(mut v: Vellum) needs { marrow.Win, std.Unsafe, Depths } {
+    let first = v.raw.base
+    let end = first + v.raw.len
+    let s = Spot { at: first, end }
+    while true {
+        let hit = seek(s, "obj")
+        if hit == NONE { break }
+        s.at = hit + 3
+        // Two numbers before it, backwards.
+        let at = hit
+        while at > first && blank(peek(at - 1)) { at -= 1 }
+        let g = at
+        while at > first && figure(peek(at - 1)) { at -= 1 }
+        if at == g || at == first || !blank(peek(at - 1)) { continue }
+        while at > first && blank(peek(at - 1)) { at -= 1 }
+        let n = at
+        while at > first && figure(peek(at - 1)) { at -= 1 }
+        if at == n { continue }
+        let number = Spot { at, end }
+        let which = number.count()
+        v.note(which, hit + 3)
+    }
+    // Some of them hold others.
+    let count = v.where_at.len / 8
+    for n in 0..count {
+        if Depths.clock() > v.until { return }
+        let o = v.object(n)
+        if o.at == 0 || !v.is(o, "/Type", "/ObjStm") { continue }
+        let a = v.entry(o, "/N")
+        let b = v.entry(o, "/First")
+        if a.at == 0 || b.at == 0 { continue }
+        let many = a.count()
+        let from = b.count()
+        let base = v.attic.len
+        let attic = v.attic
+        let ok = many != NONE && from != NONE && v.pour(o, mut attic)
+        v.attic = attic
+        if !ok { continue }
+        let list = Spot { at: v.attic.base + base, end: v.attic.base + v.attic.len }
+        for _ in 0..many {
+            let which = list.count()
+            let off = list.count()
+            if which == NONE || off == NONE || base + from + off >= v.attic.len { break }
+            v.note(which, v.attic.base + base + from + off)
+        }
+        // Nothing runs from one into the next.
+        v.attic.write("  ")
+    }
+}
+
+@overflow(wrap)
+priv fn Vellum.note(mut v: Vellum, n: u64, at: u64) needs { marrow.Win, std.Unsafe } {
+    if n > 8_000_000 { return }
+    if n * 8 + 8 > v.where_at.len { let _ = v.where_at.grow(n * 8 + 8 - v.where_at.len) }
+    v.where_at.put64(n * 8, at)
+}
+
+// A font: whether its codes have two bytes, then for each first byte where the letters for the second are, or 0.
+priv const FONT: u64 = 8 + 256 * 4
+/// Stands for several letters, whose place in `many` is in the rest of the bits.
+priv const SEVERAL: u16 = 0xD800
+
+@overflow(wrap)
+priv fn Vellum.assign(mut v: Vellum, font: u64, code: u64, letter: u16) needs { marrow.Win, std.Unsafe } {
+    let page = font + 8 + (code >> 8 & 255) * 4
+    if v.shapes.get32(page) == 0 {
+        if v.shapes.len > PLENTY - 4096 { return }
+        let p = v.shapes.grow(512)
+        v.shapes.put32(page, p.to_u32())
+    }
+    v.shapes.put16(v.shapes.get32(page).to_u64() + (code & 255) * 2, letter)
+}
+
+@overflow(wrap)
+priv fn digit(c: u8) -> u64 { if figure(c) { c.to_u64() - 48 } else if (c | 32) >= 97 && (c | 32) <= 102 { (c | 32).to_u64() - 87 } else { 16 } }
+
+/// Reads `<0041>` into `into` as bytes, and goes past it. Returns how many.
+@overflow(wrap)
+priv fn Spot.hex(mut s: Spot, into: marrow.Vein, most: u64) -> u64 needs { std.Unsafe } {
+    s.trim()
+    if s.at >= s.end || peek(s.at) != 60 { return NONE }
+    s.at += 1
+    let n: u64 = 0
+    while s.at < s.end && peek(s.at) != 62 {
+        let d = digit(peek(s.at))
+        s.at += 1
+        if d > 15 || n / 2 >= most { continue }
+        into.put8(n / 2, if n % 2 == 0 { (d << 4).to_u8() } else { into.get8(n / 2) | d.to_u8() })
+        n += 1
+    }
+    s.at += 1
+    (n + 1) / 2
+}
+
+/// The letters `n` bytes at the start of `b` stand for, as one unit. `more` is added to the last.
+@overflow(wrap)
+priv fn Vellum.letters(mut v: Vellum, b: marrow.Vein, n: u64, more: u64) -> u16 needs { marrow.Win, std.Unsafe } {
+    if n < 2 { return if n == 1 { b.get8(0).to_u16() } else { 0 } }
+    let last = (b.get8(n - 2).to_u64() << 8 | b.get8(n - 1).to_u64()) + more
+    if n == 2 { return if (last & 0xF800) == 0xD800 || last > 0xFFFF { 0 } else { last.to_u16() } }
+    let i = v.many.len / 16
+    if i >= 2048 { return 0 }
+    let at = v.many.grow(16)
+    let units = std.num.min(n / 2, 7)
+    v.many.put16(at, units.to_u16())
+    for k in 0..units { v.many.put16(at + 2 + k * 2, (b.get8(k * 2).to_u16() << 8) | b.get8(k * 2 + 1).to_u16()) }
+    if units == n / 2 { v.many.put16(at + units * 2, last.to_u16()) }
+    SEVERAL | i.to_u16()
+}
+
+/// Takes in a table from codes to letters.
+@overflow(wrap)
+priv fn Vellum.chart(mut v: Vellum, font: u64, table: Spot) -> bool needs { marrow.Win, std.Unsafe, Depths } {
+    let slip = v.slip
+    slip.len = 0
+    if !v.pour(table, mut slip) { return false }
+    v.slip = slip
+    let a = v.room.window(BENCH, 64)
+    let b = v.room.window(BENCH + 64, 64)
+    let c = v.room.window(BENCH + 128, 64)
+    let s = Spot { at: v.slip.base, end: v.slip.base + v.slip.len }
+    let any = false
+    while true {
+        let hit = seek(s, "beginbf")
+        if hit == NONE { return any }
+        s.at = hit + 7
+        let range = s.says("range")
+        s.skip()
+        while true {
+            let n = s.hex(a, 4)
+            if n == NONE { break }
+            if Depths.clock() > v.until { return any }
+            let from: u64 = 0
+            for i in 0..n { from = from << 8 | a.get8(i).to_u64() }
+            let to = from
+            if range {
+                n = s.hex(b, 4)
+                if n == NONE { break }
+                to = 0
+                for i in 0..n { to = to << 8 | b.get8(i).to_u64() }
+            }
+            to = std.num.min(to, std.num.min(from + 65_535, 65_535))
+            s.trim()
+            let each = s.says("[")
+            if each { s.at += 1 }
+            let first = each
+            if !each {
+                n = s.hex(c, 64)
+                if n == NONE { break }
+            }
+            let code = from
+            while code <= to {
+                if each {
+                    n = s.hex(c, 64)
+                    if n == NONE { break }
+                }
+                any = true
+                let l = v.letters(c, n, if each { 0 } else { code - from })
+                v.assign(font, code, l)
+                code += 1
+            }
+            if first {
+                let end = seek(s, "]")
+                if end == NONE { break }
+                s.at = end + 1
+            }
+        }
+    }
+    any
+}
+
+/// The names of the letters from the blank on, in order.
+priv const PLAIN_NAMES: str = "space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon semicolon less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright asciicircum underscore grave a b c d e f g h i j k l m n o p q r s t u v w x y z braceleft bar braceright asciitilde "
+/// And those from 0xA1 on.
+priv const LATIN_NAMES: str = "exclamdown cent sterling currency yen brokenbar section dieresis copyright ordfeminine guillemotleft logicalnot softhyphen registered macron degree plusminus twosuperior threesuperior acute mu paragraph periodcentered cedilla onesuperior ordmasculine guillemotright onequarter onehalf threequarters questiondown Agrave Aacute Acircumflex Atilde Adieresis Aring AE Ccedilla Egrave Eacute Ecircumflex Edieresis Igrave Iacute Icircumflex Idieresis Eth Ntilde Ograve Oacute Ocircumflex Otilde Odieresis multiply Oslash Ugrave Uacute Ucircumflex Udieresis Yacute Thorn germandbls agrave aacute acircumflex atilde adieresis aring ae ccedilla egrave eacute ecircumflex edieresis igrave iacute icircumflex idieresis eth ntilde ograve oacute ocircumflex otilde odieresis divide oslash ugrave uacute ucircumflex udieresis yacute thorn ydieresis "
+/// Others, each before its number.
+priv const OTHER_NAMES: str = "fi FB01 fl FB02 ff FB00 ffi FB03 ffl FB04 endash 2013 emdash 2014 quoteleft 2018 quoteright 2019 quotedblleft 201C quotedblright 201D quotesinglbase 201A quotedblbase 201E bullet 2022 ellipsis 2026 OE 152 oe 153 Scaron 160 scaron 161 Zcaron 17D zcaron 17E Ccaron 10C ccaron 10D Lslash 141 lslash 142 dotlessi 131 Euro 20AC minus 2212 trademark 2122 dagger 2020 daggerdbl 2021 fraction 2044 "
+
+/// The letter with this name, or 0.
+@overflow(wrap)
+priv fn named(name: Spot, len: u64) -> u16 needs { std.Unsafe } {
+    let s = Spot { at: name.at, end: name.at + len }
+    if s.says("uni") && len >= 7 {
+        let n: u64 = 0
+        for i in 3..7u64 { n = n << 4 | digit(peek(s.at + i)) & 15 }
+        // Halves of pairs mean something else in our tables.
+        return if (n & 0xF800) == 0xD800 { 0 } else { n.to_u16() }
+    }
+    // A name may go on after a dot, for another shape of the same letter.
+    let real: u64 = 0
+    while real < len && (peek(s.at + real) != 46 || real == 0) { real += 1 }
+    let i = place(PLAIN_NAMES, s.at, real, 1)
+    if i != NONE { return (32 + i).to_u16() }
+    i = place(LATIN_NAMES, s.at, real, 1)
+    if i != NONE { return (0xA1 + i).to_u16() }
+    i = place(OTHER_NAMES, s.at, real, 2)
+    if i != NONE { return i.to_u16() }
+    0
+}
+
+/// Where in a list a word is: which one, or with `step` 2 the number after it.
+@overflow(wrap)
+priv fn place(list: str, word: u64, len: u64, step: u64) -> u64 needs { std.Unsafe } {
+    let at: u64 = 0
+    let i: u64 = 0
+    while at < list.len() {
+        let k: u64 = 0
+        while k < len && list.byte(at + k) == peek(word + k) { k += 1 }
+        let hit = k == len && list.byte(at + k) == 32
+        while list.byte(at) != 32 { at += 1 }
+        at += 1
+        if step == 2 {
+            let n: u64 = 0
+            while list.byte(at) != 32 {
+                n = n << 4 | digit(list.byte(at))
+                at += 1
+            }
+            at += 1
+            if hit { return n }
+        } else if hit { return i }
+        i += 1
+    }
+    NONE
+}
+
+/// The place of a font's letters in `shapes`, found out on first sight.
+@overflow(wrap)
+priv fn Vellum.font(mut v: Vellum, f: Spot) -> u64 needs { marrow.Win, std.Unsafe, Depths } {
+    for i in 0..v.fonts.len / 16 { if v.fonts.get64(i * 16) == f.at { return v.fonts.get64(i * 16 + 8) } }
+    if v.fonts.len >= 4096 * 16 || v.shapes.len > PLENTY - 4096 { return 0 }
+    let font = v.shapes.grow(FONT)
+    let n = v.fonts.grow(16)
+    v.fonts.put64(n, f.at)
+    v.fonts.put64(n + 8, font)
+    let two = v.is(f, "/Subtype", "/Type0")
+    v.shapes.put32(font, if two { 1 } else { 0 })
+    let table = v.entry(f, "/ToUnicode")
+    if table.at != 0 && v.chart(font, table) && two { return font }
+    if two { return font }
+    let charted = v.shapes.get32(font + 8) != 0
+    let how = v.entry(f, "/Encoding")
+    let page: u32 = if (how.at != 0 && how.says("/Mac")) || v.is(how, "/BaseEncoding", "/MacRomanEncoding") { 10_000 } else { 1252 }
+    let bytes = v.room.window(BENCH, 256)
+    let units = v.room.window(BENCH + 256, 512)
+    for i in 0..256u64 { bytes.put8(i, i.to_u8()) }
+    let _ = Depths.from_page(page, 0, marrow.addr(bytes.base), 256, marrow.addr(units.base), 256)
+    for i in 32..256u64 { v.learn(font, i, units.get16(i * 2), charted) }
+    // Fonts of the old kind have these where nobody looks.
+    if how.at == 0 {
+        v.learn(font, 0xAE, 0xFB01, charted)
+        v.learn(font, 0xAF, 0xFB02, charted)
+    }
+    let other = v.entry(how, "/Differences")
+    if other.at != 0 && other.says("[") {
+        other.at += 1
+        let code: u64 = 0
+        while true {
+            other.trim()
+            if other.at >= other.end || peek(other.at) == 93 { break }
+            if peek(other.at) == 47 {
+                let name = Spot { at: other.at + 1, end: other.end }
+                other.skip()
+                let l = named(name, other.at - name.at)
+                if l != 0 && code < 256 { v.learn(font, code, l, charted) }
+                code += 1
+            } else {
+                let c = other.count()
+                if c == NONE { other.skip() } else { code = c }
+            }
+        }
+    }
+    font
+}
+
+/// Notes a letter, unless a better source already did.
+@overflow(wrap)
+priv fn Vellum.learn(mut v: Vellum, font: u64, code: u64, letter: u16, charted: bool) needs { marrow.Win, std.Unsafe } {
+    let page = v.shapes.get32(font + 8).to_u64()
+    if charted && page != 0 && v.shapes.get16(page + code * 2) != 0 { return }
+    v.assign(font, code, letter)
+}
+
+@overflow(wrap)
+priv fn Vellum.ink(mut v: Vellum, unit: u16) needs { marrow.Win, std.Unsafe } {
+    // Joined letters come apart again, or nobody would find them.
+    if unit >= 0xFB00 && unit <= 0xFB06 {
+        v.ink(102)
+        if unit == 0xFB00 || unit == 0xFB03 || unit == 0xFB04 { v.ink(102) }
+        if unit == 0xFB01 || unit == 0xFB03 { v.ink(105) } else if unit == 0xFB02 || unit == 0xFB04 { v.ink(108) }
+        return
+    }
+    if unit == 32 || unit == 0xA0 {
+        // Never two in a row: a gap may have made one already.
+        if v.out.len > 0 && v.out.get16(v.out.len - 2) != 32 { v.out.ink(32) }
+        if v.tight.len > 0 && v.tight.get16(v.tight.len - 2) != 32 { v.tight.ink(32) }
+        return
+    }
+    v.out.ink(unit)
+    v.tight.ink(unit)
+}
+
+/// A gap that may be a space. `sure`: a new line.
+@overflow(wrap)
+priv fn Vellum.gap(mut v: Vellum, sure: bool) needs { marrow.Win, std.Unsafe } {
+    if v.out.len > 0 && v.out.get16(v.out.len - 2) != 32 { v.out.ink(32) }
+    if !sure || v.tight.len < 4 { return }
+    let last = v.tight.get16(v.tight.len - 2)
+    // A word that goes on in the next line is put together again.
+    if last == 45 && v.tight.get16(v.tight.len - 4) > 64 { v.tight.len -= 2 } else if last != 32 { v.tight.ink(32) }
+}
+
+/// Writes down one code of a font.
+@overflow(wrap)
+priv fn Vellum.code(mut v: Vellum, font: u64, code: u64) needs { marrow.Win, std.Unsafe } {
+    let page = v.shapes.get32(font + 8 + (code >> 8) * 4).to_u64()
+    if page == 0 { return }
+    let l = v.shapes.get16(page + (code & 255) * 2)
+    if (l & 0xF800) == SEVERAL {
+        let at = (l & 0x7FF).to_u64() * 16
+        for k in 0..v.many.get16(at).to_u64() { v.ink(v.many.get16(at + 2 + k * 2)) }
+    } else if l != 0 { v.ink(l) }
+}
+
+/// Writes down a text in brackets of either kind, and goes past it.
+@overflow(wrap)
+priv fn Vellum.show(mut v: Vellum, mut s: Spot, font: u64) needs { marrow.Win, std.Unsafe } {
+    let hex = peek(s.at) == 60
+    s.at += 1
+    let two = font != 0 && v.shapes.get32(font) == 1
+    let half = NONE
+    let open: u64 = 1
+    while s.at < s.end && v.out.len < MOST {
+        let c: u64 = 0
+        if hex {
+            let d: u64 = 16
+            while s.at < s.end && d > 15 {
+                if peek(s.at) == 62 {
+                    s.at += 1
+                    return
+                }
+                d = digit(peek(s.at))
+                s.at += 1
+            }
+            // The file ends here.
+            if d > 15 { return }
+            c = d << 4
+            d = 16
+            while s.at < s.end && d > 15 && peek(s.at) != 62 {
+                d = digit(peek(s.at))
+                s.at += 1
+            }
+            c = c | d & 15
+        } else {
+            c = peek(s.at).to_u64()
+            s.at += 1
+            if c == 41 {
+                open -= 1
+                if open == 0 { return }
+            } else if c == 40 { open += 1 } else if c == 92 && s.at < s.end {
+                c = peek(s.at).to_u64()
+                s.at += 1
+                if c >= 48 && c <= 55 {
+                    c -= 48
+                    for _ in 0..2u32 {
+                        if s.at < s.end && peek(s.at) >= 48 && peek(s.at) <= 55 {
+                            c = c * 8 + peek(s.at).to_u64() - 48
+                            s.at += 1
+                        }
+                    }
+                    c = c & 255
+                } else if c == 110 { c = 10 } else if c == 114 { c = 13 } else if c == 116 { c = 9 } else if c == 98 { c = 8 } else if c == 102 { c = 12 } else if c == 10 || c == 13 {
+                    // The line only goes on.
+                    if c == 13 && s.at < s.end && peek(s.at) == 10 { s.at += 1 }
+                    continue
+                }
+            }
+        }
+        if font == 0 { continue }
+        if !two { v.code(font, c) } else if half == NONE { half = c } else {
+            v.code(font, half << 8 | c)
+            half = NONE
+        }
+    }
+}
+
+/// Follows the drawing orders in `page`, with what they refer to in `means`.
+@overflow(wrap)
+priv fn Vellum.draw(mut v: Vellum, page: Spot, means: Spot, depth: u32) needs { marrow.Win, std.Unsafe, Depths } {
+    let s = page
+    let fonts = v.entry(means, "/Font")
+    let forms = v.entry(means, "/XObject")
+    let font: u64 = 0
+    let name = Spot { at: 0, end: 0 }
+    // Where the last numbers were: up to six, for what comes after them.
+    let n: u64 = 0
+    let nums = v.room.window(BENCH + 1024 + depth.to_u64() * 128, 128)
+    let line: u64 = NONE
+    let row = false
+    while v.out.len < MOST {
+        s.trim()
+        if s.at >= s.end { return }
+        let c = peek(s.at)
+        if c == 40 || (c == 60 && s.at + 1 < s.end && peek(s.at + 1) != 60) {
+            v.show(mut s, font)
+            continue
+        }
+        if c == 91 || c == 93 {
+            row = c == 91
+            s.at += 1
+            continue
+        }
+        if c == 47 {
+            name = s
+            s.skip()
+            name.end = s.at
+            continue
+        }
+        if figure(c) || c == 45 || c == 43 || c == 46 {
+            let from = s.at
+            s.skip()
+            // Between texts in a row, a number pulls them apart if it is negative: this much is a space.
+            if row { if c == 45 && figure(peek(from + 1)) && figure(peek(from + 2)) && figure(peek(from + 3)) && (peek(from + 1) >= 50 || figure(peek(from + 4))) { v.gap(false) } } else {
+                if n == 6 {
+                    for i in 0..5u64 { nums.put64(i * 8, nums.get64(i * 8 + 8)) }
+                    n = 5
+                }
+                nums.put64(n * 8, from)
+                n += 1
+            }
+            continue
+        }
+        let from = s
+        s.skip()
+        from.end = s.at
+        let len = s.at - from.at
+        if from.says("Tf") && len == 2 {
+            if Depths.clock() > v.until { return }
+            font = 0
+            let f = v.under(fonts, name)
+            if f.at != 0 { font = v.font(f) }
+        } else if (from.says("Td") || from.says("TD")) && len == 2 {
+            // To the side only, or to another line.
+            let flat = n >= 1 && zero(nums.get64((n - 1) * 8), s.end)
+            v.gap(!flat)
+        } else if from.says("Tm") && len == 2 {
+            // Lines are told apart by how high they are.
+            let h = if n >= 1 { number_at(nums.get64((n - 1) * 8), s.end) } else { 0 }
+            v.gap(h != line)
+            line = h
+        } else if (from.says("T*") && len == 2) || (len == 1 && (from.says("'") || from.says("\""))) || (len == 2 && from.says("ET")) { v.gap(!from.says("ET")) } else if from.says("Do") && len == 2 && depth < 6 {
+            let f = v.under(forms, name)
+            if f.at != 0 && v.is(f, "/Subtype", "/Form") {
+                let own = v.entry(f, "/Resources")
+                let sheet = marrow.Vein.open(MOST + 1_048_576)
+                if v.pour(f, mut sheet) { v.draw(Spot { at: sheet.base, end: sheet.base + sheet.len }, if own.at != 0 { own } else { means }, depth + 1) }
+                sheet.close()
+            }
+        } else if from.says("BI") && len == 2 {
+            // A picture right here; it isn't text.
+            let end = seek(s, "EI")
+            while end != NONE && !(blank(peek(end - 1)) && (end + 2 >= s.end || blank(peek(end + 2)))) { end = seek(Spot { at: end + 2, end: s.end }, "EI") }
+            if end == NONE { return }
+            s.at = end + 2
+        }
+        n = 0
+    }
+}
+
+/// Whether the number there is 0.
+@overflow(wrap)
+priv fn zero(at: u64, end: u64) -> bool needs { std.Unsafe } {
+    let i = at
+    while i < end && !edge(peek(i)) {
+        if peek(i) >= 49 && peek(i) <= 57 { return false }
+        i += 1
+    }
+    true
+}
+
+/// The digits of a number, in a form that is the same for the same number.
+@overflow(wrap)
+priv fn number_at(at: u64, end: u64) -> u64 needs { std.Unsafe } {
+    let h: u64 = 7
+    let i = at
+    while i < end && !edge(peek(i)) {
+        h = h * 31 + peek(i).to_u64()
+        i += 1
+    }
+    h
+}
+
+/// What a dictionary has under a name that was met in the file.
+@overflow(wrap)
+priv fn Vellum.under(v: Vellum, dict: Spot, name: Spot) -> Spot needs { std.Unsafe } {
+    let s = dict
+    let none = Spot { at: 0, end: 0 }
+    if s.at == 0 || name.at == 0 || !s.says("<<") { return none }
+    s.at += 2
+    let len = name.end - name.at
+    while true {
+        s.trim()
+        if s.at >= s.end || peek(s.at) != 47 { return none }
+        let key = s
+        s.skip()
+        let k: u64 = 0
+        if s.at - key.at == len { while k < len && peek(key.at + k) == peek(name.at + k) { k += 1 } }
+        s.trim()
+        if k == len { return v.real(s) }
+        let t = s
+        s.skip()
+        if figure(peek(t.at)) && t.count() != NONE && t.count() != NONE {
+            t.trim()
+            if t.says("R") { s.at = t.at + 1 }
+        }
+    }
+    none
+}
+
+/// Appends the text of a PDF as UTF-16. `room` has `BENCH` bytes and 4 KB more.
+@overflow(wrap)
+pub fn unroll(raw: marrow.Vein, room: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    let v = Vellum {
+        raw, where_at: marrow.Vein.open(64_100_000), attic: marrow.Vein.open(PLENTY * 2), fonts: marrow.Vein.open(16_777_216), shapes: marrow.Vein.open(268_435_456), many: marrow.Vein.open(65_536),
+        room, slip: marrow.Vein.open(MOST + 1_048_576), out: marrow.Vein.open(MOST + 16_777_216), tight: marrow.Vein.open(MOST + 16_777_216), spent: 0, until: Depths.clock() + PATIENCE,
+    }
+    // Place 0 means none.
+    let _ = v.shapes.grow(8)
+    v.survey()
+    let sheet = marrow.Vein.open(MOST * 2 + 1_048_576)
+    for n in 0..v.where_at.len / 8 {
+        let o = v.object(n)
+        if o.at == 0 || v.spent > PLENTY || v.out.len >= MOST || Depths.clock() > v.until || !v.is(o, "/Type", "/Page") { continue }
+        // What it draws with may be said further up.
+        let means = v.entry(o, "/Resources")
+        let up = o
+        for _ in 0..32u32 {
+            if means.at != 0 || up.at == 0 { break }
+            up = v.entry(up, "/Parent")
+            means = v.entry(up, "/Resources")
+        }
+        sheet.len = 0
+        let what = v.entry(o, "/Contents")
+        if what.at != 0 && what.says("[") {
+            what.at += 1
+            while sheet.len < MOST && Depths.clock() <= v.until {
+                what.trim()
+                if what.at >= what.end || peek(what.at) == 93 { break }
+                let _ = v.pour(v.real(what), mut sheet)
+                let blank_at = sheet.grow(1)
+                sheet.put8(blank_at, 32)
+                // The two numbers and the R.
+                for _ in 0..3u32 { what.skip() }
+            }
+        } else if what.at != 0 { let _ = v.pour(what, mut sheet) }
+        let _ = sheet.grow(64)
+        sheet.len -= 64
+        v.draw(Spot { at: sheet.base, end: sheet.base + sheet.len }, means, 0)
+        v.gap(true)
+    }
+    out.append(v.out)
+    out.ink(0)
+    out.append(v.tight)
+    sheet.close()
+    for x in [v.where_at, v.attic, v.fonts, v.shapes, v.many, v.slip, v.out, v.tight] { x.close() }
+}

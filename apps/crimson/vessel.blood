@@ -1,0 +1,243 @@
+/// A window for a screen, with Windows' own media player in it, and the graphics device that all of them share.
+namespace crimson
+
+pub extern service Elixir {
+    /// Calls a method of one of Windows' objects. Those that take fewer arguments never look at the others.
+    @indirect fn bid(fp: u64, this: u64, a: u64, b: u64, c: u64) -> i32
+    @indirect fn tune(fp: u64, this: u64, x: f64) -> i32
+    fn enter(zero: u64, how: u32) -> i32 = "CoInitializeEx"
+    fn conjure(class: u64, outer: u64, where_: u32, kind: u64, mut out: u64) -> i32 = "CoCreateInstance"
+    fn open(version: u32, how: u32) -> i32 = "MFStartup"
+    fn close() -> i32 = "MFShutdown"
+    fn new_wishes(mut out: u64, room: u32) -> i32 = "MFCreateAttributes"
+    fn new_keeper(mut token: u32, mut out: u64) -> i32 = "MFCreateDXGIDeviceManager"
+    fn device(adapter: u64, kind: u32, module: u64, flags: u32, levels: u64, count: u32, version: u32, mut out: u64, level: u64, context: u64) -> i32 = "D3D11CreateDevice"
+}
+
+/// Calls method `which` of the object at `x`.
+@overflow(wrap)
+priv fn bid(x: u64, which: u64, a: u64, b: u64, c: u64) -> i32 needs { std.Unsafe, Elixir } { Elixir.bid(method(x, which), x, a, b, c) }
+@overflow(wrap)
+priv fn tune(x: u64, which: u64, n: f64) needs { std.Unsafe, Elixir } { let _ = Elixir.tune(method(x, which), x, n) }
+@overflow(wrap)
+priv fn method(x: u64, which: u64) -> u64 needs { std.Unsafe } { marrow.Vein.over(marrow.Vein.over(x, 8).get64(0), 1024).get64(which * 8) }
+@overflow(wrap)
+pub fn dismiss(x: u64) needs { std.Unsafe, Elixir } { if x != 0 { let _ = bid(x, 2, 0, 0, 0) } }
+
+/// Writes one of Windows' 16-byte names and returns where it lies.
+@overflow(wrap)
+priv fn seal(v: marrow.Vein, at: u64, lo: u64, hi: u64) -> u64 needs { std.Unsafe } {
+    v.put64(at, lo)
+    v.put64(at + 8, hi)
+    v.base + at
+}
+
+/// What the players need: whom to tell what happens, and the device they share, or 0. `room` is for names, numbers and
+/// what else Windows reads or writes.
+@derive(Copy)
+pub struct Font {
+    pub room: marrow.Vein
+    pub ear: u64
+    pub device: u64
+    pub keeper: u64
+}
+
+/// Left alone, each player makes a device, and keeps every round's pictures of a video in the card's memory until that
+/// runs out.
+@overflow(wrap)
+pub fn Font.fill(mut f: Font) needs { std.Unsafe, Elixir } {
+    f.empty()
+    let made: u64 = 0
+    // For videos, and for what Windows draws in two dimensions. And without the driver's own threads, which take as much
+    // processor time as everything else together.
+    if Elixir.device(0, 1, 0, 0x828, 0, 0, 7, mut made, 0, 0) < 0 { return }
+    f.device = made
+    // Several threads use it.
+    f.room.put64(0, 0)
+    if bid(made, 0, seal(f.room, 16, 0x4106_342C_9B7E_4E00, 0xF089_F604_274F_9FA1), f.room.base, 0) >= 0 {
+        let guard = f.room.get64(0)
+        let _ = bid(guard, 5, 1, 0, 0)
+        dismiss(guard)
+        let token: u32 = 0
+        let keeper: u64 = 0
+        if Elixir.new_keeper(mut token, mut keeper) >= 0 {
+            f.keeper = keeper
+            if bid(keeper, 7, made, token.to_u64(), 0) >= 0 { return }
+        }
+    }
+    f.empty()
+}
+
+@overflow(wrap)
+pub fn Font.empty(mut f: Font) needs { std.Unsafe, Elixir } {
+    dismiss(f.keeper)
+    dismiss(f.device)
+    f.keeper = 0
+    f.device = 0
+}
+
+/// A new driver, or a card that was reset, takes the device down, and every player on it.
+@overflow(wrap)
+pub fn Font.is_dry(f: Font) -> bool needs { std.Unsafe, Elixir } { f.device != 0 && bid(f.device, 39, 0, 0, 0) < 0 }
+
+/// The shape of a text for Windows' objects: its length in front, and a zero behind.
+@overflow(wrap)
+priv fn spell(video: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(262_144)
+    let _ = v.grow(8)
+    litany.widen(video, mut v)
+    v.put32(4, (v.len - 8).to_u32())
+    v.ink(0)
+    v
+}
+
+/// A player in a window, or 0. `keeper` has the shared device; with 0 it makes one of its own.
+@overflow(wrap)
+priv fn Font.pour(f: Font, h: u64, video: marrow.Vein, keeper: u64) -> u64 needs { marrow.Win, std.Unsafe, Elixir } {
+    let maker: u64 = 0
+    let v = f.room
+    if Elixir.conjure(seal(v, 16, 0x446B_499B_B443_92DA, 0xD5E6_D0EA_5F00_CBA4), 0, 1, seal(v, 32, 0x4688_26AA_4D64_5ACE, 0x930B_9916_35DF_E19B), mut maker) < 0 { return 0 }
+    let wishes: u64 = 0
+    let player: u64 = 0
+    if Elixir.new_wishes(mut wishes, 3) >= 0 {
+        let ok = bid(wishes, 27, seal(v, 16, 0x41F8_83A4_C603_81B8, 0xA949_6807_05DE_D0A3), f.ear, 0) >= 0 && bid(wishes, 22, seal(v, 16, 0x4D92_67C9_D988_879B, 0x9D03_46D4_AD6E_A7BA), h, 0) >= 0
+        if ok && keeper != 0 { ok = bid(wishes, 27, seal(v, 16, 0x486D_1094_0657_02DA, 0x4846_EEC4_7CEE_1786), keeper, 0) >= 0 }
+        v.put64(0, 0)
+        if ok && bid(maker, 3, 0, wishes, v.base) >= 0 {
+            player = v.get64(0)
+            // Over and over, from the moment it is loaded.
+            let text = spell(video)
+            if bid(player, 31, 1, 0, 0) < 0 || bid(player, 29, 1, 0, 0) < 0 || bid(player, 6, text.base + 8, 0, 0) < 0 {
+                stopper(player)
+                player = 0
+            }
+            text.close()
+        }
+        dismiss(wishes)
+    }
+    dismiss(maker)
+    player
+}
+
+@overflow(wrap)
+priv fn stopper(player: u64) needs { std.Unsafe, Elixir } {
+    let _ = bid(player, 42, 0, 0, 0)
+    dismiss(player)
+}
+
+@derive(Copy)
+pub struct Vessel {
+    pub window: u64
+    pub player: u64
+    pub at: Pane
+    /// Stand for the screen, for its video, and for both.
+    pub screen: u64
+    pub song: u64
+    pub mark: u64
+    /// Whether it uses the shared device.
+    pub shared: bool
+    /// Whether it was last told to rest, and whether to be silent.
+    pub rests: bool
+    pub mute: bool
+    /// Whether something is in front of it.
+    pub hidden: bool
+}
+
+/// Makes the window and the player for a screen. When the shared device won't do, perhaps because the screen is on another
+/// card, the player makes its own. Without a player its `window` is 0.
+@overflow(wrap)
+pub fn Font.vessel(f: Font, s: Shrine, at: Pane, video: marrow.Vein, keeper: u64) -> Vessel needs { marrow.Win, std.Unsafe, Altar, Elixir } {
+    let v = Vessel { window: 0, player: 0, at, screen: 0, song: 0, mark: 0, shared: keeper != 0, rests: false, mute: false, hidden: false }
+    f.room.put64(0, 0)
+    let _ = Altar.to_screen(s.parent, marrow.addr(f.room.base))
+    let x = at.x - f.room.get32(0).to_i32()
+    let y = at.y - f.room.get32(4).to_i32()
+    let kind = marrow.Vein.open(64)
+    kind.write("Crimson")
+    let h = Altar.make(if s.raised { 0x8_0000 } else { 0 }, kind.sealed(), .None, if s.raised { 0x4400_0000 } else { 0x4000_0000 }, x, y, at.r - at.x, at.d - at.y, s.parent, 0, Altar.module(.None), 0)
+    kind.close()
+    if h == 0 { return v }
+    if s.raised {
+        let _ = Altar.layer(h, 0, 255, 2)
+        // Right behind the icons, or behind everything.
+        let _ = Altar.put(h, if s.icons != 0 { s.icons } else { 1 }, 0, 0, 0, 0, 0x13)
+    }
+    v.player = f.pour(h, video, keeper)
+    if v.player == 0 && keeper != 0 {
+        v.shared = false
+        v.player = f.pour(h, video, 0)
+    }
+    if v.player == 0 { let _ = Altar.destroy(h) } else { v.window = h }
+    v
+}
+
+@overflow(wrap)
+pub fn Vessel.spill(v: Vessel) needs { std.Unsafe, Altar, Elixir } {
+    stopper(v.player)
+    // Fails when the desktop took it along.
+    let _ = Altar.destroy(v.window)
+}
+
+/// Tells the player how to play. Shows the window only when the size of the video is known: one that can't be played
+/// mustn't cover the wallpaper with black.
+@overflow(wrap)
+pub fn Font.steer(f: Font, v: Vessel, c: Creed) needs { std.Unsafe, Altar, Elixir } {
+    let p = v.player
+    let speed = c.speed.to_f64() / 100.0
+    let _ = bid(p, 35, if v.mute { 1 } else { 0 }, 0, 0)
+    tune(p, 37, c.volume.to_f64() / 100.0)
+    tune(p, 22, speed)
+    tune(p, 24, speed)
+    let r = f.room
+    r.put64(0, 0)
+    if bid(p, 40, r.base, r.base + 4, 0) < 0 || r.get32(0) == 0 || r.get32(4) == 0 { return }
+    let _ = Altar.show(v.window, 8)
+    let wide = r.get32(0).to_i32()
+    let high = r.get32(4).to_i32()
+    let w = v.at.r - v.at.x
+    let h = v.at.d - v.at.y
+    let part = if c.fit { Pane { x: 0, y: 0, r: wide, d: high } } else { crop(wide, high, w, h) }
+    put_part(r.base + 64, part.x, wide)
+    put_part(r.base + 68, part.y, high)
+    put_part(r.base + 72, part.r, wide)
+    put_part(r.base + 76, part.d, high)
+    let whole = Pane { x: 0, y: 0, r: w, d: h }
+    whole.write(r, 80)
+    // The bars are black.
+    r.put32(96, 0xFF00_0000)
+    if bid(p, 0, seal(r, 16, 0x40D0_B1E6_8301_5EAD, 0xD11A_FE5F_1437_8AA9), r.base, 0) < 0 { return }
+    let more = r.get64(0)
+    let _ = bid(more, 47, r.base + 64, r.base + 80, r.base + 96)
+    dismiss(more)
+}
+
+@overflow(wrap)
+priv fn put_part(at: u64, n: i32, of_: i32) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<f32>(at).write(n.to_f32() / of_.to_f32()) }
+
+/// Has it rest, or go on. Asks the player what it does: one that was told to rest before it had loaded starts anyway.
+@overflow(wrap)
+pub fn Vessel.rest(mut v: Vessel, on: bool) needs { std.Unsafe, Elixir } {
+    v.rests = on
+    if (bid(v.player, 20, 0, 0, 0) != 0) != on { let _ = bid(v.player, if on { 33 } else { 32 }, 0, 0, 0) }
+}
+
+@overflow(wrap)
+pub fn Vessel.hush(mut v: Vessel, on: bool) needs { std.Unsafe, Elixir } {
+    if v.mute == on { return }
+    v.mute = on
+    let _ = bid(v.player, 35, if on { 1 } else { 0 }, 0, 0)
+}
+
+/// How a player is, for `Grudges.judge`.
+@overflow(wrap)
+pub fn Font.feel(f: Font, v: Vessel) -> u32 needs { std.Unsafe, Elixir } {
+    let how: u32 = if v.shared { SHARED } else { 0 }
+    f.room.put64(0, 0)
+    if bid(v.player, 3, f.room.base, 0, 0) < 0 { return how }
+    let trouble = f.room.get64(0)
+    if trouble == 0 { return how }
+    let code = bid(trouble, 3, 0, 0, 0).to_u32() & 0xFFFF
+    dismiss(trouble)
+    // The network, or a file that is missing or no video: another device wouldn't help.
+    if code == 2 || code == 4 { how | FAILED } else { how | FAILED | CHOKED }
+}

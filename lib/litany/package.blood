@@ -1,0 +1,15 @@
+/// `litany`: a program's words in fifteen languages, and the little files WinRust keeps its settings in.
+Package {
+    name: "litany"
+    version: "0.1.0"
+    deps: [Dep { name: "marrow", source: .Path { path: "../marrow" }, allow_ffi: true }]
+    ffi: Ffi { symbols: [
+        "FindResourceW",
+        "SizeofResource",
+        "LoadResource",
+        "RtlGetCompressionWorkSpaceSize",
+        "RtlDecompressBufferEx",
+        "GetUserDefaultUILanguage",
+        "GetEnvironmentVariableW",
+    ], windows: Link { libs: ["ntdll"] } }
+}

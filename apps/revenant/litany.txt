@@ -1,0 +1,146 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what
+# WinRust has no translation for was translated by a machine and nobody has checked it yet.
+
+usage: revenant saver on|off [--dry] | hotkeys (default)
+  ru использование: revenant saver on|off [--dry] | hotkeys (по умолчанию)
+  ja 使い方: revenant saver on|off [--dry] | hotkeys (既定)
+  pt uso: revenant saver on|off [--dry] | hotkeys (padrão)
+  zh 用法：revenant saver on|off [--dry] | hotkeys（默认）
+  cs použití: revenant saver on|off [--dry] | hotkeys (výchozí)
+  es uso: revenant saver on|off [--dry] | hotkeys (predeterminado)
+  de Verwendung: revenant saver on|off [--dry] | hotkeys (Standard)
+  fr utilisation : revenant saver on|off [--dry] | hotkeys (par défaut)
+  tr kullanım: revenant saver on|off [--dry] | hotkeys (varsayılan)
+  tw 用法：revenant saver on|off [--dry] | hotkeys（預設）
+  ko 사용법: revenant saver on|off [--dry] | hotkeys(기본값)
+  uk використання: revenant saver on|off [--dry] | hotkeys (типово)
+  ar الاستخدام: revenant saver on|off [--dry] | hotkeys (الافتراضي)
+  pl użycie: revenant saver on|off [--dry] | hotkeys (domyślnie)
+
+failed, error {0}
+  ru не удалось, ошибка {0}
+  ja 失敗しました (エラー {0})
+  pt falhou, erro {0}
+  zh 失败，错误 {0}
+  cs nezdařilo se, chyba {0}
+  es falló, error {0}
+  de fehlgeschlagen, Fehler {0}
+  fr échec, erreur {0}
+  tr başarısız, hata {0}
+  tw 失敗，錯誤 {0}
+  ko 실패, 오류 {0}
+  uk не вдалося, помилка {0}
+  ar فشل، خطأ {0}
+  pl niepowodzenie, błąd {0}
+
+Could not save the settings to go back to, so nothing was changed.
+  ru Не удалось сохранить прежние настройки, поэтому ничего не изменено.
+  ja 元に戻すための設定を保存できなかったため、何も変更しませんでした。
+  pt Não foi possível salvar as configurações para restaurar depois, por isso nada foi alterado.
+  zh 无法保存用于恢复的设置，因此未做任何更改。
+  cs Nepodařilo se uložit nastavení pro návrat, proto se nic nezměnilo.
+  es No se pudo guardar la configuración a la que volver, así que no se cambió nada.
+  de Die Einstellungen zum Zurückkehren konnten nicht gespeichert werden, daher wurde nichts geändert.
+  fr Impossible d’enregistrer les réglages à rétablir ; rien n’a donc été modifié.
+  tr Geri dönülecek ayarlar kaydedilemedi, bu yüzden hiçbir şey değiştirilmedi.
+  tw 無法儲存用於還原的設定，因此未做任何變更。
+  ko 되돌릴 설정을 저장할 수 없어 아무것도 바꾸지 않았습니다.
+  uk Не вдалося зберегти попередні налаштування, тому нічого не змінено.
+  ar تعذر حفظ الإعدادات للرجوع إليها، لذلك لم يتغير شيء.
+  pl Nie udało się zapisać ustawień do przywrócenia, więc niczego nie zmieniono.
+
+could not create power scheme
+  ru could not create power scheme
+  ja 電源プランを作成できませんでした
+  pt não foi possível criar o plano de energia
+  zh 无法创建电源计划
+  cs nepodařilo se vytvořit schéma napájení
+  es no se pudo crear el plan de energía
+  de Energieschema konnte nicht erstellt werden
+  fr impossible de créer le mode de gestion de l’alimentation
+  tr güç planı oluşturulamadı
+  tw 無法建立電源計劃
+  ko 전원 관리 옵션을 만들 수 없습니다
+  uk не вдалося створити схему живлення
+  ar تعذر إنشاء مخطط الطاقة
+  pl nie udało się utworzyć planu zasilania
+
+Power plan: {0}
+  ru Схема питания: {0}
+  ja 電源プラン: {0}
+  pt Plano de energia: {0}
+  zh 电源计划：{0}
+  cs Schéma napájení: {0}
+  es Plan de energía: {0}
+  de Energiesparplan: {0}
+  fr Mode d’alimentation : {0}
+  tr Güç planı: {0}
+  tw 電源計劃：{0}
+  ko 전원 관리 옵션: {0}
+  uk Схема живлення: {0}
+  ar خطة الطاقة: {0}
+  pl Plan zasilania: {0}
+
+The battery mode is off already.
+  ru Режим экономии батареи уже выключен.
+  ja バッテリー モードはすでにオフです。
+  pt O modo de bateria já está desativado.
+  zh 省电模式已经关闭。
+  cs Režim baterie je už vypnutý.
+  es El modo de batería ya está desactivado.
+  de Der Akkumodus ist bereits aus.
+  fr Le mode batterie est déjà désactivé.
+  tr Pil modu zaten kapalı.
+  tw 省電模式已經關閉。
+  ko 배터리 모드가 이미 꺼져 있습니다.
+  uk Режим економії батареї вже вимкнено.
+  ar وضع البطارية متوقف بالفعل.
+  pl Tryb baterii jest już wyłączony.
+
+{0} Hz not supported on this display
+  ru {0} Hz not supported on this display
+  ja このディスプレイは {0} Hz に対応していません
+  pt {0} Hz não é compatível com esta tela
+  zh 此显示器不支持 {0} Hz
+  cs tento displej nepodporuje {0} Hz
+  es {0} Hz no es compatible con esta pantalla
+  de {0} Hz werden von diesem Bildschirm nicht unterstützt
+  fr {0} Hz non pris en charge par cet écran
+  tr bu ekran {0} Hz desteklemiyor
+  tw 這部顯示器不支援 {0} Hz
+  ko 이 디스플레이는 {0} Hz를 지원하지 않습니다
+  uk {0} Гц не підтримується на цьому дисплеї
+  ar {0} Hz غير مدعومة على شاشة العرض هذه
+  pl Ten ekran nie obsługuje {0} Hz
+
+Screen: {0} Hz
+  ru Экран: {0} Гц
+  ja 画面: {0} Hz
+  pt Tela: {0} Hz
+  zh 屏幕：{0} Hz
+  cs Obrazovka: {0} Hz
+  es Pantalla: {0} Hz
+  de Bildschirm: {0} Hz
+  fr Écran : {0} Hz
+  tr Ekran: {0} Hz
+  tw 螢幕：{0} Hz
+  ko 화면: {0} Hz
+  uk Екран: {0} Гц
+  ar الشاشة: {0} هرتز
+  pl Ekran: {0} Hz
+
+Closing {0}
+  ru Закрываю {0}
+  ja {0} を終了しています
+  pt Fechando {0}
+  zh 正在关闭 {0}
+  cs Ukončuje se {0}
+  es Cerrando {0}
+  de {0} wird geschlossen
+  fr Fermeture de {0}
+  tr {0} kapatılıyor
+  tw 正在關閉 {0}
+  ko {0} 종료 중
+  uk Закриваю {0}
+  ar جارٍ إغلاق {0}
+  pl Zamykanie: {0}

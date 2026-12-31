@@ -1,0 +1,142 @@
+/// The place behind the desktop's icons, which differs from one Windows to the next.
+namespace crimson
+
+pub extern service Altar {
+    fn lock(sec: Option<marrow.Addr>, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn thread() -> u32 = "GetCurrentThreadId"
+    fn module(name: Option<marrow.Addr>) -> u64 = "GetModuleHandleW"
+    fn dpi_aware(how: u64) -> i32 = "SetProcessDpiAwarenessContext"
+    fn enrol(class: Option<marrow.Addr>) -> u16 = "RegisterClassW"
+    fn stock(which: i32) -> u64 = "GetStockObject"
+    fn make(ex: u32, class: Option<marrow.Addr>, title: Option<marrow.Addr>, style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, module: u64, more: u64) -> u64 = "CreateWindowExW"
+    fn destroy(h: u64) -> i32 = "DestroyWindow"
+    fn usual(h: u64, m: u32, w: u64, l: u64) -> u64 = "DefWindowProcW"
+    fn next_message(msg: Option<marrow.Addr>, h: u64, from: u32, to: u32) -> i32 = "GetMessageW"
+    fn peek(msg: Option<marrow.Addr>, h: u64, from: u32, to: u32, how: u32) -> i32 = "PeekMessageW"
+    fn dispatch(msg: Option<marrow.Addr>) -> u64 = "DispatchMessageW"
+    fn tell(thread: u32, m: u32, w: u64, l: u64) -> i32 = "PostThreadMessageW"
+    fn timer(h: u64, id: u64, ms: u32, proc: u64) -> u64 = "SetTimer"
+    fn each_window(proc: u64, at: u64) -> i32 = "EnumWindows"
+    fn screen_at(device: Option<marrow.Addr>, i: u32, into: Option<marrow.Addr>, how: u32) -> i32 = "EnumDisplayDevicesW"
+    fn screen_mode(device: Option<marrow.Addr>, which: u32, into: Option<marrow.Addr>) -> i32 = "EnumDisplaySettingsW"
+    fn find(class: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn find_in(parent: u64, after: u64, class: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowExW"
+    fn parent(h: u64) -> u64 = "GetParent"
+    fn near(h: u64, which: u32) -> u64 = "GetWindow"
+    fn class_name(h: u64, into: Option<marrow.Addr>, units: i32) -> i32 = "GetClassNameW"
+    fn get_long(h: u64, which: i32) -> u64 = "GetWindowLongPtrW"
+    fn place(h: u64, into: Option<marrow.Addr>) -> i32 = "GetWindowRect"
+    fn front() -> u64 = "GetForegroundWindow"
+    fn owner(h: u64, mut process: u32) -> u32 = "GetWindowThreadProcessId"
+    fn is_there(h: u64) -> i32 = "IsWindow"
+    fn is_shown(h: u64) -> i32 = "IsWindowVisible"
+    fn is_small(h: u64) -> i32 = "IsIconic"
+    fn is_large(h: u64) -> i32 = "IsZoomed"
+    fn screen_of(h: u64, how: u32) -> u64 = "MonitorFromWindow"
+    fn screen_facts(screen: u64, into: Option<marrow.Addr>) -> i32 = "GetMonitorInfoW"
+    fn ask(h: u64, m: u32, w: u64, l: u64, how: u32, ms: u32, out: Option<marrow.Addr>) -> u64 = "SendMessageTimeoutW"
+    fn to_screen(h: u64, p: Option<marrow.Addr>) -> i32 = "ClientToScreen"
+    fn layer(h: u64, key: u32, alpha: u8, how: u32) -> i32 = "SetLayeredWindowAttributes"
+    fn put(h: u64, after: u64, x: i32, y: i32, w: i32, height: i32, how: u32) -> i32 = "SetWindowPos"
+    fn show(h: u64, how: i32) -> i32 = "ShowWindow"
+    fn listen(from: u32, to: u32, module: u64, proc: u64, process: u32, thread: u32, how: u32) -> u64 = "SetWinEventHook"
+    fn deafen(hook: u64) -> i32 = "UnhookWinEvent"
+    fn dwm(h: u64, what: u32, mut into: u32, len: u32) -> i32 = "DwmGetWindowAttribute"
+    fn shrink(process: u64, least: u64, most: u64) -> i32 = "SetProcessWorkingSetSize"
+    fn proc_at() -> u64 = "nf_proc_at"
+    fn each_at() -> u64 = "nf_each_at"
+    fn ear_at() -> u64 = "nf_ear_at"
+    fn ask_at() -> u64 = "nf_ask_at"
+    fn hold_at() -> u64 = "nf_hold_at"
+    fn heed_at() -> u64 = "nf_heed_at"
+}
+
+@derive(Copy)
+pub struct Shrine {
+    /// The window that ours go into, or 0.
+    pub parent: u64
+    /// Whether that is the desktop itself, with the icons in it, as from Windows 11 24H2 on. Ours then belong right below.
+    pub raised: bool
+    /// The window of the icons, if it is there yet.
+    pub icons: u64
+    /// Listens to what happens to the desktop, and to which one.
+    pub hook: u64
+    pub heard: u64
+}
+
+@overflow(wrap)
+pub fn Shrine.none() -> Shrine { Shrine { parent: 0, raised: false, icons: 0, hook: 0, heard: 0 } }
+
+/// Finds a window by its kind: in another one, or among all when `parent` is 0.
+@overflow(wrap)
+priv fn find_kind(parent: u64, after: u64, kind: str) -> u64 needs { marrow.Win, std.Unsafe, Altar } {
+    let v = marrow.Vein.open(64)
+    v.write(kind)
+    let h = Altar.find_in(parent, after, v.sealed(), .None)
+    v.close()
+    h
+}
+
+/// Finds the place, and has Explorer make it if need be. What there is to listen to stays as it is.
+@overflow(wrap)
+pub fn Shrine.seek(mut s: Shrine) needs { marrow.Win, std.Unsafe, Altar } {
+    s.parent = 0
+    s.raised = false
+    s.icons = 0
+    let desk = find_kind(0, 0, "Progman")
+    if desk == 0 { return }
+    let _ = Altar.ask(desk, 0x052C, 0xD, 1, 2, 1000, .None)
+    // Without a picture of its own. Windows 11 24H2 has a WorkerW in there, too, but it isn't the place any more.
+    if (Altar.get_long(desk, -20) & 0x20_0000) != 0 {
+        s.parent = desk
+        s.raised = true
+        s.icons = find_kind(desk, 0, "SHELLDLL_DefView")
+        return
+    }
+    s.parent = find_kind(desk, 0, "WorkerW")
+    if s.parent != 0 { return }
+    // Before Windows 11 it is the one after that with the icons.
+    let h: u64 = 0
+    for i in 0..100_000u32 {
+        h = Altar.find_in(0, h, .None, .None)
+        if h == 0 { return }
+        if find_kind(h, 0, "SHELLDLL_DefView") != 0 {
+            s.parent = find_kind(0, h, "WorkerW")
+            return
+        }
+    }
+}
+
+/// Listens to the desktop when ours are in it: Explorer now and then puts its own on top or below.
+@overflow(wrap)
+pub fn Shrine.attend(mut s: Shrine) needs { Altar } {
+    if s.raised && s.hook != 0 && s.heard == s.parent { return }
+    if s.hook != 0 { let _ = Altar.deafen(s.hook) }
+    s.hook = 0
+    if !s.raised { return }
+    let process: u32 = 0
+    let _ = Altar.owner(s.parent, mut process)
+    if process == 0 { return }
+    // From another process, and not about what we do.
+    s.hook = Altar.listen(0x8000, 0x8004, 0, Altar.ear_at(), process, 0, 2)
+    s.heard = s.parent
+}
+
+/// Whether something happened that may have changed the order of the windows in the desktop.
+@overflow(wrap)
+pub fn unsettles(event: u32, object: i32, h: u64) -> bool needs { marrow.Win, std.Unsafe, Altar } {
+    if h == 0 || object != 0 || (event != 0x8000 && event != 0x8002 && event != 0x8004) { return false }
+    is_kind(Altar.parent(h), "progman") || is_kind(h, "progman")
+}
+
+/// Whether a window is of one of these kinds, in small letters with bars between them.
+@overflow(wrap)
+pub fn is_kind(h: u64, kinds: str) -> bool needs { marrow.Win, std.Unsafe, Altar } {
+    if h == 0 { return false }
+    let v = marrow.Vein.open(512)
+    let _ = v.grow(512)
+    v.len = Altar.class_name(h, marrow.addr(v.base), 256).to_u64() * 2
+    let found = marrow.one_of(v, kinds)
+    v.close()
+    found
+}

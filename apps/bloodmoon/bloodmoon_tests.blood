@@ -1,0 +1,144 @@
+namespace bloodmoon
+
+/// Turns a picture of 3 x 2 pixels, numbered 1 to 6, and reads the result row by row as one number.
+priv fn turned(pose: u32) -> u64 needs { marrow.Win, std.Unsafe } {
+    let from = marrow.Vein.open(256)
+    let _ = from.grow(32)
+    for i in 0..6u64 { from.put8((i / 3) * 12 + i % 3 * 3, (i + 1).to_u8()) }
+    let swap = (pose & 4) != 0
+    let w: u32 = if swap { 2 } else { 3 }
+    let h: u32 = if swap { 3 } else { 2 }
+    let f = Film { w, h, pw: w, ph: h, stride: (w * 3 + 3) / 4 * 4, wish: unpack(0), delay: 0, code: 0 }
+    let at = blank(f)
+    lay(at + HEAD, f, pose, from, 12, 3, 3, 0, 2)
+    let film = marrow.Vein.over(at + HEAD, 0)
+    let all: u64 = 0
+    for y in 0..h {
+        for x in 0..w { all = all * 10 + film.get8((y * f.stride + x * 3).to_u64()).to_u64() }
+    }
+    from.close()
+    marrow.Vein.over(at, 0).close()
+    all
+}
+
+test "every pose puts every pixel where it belongs" {
+    provide { std.Unsafe, marrow.Win } {
+        assert turned(0) == 123456
+        assert turned(1) == 321654
+        assert turned(2) == 456123
+        assert turned(3) == 654321
+        assert turned(4) == 142536
+        assert turned(5) == 415263
+        assert turned(6) == 362514
+        assert turned(7) == 635241
+    }
+}
+
+test "quarter turns and orientations add up" {
+    assert quarter(0) == 5
+    assert quarter(quarter(0)) == 3
+    assert quarter(quarter(quarter(0))) == 6
+    for p in 0..8u32 {
+        assert quarter(quarter(quarter(quarter(p)))) == p
+        assert combined(p, 0) == p
+        assert combined(0, p) == p
+        assert combined(p, 5) == quarter(p)
+        assert combined(p, quarter(5)) == quarter(quarter(p))
+    }
+    // As a camera means them: 6 is lying on its left side, 8 on its right, 3 on its head.
+    assert upright(1) == 0
+    assert upright(3) == 3
+    assert upright(6) == quarter(0)
+    assert upright(8) == quarter(quarter(quarter(0)))
+    assert upright(9) == 0
+}
+
+test "sizes" {
+    assert scaled(6000, fitting(6000, 4000, 1264, 761)) == 1142
+    assert scaled(4000, fitting(6000, 4000, 1264, 761)) == 761
+    assert fitting(40, 30, 1264, 761) == 1.0
+    assert scaled(1, 0.01) == 1
+    assert within(5, 100, 200) == 50
+    assert within(5, 300, 200) == 0
+    assert within(0 - 500, 300, 200) == 0 - 100
+    assert within(0 - 50, 300, 200) == 0 - 50
+}
+
+test "a wish survives its journey" {
+    let w = unpack(Wish { index: 4_000_000_000, turn: 77, pose: 6, goal: PAPER, exact: true }.pack())
+    assert w.index == 4_000_000_000
+    assert w.turn == 77
+    assert w.pose == 6
+    assert w.goal == PAPER
+    assert w.exact
+}
+
+test "names in the file manager's order" {
+    provide { std.Unsafe, marrow.Win, Lens } {
+        let b = Brood { folder: marrow.Vein.open(64), names: marrow.Vein.open(4096), order: marrow.Vein.open(4096), at: 0, turn: 1, whole: true }
+        for name in ["b10.jpg", "a.png", "B2.jpg", "b1.jpg", "c.gif", "10.png", "9.png"] {
+            let v = marrow.Vein.open(64)
+            v.write(name)
+            b.add(v)
+        }
+        b.sort()
+        assert b.count() == 7
+        assert marrow.is(b.name(0), "9.png")
+        assert marrow.is(b.name(1), "10.png")
+        assert marrow.is(b.name(2), "a.png")
+        assert marrow.is(b.name(3), "b1.jpg")
+        assert marrow.is(b.name(4), "B2.jpg")
+        assert marrow.is(b.name(5), "b10.jpg")
+        assert marrow.is(b.name(6), "c.gif")
+    }
+}
+
+pub extern service Press {
+    fn printer(driver: Option<marrow.Addr>, name: Option<marrow.Addr>, port: Option<marrow.Addr>, how: Option<marrow.Addr>) -> u64 = "CreateDCW"
+}
+
+/// A folder from the environment with something added, or nothing.
+priv fn wanted(added: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, Hands } {
+    let name = marrow.Vein.open(64)
+    name.write("NF_PRESS")
+    let path = marrow.Vein.open(131_072)
+    let _ = path.grow(65_536)
+    path.len = Hands.env(name.sealed(), marrow.addr(path.base), 32_000).to_u64() * 2
+    name.close()
+    if path.len > 0 { path.write(added) }
+    path
+}
+
+// Runs in full only from tools\press.ps1, which names a folder and looks at what lands there.
+test "prints, and writes a background" {
+    provide { std.Unsafe, marrow.Win, visage.Gui, Hands, Press } {
+        let picture = wanted("\\background.bmp")
+        if picture.len > 0 {
+            // Red above, blue below, yellow on the left, green on the right.
+            let f = Film { w: 601, h: 300, pw: 601, ph: 300, stride: 1804, wish: unpack(0), delay: 0, code: 0 }
+            let film = blank(f)
+            let v = marrow.Vein.over(film + HEAD, 0)
+            for y in 0..300u64 {
+                for x in 0..601u64 {
+                    let at = y * 1804 + x * 3
+                    let red = y < 30 || x < 30
+                    v.put8(at, if y >= 270 { 255 } else { 0 })
+                    v.put8(at + 1, if y >= 30 && y < 270 && (x < 30 || x >= 571) { 255 } else { 0 })
+                    v.put8(at + 2, if red && y < 270 { 255 } else { 0 })
+                }
+            }
+            assert write_bitmap(picture, film, f)
+            let paper = wanted("\\printed.pdf")
+            let to = marrow.Vein.open(256)
+            to.write("Microsoft Print to PDF")
+            let dc = Press.printer(.None, to.sealed(), .None, .None)
+            // Some systems come without this printer; the script says so.
+            if dc != 0 {
+                let name = marrow.Vein.open(256)
+                name.write("Nosferatile test")
+                assert print_on(dc, film, f, name, paper.sealed())
+                let _ = Hands.drop_dc(dc)
+            }
+        }
+    }
+}

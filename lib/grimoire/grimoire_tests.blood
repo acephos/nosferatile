@@ -1,0 +1,156 @@
+namespace grimoire
+
+priv fn wide(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(s.len() * 2 + 64)
+    v.write(s)
+    v
+}
+
+/// Whether the blocks of a script turn into this.
+priv fn opens(src: str, want: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let a = wide(src)
+    let out = marrow.Vein.open(incant_room(a.len))
+    incant(a, mut out) && marrow.is(out, want)
+}
+
+/// Runs a script to its end and writes the text it throws, or what is wrong.
+priv fn sung(text: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Runes } {
+    let out = marrow.Vein.open(4_000_000)
+    let ready = marrow.Vein.open(incant_room(text.len))
+    if !incant(text, mut ready) {
+        out.write("too deep")
+        return out
+    }
+    let s = scribe(ready, "say every widget hotkey command")
+    if s.wrong { return s.why }
+    let book = open_book(s.tome, 0)
+    let m = Machine.open(book)
+    if !m.start() { m.write_trouble(mut out) }
+    m.close()
+    close_book(book)
+    out
+}
+
+priv fn sings(src: str, want: str) -> bool needs { marrow.Win, std.Unsafe, Runes } { marrow.is(sung(wide(src)), want) }
+
+test "blocks become calls and lines get their ends" {
+    provide { std.Unsafe, marrow.Win } {
+        assert opens("hotkey \"Win+D\" {\n  copy(\"{\")\n}\n", "hotkey(\"Win+D\", || {\n  copy(\"{\")\n});\n")
+        assert opens("every 5.min { x() }\nsay(1)", "every(5.min, || { x() });\nsay(1)")
+        assert opens("on window_opened(w) { w.focus() }\n1", "on(\"window_opened\", |w| { w.focus() });\n1")
+        assert opens("widget \"CPU\" { cpu() }\n1", "widget(\"CPU\", 5, || { cpu() });\n1")
+        assert opens("search q { [q] }\n1", "search(|q| { [q] });\n1")
+        assert opens("hotkey(\"A+B\", || 1);\nlet command = 3;", "hotkey(\"A+B\", || 1);\nlet command = 3;")
+        assert opens("// hotkey \"x\" { }\nlet s = \"every 1 { }\";", "// hotkey \"x\" { }\nlet s = \"every 1 { }\";")
+        assert opens("let a = 1\nsay(a)\nlet b = a\n  .len()\nif a {\n} else {\n}\nlet m = [\n 1,\n 2\n]\n", "let a = 1;\nsay(a);\nlet b = a\n  .len();\nif a {\n} else {\n}\nlet m = [\n 1,\n 2\n]\n")
+    }
+}
+
+test "a line may end in a comment" {
+    provide { std.Unsafe, marrow.Win } {
+        assert opens("let a = 1 // one\nsay(a)\n", "let a = 1; // one\nsay(a)\n")
+        assert opens("let a = 1 /* one */\nsay(a)\n", "let a = 1; /* one */\nsay(a)\n")
+        assert opens("let a = 1\n\n// two\nsay(a)\n", "let a = 1;\n\n// two\nsay(a)\n")
+        assert opens("let b = a // the text\n  .len() // its length\n", "let b = a // the text\n  .len() // its length\n")
+    }
+}
+
+test "closures in brackets get their ends, too" {
+    provide { std.Unsafe, marrow.Win } {
+        assert opens("let big = [1, 2, 3].filter(|x| {\n  let y = x * 2\n  y > 2\n})\nlet sum = max(\n  1,\n  2\n)\nsay(sum)\n", "let big = [1, 2, 3].filter(|x| {\n  let y = x * 2;\n  y > 2\n});\nlet sum = max(\n  1,\n  2\n);\nsay(sum)\n")
+        assert opens("let a = 1\ninside(a)\n!a\n", "let a = 1;\ninside(a);\n!a\n")
+    }
+}
+
+test "a statement may go on in the next line" {
+    provide { std.Unsafe, marrow.Win, Runes } {
+        assert sings("let a = 1\nlet b = a\n  != 2\nthrow b\n", "true")
+        assert sings("let a = 1\nlet b = a // c\n  in [2]\nthrow b\n", "false")
+        assert sings("let a = 1\nlet b = a\n  in[2]\nthrow b\n", "false")
+        assert sings("let a = 1\nlet b = a\n  !in [2]\nthrow b\n", "true")
+        assert sings("let a = 1\nlet b = a\n  ^ 2\nthrow b\n", "3")
+        assert sings("let l = [1, 2].filter(|x| {\n  x\n  == 2\n})\nthrow l.len()\n", "1")
+        assert sings("if false {} else // c\n  if true {}\n", "")
+        assert sings("throw [1].map(|x| {\n  if x == 2 { 1 } else\n  if x == 1 { 2 }\n})\n", "[2]")
+        assert sings("throw [1].map(|x| {\n  for y in\n    [x] {}\n  let\n    z = x\n  z\n})\n", "[1]")
+    }
+}
+
+test "blocks in blocks end somewhere" {
+    provide { std.Unsafe, marrow.Win } {
+        for n in 64..66 {
+            let a = marrow.Vein.open(100_000)
+            for _ in 0..n { a.write("command \"a\" { ") }
+            a.ink(49)
+            for _ in 0..n { a.write(" }") }
+            let out = marrow.Vein.open(incant_room(a.len))
+            assert incant(a, mut out) == (n == 64)
+        }
+    }
+}
+
+test "a variable that two functions share is one variable" {
+    provide { std.Unsafe, marrow.Win, Runes } {
+        assert sings("let n = 1; let up = || { n += 1; n }; let down = || { n -= 5; n }; up.call(); down.call(); throw n", "-3")
+        assert sings("fn make() { let c = 0; || { c += 1; c } } let a = make(); let b = make(); a.call(); a.call(); throw `$${a.call()} $${b.call()}`", "3 1")
+        assert sings("let a = [1]; let b = a; b.push(2); throw `$${a} $${b}`", "[1] [1, 2]")
+        assert sings("let o = #{l: [3, 1], n: 1, bump: || this.n += 1}; o.l.sort(); o.bump(); o.bump(); throw o.l[0] + o.n", "4")
+    }
+}
+
+test "trouble is told as it is" {
+    provide { std.Unsafe, marrow.Win, Runes } {
+        assert sings("loop {}", "Too many operations")
+        assert sings("fn f(n) { f(n + 1) } f(0)", "Stack overflow")
+        assert sings("nope(1, \"a\")", "Function not found: nope (i64, &str | ImmutableString | String)")
+        assert sings("throw missing", "Variable not found: missing")
+        assert sings("let s = \"a\"; loop { s += s }", "Length of string too large")
+        assert sings("eval(\"1\")", "'eval' is a reserved keyword")
+        assert sings("try { [1][7] } catch (e) { throw e.message }", "Array index 7 out of bounds: only 1 element in array")
+        assert sings("sleep(1)", "sleep is disabled")
+        assert sings("Fn(\"sleep\").call(1e300)", "sleep is disabled")
+    }
+}
+
+/// Whether a text is JSON at all.
+priv fn is_json(src: str) -> bool needs { marrow.Win, std.Unsafe, Runes } {
+    let a = wide("let x = parse_json(")
+    write_json_text(mut a, wide(src))
+    a.write("); throw 1")
+    marrow.is(sung(a), "1")
+}
+
+test "JSON is read strictly" {
+    provide { std.Unsafe, marrow.Win, Runes } {
+        assert is_json(" {\"s\":\"hi\",\"n\":42,\"neg\":-7,\"f\":3.5,\"e\":1.5e2,\"t\":true,\"u\":null,\"a\":[1,{\"k\":[]}],\"empty\":{}} ")
+        assert is_json("\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0041\\u00e9\\uD83D\\uDE00\\u0000\"")
+        assert is_json("-9223372036854775808") && is_json("-0.0") && is_json("5e-324") && is_json("1E+2") && is_json("null")
+        assert !is_json("01") && !is_json("-01") && !is_json("+1") && !is_json(".5") && !is_json("1.") && !is_json("1.e5") && !is_json("1e") && !is_json("1e+") && !is_json("-") && !is_json("1e309") && !is_json("NaN") && !is_json("Infinity") && !is_json("1_000") && !is_json("0x10")
+        assert !is_json("") && !is_json("   ") && !is_json("{\"a\": say(\"pwn\")}") && !is_json("{\"a\": 1 + 1}") && !is_json("#{a: 1}") && !is_json("{a: 1}") && !is_json("{\"a\": 1,}") && !is_json("[1,]") && !is_json("[,]") && !is_json("{\"a\": 1} // comment") && !is_json("{\"a\": 1} {\"b\": 2}") && !is_json("true1") && !is_json("nullx") && !is_json("\"a\": 1")
+        assert !is_json("\"\\a\"") && !is_json("\"\\x20\"") && !is_json("\"\\u123\"") && !is_json("\"\\u123g\"") && !is_json("\"\\uD83D\"") && !is_json("\"\\uD83Dabc\"") && !is_json("\"\\uD83D\\u0041\"") && !is_json("\"\\uDE00\"") && !is_json("\"raw\nnewline\"") && !is_json("\"unterminated") && !is_json("\"unterminated\\")
+        assert sings("throw parse_json(\"[1, 2.5, x]\")", "parse_json: unexpected token at byte 9")
+    }
+}
+
+test "JSON has its bounds" {
+    provide { std.Unsafe, marrow.Win, Runes } {
+        for n in 64..66 {
+            let a = marrow.Vein.open(4_000_000)
+            a.write("let x = parse_json(`")
+            for _ in 0..n { a.ink(91) }
+            for _ in 0..n { a.ink(93) }
+            a.write("`); throw 1")
+            assert marrow.is(sung(a), "1") == (n == 64)
+        }
+        for n in 100_000..100_002 {
+            let a = marrow.Vein.open(4_000_000)
+            a.write("let x = parse_json(`{")
+            for i in 0..n {
+                if i > 0 { a.ink(44) }
+                a.write("\"a\":0")
+            }
+            a.write("}`); throw 1")
+            assert marrow.is(sung(a), "1") == (n == 100_000)
+        }
+    }
+}

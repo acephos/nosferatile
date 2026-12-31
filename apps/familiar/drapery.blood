@@ -1,0 +1,383 @@
+/// How the stores and the window for reports look.
+namespace familiar
+
+// Letters: a store's name, a ware's name, texts, small print, large signs, small signs, and buttons.
+priv const INK_GREAT: u64 = 0
+priv const INK_NAME: u64 = 1
+priv const INK_BODY: u64 = 2
+priv const INK_SMALL: u64 = 3
+priv const INK_ICON: u64 = 4
+priv const INK_SIGN: u64 = 5
+priv const INK_BUTTON: u64 = 6
+
+/// Several lines, with "…" after the last that fits.
+priv const LINES: u32 = 0xA810
+
+priv const BLAZE: u32 = 0x0023_11E8
+priv const WHITE: u32 = 0x00FF_FFFF
+
+@overflow(wrap)
+pub fn Parlour.no_fonts(p: Parlour) needs { std.Unsafe, visage.Gui } {
+    for i in 0..7u64 {
+        if p.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(p.fonts.get64(i * 8)) }
+        p.fonts.put64(i * 8, 0)
+    }
+}
+
+/// Puts on what is chosen in WinRust.
+@overflow(wrap)
+pub fn Parlour.dress(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes, Pens } {
+    p.words.close()
+    p.words = litany.Litany.open()
+    p.flesh = visage.Flesh.wear()
+    let old = marrow.Vein.open(64)
+    for i in 0..7u64 {
+        let at = old.grow(8)
+        old.put64(at, p.fonts.get64(i * 8))
+    }
+    let face = p.scratch
+    for i in 0..7u64 {
+        face.len = 0
+        if i == INK_ICON || i == INK_SIGN { visage.write_sign_face(mut face) } else { p.flesh.write_voice(mut face) }
+        let size: i32 = if i == INK_GREAT { 30 } else if i == INK_NAME { 17 } else if i == INK_SMALL { 12 } else if i == INK_ICON { 24 } else { 13 }
+        p.fonts.put64(i * 8, visage.Gui.font(0 - p.px(size), 0, 0, 0, if i == INK_GREAT { 700 } else if i == INK_NAME || i == INK_BUTTON { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+    p.place_fields()
+    // Nobody uses them any more.
+    for i in 0..7u64 { if old.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(old.get64(i * 8)) } }
+    old.close()
+    let v = p.scratch
+    v.len = 0
+    p.write_title(mut v)
+    p.save()
+    let _ = visage.Gui.title(p.window, v.sealed())
+    p.load()
+    let corner: u32 = if p.flesh.square { 1 } else { 2 }
+    let dark: u32 = if p.flesh.light { 0 } else { 1 }
+    let line = p.flesh.line
+    let _ = visage.Gui.dwm(p.window, 33, mut corner, 4)
+    let _ = visage.Gui.dwm(p.window, 20, mut dark, 4)
+    let _ = visage.Gui.dwm(p.window, 34, mut line, 4)
+    p.spoil()
+}
+
+@overflow(wrap)
+pub fn Parlour.write_title(p: Parlour, mut v: marrow.Vein) needs { marrow.Win, std.Unsafe } { if p.kind == S_MODS { p.words.tell(mut v, "WinRust mod store") } else if p.kind == S_APPS { p.words.tell(mut v, "WinRust app store") } else { p.words.tell(mut v, "Report an issue") } }
+
+/// Writes into a part of the window.
+@overflow(wrap)
+pub fn Parlour.say(p: Parlour, font: u64, colour: u32, at: Pane, text: marrow.Vein, how: u32) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.select(p.veil.dc, p.fonts.get64(font * 8))
+    let _ = visage.Gui.text_colour(p.veil.dc, colour)
+    p.rect.put32(0, p.px(at.x).to_u32())
+    p.rect.put32(4, p.px(at.y).to_u32())
+    p.rect.put32(8, p.px(at.r).to_u32())
+    p.rect.put32(12, p.px(at.d).to_u32())
+    let _ = visage.Gui.draw_text(p.veil.dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(p.rect.base), how)
+}
+
+@overflow(wrap)
+pub fn Parlour.sign(p: Parlour, font: u64, colour: u32, at: Pane, c: u16) needs { std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.over(p.rect.base + FORM, 2)
+    v.put16(0, c)
+    p.say(font, colour, at, v, ONE_LINE | CENTRE)
+}
+
+/// What the store says itself.
+// Tells: label 0
+@overflow(wrap)
+pub fn Parlour.label(p: Parlour, font: u64, colour: u32, at: Pane, text: str, how: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = p.scratch
+    v.len = 0
+    p.words.tell(mut v, text)
+    p.say(font, colour, at, v, how)
+}
+
+/// A shape with round corners.
+@overflow(wrap)
+pub fn Parlour.tile(p: Parlour, at: Pane, radius: i32, colour: u32) needs { std.Unsafe } {
+    let x = p.px(at.x)
+    let y = p.px(at.y)
+    p.veil.round(x.to_f64(), y.to_f64(), (p.px(at.r) - x).to_f64(), (p.px(at.d) - y).to_f64(), if p.flesh.square { 0.0 } else { p.px(radius).to_f64() }, colour)
+}
+
+@overflow(wrap)
+pub fn Parlour.paint(mut p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, visage.Brushes } {
+    let ps = marrow.addr(p.rect.base + PAINT)
+    let dc = visage.Gui.begin_paint(p.window, ps)
+    let w = p.px(p.wide())
+    let h = p.px(p.high())
+    if p.veil.fit(dc, w, h) {
+        let _ = visage.Brushes.finish()
+        let _ = visage.Gui.see_through(p.veil.dc, 1)
+        p.veil.block(0, 0, w, h, p.flesh.back)
+        if p.kind == S_PLAINT { p.draw_plaint() } else { p.draw_store(w, h) }
+        let _ = visage.Brushes.copy_over(dc, 0, 0, w, h, p.veil.dc, 0, 0, 0x00CC_0020)
+        let _ = visage.Brushes.finish()
+    }
+    let _ = visage.Gui.end_paint(p.window, ps)
+}
+
+@overflow(wrap)
+pub fn Parlour.is_hot(p: Parlour, what: u32) -> bool { p.hot == what }
+
+/// Brighter while the pointer is on it.
+@overflow(wrap)
+pub fn Parlour.accent(p: Parlour, what: u32) -> u32 { if p.is_hot(what) { visage.mix(p.flesh.accent, p.flesh.text, 18) } else { p.flesh.accent } }
+
+/// What is behind the two buttons in the corner.
+@overflow(wrap)
+pub fn Parlour.shape_brow(p: Parlour) needs { std.Unsafe } {
+    for h in [ON_CLOSE, ON_MIN] {
+        let at = p.pane(h)
+        if p.is_hot(h) { p.veil.block(p.px(at.x), 0, p.px(at.r), p.px(at.d), if h == ON_CLOSE { BLAZE } else { p.flesh.active }) }
+    }
+}
+
+@overflow(wrap)
+pub fn Parlour.write_brow(p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let x = p.side()
+    p.sign(INK_SIGN, f.accent, Pane { x: x - 14, y: 0, r: x + 10, d: BROW }, if p.kind == S_PLAINT { 0xE90F } else { 0xE719 })
+    let v = p.scratch
+    v.len = 0
+    if p.kind == S_MODS { v.write("WinRust") } else { p.write_title(mut v) }
+    p.say(if p.kind == S_MODS { INK_SMALL } else { INK_BUTTON }, if p.kind == S_MODS { f.quiet } else { f.text }, Pane { x: x + 16, y: 0, r: p.wide() - 100, d: BROW }, v, ONE_LINE | DOTS)
+    p.sign(INK_SIGN, f.text, p.pane(ON_MIN), 0xE921)
+    p.sign(INK_SIGN, if p.is_hot(ON_CLOSE) { WHITE } else { f.text }, p.pane(ON_CLOSE), 0xE8BB)
+}
+
+/// Every mod has its own colour, always the same one.
+@overflow(wrap)
+priv fn tint_of(name: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(name.len * 2 + 64)
+    narrow(name, mut v)
+    let n: u32 = 7
+    for i in 0..v.len { n = n * 31 + v.get8(i).to_u32() }
+    v.close()
+    let k = n % 6
+    if k == 0 { 0x755DE8 } else if k == 1 { 0xF78D4F } else if k == 2 { 0x8AB82E } else if k == 3 { 0x389EF2 } else if k == 4 { 0xF26B9B } else { 0xC9B21F }
+}
+
+@overflow(wrap)
+pub fn Parlour.card_colour(p: Parlour, k: u32) -> u32 {
+    let c = visage.mix(p.flesh.back, p.flesh.line, 38)
+    if (p.hot & 0xFFFF_0000) >= ON_CARD && (p.hot & 0xFFFF) == k { visage.mix(c, p.flesh.text, 6) } else { c }
+}
+
+@overflow(wrap)
+priv fn badge(c: Pane) -> Pane { Pane { x: c.r - 146, y: c.y + 18, r: c.r - 18, d: c.y + 44 } }
+
+@overflow(wrap)
+priv fn tile_of(c: Pane) -> Pane { Pane { x: c.x + 18, y: c.y + 18, r: c.x + 70, d: c.y + 70 } }
+
+@overflow(wrap)
+pub fn Parlour.in_sight(p: Parlour, c: Pane) -> bool { c.d >= p.shelf() && c.y < p.ground() }
+
+@overflow(wrap)
+pub fn Parlour.shape_card(p: Parlour, k: u32) needs { marrow.Win, std.Unsafe } {
+    let c = p.pane(ON_CARD | k)
+    if !p.in_sight(c) { return }
+    let f = p.flesh
+    let i = p.ware(k.to_u64())
+    let flags = p.wares.flags(i)
+    let under = p.card_colour(k)
+    p.tile(c, 16, under)
+    p.tile(tile_of(c), 14, tint_of(p.wares.text(i, W_NAME)))
+    p.tile(badge(c), 13, if (flags & (CHECKED | BY_HAND)) == CHECKED { visage.mix(under, f.accent, 20) } else { visage.mix(under, f.text, 8) })
+    if (flags & BY_HAND) != 0 { return }
+    let b = ON_BUTTON | k
+    let colour = if p.at_work(i) { visage.mix(under, f.text, 10) } else if (flags & INSTALLED) == 0 { p.accent(b) } else if p.is_hot(b) { visage.mix(under, BLAZE, 35) } else { visage.mix(under, f.text, 10) }
+    p.tile(p.pane(b), 17, colour)
+    if !p.scripted(i) { return }
+    for h in [ON_LOG | k, ON_TUNE | k] { if h == (ON_LOG | k) || (flags & TUNABLE) != 0 { p.tile(p.pane(h), 17, visage.mix(under, f.text, if p.is_hot(h) { 18 } else { 8 })) } }
+}
+
+@overflow(wrap)
+pub fn Parlour.at_work(p: Parlour, i: u64) -> bool needs { std.Unsafe } { p.busy.len > 0 && equal(p.busy, p.wares.text(i, W_FILE)) }
+
+@overflow(wrap)
+pub fn Parlour.write_card(p: Parlour, k: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let c = p.pane(ON_CARD | k)
+    if !p.in_sight(c) { return }
+    let f = p.flesh
+    let i = p.ware(k.to_u64())
+    let flags = p.wares.flags(i)
+    let by_hand = (flags & BY_HAND) != 0
+    let apps = p.kind == S_APPS
+    let script = marrow.ends(p.wares.text(i, W_FILE), ".rhai")
+    p.sign(INK_ICON, WHITE, tile_of(c), if apps { 0xE71D } else if script { 0xE943 } else { 0xEA86 })
+    let v = p.scratch
+    v.len = 0
+    if by_hand { p.words.tell(mut v, "Local mod") } else if (flags & CHECKED) == 0 { p.words.tell(mut v, "Not checked") } else if apps {
+        v.ink(0x2713)
+        v.ink(32)
+        p.words.tell(mut v, "Reviewed")
+    } else { p.words.tell(mut v, "✓ Checked") }
+    p.say(INK_SMALL, if (flags & (CHECKED | BY_HAND)) == CHECKED { f.accent } else { f.quiet }, badge(c), v, ONE_LINE | DOTS | CENTRE)
+    p.say(INK_NAME, f.text, Pane { x: c.x + 86, y: c.y + 18, r: badge(c).x - 10, d: c.y + 44 }, p.wares.text(i, W_NAME), ONE_LINE | DOTS)
+    v.len = 0
+    if by_hand { v.append(p.wares.text(i, W_FILE)) } else {
+        if apps { v.append(p.wares.text(i, W_ABOUT)) } else if script { p.words.tell(mut v, "Script") } else { p.words.tell(mut v, "Commands") }
+        if p.wares.text(i, W_AUTHOR).len > 0 {
+            v.write("  ")
+            v.ink(0xB7)
+            v.write("  ")
+            v.append(p.wares.text(i, W_AUTHOR))
+        }
+    }
+    p.say(INK_SMALL, f.quiet, Pane { x: c.x + 86, y: c.y + 46, r: c.r - 18, d: c.y + 68 }, v, ONE_LINE | DOTS)
+    let b = p.pane(ON_BUTTON | k)
+    let pale = visage.mix(f.quiet, f.text, 25)
+    if by_hand {
+        p.label(INK_BODY, pale, Pane { x: c.x + 18, y: c.y + 82, r: c.r - 18, d: c.d - 18 }, "Added by hand to the mods folder", LINES)
+        return
+    }
+    if !apps { p.say(INK_BODY, pale, Pane { x: c.x + 18, y: c.y + 82, r: c.r - 18, d: b.y - 6 }, p.wares.text(i, W_ABOUT), LINES) }
+    let free = b.x - 10
+    if p.scripted(i) {
+        p.sign(INK_SIGN, f.text, p.pane(ON_LOG | k), 0xE9D9)
+        free = p.pane(ON_LOG | k).x - 10
+        if (flags & TUNABLE) != 0 {
+            p.sign(INK_SIGN, f.text, p.pane(ON_TUNE | k), 0xE713)
+            free = p.pane(ON_TUNE | k).x - 10
+        }
+    }
+    if p.at_work(i) { p.label(INK_BUTTON, f.quiet, b, "Downloading…", ONE_LINE | DOTS | CENTRE) } else if (flags & INSTALLED) != 0 {
+        p.label(INK_BUTTON, f.text, b, "Remove", ONE_LINE | DOTS | CENTRE)
+        v.len = 0
+        v.ink(0x25CF)
+        v.write("  ")
+        p.words.tell(mut v, "Installed")
+        p.say(INK_SMALL, f.accent, Pane { x: c.x + 18, y: b.y, r: free, d: b.d }, v, ONE_LINE | DOTS)
+    } else { p.label(INK_BUTTON, f.back, b, "Install", ONE_LINE | DOTS | CENTRE) }
+}
+
+/// How many there are of a kind, by hand added ones included or not.
+@overflow(wrap)
+pub fn Parlour.tally(p: Parlour, which: u32) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    for i in 0..p.wares.count() {
+        let f = p.wares.flags(i)
+        if which == ALL_WARES && (f & BY_HAND) == 0 || which == ONLY_CHECKED && (f & CHECKED) != 0 || which == ONLY_INSTALLED && (f & INSTALLED) != 0 { n += 1 }
+    }
+    n
+}
+
+@overflow(wrap)
+pub fn Parlour.draw_store(p: Parlour, w: i32, h: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let f = p.flesh
+    let mods = p.kind == S_MODS
+    let faint = visage.mix(f.quiet, f.back, 40)
+    let n = p.shown().to_u32()
+    let top = p.shelf()
+    let low = p.ground()
+
+    // Shapes first, and what covers the cards that are half out of sight.
+    for k in 0..n { p.shape_card(k) }
+    p.veil.block(0, 0, w, p.px(top), f.back)
+    p.veil.block(0, p.px(low), w, h, f.back)
+    p.shape_brow()
+    p.tile(p.pane(ON_SEARCH), 12, visage.mix(f.back, f.line, 38))
+    if mods { for i in 0..3u32 { if p.tab == i { p.tile(p.pane(ON_TAB | i), 18, f.accent) } else { p.tile(p.pane(ON_TAB | i), 18, if p.is_hot(ON_TAB | i) { f.active } else { visage.mix(f.back, f.line, 38) }) } } }
+    if p.state == FAILED { p.tile(p.pane(ON_RETRY), 18, p.accent(ON_RETRY)) }
+    let deep = p.deep()
+    if deep > 0 {
+        let at = top + bar_place(p.span(), deep, p.scroll)
+        p.tile(Pane { x: p.wide() - 12, y: at, r: p.wide() - 7, d: at + bar_length(p.span(), deep) }, 3, visage.mix(f.back, f.text, if p.grab >= 0 { 45 } else { 25 }))
+    }
+    p.veil.block(p.px(p.side()), p.px(low), w - p.px(p.side()), p.px(low) + 1, f.line)
+
+    let saved = visage.Brushes.keep(p.veil.dc)
+    let _ = visage.Brushes.only(p.veil.dc, 0, p.px(top), w, p.px(low))
+    for k in 0..n { p.write_card(k) }
+    let _ = visage.Brushes.back(p.veil.dc, saved)
+    p.write_brow()
+    let side = p.side()
+    let v = p.scratch
+    if mods {
+        p.label(INK_GREAT, f.text, Pane { x: side, y: 50, r: p.wide() - 340, d: 92 }, "Mod store", ONE_LINE | DOTS)
+        p.label(INK_BODY, f.quiet, Pane { x: side, y: 92, r: p.wide() - side - 290, d: 116 }, "Features made by the WinRust community. ✓ means checked and signed by a moderator", ONE_LINE | DOTS)
+        for i in 0..3u32 {
+            v.len = 0
+            if i == 0 { p.words.tell(mut v, "All") } else if i == 1 { p.words.tell(mut v, "✓ Checked") } else { p.words.tell(mut v, "Installed") }
+            if p.state == HERE {
+                v.write("  ")
+                v.write_u64(p.tally(i))
+            }
+            p.say(INK_BUTTON, if p.tab == i { f.back } else { f.text }, p.pane(ON_TAB | i), v, ONE_LINE | DOTS | CENTRE)
+        }
+    }
+    let box_ = p.pane(ON_SEARCH)
+    p.sign(INK_SIGN, f.quiet, Pane { x: box_.x + 8, y: box_.y, r: box_.x + 36, d: box_.d }, 0xE721)
+    let field = Pane { x: box_.x + 40, y: box_.y, r: box_.r - 12, d: box_.d }
+    if p.typed.len == 0 { if mods { p.label(INK_BODY, faint, field, "Search mods", ONE_LINE | DOTS) } else { p.label(INK_BODY, faint, field, "Search projects", ONE_LINE | DOTS) } } else {
+        v.len = 0
+        v.append(p.typed)
+        v.ink(0x2502)
+        p.say(INK_BODY, f.text, field, v, ONE_LINE)
+    }
+    let middle = Pane { x: side, y: top + 60, r: p.wide() - side, d: top + 110 }
+    let how = ONE_LINE | DOTS | CENTRE
+    if p.state == COMING { p.label(INK_NAME, f.quiet, middle, "Loading the catalog…", how) } else if p.state == FAILED {
+        if mods { p.label(INK_NAME, f.quiet, middle, "No connection to GitHub. Installed mods keep working", how) } else { p.label(INK_NAME, f.quiet, middle, "No connection", how) }
+        p.label(INK_BUTTON, f.back, p.pane(ON_RETRY), "Retry", how)
+    } else if n == 0 {
+        if p.wares.count() > 0 { p.label(INK_NAME, f.quiet, middle, "Nothing found", how) } else if mods {
+            p.label(INK_NAME, f.text, middle, "No mods in the store yet", how)
+            p.label(INK_BODY, f.quiet, Pane { x: side, y: top + 120, r: p.wide() - side, d: top + 150 }, "Make the first one: \"Make your own mod\" below — once a moderator checks it, everyone gets it", how)
+        } else { p.label(INK_NAME, f.quiet, middle, "No approved projects yet", how) }
+    }
+    if mods {
+        p.link(ON_FOLDER, 0xE838, "Mods folder")
+        p.link(ON_HOWTO, 0xE897, "How to write mods")
+        p.link(ON_NEW, 0xE70F, "New mod")
+    }
+    p.link(ON_ISSUE, 0xE90F, "Report an issue")
+    // What there is to say in the lower corner.
+    let corner = Pane { x: if mods { side + 700 } else { side + 200 }, y: low + 8, r: p.wide() - side, d: p.high() - 8 }
+    v.len = 0
+    if p.said.len > 0 { v.append(p.said) } else if p.state == HERE && p.wares.count() > 0 {
+        let all = marrow.Vein.open(64)
+        all.write_u64(p.wares.count())
+        let had = marrow.Vein.open(64)
+        had.write_u64(p.tally(ONLY_INSTALLED))
+        if mods { p.words.chant(mut v, "{0} mods  ·  {1} installed", all, had) } else { p.words.chant(mut v, "{0} approved projects", all, all) }
+        all.close()
+        had.close()
+    }
+    p.say(INK_SMALL, if mods { faint } else { f.quiet }, corner, v, ONE_LINE | DOTS | 2)
+}
+
+/// A link below the cards.
+// Tells: link 0
+@overflow(wrap)
+pub fn Parlour.link(p: Parlour, what: u32, c: u16, text: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let at = p.pane(what)
+    let colour = if p.is_hot(what) { p.flesh.accent } else { p.flesh.quiet }
+    p.sign(INK_SIGN, colour, Pane { x: at.x, y: at.y, r: at.x + 24, d: at.d }, c)
+    p.label(INK_BODY, colour, Pane { x: at.x + 28, y: at.y, r: at.r, d: at.d }, text, ONE_LINE | DOTS)
+}
+
+@overflow(wrap)
+pub fn Parlour.draw_plaint(p: Parlour) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    p.shape_brow()
+    for i in 0..4u32 { p.tile(p.pane(ON_KIND | i), 16, if p.plaint == i { f.accent } else if p.is_hot(ON_KIND | i) { f.active } else { visage.mix(f.back, f.line, 38) }) }
+    for at in [F_TITLE, F_ABOUT] {
+        p.tile(Pane { x: at.x - 1, y: at.y - 1, r: at.r + 1, d: at.d + 1 }, 9, f.line)
+        p.tile(at, 8, f.hover)
+    }
+    p.tile(p.pane(ON_SUBMIT), 17, p.accent(ON_SUBMIT))
+    p.write_brow()
+    let how = ONE_LINE | DOTS | CENTRE
+    for i in 0..4u32 {
+        let colour = if p.plaint == i { f.back } else { f.text }
+        let at = p.pane(ON_KIND | i)
+        if i == 0 { p.label(INK_BUTTON, colour, at, "Bug", how) } else if i == 1 { p.label(INK_BUTTON, colour, at, "Idea", how) } else if i == 2 { p.label(INK_BUTTON, colour, at, "Question", how) } else { p.label(INK_BUTTON, colour, at, "Security", how) }
+    }
+    p.label(INK_SMALL, f.quiet, Pane { x: 24, y: 106, r: 496, d: 126 }, "Title", ONE_LINE | DOTS)
+    p.label(INK_SMALL, f.quiet, Pane { x: 24, y: 174, r: 496, d: 194 }, "Description", ONE_LINE | DOTS)
+    p.label(INK_BUTTON, f.back, p.pane(ON_SUBMIT), "Submit", how)
+    p.label(INK_SMALL, f.quiet, Pane { x: 24, y: 424, r: 496, d: 448 }, "Opens GitHub in your browser. WinRust never posts for you.", ONE_LINE | DOTS)
+}

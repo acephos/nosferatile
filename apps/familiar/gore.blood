@@ -1,0 +1,578 @@
+/// What a file or folder leaves behind in the registry: every value whose name or text points at it and at nothing else,
+/// and whole entries of programs that lived in it. Finding them only reads. They are written to a `.reg` file before they go.
+///
+/// Not found, as in WinRust: lists that name other paths too, short 8.3 names, %NAME% forms and binary data.
+namespace familiar
+
+/// Windows' own calls, which take a name with its length: names in the registry may have a zero in them.
+pub extern service Crypts {
+    fn open(mut key: u64, access: u32, what: Option<marrow.Addr>) -> u32 = "NtOpenKey"
+    fn facts(key: u64, what: u32, into: Option<marrow.Addr>, len: u32, mut got: u32) -> u32 = "NtQueryKey"
+    fn child(key: u64, i: u32, what: u32, into: Option<marrow.Addr>, len: u32, mut got: u32) -> u32 = "NtEnumerateKey"
+    fn value(key: u64, i: u32, what: u32, into: Option<marrow.Addr>, len: u32, mut got: u32) -> u32 = "NtEnumerateValueKey"
+    fn value_of(key: u64, name: Option<marrow.Addr>, what: u32, into: Option<marrow.Addr>, len: u32, mut got: u32) -> u32 = "NtQueryValueKey"
+    fn drop_value(key: u64, name: Option<marrow.Addr>) -> u32 = "NtDeleteValueKey"
+    fn drop_key(key: u64) -> u32 = "NtDeleteKey"
+}
+
+// Where to look: HKCU\Software and HKLM\SOFTWARE.
+pub const OWN: u32 = 0
+pub const ALL: u32 = 1
+
+// A trace: which of the two; what it is; the lengths of its key and its value's name; its own length. Both texts follow.
+priv const T_ROOT: u64 = 0
+pub const T_WHAT: u64 = 4
+priv const T_KEY: u64 = 8
+priv const T_NAME: u64 = 12
+priv const T_LEN: u64 = 16
+priv const T_TEXT: u64 = 24
+pub const A_VALUE: u32 = 0
+pub const A_KEY: u32 = 1
+/// Went or changed after it was found.
+pub const VANISHED: u32 = 2
+/// Can't be read, so there would be no way back.
+pub const REFUSED: u32 = 3
+
+// To look at a key, to change its values, to delete it.
+priv const TO_READ: u32 = 9
+priv const TO_CHANGE: u32 = 2
+priv const TO_DELETE: u32 = 0x1_0009
+
+/// Keys with so much below them that all threads share it out.
+priv const HEAVY: str = "classes|clsid|interface|typelib|wow6432node|microsoft|windows|windows nt|currentversion|installer|userdata|sidebyside|component based servicing"
+
+@derive(Copy)
+pub struct Sweep {
+    /// What is looked for: a full path without a backslash at its end.
+    needle: marrow.Vein
+    root: u32
+    /// This thread's share of the work, and how many there are.
+    share: u32
+    of: u32
+    path: marrow.Vein
+    room: marrow.Vein
+    form: marrow.Vein
+    /// The first eight bytes are for the length of it all.
+    pub hits: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Sweep.new(needle: marrow.Vein, share: u32, of: u32) -> Sweep needs { marrow.Win } {
+    let n = needle
+    let room = marrow.Vein.open(67_108_864)
+    let _ = room.grow(65_536)
+    let form = marrow.Vein.open(256)
+    let _ = form.grow(256)
+    let hits = marrow.Vein.open(67_108_864)
+    let _ = hits.grow(8)
+    Sweep { needle: n, root: OWN, share, of, path: marrow.Vein.open(1_048_576), room, form, hits }
+}
+
+/// Puts all but the hits away.
+@overflow(wrap)
+pub fn Sweep.close(s: Sweep) needs { marrow.Win } { for v in [s.path, s.room, s.form] { v.close() } }
+
+/// Cuts backslashes off the end. Nothing is left of what is no place inside a drive.
+@overflow(wrap)
+pub fn needle_of(path: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let v = path
+    while v.len > 0 && v.get16(v.len - 2) == 92 { v.len -= 2 }
+    if v.len < 8 || first_of(v, 92) == v.len { v.len = 0 }
+    v
+}
+
+/// Opens one of the two places.
+@overflow(wrap)
+pub fn crypt(root: u32) -> u64 needs { marrow.Win, std.Unsafe, Rites } {
+    let name = marrow.Vein.open(64)
+    name.write("SOFTWARE")
+    let key: u64 = 0
+    if Rites.open_key(if root == OWN { 0xFFFF_FFFF_8000_0001 } else { 0xFFFF_FFFF_8000_0002 }, name.sealed(), 0, TO_READ, mut key) != 0 { key = 0 }
+    name.close()
+    key
+}
+
+@overflow(wrap)
+priv fn put_name(form: marrow.Vein, name: marrow.Vein) -> Option<marrow.Addr> needs { std.Unsafe } {
+    form.put16(64, name.len.to_u16())
+    form.put16(66, name.len.to_u16())
+    form.put64(72, name.base)
+    marrow.addr(form.base + 64)
+}
+
+/// Opens a key below another. 0 when Windows refuses with `code`. With `still`, a link to another key is not followed.
+@overflow(wrap)
+priv fn enter(form: marrow.Vein, root: u64, name: marrow.Vein, access: u32, still: bool, mut code: u32) -> u64 needs { std.Unsafe, Crypts } {
+    let _ = put_name(form, name)
+    form.put32(0, 48)
+    form.put64(8, root)
+    form.put64(16, form.base + 64)
+    form.put32(24, if still { 0x140 } else { 0x40 })
+    form.put64(32, 0)
+    form.put64(40, 0)
+    let key: u64 = 0
+    code = Crypts.open(mut key, access, marrow.addr(form.base))
+    if code == 0 { key } else { 0 }
+}
+
+/// Reads value `i` of a key into `room`, or with a name in `form` the one of that name.
+@overflow(wrap)
+priv fn Sweep.read(mut s: Sweep, key: u64, i: u32, named: bool) -> bool needs { marrow.Win, std.Unsafe, Crypts } {
+    let got: u32 = 0
+    while true {
+        let len = s.room.len.to_u32()
+        let code = if named { Crypts.value_of(key, marrow.addr(s.form.base + 64), 1, marrow.addr(s.room.base), len, mut got) } else { Crypts.value(key, i, 1, marrow.addr(s.room.base), len, mut got) }
+        if code == 0 { return true }
+        // Too little room is the one thing that can be helped.
+        if (code != 0x8000_0005 && code != 0xC000_0023) || got <= len || got > 60_000_000 { return false }
+        let _ = s.room.grow((got - len).to_u64() + 4096)
+    }
+    false
+}
+
+// The value just read.
+@inline(always)
+@overflow(wrap)
+priv fn Sweep.kind(s: Sweep) -> u32 needs { std.Unsafe } { s.room.get32(4) }
+@inline(always)
+@overflow(wrap)
+priv fn Sweep.name(s: Sweep) -> marrow.Vein needs { std.Unsafe } { s.room.window(20, s.room.get32(16).to_u64()) }
+@inline(always)
+@overflow(wrap)
+priv fn Sweep.data(s: Sweep) -> marrow.Vein needs { std.Unsafe } { s.room.window(s.room.get32(8).to_u64(), s.room.get32(12).to_u64()) }
+
+/// Its text without the zeros at its end; empty when it is no text.
+@overflow(wrap)
+priv fn Sweep.text(s: Sweep) -> marrow.Vein needs { std.Unsafe } {
+    let k = s.kind()
+    let v = s.data()
+    if k != 1 && k != 2 && k != 7 { v.len = 0 }
+    v.len = v.len & 0xFFFF_FFFE
+    while v.len > 0 && v.get16(v.len - 2) == 0 { v.len -= 2 }
+    v
+}
+
+// Whether a text points at the thing.
+
+/// Whether a path ends at `at`. A blank may be part of a longer name (`Foo 2`): it only ends the path before what looks
+/// like an argument (`/s`, `-x`, `"%1"`, `%1`), or before nothing.
+@overflow(wrap)
+priv fn ends_there(v: marrow.Vein, from: u64) -> bool needs { std.Unsafe } {
+    if from >= v.len { return true }
+    let at = from
+    let c = v.get16(at)
+    if c != 32 { return c == 92 || c == 34 || c == 39 || c == 44 || c == 59 || c == 10 || c == 47 }
+    while at < v.len && blank(v.get16(at)) { at += 2 }
+    if at >= v.len { return true }
+    c = v.get16(at)
+    if c == 34 || c == 37 { return true }
+    // "Foo - Copy" is a name.
+    (c == 47 || c == 45) && at + 2 < v.len && v.get16(at + 2) != 32
+}
+
+/// Where the needle next is in `v`, whatever stands around it, or `NOWHERE`.
+@overflow(wrap)
+priv fn next_prick(v: marrow.Vein, needle: marrow.Vein, from: u64) -> u64 needs { marrow.Win, std.Unsafe } {
+    // The colon after the drive's letter, which few other texts have.
+    let mark = needle.get16(2)
+    let at = from + 2
+    let end = v.base + v.len
+    while v.base + at - 2 + needle.len <= end {
+        if v.get16(at) == mark && marrow.same(v.window(at - 2, needle.len), needle) { return at - 2 }
+        at += 2
+    }
+    NOWHERE
+}
+
+/// Whether the text has the needle in it as a whole path, and not glued to a longer name on either side.
+@overflow(wrap)
+pub fn refers(v: marrow.Vein, needle: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    if needle.len == 0 { return false }
+    let at: u64 = 0
+    while true {
+        at = next_prick(v, needle, at)
+        if at == NOWHERE { return false }
+        if (at == 0 || !lettered(v, at - 2)) && ends_there(v, at + needle.len) { return true }
+        at += 2
+    }
+    false
+}
+
+/// Whether a letter or a digit stands there. Halves of rare ones count as letters: better to leave a trace than to take
+/// what isn't one.
+@overflow(wrap)
+priv fn lettered(v: marrow.Vein, at: u64) -> bool needs { std.Unsafe, Glyphs, marrow.Win } {
+    let c = v.get16(at)
+    if c < 128 { return (c >= 48 && c <= 57) || ((c & 0xDF) >= 65 && (c & 0xDF) <= 90) }
+    if (c & 0xF800) == 0xD800 { return true }
+    let out = marrow.Vein.open(16)
+    let _ = out.grow(2)
+    let yes = Glyphs.sort(1, marrow.addr(v.base + at), 1, marrow.addr(out.base)) == 0 || (out.get16(0) & 0x104) != 0
+    out.close()
+    yes
+}
+
+/// Whether the text points at the thing and at nothing else that would be lost with it: every line, and every path of a
+/// list with semicolons, has to be about it. A search path that only mentions it stays.
+@overflow(wrap)
+pub fn only_refers(v: marrow.Vein, needle: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    let some = false
+    let at: u64 = 0
+    while at < v.len {
+        let rest = v.window(at, v.len - at)
+        let line = rest.window(0, first_of(rest, 10))
+        at += line.len + 2
+        if pared(line).len == 0 { continue }
+        if !refers(line, needle) { return false }
+        let k: u64 = 0
+        while k < line.len {
+            let more = line.window(k, line.len - k)
+            let part = more.window(0, first_of(more, 59))
+            k += part.len + 2
+            if first_of(part, 92) < part.len && !refers(part, needle) { return false }
+        }
+        some = true
+    }
+    some
+}
+
+/// Whether the path a text starts with, perhaps in quotes, is the thing or lies in it.
+@overflow(wrap)
+pub fn lies_in(text: marrow.Vein, needle: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = text
+    while v.len > 0 && (v.get16(0) == 32 || v.get16(0) == 34) { v = v.window(2, v.len - 2) }
+    needle.len > 0 && v.len >= needle.len && marrow.same(v.window(0, needle.len), needle) && ends_there(v, needle.len)
+}
+
+/// Whether the value just read is a trace.
+@overflow(wrap)
+priv fn Sweep.telling(s: Sweep) -> bool needs { marrow.Win, std.Unsafe, Glyphs } {
+    if refers(s.name(), s.needle) { return true }
+    let v = s.text()
+    if v.len < s.needle.len || next_prick(v, s.needle, 0) == NOWHERE { return false }
+    // A list of texts has zeros between them.
+    let i: u64 = 0
+    while i < v.len {
+        if v.get16(i) == 0 { v.put16(i, 10) }
+        i += 2
+    }
+    only_refers(v, s.needle)
+}
+
+/// Whether an entry among the installed programs is of one that lived in the thing. Deleting only a program's icon must not
+/// take its entry away.
+@overflow(wrap)
+priv fn Sweep.owned(mut s: Sweep, key: u64) -> bool needs { marrow.Win, std.Unsafe, Crypts } {
+    let i: u32 = 0
+    while s.read(key, i, false) {
+        let n = s.name()
+        if (n.len == 0 || marrow.one_of(n, "installlocation|uninstallstring|quietuninstallstring|path")) && lies_in(s.text(), s.needle) { return true }
+        i += 1
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn Sweep.note(mut s: Sweep, what: u32, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = s.hits.grow(T_TEXT)
+    s.hits.put32(at + T_ROOT, s.root)
+    s.hits.put32(at + T_WHAT, what)
+    s.hits.put32(at + T_KEY, s.path.len.to_u32())
+    s.hits.put32(at + T_NAME, name.len.to_u32())
+    s.hits.append(s.path)
+    s.hits.append(name)
+    while (s.hits.len & 7) != 0 { s.hits.ink(0) }
+    s.hits.put64(at + T_LEN, s.hits.len - at)
+}
+
+/// Looks through one of the two places.
+@overflow(wrap)
+pub fn Sweep.go(mut s: Sweep, root: u32, key: u64) needs { marrow.Win, std.Unsafe, Glyphs, Crypts } {
+    if s.needle.len == 0 || key == 0 { return }
+    s.root = root
+    s.path.len = 0
+    s.walk(key, 0, s.of > 1)
+}
+
+/// Looks through a key and all below it. What is `shared` is gone through by all threads: the first reads its values, and
+/// each takes its part of what is below.
+@overflow(wrap)
+priv fn Sweep.walk(mut s: Sweep, key: u64, depth: u32, shared: bool) needs { marrow.Win, std.Unsafe, Glyphs, Crypts } {
+    let got: u32 = 0
+    if Crypts.facts(key, 4, marrow.addr(s.form.base + 96), 64, mut got) != 0 { return }
+    let below = s.form.get32(96 + 12)
+    // Windows knows how long the longest name and the longest value are: most keys need no reading at all.
+    let longest = std.num.max(s.form.get32(96 + 24), s.form.get32(96 + 28))
+    let values = if longest.to_u64() < s.needle.len { 0 } else { s.form.get32(96 + 20) }
+    if !shared || s.share == 0 { for i in 0..values { if s.read(key, i, false) && s.telling() { s.note(A_VALUE, s.name()) } } }
+    let was = s.path.len
+    let cut = last_of(s.path, 92)
+    let leaf = if cut < was { s.path.window(cut + 2, was - cut - 2) } else { s.path.window(0, was) }
+    let programs = below > 0 && marrow.one_of(leaf, "uninstall|app paths")
+    for i in 0..below {
+        if Crypts.child(key, i, 0, marrow.addr(s.room.base), s.room.len.to_u32(), mut got) != 0 { continue }
+        let name = s.room.window(16, s.room.get32(12).to_u64())
+        let share = shared && marrow.one_of(name, HEAVY)
+        if shared && !share && i % s.of != s.share { continue }
+        if was > 0 { s.path.ink(92) }
+        let from = s.path.len
+        s.path.append(name)
+        let code: u32 = 0
+        // Links in HKLM lead to other places in HKLM. The one to a user's own classes leads out.
+        let sub = enter(s.form, key, s.path.window(from, s.path.len - from), TO_READ, s.root == ALL, mut code)
+        if sub != 0 {
+            if programs && s.owned(sub) { s.note(A_KEY, name.window(0, 0)) } else if depth < 40 { s.walk(sub, depth + 1, share) }
+            let _ = marrow.Win.close(sub)
+        }
+        s.path.len = was
+    }
+}
+
+// The traces found.
+
+/// The next one, or an empty text at the end.
+@overflow(wrap)
+pub fn next_trace(all: marrow.Vein, mut at: u64) -> marrow.Vein needs { std.Unsafe } {
+    if at + T_TEXT > all.len { return all.window(0, 0) }
+    let t = all.window(at, all.get64(at + T_LEN))
+    at += t.len
+    t
+}
+
+@overflow(wrap)
+pub fn count_traces(all: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let at: u64 = 0
+    let n: u64 = 0
+    while next_trace(all, mut at).len > 0 { n += 1 }
+    n
+}
+
+@overflow(wrap)
+priv fn trace_key(t: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { t.window(T_TEXT, t.get32(T_KEY).to_u64()) }
+@overflow(wrap)
+priv fn trace_name(t: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { t.window(T_TEXT + t.get32(T_KEY).to_u64(), t.get32(T_NAME).to_u64()) }
+
+/// Writes one as a line to read.
+@overflow(wrap)
+pub fn write_trace(words: litany.Litany, t: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if t.get32(T_ROOT) == OWN { out.write("HKCU\\Software") } else { out.write("HKLM\\SOFTWARE") }
+    let key = trace_key(t)
+    if key.len > 0 { out.ink(92) }
+    plainly(key, mut out)
+    out.write("  ")
+    if t.get32(T_WHAT) == A_KEY {
+        words.tell(mut out, "(whole entry)")
+        return
+    }
+    out.ink(0xB7)
+    out.write("  ")
+    let name = trace_name(t)
+    if name.len == 0 { words.tell(mut out, "(Default)") } else { plainly(name, mut out) }
+}
+
+/// Appends a text on one line.
+@overflow(wrap)
+priv fn plainly(v: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len {
+        out.ink(std.num.max(v.get16(i), 32))
+        i += 2
+    }
+}
+
+// The way back: a file that a double click puts into the registry again.
+
+@overflow(wrap)
+priv fn write_hex(n: u32, digits: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for i in 0..digits {
+        let d = (n >> ((digits - 1 - i) * 4) & 15).to_u16()
+        out.ink(if d < 10 { 48 + d } else { 87 + d })
+    }
+}
+
+/// Writes the value just read.
+@overflow(wrap)
+priv fn Sweep.write_value(s: Sweep, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let text = s.text()
+    let i: u64 = 0
+    if text.len > 0 || s.kind() == 1 {
+        // For people, as the value itself is only bytes.
+        out.write("; ")
+        while i < text.len {
+            let c = text.get16(i)
+            i += 2
+            if c == 13 && i < text.len && text.get16(i) == 10 { continue }
+            if c == 13 || c == 10 || c == 0 { out.write(" | ") } else { out.ink(c) }
+        }
+        out.write("\r\n")
+    }
+    let name = s.name()
+    if name.len == 0 { out.ink(64) } else {
+        out.ink(34)
+        i = 0
+        while i < name.len {
+            let c = name.get16(i)
+            if c == 92 || c == 34 { out.ink(92) }
+            out.ink(c)
+            i += 2
+        }
+        out.ink(34)
+    }
+    let data = s.data()
+    if s.kind() == 4 && data.len == 4 {
+        out.write("=dword:")
+        write_hex(data.get32(0), 8, mut out)
+    } else {
+        out.write("=hex")
+        if s.kind() != 3 {
+            out.ink(40)
+            let digits: u32 = 1
+            while digits < 8 && s.kind() >> (digits * 4) != 0 { digits += 1 }
+            write_hex(s.kind(), digits, mut out)
+            out.ink(41)
+        }
+        out.ink(58)
+        for k in 0..data.len {
+            if k > 0 { out.ink(44) }
+            write_hex(data.get8(k).to_u32(), 2, mut out)
+        }
+    }
+    out.write("\r\n")
+}
+
+@overflow(wrap)
+priv fn write_place(root: u32, key: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if root == OWN { out.write("\r\n[HKEY_CURRENT_USER\\Software") } else { out.write("\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE") }
+    if key.len > 0 { out.ink(92) }
+    out.append(key)
+    out.write("]\r\n")
+}
+
+/// Writes a key, whose path is in `s.path`, with all below it. `false` when part of it can't be written.
+@overflow(wrap)
+priv fn Sweep.write_key(mut s: Sweep, key: u64, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Crypts } {
+    write_place(s.root, s.path, mut out)
+    let i: u32 = 0
+    while s.read(key, i, false) {
+        // A link to another key would not come back as one, and a zero in a name would cut it off.
+        if s.kind() == 6 || first_of(s.name(), 0) < s.name().len { return false }
+        s.write_value(mut out)
+        i += 1
+    }
+    let got: u32 = 0
+    if Crypts.facts(key, 4, marrow.addr(s.form.base + 96), 64, mut got) != 0 { return false }
+    if s.form.get32(96 + 20) != i { return false }
+    let below = s.form.get32(96 + 12)
+    let was = s.path.len
+    for k in 0..below {
+        if Crypts.child(key, k, 0, marrow.addr(s.room.base), s.room.len.to_u32(), mut got) != 0 { return false }
+        let name = s.room.window(16, s.room.get32(12).to_u64())
+        if first_of(name, 0) < name.len { return false }
+        s.path.ink(92)
+        s.path.append(name)
+        let code: u32 = 0
+        let sub = enter(s.form, key, s.path.window(was + 2, s.path.len - was - 2), TO_READ, true, mut code)
+        if sub == 0 { return false }
+        let ok = s.write_key(sub, mut out)
+        let _ = marrow.Win.close(sub)
+        s.path.len = was
+        if !ok { return false }
+    }
+    true
+}
+
+/// Writes all the traces as they are now, and marks those that are not to be deleted: what has changed since it was
+/// found, and what can't be written down. Returns how many are left.
+@overflow(wrap)
+pub fn Sweep.preserve(mut s: Sweep, own: u64, all: u64, traces: marrow.Vein, mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, Glyphs, Crypts } {
+    out.ink(0xFEFF)
+    out.write("Windows Registry Editor Version 5.00\r\n")
+    let left: u64 = 0
+    let at: u64 = 0
+    // The key whose values are being written.
+    let last = traces.window(0, 0)
+    let last_root: u32 = 9
+    while true {
+        let t = next_trace(traces, mut at)
+        if t.len == 0 { return left }
+        s.root = t.get32(T_ROOT)
+        s.path.len = 0
+        s.path.append(trace_key(t))
+        let code: u32 = 0
+        let key = enter(s.form, if s.root == OWN { own } else { all }, s.path, TO_READ, s.root == ALL, mut code)
+        let before = out.len
+        let fate = REFUSED
+        if key == 0 { if missing(code) { fate = VANISHED } } else {
+            if t.get32(T_WHAT) == A_KEY { if !s.owned(key) { fate = VANISHED } else if first_of(s.path, 0) == s.path.len && s.write_key(key, mut out) { fate = A_KEY } } else {
+                let name = trace_name(t)
+                let _ = put_name(s.form, name)
+                if !s.read(key, 0, true) || !s.telling() { fate = VANISHED } else if first_of(name, 0) == name.len && first_of(s.path, 0) == s.path.len {
+                    if s.root != last_root || !equal(last, trace_key(t)) { write_place(s.root, trace_key(t), mut out) }
+                    // `telling` may have changed what was read.
+                    let _ = s.read(key, 0, true)
+                    s.write_value(mut out)
+                    fate = A_VALUE
+                }
+            }
+            let _ = marrow.Win.close(key)
+        }
+        t.put32(T_WHAT, fate)
+        if fate >= VANISHED { out.len = before } else { left += 1 }
+        last_root = if fate == A_VALUE { s.root } else { 9 }
+        last = trace_key(t)
+    }
+    left
+}
+
+/// Whether Windows means that there is no such key or value.
+@overflow(wrap)
+priv fn missing(code: u32) -> bool { code == 0xC000_0034 || code == 0xC000_003A || code == 0xC000_017C }
+
+/// Deletes the traces that `preserve` let through. Returns how many went; `kept` counts those that Windows refused.
+@overflow(wrap)
+pub fn Sweep.cleanse(mut s: Sweep, own: u64, all: u64, traces: marrow.Vein, mut kept: u64) -> u64 needs { marrow.Win, std.Unsafe, Crypts } {
+    let went: u64 = 0
+    let at: u64 = 0
+    while true {
+        let t = next_trace(traces, mut at)
+        if t.len == 0 { return went }
+        let what = t.get32(T_WHAT)
+        if what == VANISHED { continue }
+        let ok = false
+        if what != REFUSED {
+            let code: u32 = 0
+            let root = t.get32(T_ROOT)
+            let key = enter(s.form, if root == OWN { own } else { all }, trace_key(t), if what == A_KEY { TO_DELETE } else { TO_CHANGE }, root == ALL, mut code)
+            if key != 0 {
+                if what == A_KEY { ok = s.raze(key) } else {
+                    code = Crypts.drop_value(key, put_name(s.form, trace_name(t)))
+                    ok = code == 0
+                }
+                let _ = marrow.Win.close(key)
+            }
+            // The same key under another name.
+            if !ok && missing(code) { continue }
+        }
+        if ok { went += 1 } else { kept += 1 }
+    }
+    went
+}
+
+/// Deletes a key with all below it. Links are deleted themselves.
+@overflow(wrap)
+pub fn Sweep.raze(mut s: Sweep, key: u64) -> bool needs { marrow.Win, std.Unsafe, Crypts } {
+    let ok = true
+    let i: u32 = 0
+    let got: u32 = 0
+    while Crypts.child(key, i, 0, marrow.addr(s.room.base), s.room.len.to_u32(), mut got) == 0 {
+        let code: u32 = 0
+        let sub = enter(s.form, key, s.room.window(16, s.room.get32(12).to_u64()), TO_DELETE, true, mut code)
+        let gone = sub != 0 && s.raze(sub)
+        if sub != 0 { let _ = marrow.Win.close(sub) }
+        if !gone {
+            ok = false
+            i += 1
+        }
+    }
+    ok && Crypts.drop_key(key) == 0
+}

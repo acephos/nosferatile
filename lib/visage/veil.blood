@@ -1,0 +1,141 @@
+/// What the window is drawn on before it is shown: a picture in memory, as large as the window.
+namespace visage
+
+pub extern service Brushes {
+    fn new_dc(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn new_picture(dc: u64, info: Option<marrow.Addr>, usage: u32, mut bits: u64, section: u64, at: u32) -> u64 = "CreateDIBSection"
+    fn drop_dc(dc: u64) -> i32 = "DeleteDC"
+    fn copy_over(to: u64, x: i32, y: i32, w: i32, h: i32, from: u64, fx: i32, fy: i32, how: u32) -> i32 = "BitBlt"
+    fn finish() -> i32 = "GdiFlush"
+    fn put_icon(dc: u64, x: i32, y: i32, icon: u64, w: i32, h: i32, step: u32, brush: u64, how: u32) -> i32 = "DrawIconEx"
+    fn keep(dc: u64) -> i32 = "SaveDC"
+    fn back(dc: u64, which: i32) -> i32 = "RestoreDC"
+    fn only(dc: u64, x: i32, y: i32, r: i32, d: i32) -> i32 = "IntersectClipRect"
+    fn widths(dc: u64, text: Option<marrow.Addr>, units: i32, most: i32, fit: u64, each: Option<marrow.Addr>, size: Option<marrow.Addr>) -> i32 = "GetTextExtentExPointW"
+}
+
+@derive(Copy)
+pub struct Veil {
+    pub dc: u64
+    picture: u64
+    old: u64
+    bits: u64
+    pub w: i32
+    pub h: i32
+}
+
+@overflow(wrap)
+pub fn Veil.none() -> Veil { Veil { dc: 0, picture: 0, old: 0, bits: 0, w: 0, h: 0 } }
+
+/// Makes it at least this large. It never shrinks while the window is open: that would be a new one for every step of
+/// a movement.
+@overflow(wrap)
+pub fn Veil.fit(mut v: Veil, screen: u64, w: i32, h: i32) -> bool needs { marrow.Win, std.Unsafe, Gui, Brushes } {
+    if v.dc != 0 && v.w >= w && v.h >= h { return true }
+    let wide = std.num.max(w, v.w)
+    let high = std.num.max(h, v.h)
+    v.drop()
+    let info = marrow.Vein.open(64)
+    let _ = info.grow(40)
+    info.put32(0, 40)
+    info.put32(4, wide.to_u32())
+    // The first row on top.
+    info.put32(8, (0 - high).to_u32())
+    info.put32(12, 0x0020_0001)
+    v.dc = Brushes.new_dc(screen)
+    v.picture = Brushes.new_picture(v.dc, marrow.addr(info.base), 0, mut v.bits, 0, 0)
+    info.close()
+    if v.picture == 0 {
+        v.drop()
+        return false
+    }
+    v.old = Gui.select(v.dc, v.picture)
+    v.w = wide
+    v.h = high
+    true
+}
+
+@overflow(wrap)
+pub fn Veil.drop(mut v: Veil) needs { Gui, Brushes } {
+    if v.old != 0 { let _ = Gui.select(v.dc, v.old) }
+    if v.picture != 0 { let _ = Gui.drop_object(v.picture) }
+    if v.dc != 0 { let _ = Brushes.drop_dc(v.dc) }
+    v = Veil.none()
+}
+
+/// Windows writes colours the other way round than its pictures do.
+@inline(always)
+@overflow(wrap)
+priv fn flipped(c: u32) -> u32 { c >> 16 | (c & 0xFF00) | (c & 255) << 16 }
+
+/// Fills whole pixels.
+@overflow(wrap)
+pub fn Veil.block(v: Veil, x: i32, y: i32, r: i32, d: i32, colour: u32) needs { std.Unsafe } {
+    let c = flipped(colour)
+    let left = std.num.max(x, 0)
+    let right = std.num.min(r, v.w)
+    for row in std.num.max(y, 0)..std.num.max(std.num.min(d, v.h), 0) { if right > left { v.run(left, right, row, c) } }
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn Veil.run(v: Veil, from: i32, to: i32, row: i32, c: u32) needs { std.Unsafe } {
+    let line = marrow.Vein.over(v.bits + (row * v.w + from).to_u64() * 4, 0)
+    for i in 0..(to - from).to_u64() { line.put32(i * 4, c) }
+}
+
+/// Lays a colour over one pixel, `part` of 256 thick.
+@inline(always)
+@overflow(wrap)
+priv fn Veil.touch(v: Veil, x: i32, y: i32, c: u32, part: u32) needs { std.Unsafe } {
+    let p = marrow.Vein.over(v.bits + (y * v.w + x).to_u64() * 4, 0)
+    let was = p.get32(0)
+    let rest = 256 - part
+    // Red and blue at once, with room between them.
+    let rb = ((was & 0xFF_00FF) * rest + (c & 0xFF_00FF) * part) >> 8 & 0xFF_00FF
+    let g = ((was & 0xFF00) * rest + (c & 0xFF00) * part) >> 8 & 0xFF00
+    p.put32(0, rb | g)
+}
+
+/// Fills a rectangle with round corners and smooth edges, which may lie between pixels.
+@overflow(wrap)
+pub fn Veil.round(v: Veil, x: f64, y: f64, w: f64, h: f64, radius: f64, colour: u32) needs { std.Unsafe } {
+    if w <= 0.0 || h <= 0.0 { return }
+    let c = flipped(colour)
+    let half: f64 = 0.5
+    let one: f64 = 1.0
+    let r = radius
+    if r > w * half { r = w * half }
+    if r > h * half { r = h * half }
+    let cx = x + w * half
+    let cy = y + h * half
+    // From the middle to where the corners' circles have theirs.
+    let ax = w * half - r
+    let ay = h * half - r
+    let left = std.num.max(std.f64.floor(x).to_i32(), 0)
+    let right = std.num.min((x + w).to_i32() + 1, v.w)
+    let top = std.num.max(std.f64.floor(y).to_i32(), 0)
+    let bottom = std.num.min((y + h).to_i32() + 1, v.h)
+    // Between these every pixel of a row is alike.
+    let a = std.num.min(std.num.max((x + r + one).to_i32() + 1, left), right)
+    let b = std.num.max(std.num.min((x + w - r - one).to_i32(), right), a)
+    for row in top..std.num.max(bottom, top) {
+        let dy = std.f64.abs(row.to_f64() + half - cy) - ay
+        let flat = part_of(r - dy + half)
+        if flat >= 256 { v.run(a, b, row, c) } else if flat > 0 { for px in a..b { v.touch(px, row, c, flat) } }
+        for side in 0..2u32 {
+            let from = if side == 0 { left } else { b }
+            let to = if side == 0 { a } else { right }
+            for px in from..to {
+                let dx = std.f64.abs(px.to_f64() + half - cx) - ax
+                let far = if dx > 0.0 && dy > 0.0 { std.f64.sqrt(dx * dx + dy * dy) } else if dx > dy { dx } else { dy }
+                let part = part_of(r - far + half)
+                if part > 0 { v.touch(px, row, c, part) }
+            }
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn part_of(x: f64) -> u32 { if x <= 0.0 { 0 } else if x >= 1.0 { 256 } else { (x * 256.0).to_u32() } }

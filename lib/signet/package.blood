@@ -1,0 +1,10 @@
+/// `signet`: whether somebody really signed something, and what a file's bytes add up to.
+Package {
+    name: "signet"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: ["BCryptHash"], windows: Link { libs: ["bcrypt"], ld_flags: ["-Wl,/DELAYLOAD:bcrypt.dll"] } }
+}

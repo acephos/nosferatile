@@ -1,0 +1,867 @@
+/// Lets out what a drive can do without: caches, leftovers and, only when asked, forgotten files.
+///
+/// Every place goes through the same walk up to three times: weighing it, writing what is about to go to
+/// the log, and draining it. Files that anything has open stay, and so does whatever lies behind a link.
+namespace leech
+
+/// Things only the cleaner asks Windows.
+pub extern service Organ {
+    fn free_space(root: Option<marrow.Addr>, mut free: u64, all: Option<marrow.Addr>, more: Option<marrow.Addr>) -> i32 = "GetDiskFreeSpaceExW"
+    fn power(into: Option<marrow.Addr>) -> u8 = "GetPwrCapabilities"
+    fn set_mode(file: Option<marrow.Addr>, mode: u32) -> i32 = "SetConsoleMode"
+}
+
+priv const WEIGH: u8 = 0
+priv const LOG: u8 = 1
+priv const DRAIN: u8 = 2
+
+/// Risks. Windows and programs remake SAFE things at once; WILL_REGROW things too, but slowly.
+priv const SAFE: u8 = 0
+priv const WILL_REGROW: u8 = 1
+priv const YOUR_CALL: u8 = 2
+
+priv const MB: u64 = 1_048_576
+priv const GB: u64 = 1_073_741_824
+/// A day in Windows' file times.
+priv const DAY: u64 = 864_000_000_000
+
+/// Which files of a place count: all, those that lie there for two days, or old installers.
+@derive(Copy, Eq)
+priv enum Sieve { All, Settled, Installers }
+
+/// What is shown to choose from: rule number u32, risk u32, bytes u64, where its text starts and how long it is
+/// in `page` u64.
+priv const SHOWN: u64 = 32
+
+@derive(Copy)
+pub struct Lancet {
+    priv stage: Stage
+    priv o: Options
+    priv t: marrow.Tendril
+    /// The place being looked for.
+    priv path: marrow.Vein
+    /// The file being dealt with.
+    priv prey: marrow.Vein
+    priv out: marrow.Vein
+    priv log: marrow.Vein
+    priv phase: u8
+    priv sieve: Sieve
+    /// Take the place itself too, not only what is in it.
+    priv whole: bool
+    /// Keep files in the coffin instead of deleting them.
+    priv bury: bool
+    /// This rule's number, and those picked for draining as bits.
+    priv turn: u64
+    priv picked: u64
+    priv shown: marrow.Vein
+    priv page: marrow.Vein
+    /// Which of the drive's largest files were found to be forgotten.
+    priv lost: marrow.Vein
+    /// The current rule's tally: taken, how many files that is, not taken, how many times.
+    priv bytes: u64
+    priv items: u64
+    priv left: u64
+    priv stuck: u64
+    /// Sums over everything drained: gone, and put in the coffin.
+    priv freed: u64
+    priv held: u64
+    priv now: u64
+}
+
+@overflow(wrap)
+pub fn clean(o: Options, stage: Stage, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe, Organ } fails { marrow.Wound } {
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    // Only the largest files matter here, and 4,096 of over 1 GB would fill any drive.
+    let c = behold(o, stage, 4096, mut out)?
+    c.finish(0)
+    out.spill(-12)
+    let l = Lancet {
+        stage, o, t: marrow.Tendril.new(true), path: marrow.Vein.open(131_072), prey: marrow.Vein.open(131_072), out, log: marrow.Vein.open(4_294_967_296),
+        phase: WEIGH, sieve: .All, whole: false, bury: false, turn: 0, picked: 0, shown: marrow.Vein.open(4096), page: marrow.Vein.open(1_048_576),
+        lost: marrow.Vein.open(4096), bytes: 0, items: 0, left: 0, stuck: 0, freed: 0, held: 0, now,
+    }
+    l.rounds(c)
+    if l.shown.len == 0 {
+        l.stage.words.tell(mut l.out, "Nothing worth cleaning on this drive.")
+        l.out.ink(10)
+        l.out.spill(-11)
+        return 0
+    }
+    l.sort()
+    l.show()
+    if o.ask {
+        l.ask()
+    } else if o.apply {
+        for i in 0..l.shown.len / SHOWN { if o.all || l.risk_at(i) <= (if o.safe { SAFE } else { WILL_REGROW }) { l.pick(i) } }
+    } else {
+        l.stage.words.tell(mut l.out, "(preview only; --apply deletes the safe items, --apply --all everything, --apply --safe only the green ones)")
+        l.out.ink(10)
+    }
+    l.out.spill(-11)
+    if l.picked == 0 {
+        if o.ask {
+            l.stage.words.tell(mut l.out, "Nothing was deleted. Press Enter to close.")
+            l.out.spill(-11)
+            let _ = answer()
+        }
+        return 0
+    }
+    // What is about to go is on disk before anything does.
+    l.phase = LOG
+    l.rounds(c)
+    if !save(l.stage, "leech-", "log", l.log) {
+        l.stage.words.tell(mut l.out, "Could not write the list of files beside the program, so nothing was deleted.")
+        l.out.ink(10)
+        l.out.spill(-12)
+        return 1
+    }
+    let found: u64 = 0
+    let _ = open_coffin(l.stage, false, 30, mut found, mut l.out)
+    l.phase = DRAIN
+    l.out.ink(10)
+    l.rounds(c)
+    let a = weighed(l.freed)
+    let b = weighed(l.held)
+    l.stage.words.chant(mut l.out, "\nFreed: {0}. In quarantine: {1} (the space returns in 30 days or after leech --purge).", a, b)
+    l.out.ink(10)
+    a.len = 0
+    write_own(l.stage, "leech-", "log", mut a)
+    l.stage.words.chant(mut l.out, "List: {0}", a, a)
+    l.out.ink(10)
+    if o.ask { l.stage.words.tell(mut l.out, "Press Enter to close.") }
+    l.out.spill(-11)
+    if o.ask { let _ = answer() }
+    0
+}
+
+/// A size as text of its own.
+@overflow(wrap)
+priv fn weighed(bytes: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    marrow.write_size(mut v, bytes, 0)
+    v
+}
+
+/// Every place there is to clean, always in the same order.
+// Tells: rule 0
+// Tells: rule 1
+// Tells: end 0
+// Tells: end 1
+@overflow(wrap)
+priv fn Lancet.rounds(mut l: Lancet, c: marrow.Clot) needs { marrow.Win, std.Unsafe, Organ } {
+    l.turn = 0
+    // Both hold unsaved attachments, half unpacked archives and running installers.
+    l.sieve = .Settled
+    l.rule(SAFE, "Temporary files", "Junk left by programs and installers. Programs will recreate what they need.",
+        "Users\\*\\AppData\\Local\\Temp;Windows\\Temp;Windows\\SystemTemp")
+    l.rule(SAFE, "Windows internet cache", "Temporary copies of pages and images for system programs.",
+        "Users\\*\\AppData\\Local\\Microsoft\\Windows\\INetCache")
+    l.sieve = .All
+    l.rule(SAFE, "Error reports and crash dumps", "Program crash data for developers. You do not need it.",
+        "Users\\*\\AppData\\Local<CrashDumps|Microsoft\\Windows\\WER\\ReportArchive|Microsoft\\Windows\\WER\\ReportQueue;ProgramData\\Microsoft\\Windows\\WER<ReportArchive|ReportQueue|Temp;Windows<Minidump|LiveKernelReports|MEMORY.DMP")
+    l.rule(SAFE, "Windows Update cache", "Updates that are already installed. Windows re-downloads what it needs.",
+        "Windows\\SoftwareDistribution\\Download;Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache")
+    l.browser("Google Chrome", "Users\\*\\AppData\\Local\\Google\\Chrome\\User Data\\*<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage")
+    l.browser("Microsoft Edge", "Users\\*\\AppData\\Local\\Microsoft\\Edge\\User Data\\*<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage")
+    l.browser("Brave", "Users\\*\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\*<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage")
+    l.browser("Yandex Browser", "Users\\*\\AppData\\Local\\Yandex\\YandexBrowser\\User Data\\*<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage")
+    l.browser("Firefox", "Users\\*\\AppData\\Local\\Mozilla\\Firefox\\Profiles\\*\\cache2")
+    l.rule(WILL_REGROW, "Telegram: media cache", "Pictures and videos from chats. They download again when you open a chat.",
+        "Users\\*\\AppData\\Roaming\\Telegram Desktop\\tdata\\user_data*<cache|media_cache")
+    l.app("Discord", "Image and UI cache. It will be recreated.",
+        "Users\\*\\AppData\\Roaming\\discord<Cache|Code Cache|GPUCache")
+    l.app("Microsoft Teams", "UI and attachment cache. It will be recreated.",
+        "Users\\*\\AppData\\Roaming\\Microsoft\\Teams<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage;Users\\*\\AppData\\Local\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\*<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage")
+    l.app("Visual Studio Code", "Editor cache. It will be recreated.",
+        "Users\\*\\AppData\\Roaming\\Code<Cache|CachedData|Code Cache|CachedExtensionVSIXs|GPUCache")
+    l.rule(WILL_REGROW, "GPU shader cache (NVIDIA, AMD, DirectX)", "Games rebuild it themselves, the first launch of a game may stutter a little.",
+        "Users\\*\\AppData\\Local<NVIDIA\\DXCache|NVIDIA\\GLCache|D3DSCache|AMD\\DxCache|AMD\\DxcCache|AMD\\GLCache|AMD\\VkCache")
+    l.rule(WILL_REGROW, "Steam: browser cache", "Cache of Steam's built-in browser. Games are not touched.",
+        "Users\\*\\AppData\\Local\\Steam\\htmlcache<Cache|Code Cache|GPUCache|GrShaderCache|ShaderCache;Users\\*\\AppData\\Local\\Steam\\htmlcache\\Default<Cache|Code Cache|GPUCache|Service Worker\\CacheStorage")
+    l.rule(WILL_REGROW, "Developer caches (cargo, npm, pip, NuGet)", "Downloaded packages. They download again on the next build.",
+        "Users\\*<.cargo\\registry\\cache|.cargo\\registry\\src|.nuget\\packages|AppData\\Local\\npm-cache\\_cacache|AppData\\Local\\pip\\Cache|AppData\\Local\\NuGet\\v3-cache")
+    l.whole = true
+    if l.begin() {
+        l.projects(c, "target", "\\Cargo.toml", "\\target\\CACHEDIR.TAG|\\target\\.rustc_info.json")
+        l.end(WILL_REGROW, "Rust build folders (target)", "They are rebuilt on the next build.")
+    }
+    if l.begin() {
+        l.projects(c, "node_modules", "\\package.json", "\\package-lock.json|\\yarn.lock|\\pnpm-lock.yaml|\\bun.lock|\\bun.lockb")
+        // A portable program can look just like a project, so these are never picked by themselves.
+        l.end(YOUR_CALL, "node_modules folders", "Projects get them back with npm install, portable programs that carry such folders stop working.")
+    }
+    l.whole = false
+    if l.begin() {
+        // An administrator could empty everybody's. A rehearsal has nobody's.
+        if l.stage.live { l.own_bin() } else { l.track("$$Recycle.Bin\\*") }
+        l.end(YOUR_CALL, "Recycle Bin", "Files you have already deleted.")
+    }
+    l.whole = true
+    if l.phase == DRAIN && l.stage.live && (l.picked >> (l.turn + 1).to_u8() & 1) != 0 { unlock() }
+    l.rule(YOUR_CALL, "Windows.old (previous Windows version)", "Only needed to roll back to the old Windows.", "Windows.old")
+    l.whole = false
+    l.bury = true
+    if l.begin() {
+        l.sieve = .Installers
+        l.path.len = 0
+        l.path.append(l.stage.downloads)
+        if l.path.len > 0 { l.sweep() }
+        l.stalk("Users\\*\\Downloads", 0, 17, 17, 17)
+        l.sieve = .All
+        l.end(YOUR_CALL, "Old installers and archives in Downloads ({0} items, older than 90 days)", "Most likely the programs are already installed.")
+    }
+    l.forgotten(c)
+    l.bury = false
+    l.old_parts(c)
+}
+
+/// A program whose name is the same in every language.
+// Tells: app 1
+@overflow(wrap)
+priv fn Lancet.app(mut l: Lancet, name: str, note: str, spec: str) needs { marrow.Win, std.Unsafe } { l.rule(WILL_REGROW, name, note, spec) }
+
+// Tells "Yandex Browser"
+@overflow(wrap)
+priv fn Lancet.browser(mut l: Lancet, name: str, spec: str) needs { marrow.Win, std.Unsafe } {
+    l.rule(WILL_REGROW, name, "Copies of pages and images. Sites open a little slower the first time. Passwords, bookmarks and history are not touched.", spec)
+}
+
+@overflow(wrap)
+priv fn Lancet.rule(mut l: Lancet, risk: u8, title: str, note: str, spec: str) needs { marrow.Win, std.Unsafe } {
+    if l.begin() {
+        l.track(spec)
+        l.end(risk, title, note)
+    }
+}
+
+/// Starts the next rule; `false` when it isn't wanted this time round.
+@overflow(wrap)
+priv fn Lancet.begin(mut l: Lancet) -> bool {
+    l.turn += 1
+    l.bytes = 0
+    l.items = 0
+    l.left = 0
+    l.stuck = 0
+    l.phase == WEIGH || (l.picked >> l.turn.to_u8() & 1) != 0
+}
+
+/// Ends a rule: offers what it found, or says what became of it. Without a title it is about the file `prey` names.
+@overflow(wrap)
+priv fn Lancet.end(mut l: Lancet, risk: u8, title: str, note: str) needs { marrow.Win, std.Unsafe } {
+    if l.phase == LOG || (l.phase == WEIGH && l.bytes < MB) { return }
+    let name = marrow.Vein.open(131_072)
+    if title.len() > 0 {
+        let n = marrow.Vein.open(64)
+        n.write_u64(l.items)
+        l.stage.words.chant(mut name, title, n, n)
+        n.close()
+    } else { name.append(l.prey.window(8, l.prey.len - 8)) }
+    if l.phase == WEIGH { l.offer(risk, name, note, if risk != YOUR_CALL { 0 } else if l.bury { 1 } else { 2 }) } else {
+        if l.bury { l.held += l.bytes } else { l.freed += l.bytes }
+        marrow.write_size(mut l.out, l.bytes, 11)
+        l.out.write("  ")
+        l.out.append(name)
+        l.out.ink(10)
+        if l.stuck > 0 { l.regret(name) }
+        l.out.spill(-11)
+    }
+    name.close()
+}
+
+/// Says that some of it is still there.
+@overflow(wrap)
+priv fn Lancet.regret(mut l: Lancet, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let left = weighed(l.left)
+    if l.left > 0 { l.stage.words.chant(mut l.out, "partially left {0} (in use by a program or no rights): {1}", left, name) } else { l.stage.words.chant(mut l.out, "could not remove: {0}", name, name) }
+    l.out.ink(10)
+    left.close()
+}
+
+/// Puts a rule on the list to choose from. `fate` 1 stands for the coffin, 2 for good.
+@overflow(wrap)
+priv fn Lancet.offer(mut l: Lancet, risk: u8, name: marrow.Vein, note: str, fate: u8) needs { marrow.Win, std.Unsafe } {
+    let at = l.shown.grow(SHOWN)
+    l.shown.put32(at, l.turn.to_u32())
+    l.shown.put32(at + 4, risk.to_u32())
+    l.shown.put64(at + 8, l.bytes)
+    l.shown.put64(at + 16, l.page.len)
+    l.page.append(name)
+    l.page.write("\n                ")
+    l.stage.words.tell(mut l.page, note)
+    if fate == 1 {
+        l.page.ink(32)
+        l.stage.words.tell(mut l.page, "It goes to quarantine for 30 days and can be restored (leech --restore).")
+    }
+    if fate == 2 {
+        l.page.ink(32)
+        l.stage.words.tell(mut l.page, "It is deleted permanently.")
+    }
+    l.page.ink(10)
+    l.shown.put64(at + 24, l.page.len - l.shown.get64(at + 16))
+}
+
+/// Largest first within each group.
+@overflow(wrap)
+priv fn Lancet.sort(l: Lancet) needs { std.Unsafe } {
+    let n = l.shown.len / SHOWN
+    for i in 0..n {
+        let best = i
+        for k in i + 1..n {
+            let a = l.risk_at(k)
+            let b = l.risk_at(best)
+            if a < b || (a == b && l.shown.get64(k * SHOWN + 8) > l.shown.get64(best * SHOWN + 8)) { best = k }
+        }
+        for w in 0..SHOWN / 8 {
+            let x = l.shown.get64(i * SHOWN + w * 8)
+            l.shown.put64(i * SHOWN + w * 8, l.shown.get64(best * SHOWN + w * 8))
+            l.shown.put64(best * SHOWN + w * 8, x)
+        }
+    }
+}
+
+/// Prints the list, with a heading for each group.
+@overflow(wrap)
+priv fn Lancet.show(mut l: Lancet) needs { marrow.Win, std.Unsafe, Organ } {
+    let screen = marrow.Win.std_handle(-11)
+    let mode: u32 = 0
+    let bright = marrow.Win.console_mode(screen, mut mode) != 0 && Organ.set_mode(screen, mode | 4) != 0
+    let easy: u64 = 0
+    let all: u64 = 0
+    for i in 0..l.shown.len / SHOWN {
+        let risk = l.risk_at(i)
+        if i == 0 || l.risk_at(i - 1) != risk {
+            l.out.ink(10)
+            if bright { l.colour(if risk == SAFE { 50 } else if risk == WILL_REGROW { 51 } else { 49 }) }
+            if risk == SAFE { l.stage.words.tell(mut l.out, "SAFE: Windows and programs recreate this on their own") } else if risk == WILL_REGROW { l.stage.words.tell(mut l.out, "CAN BE DELETED: it is recreated, but may run a little slower for a while") } else { l.stage.words.tell(mut l.out, "YOUR CHOICE ONLY: make sure you do not need this") }
+            if bright { l.colour(0) }
+            l.out.ink(10)
+        }
+        if i < 9 { l.out.ink(32) }
+        l.out.write(" ")
+        l.out.write_u64(i + 1)
+        l.out.write(". ")
+        let bytes = l.shown.get64(i * SHOWN + 8)
+        if bytes > 0 { marrow.write_size(mut l.out, bytes, 7) } else { l.out.write("        ?") }
+        l.out.write("  ")
+        l.out.append(l.page.window(l.shown.get64(i * SHOWN + 16), l.shown.get64(i * SHOWN + 24)))
+        all += bytes
+        if risk != YOUR_CALL { easy += bytes }
+    }
+    let a = weighed(easy)
+    let b = weighed(all)
+    l.stage.words.chant(mut l.out, "\nYou can free: {0} safely, {1} in total", a, b)
+    l.out.ink(10)
+    a.close()
+    b.close()
+}
+
+/// Red is 49, green 50, yellow 51, and 0 the usual colour again.
+@overflow(wrap)
+priv fn Lancet.colour(mut l: Lancet, c: u16) needs { marrow.Win, std.Unsafe } {
+    l.out.ink(27)
+    l.out.ink(91)
+    if c != 0 {
+        l.out.ink(51)
+        l.out.ink(c)
+    }
+    l.out.ink(109)
+}
+
+@overflow(wrap)
+priv fn Lancet.risk_at(l: Lancet, i: u64) -> u8 needs { std.Unsafe } { l.shown.get32(i * SHOWN + 4).to_u8() }
+@overflow(wrap)
+priv fn Lancet.pick(mut l: Lancet, i: u64) needs { std.Unsafe } { l.picked = l.picked | (1u64 << l.shown.get32(i * SHOWN).to_u8()) }
+
+/// What somebody types up to Enter, without the blanks around it. `base` 0 when nobody can.
+@overflow(wrap)
+priv fn answer() -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let buf = marrow.Vein.open(1024)
+    let _ = buf.grow(1024)
+    let got: u32 = 0
+    if marrow.Win.read_some(marrow.Win.std_handle(-10), marrow.addr(buf.base), 1000, mut got, .None) == 0 || got == 0 { return marrow.Vein.over(0, 0) }
+    let end = got.to_u64()
+    while end > 0 && buf.get8(end - 1) <= 32 { end -= 1 }
+    let at: u64 = 0
+    while at < end && buf.get8(at) <= 32 { at += 1 }
+    buf.window(at, end - at)
+}
+
+/// Asks what to clean: the first two groups, those and the numbers typed, everything or nothing. Anything unclear
+/// means nothing.
+@overflow(wrap)
+priv fn Lancet.ask(mut l: Lancet) needs { marrow.Win, std.Unsafe } {
+    l.out.ink(10)
+    l.stage.words.tell(mut l.out, "Enter = clean the safe items (green and yellow), a = everything, 12,13 = safe + these numbers, n = cancel:")
+    l.out.ink(32)
+    l.out.spill(-11)
+    let said = answer()
+    if said.base == 0 { return }
+    let count = l.shown.len / SHOWN
+    // Enter alone, or a single a. Longer words that merely start with one, such as "abort", are not it.
+    let everything = said.len == 1 && (said.get8(0) | 32) == 97
+    let n: u64 = 0
+    let named = said.len == 0 || everything
+    let i: u64 = 0
+    while i <= said.len && !everything {
+        let b = if i < said.len { said.get8(i) } else { 32 }
+        i += 1
+        if b >= 48 && b <= 57 && n < 1000 {
+            n = n * 10 + (b - 48).to_u64()
+            continue
+        }
+        if (b != 32 && b != 44 && b != 59) || n > count {
+            l.picked = 0
+            return
+        }
+        if n > 0 {
+            l.pick(n - 1)
+            named = true
+        }
+        n = 0
+    }
+    if !named { return }
+    for k in 0..count { if everything || l.risk_at(k) != YOUR_CALL { l.pick(k) } }
+}
+
+/// Sweeps the recycle bin of whoever runs this.
+@overflow(wrap)
+priv fn Lancet.own_bin(mut l: Lancet) needs { marrow.Win, std.Unsafe } {
+    l.path.len = 0
+    l.path.append(l.stage.base)
+    l.path.write("\\$$Recycle.Bin\\")
+    let bare = l.path.len
+    marrow.write_own_sid(mut l.path)
+    if l.path.len > bare { l.sweep() }
+}
+/// Sweeps the places in `spec`, set apart by `;`. `a<b|c` stands for `a\b` and `a\c`, and a `*` at the
+/// end of a name for any folder that starts that way.
+@overflow(wrap)
+priv fn Lancet.track(mut l: Lancet, spec: str) needs { marrow.Win, std.Unsafe } {
+    let from: u64 = 0
+    while from < spec.len() {
+        let end = marrow.until(spec, from, 59)
+        let fork = marrow.until(spec, from, 60)
+        if fork >= end {
+            l.stalk(spec, from, end, end, end)
+        } else {
+            let at = fork + 1
+            while at < end {
+                let stop = std.num.min(marrow.until(spec, at, 124), end)
+                l.stalk(spec, from, fork, at, stop)
+                at = stop + 1
+            }
+        }
+        from = end + 1
+    }
+}
+
+/// Sweeps every place that matches `spec[at..end]` and then `spec[more..stop]` below the drive.
+@overflow(wrap)
+priv fn Lancet.stalk(mut l: Lancet, spec: str, at: u64, end: u64, more: u64, stop: u64) needs { marrow.Win, std.Unsafe } {
+    l.path.len = 0
+    l.path.append(l.stage.base)
+    l.stalk_from(spec, at, end, more, stop)
+}
+
+@overflow(wrap)
+priv fn Lancet.stalk_from(mut l: Lancet, spec: str, at: u64, end: u64, more: u64, stop: u64) needs { marrow.Win, std.Unsafe } {
+    if at >= end {
+        if more < stop { l.stalk_from(spec, more, stop, stop, stop) } else { l.sweep() }
+        return
+    }
+    let before = l.path.len
+    l.path.ink(92)
+    let i = at
+    let wild = false
+    while i < end && spec.byte(i) != 92 {
+        if spec.byte(i) == 42 { wild = true } else { l.path.ink(spec.byte(i).to_u16()) }
+        i += 1
+    }
+    if wild {
+        let names = folders(l.path, before + 2)
+        let k: u64 = 0
+        while k < names.len {
+            let len = names.get16(k).to_u64()
+            l.path.len = before + 2
+            l.path.append(names.window(k + 2, len))
+            k += 2 + len
+            l.stalk_from(spec, i + 1, end, more, stop)
+        }
+        names.close()
+    } else {
+        l.stalk_from(spec, i + 1, end, more, stop)
+    }
+    l.path.len = before
+}
+
+/// The folders, but not links, whose names start with what `path` holds from `name` on. Each is its
+/// length in bytes, then the text.
+@overflow(wrap)
+priv fn folders(path: marrow.Vein, name: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(16_777_216)
+    let parent = marrow.Vein.open(131_072)
+    parent.append(path.window(0, name))
+    let file = marrow.Win.create_file(parent.sealed(), 0x10_0081, 7, .None, 3, 0x0220_0000, 0)
+    parent.close()
+    if file == std.u64.MAX { return out }
+    let list = marrow.Vein.open(marrow.LIST)
+    let _ = list.grow(marrow.LIST)
+    let at = std.u64.MAX
+    let code: u32 = 0
+    let want = path.len - name
+    while true {
+        let e = marrow.next_entry(file, list, mut at, mut code)
+        if e.len == 0 { break }
+        let len = e.get32(60).to_u64()
+        if (e.get32(marrow.ENTRY_KIND) & 0x410) != 0x10 || len < want { continue }
+        if !marrow.same(e.window(marrow.ENTRY_NAME, want), path.window(name, want)) { continue }
+        out.ink(len.to_u16())
+        out.append(e.window(marrow.ENTRY_NAME, len))
+    }
+    list.close()
+    let _ = marrow.Win.close(file)
+    out
+}
+
+/// Deals with everything in the folder, or the one file, that `path` names.
+@overflow(wrap)
+priv fn Lancet.sweep(mut l: Lancet) needs { marrow.Win, std.Unsafe } {
+    let kind = marrow.Win.attributes(l.path.sealed())
+    if kind == std.u32.MAX || (kind & 0x400) != 0 { return }
+    if (kind & 0x10) == 0 {
+        l.prey.len = 0
+        l.prey.append(l.path)
+        l.strike(size_of(l.path))
+        return
+    }
+    let place = l.path
+    let code = l.t.go(place)
+    if code != 0 {
+        // Nothing there, or a folder that only looks like one.
+        if code == 2 || code == 3 { return }
+        l.stuck += 1
+        return
+    }
+    while true {
+        match l.t.next() {
+            .Done => { return }
+            .Denied { code: _ } => { l.stuck += 1 }
+            .Enter => { if l.sieve == .Installers { l.t.skip() } else if l.phase == DRAIN { l.t.set_tag(l.t.changed()) } }
+            .Leave => {
+                // Emptying a folder makes it look new, so its age is from before.
+                if l.phase == DRAIN && (l.whole || l.t.depth() > 1) && (l.sieve == .All || (l.sieve == .Settled && l.t.tag(0) + 2 * DAY <= l.now)) { let _ = l.t.prune() }
+            }
+            .File => {
+                let e = l.t.entry
+                if (e.get32(marrow.ENTRY_KIND) & 0x400) != 0 { continue }
+                l.prey.len = 0
+                l.prey.append(l.t.path)
+                l.prey.append(e.window(marrow.ENTRY_NAME, e.get32(60).to_u64()))
+                let newest = std.num.max(e.get64(marrow.ENTRY_MADE), e.get64(marrow.ENTRY_WRITTEN))
+                if l.sieve == .Settled && newest + 2 * DAY > l.now { continue }
+                if l.sieve == .Installers {
+                    if newest + 90 * DAY > l.now || !marrow.ends(l.prey, INSTALLERS) { continue }
+                }
+                l.strike(e.get64(if l.o.logical { marrow.ENTRY_SIZE } else { marrow.ENTRY_ON_DISK }))
+            }
+        }
+    }
+}
+
+priv const INSTALLERS: str = ".exe|.msi|.zip|.rar|.7z|.iso"
+priv const FORGOTTEN: str = ".mp4|.mkv|.avi|.mov|.wmv|.m4v|.ts|.webm|.zip|.rar|.7z|.iso|.tar|.gz|.img"
+
+/// Counts, logs, or gets rid of the file `prey` names.
+@overflow(wrap)
+priv fn Lancet.strike(mut l: Lancet, bytes: u64) needs { marrow.Win, std.Unsafe } {
+    if l.phase == LOG {
+        l.log.append(l.prey)
+        l.log.write("\r\n")
+        return
+    }
+    if l.phase == DRAIN {
+        let file = marrow.seize(l.prey)
+        let gone = file != std.u64.MAX && if l.bury { l.lay_down(file, bytes) } else { marrow.burn(file) }
+        if file != std.u64.MAX { let _ = marrow.Win.close(file) }
+        if !gone {
+            l.stuck += 1
+            l.left += bytes
+            return
+        }
+    }
+    l.bytes += bytes
+    l.items += 1
+}
+
+/// Puts the file `prey` names in the coffin. Every try gets a number of its own.
+@overflow(wrap)
+priv fn Lancet.lay_down(mut l: Lancet, file: u64, bytes: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    l.now += 1
+    entomb(l.stage, l.prey, file, bytes, l.now)
+}
+
+@overflow(wrap)
+priv fn size_of(path: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let info = marrow.Vein.open(64)
+    let _ = info.grow(64)
+    let ok = marrow.Win.stat(path.sealed(), 0, marrow.addr(info.base)) != 0
+    let bytes = if ok { info.get32(28).to_u64() << 32 | info.get32(32).to_u64() } else { 0 }
+    info.close()
+    bytes
+}
+
+/// When the file or folder was last made, written or read, or 0.
+@overflow(wrap)
+priv fn touched(path: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let info = marrow.Vein.open(64)
+    let _ = info.grow(64)
+    if marrow.Win.stat(path.sealed(), 0, marrow.addr(info.base)) != 0 {
+        // Three times at odd addresses, then moved to where they can be read in one go.
+        let made = info.get32(8).to_u64() << 32 | info.get32(4).to_u64()
+        let read = info.get32(16).to_u64() << 32 | info.get32(12).to_u64()
+        let written = info.get32(24).to_u64() << 32 | info.get32(20).to_u64()
+        info.close()
+        return std.num.max(std.num.max(made, written), read)
+    }
+    info.close()
+    0
+}
+
+/// Sweeps build folders called `name` that lie in a project: `beside` must be next to them, and so must
+/// one of `proof`, which shows that the project's own tools can make them again.
+@overflow(wrap)
+priv fn Lancet.projects(mut l: Lancet, c: marrow.Clot, name: str, beside: str, proof: str) needs { marrow.Win, std.Unsafe } {
+    for id in 1..c.count() {
+        if !c.called(id, name) { continue }
+        l.path.len = 0
+        l.path.append(l.stage.base)
+        if !c.write_folder(id, mut l.path) { continue }
+        let end = l.path.len
+        let tail = l.path.window(l.stage.base.len, end - l.stage.base.len)
+        // Not inside another one, nor anywhere programs are installed.
+        let parent = l.path.window(l.stage.base.len, tail.len - name.len() * 2)
+        if marrow.holds(parent, "\\node_modules\\|\\target\\|\\appdata\\|\\$$recycle.bin\\|\\windows.old\\") { continue }
+        if marrow.starts(tail, "\\windows\\|\\program files|\\programdata\\") { continue }
+        l.path.len = l.stage.base.len + parent.len - 2
+        let home = l.path.len
+        if !l.any_beside(home, beside) || !l.any_beside(home, proof) { continue }
+        l.path.len = home
+        l.path.ink(92)
+        l.path.write(name)
+        if !l.idle(30) { continue }
+        l.sweep()
+    }
+}
+
+/// Whether one of the names in `list`, set apart by `|`, exists below the first `home` bytes of `path`.
+@overflow(wrap)
+priv fn Lancet.any_beside(mut l: Lancet, home: u64, list: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < list.len() {
+        let stop = marrow.until(list, at, 124)
+        l.path.len = home
+        for i in at..stop { l.path.ink(list.byte(i).to_u16()) }
+        if marrow.Win.attributes(l.path.sealed()) != std.u32.MAX { return true }
+        at = stop + 1
+    }
+    false
+}
+
+/// Whether nothing in the folder `path` names, however deep, was made, written or read for so many days. What
+/// can't be looked at counts as new.
+@overflow(wrap)
+priv fn Lancet.idle(mut l: Lancet, days: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let place = l.path
+    if l.t.go(place) != 0 { return false }
+    let quiet = l.t.changed() + days * DAY <= l.now
+    while true {
+        let when: u64 = 0
+        match l.t.next() {
+            .Done => { return quiet }
+            .Denied { code: _ } => { quiet = false }
+            .Enter => { when = l.t.changed() }
+            .Leave => {}
+            .File => {
+                let e = l.t.entry
+                // Neither the age of a link nor that of what it leads to says anything.
+                if (e.get32(marrow.ENTRY_KIND) & 0x400) == 0 { when = std.num.max(std.num.max(e.get64(marrow.ENTRY_MADE), e.get64(marrow.ENTRY_WRITTEN)), e.get64(marrow.ENTRY_READ)) }
+            }
+        }
+        if when + days * DAY > l.now { quiet = false }
+        // Leaves the folders one by one, which closes them.
+        if !quiet { l.t.skip_all() }
+    }
+    false
+}
+
+/// Offers to put aside big videos and archives in people's own folders that nobody has touched for half a year,
+/// the 15 largest, each by itself.
+@overflow(wrap)
+priv fn Lancet.forgotten(mut l: Lancet, c: marrow.Clot) needs { marrow.Win, std.Unsafe } {
+    if l.phase == WEIGH {
+        // Unless told otherwise, Windows writes down when a file was last read.
+        let key = marrow.Vein.open(256)
+        key.write("SYSTEM\\CurrentControlSet\\Control\\FileSystem")
+        let value = marrow.Vein.open(128)
+        value.write("NtfsDisableLastAccessUpdate")
+        let at = marrow.Vein.open(64)
+        let _ = at.grow(8)
+        let len: u32 = 4
+        let sure = marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, key.sealed(), value.sealed(), 16, .None, marrow.addr(at.base), mut len) != 0 || (at.get32(0) & 1) == 0
+        for i in 0..c.files.len() {
+            if c.files.at(i).bytes < GB || l.lost.len == 15 * 4 { break }
+            if !l.unmissed(c, i) { continue }
+            let to = l.lost.grow(4)
+            l.lost.put32(to, i.to_u32())
+            let _ = l.begin()
+            l.strike(if l.o.logical { size_of(l.prey) } else { c.files.at(i).bytes })
+            if sure { l.end(YOUR_CALL, "", "A large file that has not been opened for a long time.") } else { l.end(YOUR_CALL, "", "A large file that has not changed for a long time. Whether it was opened is unknown: Windows does not record access times here.") }
+        }
+        key.close()
+        value.close()
+        at.close()
+        return
+    }
+    let at: u64 = 0
+    while at < l.lost.len {
+        let i = l.lost.get32(at).to_u64()
+        at += 4
+        // Somebody may have opened it since.
+        if !l.begin() || !l.unmissed(c, i) { continue }
+        l.strike(if l.o.logical { size_of(l.prey) } else { c.files.at(i).bytes })
+        l.end(YOUR_CALL, "", "")
+    }
+}
+
+/// Whether the drive's `i`th largest file is such a one. Leaves its path in `prey`.
+@overflow(wrap)
+priv fn Lancet.unmissed(mut l: Lancet, c: marrow.Clot, i: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    l.prey.len = 0
+    l.prey.append(l.stage.base)
+    c.write_tail(c.files.at(i), false, mut l.prey)
+    let tail = l.prey.window(l.stage.base.len, l.prey.len - l.stage.base.len)
+    let downloads = l.stage.downloads
+    let mine = marrow.starts(tail, "\\users\\")
+    if downloads.len > 0 && l.prey.len > downloads.len && marrow.same(l.prey.window(0, downloads.len), downloads) && l.prey.get16(downloads.len) == 92 { mine = true }
+    if !mine || !marrow.ends(l.prey, FORGOTTEN) { return false }
+    // Moving a synced file would delete it from the cloud and every other computer.
+    if marrow.holds(tail, "\\appdata\\|\\onedrive|\\dropbox|\\google drive|\\my drive\\|\\icloud|\\mega\\|\\yandex.disk|\\nextcloud") { return false }
+    let folder = l.prey
+    while folder.len > 2 && folder.get16(folder.len - 2) != 92 { folder.len -= 2 }
+    // Offered with the rest of the downloads.
+    if marrow.ends(folder, "\\downloads\\") && marrow.ends(l.prey, INSTALLERS) { return false }
+    let when = touched(l.prey)
+    // Not links, nor files that are only here in name.
+    when != 0 && when + 180 * DAY <= l.now && (marrow.Win.attributes(l.prey.sealed()) & 0x44_1400) == 0
+}
+
+/// What only Windows' own tools can shrink: old components, and the file for hibernation.
+// Tells: tool 0
+// Tells: tool 1
+@overflow(wrap)
+priv fn Lancet.old_parts(mut l: Lancet, c: marrow.Clot) needs { marrow.Win, std.Unsafe, Organ } {
+    if !l.stage.live { return }
+    let tool = marrow.Vein.open(4096)
+    let _ = tool.grow(1024)
+    let n = marrow.Win.windows_folder(marrow.addr(tool.base), 260)
+    if n == 0 || n > 260 || (tool.get16(0) & 0xDF) != l.o.drive.to_u16() { return }
+    tool.len = n.to_u64() * 2
+    // Only DISM knows how much that is, and it would take minutes to say.
+    if l.begin() {
+        l.tool("Old versions of Windows components (WinSxS)", "Left behind by updates; you can no longer go back to them. Windows cleans them itself (DISM), which takes several minutes.",
+            tool, "\\System32\\Dism.exe /Online /Cleanup-Image /StartComponentCleanup")
+    }
+    if l.begin() {
+        // A full file takes 40% of the memory, a small one 20%.
+        if l.phase == WEIGH { l.bytes = asleep(c) / 2 }
+        if l.phase != WEIGH || l.bytes >= MB {
+            l.tool("Hibernation file: halve it", "Fast Startup stays, hibernation goes: a laptop whose battery runs out turns off and unsaved work is lost. To undo: powercfg /h /type full.",
+                tool, "\\System32\\powercfg.exe /h /type reduced")
+        }
+    }
+    tool.close()
+}
+
+/// The size of the hibernation file, if there is a full one.
+@overflow(wrap)
+priv fn asleep(c: marrow.Clot) -> u64 needs { marrow.Win, std.Unsafe, Organ } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(128)
+    // Whether it is there, and 1 for the small kind.
+    let full = Organ.power(marrow.addr(v.base)) != 0 && v.get8(6) != 0 && v.get8(8) != 0 && v.get8(22) != 1
+    let bytes: u64 = 0
+    for i in 0..c.files.len() {
+        if !full || bytes > 0 { break }
+        let x = c.files.at(i)
+        v.len = 0
+        if x.bytes < MB { break }
+        c.write_tail(x, false, mut v)
+        if marrow.starts(v, "\\hiberfil.sys") { bytes = x.bytes }
+    }
+    v.close()
+    bytes
+}
+
+/// Offers what one of Windows' own tools does, or has it done.
+@overflow(wrap)
+priv fn Lancet.tool(mut l: Lancet, title: str, note: str, windows: marrow.Vein, command: str) needs { marrow.Win, std.Unsafe, Organ } {
+    let name = marrow.Vein.open(4096)
+    l.stage.words.tell(mut name, title)
+    if l.phase == WEIGH {
+        l.offer(YOUR_CALL, name, note, 0)
+        name.close()
+        return
+    }
+    let line = marrow.Vein.open(4096)
+    line.append(windows)
+    line.write(command)
+    if l.phase == LOG {
+        l.log.append(line)
+        l.log.write("\r\n")
+    } else {
+        l.out.append(name)
+        l.out.write(": ...\n")
+        l.out.spill(-11)
+        let before = l.room()
+        if marrow.launch(line, 0, std.u32.MAX) == 0 {
+            let after = l.room()
+            if after > before { l.freed += after - before }
+        } else {
+            l.stage.words.chant(mut l.out, "could not remove: {0}", name, name)
+            l.out.ink(10)
+        }
+        l.out.spill(-11)
+    }
+    line.close()
+    name.close()
+}
+
+/// How much of the drive is free.
+@overflow(wrap)
+priv fn Lancet.room(l: Lancet) -> u64 needs { marrow.Win, std.Unsafe, Organ } {
+    let root = marrow.Vein.open(256)
+    root.append(l.stage.base)
+    root.ink(92)
+    let free: u64 = 0
+    let _ = Organ.free_space(root.sealed(), mut free, .None, .None)
+    root.close()
+    free
+}
+
+/// Lets this process past Windows' own guards on old system files, as an administrator may.
+@overflow(wrap)
+priv fn unlock() needs { marrow.Win, std.Unsafe } {
+    let token: u64 = 0
+    if marrow.Win.open_token(std.u64.MAX, 0x28, mut token) == 0 { return }
+    // Two privileges, back up (17) and restore (18), both switched on.
+    let want = marrow.Vein.open(64)
+    let _ = want.grow(64)
+    want.put32(0, 2)
+    want.put32(4, 17)
+    want.put32(12, 2)
+    want.put32(16, 18)
+    want.put32(24, 2)
+    let _ = marrow.Win.adjust_token(token, 0, marrow.addr(want.base), 0, .None, .None)
+    let _ = marrow.Win.close(token)
+}

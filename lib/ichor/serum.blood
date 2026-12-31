@@ -1,0 +1,283 @@
+/// Text: from whatever a file has into lower-case UTF-8, and finding things in it.
+namespace ichor
+
+pub extern service Depths {
+    fn by_name(who: Option<marrow.Addr>, status: Option<marrow.Addr>, into: Option<marrow.Addr>, len: u32, what: u32) -> i32 = "NtQueryInformationByName"
+    fn open(mut file: u64, access: u32, who: Option<marrow.Addr>, status: Option<marrow.Addr>, share: u32, how: u32) -> i32 = "NtOpenFile"
+    fn map_case(place: Option<marrow.Addr>, how: u32, from: Option<marrow.Addr>, units: i32, into: Option<marrow.Addr>, room: i32, a: u64, b: u64, c: u64) -> i32 = "LCMapStringEx"
+    fn from_page(page: u32, how: u32, from: Option<marrow.Addr>, len: i32, into: Option<marrow.Addr>, room: i32) -> i32 = "MultiByteToWideChar"
+    fn env(name: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "GetEnvironmentVariableW"
+    fn thread(sec: u64, stack: u64, start: u64, arg: u64, flags: u32, id: u64) -> u64 = "CreateThread"
+    fn wait_all(n: u32, handles: Option<marrow.Addr>, all: i32, ms: u32) -> u32 = "WaitForMultipleObjects"
+    fn cores(group: u16) -> u32 = "GetActiveProcessorCount"
+    fn mapping(file: u64, sec: u64, protect: u32, high: u32, low: u32, name: u64) -> u64 = "CreateFileMappingW"
+    fn view(mapping: u64, access: u32, high: u32, low: u32, len: u64) -> u64 = "MapViewOfFile"
+    fn unview(at: u64) -> i32 = "UnmapViewOfFile"
+    fn seek(file: u64, by: i64, now: u64, from: u32) -> i32 = "SetFilePointerEx"
+    fn clock() -> u64 = "GetTickCount64"
+    fn next(at: u64) -> u64 = "nf_next"
+    fn lap_at() -> u64 = "nf_lap_at"
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn sixteen(at: u64) -> simd<u8, 16> needs { std.Unsafe } { std.simd.u8x16.from_array(std.ffi.Ptr.from_raw<[u8; 16]>(at).read()) }
+
+/// The lower-case twin of every UTF-16 unit.
+@overflow(wrap)
+pub fn mirror() -> marrow.Vein needs { marrow.Win, std.Unsafe, Depths } {
+    let all = marrow.Vein.open(131_072)
+    let _ = all.grow(131_072)
+    for i in 0..65_536u64 { all.put16(i * 2, i.to_u16()) }
+    let low = marrow.Vein.open(131_072)
+    let _ = low.grow(131_072)
+    let nowhere = marrow.Vein.open(16)
+    let _ = nowhere.grow(16)
+    // Halves of pairs stay as they are, so they go through on their own.
+    let _ = Depths.map_case(marrow.addr(nowhere.base), 0x100, marrow.addr(all.base), 0xD800, marrow.addr(low.base), 0xD800, 0, 0, 0)
+    let _ = Depths.map_case(marrow.addr(nowhere.base), 0x100, marrow.addr(all.base + 0x1_C000), 0x2000, marrow.addr(low.base + 0x1_C000), 0x2000, 0, 0, 0)
+    for i in 0xD800..0xE000u64 { low.put16(i * 2, i.to_u16()) }
+    nowhere.close()
+    all.close()
+    low
+}
+
+/// Writes a letter as UTF-8 at `at` and returns what comes after it.
+@inline(always)
+@overflow(wrap)
+priv fn set_down(out: marrow.Vein, at: u64, c: u32) -> u64 needs { std.Unsafe } {
+    if c < 0x80 {
+        out.put8(at, c.to_u8())
+        return at + 1
+    }
+    if c < 0x800 {
+        out.put8(at, (0xC0 | c >> 6).to_u8())
+        out.put8(at + 1, (0x80 | c & 63).to_u8())
+        return at + 2
+    }
+    if c < 0x1_0000 {
+        out.put8(at, (0xE0 | c >> 12).to_u8())
+        out.put8(at + 1, (0x80 | c >> 6 & 63).to_u8())
+        out.put8(at + 2, (0x80 | c & 63).to_u8())
+        return at + 3
+    }
+    out.put8(at, (0xF0 | c >> 18).to_u8())
+    out.put8(at + 1, (0x80 | c >> 12 & 63).to_u8())
+    out.put8(at + 2, (0x80 | c >> 6 & 63).to_u8())
+    out.put8(at + 3, (0x80 | c & 63).to_u8())
+    at + 4
+}
+
+/// Appends UTF-8 in lower case. `false`, and nothing added, if it isn't UTF-8. `raw` is followed by 16 bytes to spare.
+@overflow(wrap)
+pub fn fold(raw: marrow.Vein, low: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let n = raw.len
+    let from = out.len
+    // A letter's twin can take three bytes where it took two.
+    let _ = out.grow(n + n / 2 + 64)
+    let o = from
+    let i: u64 = 0
+    while i < n {
+        if i + 16 <= n {
+            let x = sixteen(raw.base + i)
+            if std.simd.boolx16.bitmask(std.simd.u8x16.in_range(x, 0x80, 0xFF)) == 0 {
+                std.ffi.MutPtr.from_raw<[u8; 16]>(out.base + o).write(std.simd.u8x16.to_array(std.simd.u8x16.to_ascii_lower(x)))
+                i += 16
+                o += 16
+                continue
+            }
+        }
+        let stop = std.num.min(i + 16, n)
+        while i < stop {
+            let c = raw.get8(i).to_u32()
+            if c < 0x80 {
+                out.put8(o, (if c >= 65 && c <= 90 { c + 32 } else { c }).to_u8())
+                i += 1
+                o += 1
+                continue
+            }
+            let more: u64 = if c < 0xC2 { 0 } else if c < 0xE0 { 1 } else if c < 0xF0 { 2 } else if c < 0xF5 { 3 } else { 0 }
+            if more == 0 || i + more >= n {
+                out.len = from
+                return false
+            }
+            let whole = c & (0x3Fu32 >> more.to_u32())
+            let bad = false
+            for k in 1..more + 1 {
+                let d = raw.get8(i + k).to_u32()
+                if (d & 0xC0) != 0x80 { bad = true }
+                whole = whole << 6 | d & 63
+            }
+            // Longer than need be, half a pair, or beyond the last letter there is.
+            if bad || (more == 2 && (whole < 0x800 || (whole & 0xF800) == 0xD800)) || (more == 3 && (whole < 0x1_0000 || whole > 0x10_FFFF)) {
+                out.len = from
+                return false
+            }
+            i += more + 1
+            o = set_down(out, o, if whole < 0x1_0000 { low.get16(whole.to_u64() * 2).to_u32() } else { whole })
+        }
+    }
+    out.len = o
+    true
+}
+
+/// Appends UTF-16 in lower case. `swapped`: the big end comes first.
+@overflow(wrap)
+pub fn fold_wide(raw: marrow.Vein, swapped: bool, low: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let o = out.len
+    let _ = out.grow(raw.len / 2 * 3 + 64)
+    let i: u64 = 0
+    while i + 2 <= raw.len {
+        let c = raw.get16(i).to_u32()
+        if swapped { c = (c & 0xFF) << 8 | c >> 8 }
+        i += 2
+        if (c & 0xF800) == 0xD800 {
+            let d: u32 = if i + 2 <= raw.len { raw.get16(i).to_u32() } else { 0 }
+            if swapped { d = (d & 0xFF) << 8 | d >> 8 }
+            if c < 0xDC00 && (d & 0xFC00) == 0xDC00 {
+                i += 2
+                c = 0x1_0000 + ((c & 0x3FF) << 10) + (d & 0x3FF)
+            } else { c = 0xFFFD }
+        } else { c = low.get16(c.to_u64() * 2).to_u32() }
+        o = set_down(out, o, c)
+    }
+    out.len = o
+}
+
+/// The text of a plain file: UTF-8, UTF-16 with a mark, or the system's code page, and the Russian one as well. A zero
+/// near the start means there is no text.
+@overflow(wrap)
+pub fn plain(raw: marrow.Vein, low: marrow.Vein, page: u32, mut wide: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    if raw.len >= 2 && (raw.get16(0) == 0xFEFF || raw.get16(0) == 0xFFFE) {
+        fold_wide(raw.window(2, raw.len - 2), raw.get16(0) == 0xFFFE, low, mut out)
+        return
+    }
+    if binary(raw) || fold(raw, low, mut out) { return }
+    for p in [page, 1251] {
+        if out.len > 0 {
+            if page == 1251 { return }
+            let z = out.grow(1)
+            out.put8(z, 0)
+        }
+        wide.len = 0
+        let _ = wide.grow(raw.len * 2)
+        let n = Depths.from_page(p, 0, marrow.addr(raw.base), raw.len.to_i32(), marrow.addr(wide.base), raw.len.to_i32())
+        fold_wide(wide.window(0, std.num.max(n, 0).to_u64() * 2), false, low, mut out)
+    }
+}
+
+/// Whether there is a zero in the first 8 KB.
+@overflow(wrap)
+pub fn binary(raw: marrow.Vein) -> bool needs { std.Unsafe } {
+    let n = std.num.min(raw.len, 8192)
+    let none = std.simd.u8x16.splat(0)
+    let i: u64 = 0
+    while i < n {
+        let m = std.simd.boolx16.bitmask(sixteen(raw.base + i) == none)
+        if m != 0 { return i + m.trailing_zeros().to_u64() < n }
+        i += 16
+    }
+    false
+}
+
+/// Whether `what` is in `text`, which is followed by 16 bytes to spare.
+@overflow(wrap)
+pub fn within(text: marrow.Vein, what: marrow.Vein) -> bool needs { std.Unsafe } {
+    let len = what.len
+    if len == 0 || text.len < len { return false }
+    let last = text.len - len
+    let v1 = std.simd.u8x16.splat(what.get8(0))
+    let v2 = std.simd.u8x16.splat(what.get8(len - 1))
+    let i: u64 = 0
+    while i <= last {
+        let m = std.simd.boolx16.bitmask((sixteen(text.base + i) == v1) & (sixteen(text.base + i + len - 1) == v2))
+        while m != 0 {
+            let at = i + m.trailing_zeros().to_u64()
+            m = m & (m - 1)
+            if at > last { return false }
+            let k: u64 = 1
+            while k + 1 < len && text.get8(at + k) == what.get8(k) { k += 1 }
+            if k + 1 >= len { return true }
+        }
+        i += 16
+    }
+    false
+}
+
+/// The largest sieve, in bytes: a power of two.
+pub const SIEVE: u64 = 32_768
+/// Room `weave` needs to work in, all zeros. It leaves it that way.
+pub const LOOM: u64 = SIEVE * 9
+
+@inline(always)
+@overflow(wrap)
+priv fn mesh(text: marrow.Vein, at: u64, len: u64) -> u64 needs { std.Unsafe } {
+    let three = text.get16(at).to_u32() | text.get8(at + 2).to_u32() << 16
+    (three * 0x9E37_79B1 >> 8).to_u64() & (len * 8 - 1)
+}
+
+/// Appends which runs of three bytes a text has, one bit each and about four bits for each different one: a sieve that
+/// may let something through that isn't there, but never holds back what is. Returns its length, 0 when there is no text.
+@overflow(wrap)
+pub fn weave(text: marrow.Vein, room: marrow.Vein, mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    if text.len == 0 { return 0 }
+    let len: u64 = 16
+    while len < SIEVE && len * 2 < text.len { len *= 2 }
+    // A whole byte for each bit at first: setting single bits means waiting for the one before, every time.
+    let marks = room.window(SIEVE, len * 8)
+    if text.len >= 3 { for i in 0..text.len - 2 { marks.put8(mesh(text, i, len), 1) } }
+    let one = std.simd.u8x16.splat(1)
+    let used: u64 = 0
+    for i in 0..len / 8 {
+        let word: u64 = 0
+        for k in 0..4u64 {
+            let at = marks.base + i * 64 + k * 16
+            word = word | (std.simd.boolx16.bitmask(sixteen(at) == one)).to_u64() << k * 16
+            std.ffi.MutPtr.from_raw<[u8; 16]>(at).write([0; 16])
+        }
+        room.put64(i * 8, word)
+        used += word.popcount()
+    }
+    // One half laid over the other keeps every bit where it is looked for.
+    while len > 16 && used <= len {
+        len = len / 2
+        for i in 0..len / 8 { room.put64(i * 8, room.get64(i * 8) | room.get64(len + i * 8)) }
+    }
+    let at = out.grow(len)
+    for i in 0..len / 8 { out.put64(at + i * 8, room.get64(i * 8)) }
+    len
+}
+
+/// Whether a text with this sieve can have `what` in it.
+@overflow(wrap)
+pub fn passes(sieve: marrow.Vein, what: marrow.Vein) -> bool needs { std.Unsafe } {
+    if sieve.len == 0 { return false }
+    if what.len < 3 { return true }
+    for i in 0..what.len - 2 {
+        let h = mesh(what, i, sieve.len)
+        if (sieve.get8(h / 8) >> (h % 8).to_u8() & 1) == 0 { return false }
+    }
+    true
+}
+
+/// Windows' own code page for old texts. A program built by Blood is told that it is UTF-8, which doesn't help here.
+@overflow(wrap)
+pub fn old_page() -> u32 needs { marrow.Win, std.Unsafe } {
+    let key = marrow.Vein.open(256)
+    key.write("SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage")
+    let name = marrow.Vein.open(64)
+    name.write("ACP")
+    let v = marrow.Vein.open(64)
+    let _ = v.grow(64)
+    let len: u32 = 40
+    let n: u32 = 0
+    if marrow.Win.reg_text(0x8000_0002, key.sealed(), name.sealed(), 2, .None, marrow.addr(v.base), mut len) == 0 {
+        let i: u64 = 0
+        while v.get16(i) >= 48 && v.get16(i) <= 57 {
+            n = n * 10 + v.get16(i).to_u32() - 48
+            i += 2
+        }
+    }
+    for x in [key, name, v] { x.close() }
+    if n == 0 || n == 65_001 { 1252 } else { n }
+}

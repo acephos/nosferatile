@@ -1,0 +1,19 @@
+/// `grimoire`: the script language of WinRust's mods, which is Rhai 1.27 with blocks on top: it reads a script once,
+/// turns it into instructions, and runs them on a machine that can stop at any moment and go on later.
+Package {
+    name: "grimoire"
+    version: "0.1.0"
+    deps: [Dep { name: "marrow", source: .Path { path: "../marrow" }, allow_ffi: true }]
+    ffi: Ffi { symbols: [
+        "LCMapStringEx",
+        "strtod",
+        "log1p",
+        "_ecvt_s",
+        "nf_do_deed",
+        "AcquireSRWLockExclusive",
+        "QueryPerformanceCounter",
+        "QueryPerformanceFrequency",
+        "ReleaseSRWLockExclusive",
+        "nf_deed",
+    ], common: Link { c_sources: ["hinge.c"] } }
+}

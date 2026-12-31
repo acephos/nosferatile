@@ -1,0 +1,474 @@
+/// The search inside files: `text:<words> [*.ext ...] [C:\folder]`. The index names the files; they are read here, with
+/// the rights of whoever asks.
+namespace ichor
+
+/// As many as are shown.
+pub const HELPING: u64 = 100
+/// Larger ones are left out: logs and dumps, mostly. Documents may be four times this.
+priv const LARGE: u64 = 16_777_216
+/// The kinds of file looked into when none are named.
+priv const KINDS: str = "txt,md,log,csv,tsv,json,xml,yaml,yml,toml,ini,cfg,conf,env,html,htm,css,scss,js,mjs,ts,jsx,tsx,vue,svelte,rs,c,h,cpp,hpp,cc,cs,java,kt,py,go,rb,php,swift,lua,sql,sh,ps1,psm1,bat,cmd,reg,rhai,tex,srt,gradle,properties,blood,pdf,rtf,doc,docx,docm,xls,xlsx,xlsm,ppt,pptx,pptm,odt,ods,odp"
+
+/// What is searched for, and where.
+@derive(Copy)
+pub struct Craving {
+    /// As it was typed.
+    pub phrase: marrow.Vein
+    /// Endings, lower case, with commas between.
+    pub kinds: marrow.Vein
+    pub folder: marrow.Vein
+    /// Whether the folder was named, and isn't just the user's own.
+    pub named: bool
+}
+
+@overflow(wrap)
+priv fn trim(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let a: u64 = 0
+    let b = v.len
+    while a < b && v.get16(a) <= 32 { a += 2 }
+    while b > a && v.get16(b - 2) <= 32 { b -= 2 }
+    v.window(a, b - a)
+}
+
+/// Takes a question apart. An empty phrase means it isn't one for this, or not yet.
+@overflow(wrap)
+pub fn crave(line: marrow.Vein) -> Craving needs { marrow.Win, std.Unsafe, Depths } {
+    let c = Craving { phrase: marrow.Vein.over(0, 0), kinds: marrow.Vein.open(line.len + 4096), folder: marrow.Vein.open(line.len + 131_072), named: false }
+    let rest = trim(line)
+    if !marrow.starts(rest, "text:") { return c }
+    rest = trim(rest.window(10, rest.len - 10))
+    // A folder takes the rest of the line, so it may have spaces.
+    let i: u64 = 0
+    while i + 6 <= rest.len {
+        let letter = rest.get16(i) | 32
+        if letter >= 97 && letter <= 122 && rest.get16(i + 2) == 58 && rest.get16(i + 4) == 92 && (i == 0 || rest.get16(i - 2) == 32) {
+            c.named = true
+            c.folder.append(rest.window(i, rest.len - i))
+            while c.folder.len > 6 && c.folder.get16(c.folder.len - 2) == 92 { c.folder.len -= 2 }
+            rest = trim(rest.window(0, i))
+            break
+        }
+        i += 2
+    }
+    if !c.named { let _ = env("USERPROFILE", mut c.folder) }
+    while true {
+        let from = rest.len
+        while from > 0 && rest.get16(from - 2) != 32 { from -= 2 }
+        let word = rest.window(from, rest.len - from)
+        if !marrow.starts(word, "*.") { break }
+        if c.kinds.len > 0 { c.kinds.ink(44) }
+        for k in 2..word.len / 2 {
+            let u = word.get16(k * 2)
+            c.kinds.ink(if u >= 65 && u <= 90 { u + 32 } else { u })
+        }
+        rest = trim(rest.window(0, from))
+    }
+    if c.kinds.len == 0 { c.kinds.write(KINDS) }
+    c.phrase = rest
+    c
+}
+
+// A file: where its path is (as Windows itself writes it, `\??\C:\...`) and how long, its state, last change, last
+// change of anything about it, size, number.
+priv const FILE: u64 = 48
+/// Not worth reading; hides in the length.
+priv const GONE: u32 = 0xFFFF_FFFF
+
+/// What the threads share.
+@derive(Copy)
+priv struct Feast {
+    files: marrow.Vein
+    count: u64
+    /// Which file comes when.
+    order: marrow.Vein
+    /// One byte for each place in that order: 1 when it has the text.
+    has: marrow.Vein
+    phrase: marrow.Vein
+    low: marrow.Vein
+    book: Chronicle
+    now: u64
+    /// Windows' code page for old texts.
+    page: u32
+    /// Counters: the next thread, the next file, files that have the text. From 64 on, what each thread learned.
+    tally: marrow.Vein
+    /// Set to have everybody stop.
+    halt: u64
+    reading: bool
+}
+
+priv const LANE: u64 = 0
+priv const NEXT: u64 = 8
+priv const HITS: u64 = 16
+priv const MOST_LANES: u64 = 32
+
+/// What one thread needs.
+@derive(Copy)
+priv struct Lane {
+    raw: marrow.Vein
+    wide: marrow.Vein
+    part: marrow.Vein
+    whole: marrow.Vein
+    text: marrow.Vein
+    room: marrow.Vein
+    /// What it learned, and about how many files.
+    fresh: marrow.Vein
+    learned: u64
+    /// How Windows is told which file.
+    who: marrow.Vein
+}
+
+@overflow(wrap)
+priv fn Lane.open() -> Lane needs { marrow.Win, std.Unsafe } {
+    let l = Lane {
+        raw: marrow.Vein.over(0, 0), wide: marrow.Vein.over(0, 0), part: marrow.Vein.over(0, 0), whole: marrow.Vein.over(0, 0), text: marrow.Vein.over(0, 0),
+        room: marrow.Vein.open(LOOM + BENCH + 4096), fresh: marrow.Vein.open(268_435_456), learned: 0, who: marrow.Vein.open(256),
+    }
+    let _ = l.room.grow(LOOM + BENCH + 4096)
+    let _ = l.who.grow(256)
+    l.who.put32(0, 48)
+    l.who.put64(16, l.who.base + 48)
+    l.who.put32(24, 0x40)
+    l.ready()
+    l
+}
+
+@overflow(wrap)
+priv fn Lane.ready(mut l: Lane) needs { marrow.Win } {
+    l.raw = marrow.Vein.open(LARGE * 4 + 1_048_576)
+    l.wide = marrow.Vein.open(MOST * 3)
+    l.part = marrow.Vein.open(MOST + 1_048_576)
+    l.whole = marrow.Vein.open(MOST + 1_048_576)
+    l.text = marrow.Vein.open(LARGE * 7)
+}
+@overflow(wrap)
+priv fn Lane.empty(l: Lane) needs { marrow.Win } { for v in [l.raw, l.wide, l.part, l.whole, l.text] { v.close() } }
+
+/// Points `who` at a path.
+@overflow(wrap)
+priv fn name(who: marrow.Vein, path: marrow.Vein) needs { std.Unsafe } {
+    who.put16(48, path.len.to_u16())
+    who.put16(50, path.len.to_u16())
+    who.put64(56, path.base)
+}
+
+@overflow(wrap)
+priv fn document(path: marrow.Vein) -> bool needs { std.Unsafe } { marrow.ends(path, ".docx|.docm|.xlsx|.xlsm|.pptx|.pptm|.odt|.ods|.odp") }
+
+/// Looks up a file without opening it, which takes half as long.
+@overflow(wrap)
+priv fn Lane.probe(l: Lane, f: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    let path = marrow.Vein.over(f.get64(0), f.get32(8).to_u64())
+    name(l.who, path)
+    let ok = Depths.by_name(marrow.addr(l.who.base), marrow.addr(l.who.base + 64), marrow.addr(l.who.base + 128), 72, 68) >= 0
+    let size = l.who.get64(128 + 48)
+    let most = if size > LARGE && (document(path) || marrow.ends(path, ".pdf")) { LARGE * 4 } else { LARGE }
+    // No folders, and nothing that would have to be fetched from a cloud.
+    if !ok || size > most || (l.who.get32(128 + 56) & 0x0044_1010) != 0 {
+        f.put32(8, GONE)
+        return
+    }
+    f.put64(16, l.who.get64(128 + 24))
+    f.put64(24, l.who.get64(128 + 32))
+    f.put64(32, size)
+    f.put64(40, l.who.get64(128))
+}
+
+/// Reads a file into `raw`. Stops early at one that isn't text, if that is what is wanted.
+@overflow(wrap)
+priv fn Lane.slurp(mut l: Lane, f: marrow.Vein, most: u64, texts: bool) -> bool needs { marrow.Win, std.Unsafe, Depths } {
+    name(l.who, marrow.Vein.over(f.get64(0), f.get32(8).to_u64()))
+    let file: u64 = 0
+    // Reading only, sharing everything, no folders, front to back, nothing from the cloud.
+    if Depths.open(mut file, 0x0010_0081, marrow.addr(l.who.base), marrow.addr(l.who.base + 64), 7, 0x0040_0064) < 0 { return false }
+    let have: u64 = 0
+    let step = std.num.min(f.get64(32) + 1, if texts { 65_536 } else { 1_048_576 })
+    let ok = true
+    while true {
+        l.raw.len = have
+        let _ = l.raw.grow(step + 64)
+        let got: u32 = 0
+        if marrow.Win.read_some(marrow.addr(file), marrow.addr(l.raw.base + have), step.to_u32(), mut got, .None) == 0 {
+            ok = marrow.Win.last_error() == 38
+            break
+        }
+        let first = have == 0
+        have += got.to_u64()
+        l.raw.len = have
+        if got.to_u64() < step || have > most || (texts && first && binary(l.raw) && l.raw.get16(0) != 0xFEFF && l.raw.get16(0) != 0xFFFE) { break }
+        step = 1_048_576
+    }
+    let _ = marrow.Win.close(file)
+    ok && have <= most
+}
+
+/// Gets a file's text into `text`. `false` if it can't be read this time.
+@overflow(wrap)
+priv fn Lane.taste(mut l: Lane, f: marrow.Vein, low: marrow.Vein, page: u32) -> bool needs { marrow.Win, std.Unsafe, Depths } {
+    let path = marrow.Vein.over(f.get64(0), f.get32(8).to_u64())
+    let bench = l.room.window(LOOM, BENCH + 4096)
+    l.text.len = 0
+    if document(path) {
+        l.whole.len = 0
+        if !l.slurp(f, LARGE * 4, false) { return false }
+        // A broken one has no text that could be found, until it is mended.
+        if unwrap(l.raw, bench, mut l.part, mut l.whole) {
+            let _ = l.whole.grow(64)
+            l.whole.len -= 64
+            if !fold(l.whole, low, mut l.text) { plain(l.whole, low, page, mut l.wide, mut l.text) }
+        }
+        return true
+    }
+    l.wide.len = 0
+    if marrow.ends(path, ".pdf") {
+        if !l.slurp(f, LARGE * 4, false) { return false }
+        unroll(l.raw, bench, mut l.wide)
+        fold_wide(l.wide, false, low, mut l.text)
+        return true
+    }
+    let old = marrow.ends(path, ".doc|.xls|.ppt|.rtf")
+    if !l.slurp(f, LARGE, !old) { return false }
+    // Many a file with an old ending is something else inside.
+    if old && says(l.raw, 0, "{\\rtf") {
+        unfold(l.raw, mut l.wide)
+        fold_wide(l.wide, false, low, mut l.text)
+    } else if old && old_office(l.raw) { dig(l.raw, low, mut l.wide, page, mut l.text) } else { plain(l.raw, low, page, mut l.wide, mut l.text) }
+    true
+}
+/// Whether a file has the text. Learns its sieve if that isn't known.
+@overflow(wrap)
+priv fn Lane.eat(mut l: Lane, f: marrow.Vein, all: Feast) -> bool needs { marrow.Win, std.Unsafe, Depths } {
+    let e = all.book.recall(f.get64(40), f.get64(16), f.get64(24), f.get64(32))
+    if e != 0 && !passes(all.book.sieve(e), all.phrase) {
+        if all.book.sound(e) { return false }
+        e = 0
+    }
+    if !l.taste(f, all.low, all.page) { return false }
+    // A change within the last moments could be followed by another that has the same time.
+    if e == 0 && f.get64(24) + 500_000 < all.now {
+        let at = l.fresh.grow(ENTRY)
+        l.fresh.put64(at, f.get64(40))
+        l.fresh.put64(at + 8, f.get64(16))
+        l.fresh.put64(at + 16, f.get64(24))
+        l.fresh.put64(at + 24, f.get64(32))
+        let long = weave(l.text, l.room, mut l.fresh)
+        l.fresh.put32(at + 32, long.to_u32())
+        l.fresh.put32(at + 36, seal(l.fresh.window(at, ENTRY), l.fresh.window(at + ENTRY, long)))
+        l.learned += 1
+    }
+    let found = within(l.text, all.phrase)
+    // A large file's memory goes back.
+    if l.raw.len > 4_194_304 || l.text.len > 4_194_304 || l.part.len > 4_194_304 {
+        l.empty()
+        l.ready()
+    }
+    found
+}
+
+/// One thread's share, twice: looking the files up, and reading them.
+@c_fn("nf_lap")
+@overflow(wrap)
+pub fn nf_lap(at: u64) -> u32 {
+    provide { std.Unsafe, marrow.Win, Depths } {
+        let all = std.ffi.MutPtr.from_raw<Feast>(at).read()
+        let n = Depths.next(all.tally.base + LANE)
+        let l = Lane.open()
+        while true {
+            // Nobody can stop this from outside but through here.
+            if all.halt != 0 && marrow.Vein.over(all.halt, 4).get32(0) != 0 { break }
+            if all.reading && all.tally.get64(HITS) >= HELPING { break }
+            let i = Depths.next(all.tally.base + NEXT)
+            if i >= all.count { break }
+            if !all.reading {
+                l.probe(all.files.window(i * FILE, FILE))
+                continue
+            }
+            if l.eat(all.files.window(all.order.get32(i * 4).to_u64() * FILE, FILE), all) {
+                all.has.put8(i, 1)
+                let _ = Depths.next(all.tally.base + HITS)
+            }
+        }
+        l.empty()
+        l.room.close()
+        l.who.close()
+        // What was learned stays, for whoever started this.
+        if l.fresh.len > 0 {
+            all.tally.put64(64 + n * 24, l.fresh.base)
+            all.tally.put64(72 + n * 24, l.fresh.len)
+            all.tally.put64(80 + n * 24, l.learned)
+        } else { l.fresh.close() }
+        0
+    }
+}
+
+/// Has this many threads do their share.
+@overflow(wrap)
+priv fn Feast.run(f: Feast, lanes: u64) needs { marrow.Win, std.Unsafe, Depths } {
+    let shared = marrow.Vein.open(4096)
+    let _ = shared.grow(4096)
+    std.ffi.MutPtr.from_raw<Feast>(shared.base).write(f)
+    let hands = marrow.Vein.open(512)
+    for _ in 0..lanes {
+        let h = Depths.thread(0, 0, Depths.lap_at(), shared.base, 0, 0)
+        if h != 0 {
+            let at = hands.grow(8)
+            hands.put64(at, h)
+        }
+    }
+    let n = hands.len / 8
+    let _ = Depths.wait_all(n.to_u32(), marrow.addr(hands.base), 1, std.u32.MAX)
+    for i in 0..n { let _ = marrow.Win.close(hands.get64(i * 8)) }
+    hands.close()
+    shared.close()
+}
+
+/// Whether file `a` comes before file `b`: the newer one, and else by name.
+@overflow(wrap)
+priv fn earlier(files: marrow.Vein, a: u64, b: u64) -> bool needs { std.Unsafe } {
+    let ta = files.get64(a * FILE + 16)
+    let tb = files.get64(b * FILE + 16)
+    if ta != tb { return ta > tb }
+    let pa = marrow.Vein.over(files.get64(a * FILE), files.get32(a * FILE + 8).to_u64())
+    let pb = marrow.Vein.over(files.get64(b * FILE), files.get32(b * FILE + 8).to_u64())
+    let i: u64 = 0
+    while i < pa.len && i < pb.len {
+        if pa.get16(i) != pb.get16(i) { return pa.get16(i) < pb.get16(i) }
+        i += 2
+    }
+    pa.len < pb.len
+}
+
+@overflow(wrap)
+priv fn sink(files: marrow.Vein, order: marrow.Vein, n: u64, from: u64, x: u32) needs { std.Unsafe } {
+    let i = from
+    while true {
+        let k = i * 2 + 1
+        if k >= n { break }
+        if k + 1 < n && earlier(files, order.get32(k * 4).to_u64(), order.get32(k * 4 + 4).to_u64()) { k += 1 }
+        if !earlier(files, x.to_u64(), order.get32(k * 4).to_u64()) { break }
+        order.put32(i * 4, order.get32(k * 4))
+        i = k
+    }
+    order.put32(i * 4, x)
+}
+
+/// Searches the files in `list`: for each, 4 bytes for the length of its path, the path as `\??\C:\...`, a zero and,
+/// if need be, two more bytes to make it even. Returns the paths that have the phrase, newest first and at most
+/// `HELPING`: 8 bytes for where each is, 8 for how long. `halt` may point to a number that somebody sets to end it early.
+@overflow(wrap)
+pub fn devour(list: marrow.Vein, count: u64, phrase: marrow.Vein, drive: u8, halt: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe, Depths } {
+    let hits = marrow.Vein.open(HELPING * 16)
+    if count == 0 || phrase.len == 0 { return hits }
+    let none = marrow.Vein.over(0, 0)
+    let f = Feast {
+        files: marrow.Vein.open(count * FILE), count, order: marrow.Vein.open(count * 4 + 64), has: marrow.Vein.open(count + 64), phrase: marrow.Vein.open(phrase.len * 2 + 128), low: mirror(),
+        book: Chronicle { path: none, base: 0, end: 0, len: 0, slots: none, mask: 0, count: 0, known: 0, chapters: 0 }, now: 0, page: old_page(), tally: marrow.Vein.open(4096), halt, reading: false,
+    }
+    let _ = f.files.grow(count * FILE)
+    let _ = f.tally.grow(4096)
+    fold_wide(phrase, false, f.low, mut f.phrase)
+    marrow.Win.file_time(mut f.now)
+    let at: u64 = 0
+    for i in 0..count {
+        let len = list.get32(at).to_u64()
+        f.files.put64(i * FILE, list.base + at + 4)
+        f.files.put32(i * FILE + 8, len.to_u32())
+        at += (len + 9) / 4 * 4
+    }
+    let cores = std.num.min(std.num.max(Depths.cores(0xFFFF).to_u64(), 1), MOST_LANES)
+    f.run(std.num.min(cores, count / 32 + 1))
+    // Newest first.
+    let n: u64 = 0
+    for i in 0..count {
+        if f.files.get32(i * FILE + 8) != GONE {
+            let o = f.order.grow(4)
+            f.order.put32(o, i.to_u32())
+            n += 1
+        }
+    }
+    let k = n / 2
+    while k > 0 {
+        k -= 1
+        sink(f.files, f.order, n, k, f.order.get32(k * 4))
+    }
+    k = n
+    while k > 1 {
+        k -= 1
+        let x = f.order.get32(k * 4)
+        f.order.put32(k * 4, f.order.get32(0))
+        sink(f.files, f.order, k, 0, x)
+    }
+    if n > 0 && !(halt != 0 && marrow.Vein.over(halt, 4).get32(0) != 0) {
+        f.book = Chronicle.open(drive)
+        f.count = n
+        f.reading = true
+        let _ = f.has.grow(n)
+        for i in 0..3u64 { f.tally.put64(i * 8, 0) }
+        f.run(std.num.min(cores, n / 4 + 1))
+        let i: u64 = 0
+        while i < n && hits.len < HELPING * 16 {
+            if f.has.get8(i) != 0 {
+                let p = f.order.get32(i * 4).to_u64() * FILE
+                let h = hits.grow(16)
+                hits.put64(h, f.files.get64(p) + 8)
+                hits.put64(h + 8, f.files.get32(p + 8).to_u64() - 8)
+            }
+            i += 1
+        }
+        let fresh = marrow.Vein.open(1024)
+        for l in 0..MOST_LANES {
+            if f.tally.get64(64 + l * 24) != 0 {
+                let h = fresh.grow(24)
+                for i in 0..3u64 { fresh.put64(h + i * 8, f.tally.get64(64 + l * 24 + i * 8)) }
+            }
+        }
+        f.book.close(fresh)
+        for l in 0..fresh.len / 24 { marrow.Vein.over(fresh.get64(l * 24), 0).close() }
+        fresh.close()
+    }
+    for v in [f.files, f.order, f.has, f.phrase, f.low, f.tally] { v.close() }
+    hits
+}
+
+/// A folder's own number, or 0 if there is no such folder on that drive itself.
+@overflow(wrap)
+pub fn folder_number(path: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, Depths } {
+    let who = marrow.Vein.open(256)
+    let _ = who.grow(256)
+    let full = marrow.Vein.open(path.len + 64)
+    full.write("\\??\\")
+    full.append(path)
+    if path.len == 4 { full.ink(92) }
+    who.put32(0, 48)
+    who.put64(16, who.base + 48)
+    // Links to other drives aren't followed: their numbers would mean something else here.
+    who.put32(24, 0x1040)
+    name(who, full)
+    let ok = Depths.by_name(marrow.addr(who.base), marrow.addr(who.base + 64), marrow.addr(who.base + 128), 72, 68) >= 0 && (who.get32(128 + 56) & 0x10) != 0
+    let id = if ok { who.get64(128) & 0xFFFF_FFFF_FFFF } else { 0 }
+    who.close()
+    full.close()
+    id
+}
+
+/// What the user wants to stay out of all results, one a line, in the same file as the original's.
+@overflow(wrap)
+pub fn bans(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Depths } {
+    let path = marrow.Vein.open(131_072)
+    if env("APPDATA", mut path) {
+        path.write("\\WinRust\\search-exclude.txt")
+        let file = marrow.Win.create_file(path.sealed(), 0x8000_0000, 7, .None, 3, 0, 0)
+        if file != std.u64.MAX {
+            let raw = marrow.Vein.open(32_768)
+            let _ = raw.grow(20_000)
+            let got: u32 = 0
+            let _ = marrow.Win.read_some(marrow.addr(file), marrow.addr(raw.base), 20_000, mut got, .None)
+            let _ = marrow.Win.close(file)
+            let at = out.len
+            let _ = out.grow(got.to_u64() * 2)
+            let n = Depths.from_page(65001, 0, marrow.addr(raw.base), got.to_i32(), marrow.addr(out.base + at), got.to_i32())
+            out.len = at + std.num.max(n, 0).to_u64() * 2
+            raw.close()
+        }
+    }
+    path.close()
+}

@@ -1,0 +1,451 @@
+/// The Run box: what to start for a typed line, and what to propose while it is typed.
+namespace familiar
+
+pub extern service Rites {
+    fn open_key(root: u64, path: Option<marrow.Addr>, zero: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn next_key(key: u64, i: u32, into: Option<marrow.Addr>, mut units: u32, a: u64, b: u64, c: u64, d: u64) -> i32 = "RegEnumKeyExW"
+    fn close_key(key: u64) -> i32 = "RegCloseKey"
+}
+
+/// Commands that people type into Run, and what they open. The first eight fill up an empty history.
+// Tells every second of these.
+priv const KNOWN: str = "cmd|Command Prompt|powershell|Windows PowerShell|regedit|Registry Editor|taskmgr|Task Manager|control|Control Panel|msconfig|System Configuration, boot|services.msc|Services|devmgmt.msc|Device Manager|wt|Windows Terminal|notepad|Notepad|calc|Calculator|mspaint|Paint|diskmgmt.msc|Disk Management, partitions|compmgmt.msc|Computer Management|eventvwr.msc|Event Viewer, logs|gpedit.msc|Local Group Policy Editor|taskschd.msc|Task Scheduler|lusrmgr.msc|Local Users and Groups|perfmon|Performance Monitor|resmon|Resource Monitor|appwiz.cpl|Programs and Features, uninstall|optionalfeatures|Windows Features|ncpa.cpl|Network Connections, adapters|sysdm.cpl|System Properties, computer name, environment variables|powercfg.cpl|Power Options|mmsys.cpl|Sound, playback devices|main.cpl|Mouse|desk.cpl|Display, resolution|timedate.cpl|Date and Time|inetcpl.cpl|Internet Options, proxy|firewall.cpl|Windows Defender Firewall|cleanmgr|Disk Cleanup|dfrgui|Optimize Drives, defragment|msinfo32|System Information|dxdiag|DirectX Diagnostic Tool, graphics|winver|About Windows, version|mstsc|Remote Desktop Connection|osk|On-Screen Keyboard|magnify|Magnifier|charmap|Character Map|snippingtool|Snipping Tool, screenshot|mrt|Malicious Software Removal Tool|%temp%|Temporary files|%appdata%|AppData folder (Roaming)|%localappdata%|AppData folder (Local)|shell:startup|Startup folder|shell:downloads|Downloads|shell:appsfolder|All apps|ms-settings:|Windows Settings|ms-settings:windowsupdate|Windows Update|ms-settings:display|Settings: display|ms-settings:bluetooth|Settings: Bluetooth and devices|ms-settings:network|Settings: network and internet|ms-settings:appsfeatures|Settings: installed apps|ms-settings:personalization|Settings: personalization|ms-settings:sound|Settings: sound"
+
+/// Finds the next command in the list from `at` on: it stands from `at` up to `cut`, and what it opens from there up to
+/// `stop`. `false` at the end.
+@overflow(wrap)
+pub fn next_known(mut at: u64, mut cut: u64, mut stop: u64) -> bool { next_in(KNOWN, mut at, mut cut, mut stop) }
+
+@overflow(wrap)
+priv fn next_in(list: str, mut at: u64, mut cut: u64, mut stop: u64) -> bool {
+    at = if stop == 0 { 0 } else { stop + 1 }
+    if at >= list.len() { return false }
+    cut = marrow.until(list, at, 124)
+    stop = marrow.until(list, cut + 1, 124)
+    true
+}
+
+@overflow(wrap)
+pub fn write_known(mut out: marrow.Vein, from: u64, to: u64) needs { marrow.Win, std.Unsafe } { for i in from..to { out.ink(KNOWN.byte(i).to_u16()) } }
+
+/// Writes what a command opens, in the reader's language.
+@overflow(wrap)
+pub fn tell_known(words: litany.Litany, mut out: marrow.Vein, cut: u64, stop: u64) needs { marrow.Win, std.Unsafe } {
+    let none = marrow.Vein.over(0, 0)
+    words.recite(mut out, KNOWN, cut + 1, stop, none, none)
+}
+
+/// Whether `v` is the command that stands from `at` up to `cut`.
+@overflow(wrap)
+priv fn is_known(v: marrow.Vein, at: u64, cut: u64) -> bool needs { std.Unsafe } { v.len == (cut - at) * 2 && starts_known(v, at, cut) }
+
+/// Whether that command starts with `v`.
+@overflow(wrap)
+priv fn starts_known(v: marrow.Vein, at: u64, cut: u64) -> bool needs { std.Unsafe } {
+    if v.len > (cut - at) * 2 { return false }
+    for i in 0..v.len / 2 {
+        let c = v.get16(i * 2)
+        if c >= 65 && c <= 90 { c += 32 }
+        if c != KNOWN.byte(at + i).to_u16() { return false }
+    }
+    true
+}
+
+/// Cuts blanks off both ends.
+@overflow(wrap)
+pub fn pared(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let a: u64 = 0
+    let b = v.len
+    while a < b && blank(v.get16(a)) { a += 2 }
+    while b > a && blank(v.get16(b - 2)) { b -= 2 }
+    v.window(a, b - a)
+}
+
+/// Where a letter first is, or the length.
+@overflow(wrap)
+pub fn first_of(v: marrow.Vein, unit: u16) -> u64 needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len && v.get16(i) != unit { i += 2 }
+    i
+}
+
+/// Where a letter last is, or the length.
+@overflow(wrap)
+pub fn last_of(v: marrow.Vein, unit: u16) -> u64 needs { std.Unsafe } {
+    let i = v.len
+    while i > 0 {
+        i -= 2
+        if v.get16(i) == unit { return i }
+    }
+    v.len
+}
+
+/// Appends `v` with every %NAME% that Windows knows replaced by what it stands for.
+@overflow(wrap)
+pub fn expand(v: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let i: u64 = 0
+    while i < v.len {
+        if v.get16(i) == 37 {
+            let end = i + 2
+            while end < v.len && v.get16(end) != 37 { end += 2 }
+            if end < v.len && end > i + 2 {
+                let name = marrow.Vein.open(131_072)
+                name.append(v.window(i + 2, end - i - 2))
+                let at = out.grow(65_536)
+                let n = litany.Choir.env(name.sealed(), marrow.addr(out.base + at), 32_768).to_u64()
+                name.close()
+                out.len = at + n * 2
+                if n > 0 {
+                    i = end + 2
+                    continue
+                }
+            }
+        }
+        out.ink(v.get16(i))
+        i += 2
+    }
+}
+
+/// Whether something is there at this path; with `exe`, also with `.exe` after it.
+@overflow(wrap)
+priv fn there(path: marrow.Vein, exe: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 { return false }
+    let v = marrow.Vein.open(path.len + 64)
+    v.append(path)
+    let yes = marrow.Win.attributes(v.sealed()) != std.u32.MAX
+    if !yes && exe {
+        v.write(".exe")
+        yes = marrow.Win.attributes(v.sealed()) != std.u32.MAX
+    }
+    v.close()
+    yes
+}
+
+/// `https:`, `shell:` and the like. One letter is a drive.
+@overflow(wrap)
+priv fn addressed(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let cut = first_of(v, 58)
+    if cut < 4 || cut == v.len { return false }
+    let i: u64 = 0
+    while i < cut {
+        let c = v.get16(i)
+        if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 43 || c == 46) { return false }
+        i += 2
+    }
+    true
+}
+
+/// Cuts a line into what to start and what to tell it. An address or something that is there is taken whole, and a path
+/// on a drive goes up to the last blank before which there is something. `look` allows asking the drives.
+@overflow(wrap)
+pub fn split(typed: marrow.Vein, look: bool, mut args: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let line = pared(typed)
+    args = line.window(line.len, 0)
+    if line.len > 0 && line.get16(0) == 34 {
+        let rest = line.window(2, line.len - 2)
+        let cut = first_of(rest, 34)
+        if cut < rest.len { args = pared(rest.window(cut + 2, rest.len - cut - 2)) }
+        return rest.window(0, cut)
+    }
+    if addressed(line) || (look && there(line, false)) { return line }
+    let cut = line.len
+    if look && line.len > 4 && line.get16(2) == 58 {
+        let i = line.len
+        while i > 0 {
+            i -= 2
+            if line.get16(i) == 32 && there(line.window(0, i), true) {
+                cut = i
+                break
+            }
+        }
+    }
+    if cut == line.len { cut = first_of(line, 32) }
+    if cut < line.len { args = pared(line.window(cut, line.len - cut)) }
+    pared(line.window(0, cut))
+}
+
+/// Whether the text says where to look. A bare name is Windows' to find.
+@overflow(wrap)
+pub fn placed(v: marrow.Vein) -> bool needs { std.Unsafe } { first_of(v, 92) < v.len || first_of(v, 47) < v.len || first_of(v, 58) < v.len }
+
+/// Whether it can be started as administrator: programs, shortcuts and bare names, but no addresses.
+@overflow(wrap)
+pub fn exalted(v: marrow.Vein) -> bool needs { std.Unsafe } { v.len > 0 && !addressed(v) && ((!placed(v) && first_of(v, 46) == v.len) || marrow.ends(v, ".exe|.com|.scr|.bat|.cmd|.msc|.cpl|.lnk")) }
+
+/// Whether the menu of a line should offer that. Asks no drive, which may be asleep or far away.
+@overflow(wrap)
+pub fn may_exalt(line: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = marrow.Vein.open(1_048_576)
+    expand(line, mut v)
+    let args = marrow.Vein.over(0, 0)
+    let file = split(v, false, mut args)
+    let yes = exalted(file) || (first_of(v, 32) < v.len && exalted(v))
+    v.close()
+    yes
+}
+
+/// Reads a folder's entries into the flock, folders first and with a backslash after them.
+@overflow(wrap)
+pub fn read_folder(path: marrow.Vein, mut f: Flock, only_exe: bool) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(path.len + 64)
+    v.append(path)
+    if v.len > 0 && v.get16(v.len - 2) != 92 { v.ink(92) }
+    let file = marrow.Win.create_file(v.sealed(), 0x10_0081, 7, .None, 3, 0x0200_0000, 0)
+    v.close()
+    if file == std.u64.MAX { return }
+    let list = marrow.Vein.open(marrow.LIST)
+    let _ = list.grow(marrow.LIST)
+    let first = f.count()
+    let files = Flock.new()
+    let at: u64 = NOWHERE
+    let code: u32 = 0
+    while true {
+        let e = marrow.next_entry(file, list, mut at, mut code)
+        if e.len == 0 { break }
+        let name = e.window(marrow.ENTRY_NAME, e.get32(60).to_u64())
+        if only_exe { if marrow.ends(name, ".exe") { f.join(name.window(0, name.len - 8), 0) } } else if (e.get32(marrow.ENTRY_KIND) & 16) != 0 { f.join(name, 92) } else { files.join(name, 0) }
+    }
+    let _ = marrow.Win.close(file)
+    list.close()
+    if !only_exe {
+        f.sort(first, f.count())
+        files.sort(0, files.count())
+        for i in 0..files.count() { f.join(files.name(i), 0) }
+    }
+    files.close()
+}
+
+/// The names of the programs that Windows finds by name alone: those on PATH and those that said where they are.
+@overflow(wrap)
+pub fn read_programs(mut f: Flock) needs { marrow.Win, std.Unsafe, litany.Choir, Rites } {
+    let name = marrow.Vein.open(65_536)
+    name.write("PATH")
+    let path = marrow.Vein.open(131_072)
+    let _ = path.grow(65_536)
+    path.len = litany.Choir.env(name.sealed(), marrow.addr(path.base), 32_768).to_u64() * 2
+    let at: u64 = 0
+    while at < path.len {
+        let rest = path.window(at, path.len - at)
+        let one = rest.window(0, first_of(rest, 59))
+        if one.len > 0 && one.get16(0) == 34 { one = one.window(2, std.num.max(one.len, 4) - 4) }
+        if one.len > 0 { read_folder(one, mut f, true) }
+        at += one.len + 2
+    }
+    path.close()
+    name.len = 0
+    name.write("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths")
+    let found = marrow.Vein.open(4096)
+    let _ = found.grow(1024)
+    for root in 0x8000_0001..0x8000_0003u64 {
+        let key: u64 = 0
+        // Windows widens these two numbers as if they were below zero.
+        if Rites.open_key(root | 0xFFFF_FFFF_0000_0000, name.sealed(), 0, 0x20019, mut key) != 0 { continue }
+        let i: u32 = 0
+        while true {
+            let units: u32 = 512
+            if Rites.next_key(key, i, marrow.addr(found.base), mut units, 0, 0, 0, 0) != 0 { break }
+            let v = found.window(0, units.to_u64() * 2)
+            if marrow.ends(v, ".exe") { f.join(v.window(0, v.len - 8), 0) }
+            i += 1
+        }
+        let _ = Rites.close_key(key)
+    }
+    found.close()
+    name.close()
+}
+
+/// The folder in a typed path, without its last backslash; what comes after goes to `start`. Empty when it is no path.
+@overflow(wrap)
+pub fn typed_folder(typed: marrow.Vein, mut start: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let v = pared(typed)
+    while v.len > 0 && v.get16(0) == 34 { v = v.window(2, v.len - 2) }
+    let cut = last_of(v, 92)
+    if cut == v.len { return v.window(0, 0) }
+    start = v.window(cut + 2, v.len - cut - 2)
+    v.window(0, cut)
+}
+
+/// Whether `v` starts with `what`, in any case.
+@overflow(wrap)
+pub fn begins(v: marrow.Vein, what: marrow.Vein) -> bool needs { marrow.Win } { v.len >= what.len && marrow.same(v.window(0, what.len), what) }
+
+/// Whether `what` is somewhere in `v`, in any case.
+@overflow(wrap)
+pub fn has(v: marrow.Vein, what: marrow.Vein) -> bool needs { marrow.Win, Glyphs } {
+    if what.len > v.len || what.len == 0 { return what.len == 0 }
+    Glyphs.find(0x0040_0000, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(what.base), (what.len / 2).to_i32(), 1) >= 0
+}
+
+/// What the known commands are called, for finding them by what they do: in English and in the languages whose words
+/// people are likely to mix with it, and in the reader's own.
+@overflow(wrap)
+pub fn read_lore(own: litany.Litany) -> Flock needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let f = Flock.new()
+    let line = marrow.Vein.open(65_536)
+    // Russian, Japanese, Portuguese, Chinese and Spanish.
+    let ru = litany.Litany.of(1)
+    let ja = litany.Litany.of(2)
+    let pt = litany.Litany.of(3)
+    let zh = litany.Litany.of(4)
+    let es = litany.Litany.of(6)
+    let at: u64 = 0
+    let cut: u64 = 0
+    let stop: u64 = 0
+    while next_known(mut at, mut cut, mut stop) {
+        line.len = 0
+        write_known(mut line, at, stop)
+        for w in [own, ru, ja, pt, zh, es] {
+            line.ink(10)
+            tell_known(w, mut line, cut, stop)
+        }
+        f.join(line, 0)
+    }
+    // The pages of Windows' settings come after them, where Run doesn't look.
+    let none = marrow.Vein.over(0, 0)
+    stop = 0
+    while next_in(PAGES, mut at, mut cut, mut stop) {
+        line.len = 0
+        for i in at..stop { line.ink(PAGES.byte(i).to_u16()) }
+        line.ink(10)
+        own.recite(mut line, PAGES, cut + 1, stop, none, none)
+        f.join(line, 0)
+    }
+    for w in [ru, ja, pt, zh, es] { w.close() }
+    line.close()
+    f
+}
+
+/// Everything proposing needs.
+@derive(Copy)
+pub struct Lore {
+    pub words: litany.Litany
+    /// What was run before, as its file has it.
+    pub history: marrow.Vein
+    /// Names of programs, sorted.
+    pub programs: Flock
+    pub known: Flock
+    /// The folder typed last, as typed, and what is in it.
+    pub folder: marrow.Vein
+    pub entries: Flock
+}
+
+// Where a row comes from.
+priv const TYPED: u32 = 0
+priv const BEFORE: u32 = 1
+priv const BY_NAME: u32 = 2
+priv const PROGRAM: u32 = 3
+priv const INSIDE: u32 = 4
+
+/// Adds a row unless it is there.
+@overflow(wrap)
+priv fn Lore.offer(l: Lore, mut out: Litter, line: marrow.Vein, source: u32) needs { marrow.Win, std.Unsafe } {
+    if out.count() >= 30 || out.holds(line) { return }
+    out.start(A_LINE, 0)
+    out.v.append(line)
+    out.turn(ACT)
+    if source == INSIDE {
+        // Only the name, and the folder below it.
+        let tail: u64 = if line.get16(line.len - 2) == 92 { 2 } else { 0 }
+        let cut = last_of(line.window(0, line.len - tail), 92)
+        out.v.append(line.window(cut + 2, line.len - cut - 2))
+        out.turn(TITLE)
+        out.v.append(line.window(0, cut))
+        out.turn(SUBTITLE)
+        return
+    }
+    out.v.append(line)
+    out.turn(TITLE)
+    if source == BEFORE { l.words.tell(mut out.v, "Recent") } else if source == PROGRAM { l.words.tell(mut out.v, "Program") }
+    let at: u64 = 0
+    let cut: u64 = 0
+    let stop: u64 = 0
+    let known = false
+    while !known && source != PROGRAM && next_known(mut at, mut cut, mut stop) { known = is_known(line, at, cut) }
+    if known {
+        if source == BEFORE { out.v.write("  "); out.v.ink(0xB7); out.v.write("  ") }
+        tell_known(l.words, mut out.v, cut, stop)
+    } else if source == TYPED { l.words.tell(mut out.v, "Run") }
+    out.turn(SUBTITLE)
+}
+
+/// Offers the lines from the history that start with `text`, or have it anywhere.
+@overflow(wrap)
+priv fn Lore.recall(l: Lore, mut out: Litter, text: marrow.Vein, anywhere: bool, most: u64, mut line: marrow.Vein) needs { marrow.Win, std.Unsafe, Glyphs } {
+    let at: u64 = 0
+    let more = marrow.Vein.over(0, 0)
+    let n: u64 = 0
+    while n < most {
+        let one = next_relic(RAN, l.history, mut at, mut more)
+        if one.len == 0 { return }
+        line.len = 0
+        litany.widen(one, mut line)
+        if (if anywhere { has(line, text) } else { begins(line, text) }) { l.offer(mut out, line, BEFORE) }
+        n += 1
+    }
+}
+
+/// Proposes what to run for a typed text, best first: the text itself; then what starts with it, from the history, the
+/// known commands and the programs; then what has it in its name or does what it says; and what is in a typed folder.
+@overflow(wrap)
+pub fn Lore.suggest(l: Lore, typed: marrow.Vein, mut out: Litter) needs { marrow.Win, std.Unsafe, Glyphs } {
+    let text = pared(typed)
+    let line = marrow.Vein.open(131_072)
+    let at: u64 = 0
+    let cut: u64 = 0
+    let stop: u64 = 0
+    if text.len == 0 {
+        l.recall(mut out, text, false, 20, mut line)
+        // Whoever is new here sees what this can do.
+        for _ in 0..8u32 {
+            if out.count() >= 7 || !next_known(mut at, mut cut, mut stop) { break }
+            line.len = 0
+            write_known(mut line, at, cut)
+            l.offer(mut out, line, BY_NAME)
+        }
+        line.close()
+        return
+    }
+    l.offer(mut out, text, TYPED)
+    l.recall(mut out, text, false, NOWHERE, mut line)
+    while next_known(mut at, mut cut, mut stop) {
+        if starts_known(text, at, cut) {
+            line.len = 0
+            write_known(mut line, at, cut)
+            l.offer(mut out, line, BY_NAME)
+        }
+    }
+    let i = l.programs.seek(text)
+    let end = std.num.min(i + 8, l.programs.count())
+    while i < end && begins(l.programs.name(i), text) {
+        l.offer(mut out, l.programs.name(i), PROGRAM)
+        i += 1
+    }
+    l.recall(mut out, text, true, NOWHERE, mut line)
+    // Fewer letters than three would be in half the list.
+    if text.len >= 6 {
+        stop = 0
+        i = 0
+        while next_known(mut at, mut cut, mut stop) && i < l.known.count() {
+            if has(l.known.name(i), text) {
+                line.len = 0
+                write_known(mut line, at, cut)
+                l.offer(mut out, line, BY_NAME)
+            }
+            i += 1
+        }
+    }
+    let start = marrow.Vein.over(0, 0)
+    let folder = typed_folder(text, mut start)
+    if folder.len > 0 && l.folder.len > 0 && equal(folder, l.folder) {
+        for k in 0..l.entries.count() {
+            if out.count() >= 30 { break }
+            if !begins(l.entries.name(k), start) { continue }
+            line.len = 0
+            line.append(folder)
+            line.ink(92)
+            line.append(l.entries.name(k))
+            l.offer(mut out, line, INSIDE)
+        }
+    }
+    line.close()
+}

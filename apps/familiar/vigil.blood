@@ -1,0 +1,1070 @@
+/// The thread that wakes for the mods: when it is time for something, when a window comes or the clipboard changes, when
+/// somebody presses a mod's keys or types a text that stands for another. It is there only while there are mods, and
+/// sleeps until the next thing is due. What a mod does then happens in a thread of its own.
+namespace familiar
+
+pub extern service Bells {
+    fn ear_at() -> u64 = "nf_ear_at"
+    fn listen(from: u32, to: u32, module: u64, ear: u64, process: u32, thread: u32, how: u32) -> u64 = "SetWinEventHook"
+    fn unlisten(x: u64) -> i32 = "UnhookWinEvent"
+    fn mind_clipboard(h: u64) -> i32 = "AddClipboardFormatListener"
+    fn leave_clipboard(h: u64) -> i32 = "RemoveClipboardFormatListener"
+    fn mind_keys(what: Option<marrow.Addr>, n: u32, len: u32) -> i32 = "RegisterRawInputDevices"
+    fn stroke(l: u64, what: u32, into: Option<marrow.Addr>, mut len: u32, head: u32) -> u32 = "GetRawInputData"
+    fn held(key: i32) -> i16 = "GetAsyncKeyState"
+    fn layout(thread: u32) -> u64 = "GetKeyboardLayout"
+    fn letter(key: u32, scan: u32, held: Option<marrow.Addr>, into: Option<marrow.Addr>, units: i32, how: u32, layout: u64) -> i32 = "ToUnicodeEx"
+}
+
+// What this thread hears. `w` says more.
+/// Somebody opened the search or Run: the mods may be others now.
+pub const RELOAD: u32 = 0x8030
+/// The search has come (1) or gone (0).
+pub const CARD: u32 = 0x8031
+priv const LOADED: u32 = 0x8032
+priv const DONE: u32 = 0x8033
+/// Somebody chose a mod's command.
+pub const BID: u32 = 0x8034
+/// A search: the mods may have rows for it.
+pub const SEEK: u32 = 0x8035
+/// A window came or is in front now. `nf_ear` sends it.
+priv const TIDINGS: u32 = 0x8036
+
+// Its errands.
+pub const VIGIL: u32 = 15
+pub const READ_MODS: u32 = 16
+pub const PERFORM: u32 = 17
+
+/// The first of the numbers that mods' hotkeys get.
+priv const FIRST_KEY: u64 = 100
+/// How many letters are remembered for texts that stand for others.
+priv const RECALL: u64 = 64
+/// The most widgets, and the most letters in one.
+priv const MOST_WIDGETS: u32 = 6
+priv const WIDGET_LETTERS: u64 = 40
+
+/// Where a mod's record says how many threads are busy with it, and that it is to go after them.
+priv const RUNS: u64 = 960
+priv const GONE: u64 = 968
+/// The line a widget shows, as a parcel's address.
+priv const P_LINE: u64 = 56
+
+@overflow(wrap)
+pub fn mods_folder() -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = litany.whereabouts("APPDATA")
+    if v.len > 0 { v.write("\\WinRust\\mods") }
+    v
+}
+
+/// Whether there is any mod.
+@overflow(wrap)
+pub fn haunted() -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let v = mods_folder()
+    let f = Flock.new()
+    if v.len > 0 { read_folder(v, mut f, false) }
+    let yes = false
+    for i in 0..f.count() { if marrow.ends(f.name(i), ".rhai|.txt") { yes = true } }
+    f.close()
+    v.close()
+    yes
+}
+
+/// Reads the mods. Those that are as they were are taken over; the others are read, and whoever wrote a broken one hears
+/// why, once. Then the vigil gets them: the text mods' lines, and where the scripts are.
+@overflow(wrap)
+priv fn read_mods(p: marrow.Vein, window: u64, vigil: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, grimoire.Runes, Hands } {
+    let folder = first_in(p)
+    let old = second_in(p)
+    let texts = marrow.Vein.open(67_108_864)
+    let homes = marrow.Vein.open(65_536)
+    let files = Flock.new()
+    read_folder(folder, mut files, false)
+    let path = marrow.Vein.open(folder.len + 65_536)
+    let facts = marrow.Vein.open(64)
+    let _ = facts.grow(40)
+    let why = marrow.Vein.open(8_000_000)
+    for i in 0..files.count() {
+        let file = files.name(i)
+        let script = marrow.ends(file, ".rhai")
+        if !script && !marrow.ends(file, ".txt") { continue }
+        path.len = 0
+        path.append(folder)
+        path.ink(92)
+        path.append(file)
+        if !script {
+            let raw = read_hoard(path)
+            if raw.base != 0 {
+                read_lines(raw, mut texts)
+                raw.close()
+            }
+            continue
+        }
+        let name = file.window(0, file.len - 10)
+        let when: u64 = 0
+        if marrow.Win.stat(path.sealed(), 0, marrow.addr(facts.base)) != 0 { when = facts.get32(20).to_u64() | facts.get32(24).to_u64() << 32 }
+        let home: u64 = 0
+        for k in 0..old.len / 8 {
+            let q = load_pact(old.get64(k * 8))
+            if q.written == when && equal(q.name, name) { home = q.home }
+        }
+        if home == 0 {
+            let q = Pact.new(name, folder)
+            q.written = when
+            q.window = window
+            q.save()
+            home = q.home
+            why.len = 0
+            let raw = litany.read_first(path, HOARD)
+            if raw.base == 0 || !sound(raw) { why.write("stream did not contain valid UTF-8") } else {
+                let src = marrow.Vein.open(raw.len * 2 + 64)
+                litany.widen(litany.trim(raw), mut src)
+                if q.seal_in(src, mut why) { why.len = 0 }
+                src.close()
+            }
+            litany.furl(raw)
+            if why.len > 0 {
+                q = load_pact(home)
+                q.roll.len = 0
+                q.save()
+                let v = marrow.Vein.open(why.len + 65_536)
+                let words = litany.Litany.open()
+                words.chant(mut v, "The mod {0} did not load:\n{1}", file, why)
+                words.close()
+                let _ = send_off(parcel(SAY, 0, 0, v, v.window(0, 0)), window, vigil)
+                v.close()
+            }
+        }
+        let at = homes.grow(8)
+        homes.put64(at, home)
+    }
+    hand_to(vigil, LOADED, parcel(0, 0, 0, texts, homes))
+    for v in [texts, homes, path, facts, why] { v.close() }
+    files.close()
+}
+
+/// Reads a mod that is only text: lines such as `hotkey Win+Shift+N = notepad`. Each goes on as its kind, its name and what it
+/// runs, with tabs between them.
+@overflow(wrap)
+pub fn read_lines(raw: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let all = marrow.Vein.open(raw.len * 2 + 64)
+    litany.widen(litany.trim(raw), mut all)
+    let at: u64 = 0
+    while at < all.len {
+        let rest = all.window(at, all.len - at)
+        let line = pared(rest.window(0, first_of(rest, 10)))
+        at += first_of(rest, 10) + 2
+        let end: u64 = 0
+        while end < line.len && line.get16(end) != 32 && line.get16(end) != 9 { end += 2 }
+        let kind = line.window(0, end)
+        let more = line.window(end, line.len - end)
+        let cut = first_of(more, 61)
+        if cut == more.len { continue }
+        let name = pared(more.window(0, cut))
+        let cmd = pared(more.window(cut + 2, more.len - cut - 2))
+        let which: u16 = if marrow.one_of(kind, "hotkey") { 48 } else if marrow.one_of(kind, "command") { 49 } else if marrow.one_of(kind, "startup") { 50 } else { 0 }
+        if which == 0 || cmd.len == 0 || (name.len == 0 && which != 50) { continue }
+        out.ink(which)
+        out.ink(9)
+        out.append(name)
+        out.ink(9)
+        out.append(cmd)
+        out.ink(10)
+    }
+    all.close()
+}
+
+/// The next of these lines. Its kind is 99 after the last one.
+@overflow(wrap)
+priv fn next_spell(all: marrow.Vein, mut at: u64, mut name: marrow.Vein, mut cmd: marrow.Vein) -> u32 needs { std.Unsafe } {
+    if at >= all.len { return 99 }
+    let rest = all.window(at, all.len - at)
+    let line = rest.window(0, first_of(rest, 10))
+    at += line.len + 2
+    let more = line.window(4, line.len - 4)
+    let cut = first_of(more, 9)
+    name = more.window(0, cut)
+    cmd = more.window(cut + 2, more.len - cut - 2)
+    (line.get16(0) - 48).to_u32()
+}
+
+@derive(Copy)
+priv struct Vigil {
+    window: u64
+    master: u32
+    me: u32
+    /// A window that nobody sees: Windows tells windows about time, keys and the clipboard, not threads.
+    ear: u64
+    homes: marrow.Vein
+    /// Mods that are gone, but somebody is still busy with them.
+    ghosts: marrow.Vein
+    texts: marrow.Vein
+    loading: bool
+    again: bool
+    begun: bool
+    card: bool
+    pulse: marrow.Vein
+    /// The hotkeys: a mod and its part, or 0 and where the text mod's command is.
+    keys: marrow.Vein
+    /// What is being listened to: two for windows.
+    hook: u64
+    hook_too: u64
+    clipboard: bool
+    clipped: u64
+    typing: bool
+    typed: marrow.Vein
+    typed_in: u64
+    battery: i64
+    /// When to look at the battery again. 0 when no mod wants to know.
+    battery_due: u64
+    shown: marrow.Vein
+    seeking: bool
+    /// The search that comes after the one that runs.
+    wanted: u64
+}
+
+@overflow(wrap)
+priv fn keep_vigil(window: u64, master: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Hands, Limbs, Bells, Servants } {
+    let class = marrow.Vein.open(64)
+    class.write("STATIC")
+    let ear = visage.Gui.create(0, class.sealed(), .None, 0, 0, 0, 0, 0, 0xFFFF_FFFF_FFFF_FFFD, 0, visage.Gui.module(.None), 0)
+    class.close()
+    let pulse = marrow.Vein.open(64)
+    let _ = pulse.grow(64)
+    let v = Vigil {
+        window, master, me: Servants.myself(), ear, homes: marrow.Vein.open(65_536), ghosts: marrow.Vein.open(65_536), texts: marrow.Vein.open(64), loading: false, again: false, begun: false, card: false, pulse,
+        keys: marrow.Vein.open(65_536), hook: 0, hook_too: 0, clipboard: false, clipped: 0, typing: false, typed: marrow.Vein.open(1024), typed_in: 0, battery: -1, battery_due: 0, shown: marrow.Vein.open(65_536), seeking: false, wanted: 0,
+    }
+    v.reload()
+    let msg = marrow.Vein.open(64)
+    let _ = msg.grow(64)
+    let at = marrow.addr(msg.base)
+    while visage.Gui.next_message(at, 0, 0, 0) > 0 {
+        let m = msg.get32(8)
+        let w = msg.get64(16)
+        let l = msg.get64(24)
+        if msg.get64(0) != 0 {
+            if m == 0x113 { v.tick() } else if m == 0x31D { v.clip() } else {
+                if m == 0xFF { v.hark(l) }
+                let _ = visage.Gui.dispatch(at)
+            }
+        } else if m == 0x312 { v.press(w) } else if m == RELOAD { v.reload() } else if m == CARD {
+            // Once for each time it comes or goes. Nobody learns what is typed there.
+            let open = w != 0
+            if open != v.card { v.toll(if open { E_SEARCH } else { E_NO_SEARCH }, 0, marrow.Vein.over(0, 0)) }
+            v.card = open
+        } else if m == LOADED { v.adopt(parcel_at(l)) } else if m == DONE { v.done(w, parcel_at(l)) } else if m == BID {
+            v.bid(first_in(parcel_at(l)))
+            parcel_at(l).close()
+        } else if m == SEEK { v.seek(l) } else if m == TIDINGS && real_window(l) { v.toll(if w == 3 { E_FOCUSED } else { E_OPENED }, l, marrow.Vein.over(0, 0)) }
+    }
+}
+
+@overflow(wrap)
+priv fn Vigil.reload(mut v: Vigil) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    v.again = v.loading
+    if v.loading { return }
+    let folder = mods_folder()
+    v.loading = send_off(parcel(READ_MODS, 0, 0, folder, v.homes), v.window, v.me) != 0
+    folder.close()
+}
+
+/// The `k`th part of a kind, or `NOWHERE`.
+@overflow(wrap)
+priv fn Pact.nth(p: Pact, kind: u32, k: u64) -> u64 needs { std.Unsafe } {
+    let left = k
+    for i in 0..p.parts() {
+        if p.part(i).get32(P_KIND) == kind {
+            if left == 0 { return i }
+            left -= 1
+        }
+    }
+    NOWHERE
+}
+
+@overflow(wrap)
+priv fn among_homes(v: marrow.Vein, home: u64) -> bool needs { std.Unsafe } {
+    for i in 0..v.len / 8 { if v.get64(i * 8) == home { return true } }
+    false
+}
+
+/// Takes the mods that have been read. A timer goes on where it was: the search is opened more often than most of them are
+/// due.
+@overflow(wrap)
+priv fn Vigil.adopt(mut v: Vigil, p: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, Hands, Limbs, Bells, Servants } {
+    let old = v.homes
+    let new = second_in(p)
+    let now = Servants.clock()
+    v.homes = marrow.Vein.open(65_536)
+    v.homes.append(new)
+    v.texts.close()
+    v.texts = marrow.Vein.open(first_in(p).len + 64)
+    v.texts.append(first_in(p))
+    p.close()
+    let windows = false
+    let clipboard = false
+    let battery = false
+    let typing = false
+    let seekers = false
+    for i in 0..v.homes.len / 8 {
+        let q = load_pact(v.homes.get64(i * 8))
+        let fresh = !among_homes(old, q.home)
+        let twin = q
+        let has_twin = false
+        if fresh {
+            q.pulse = v.pulse
+            q.save()
+            for k in 0..old.len / 8 {
+                let o = load_pact(old.get64(k * 8))
+                if equal(o.name, q.name) {
+                    twin = o
+                    has_twin = true
+                }
+            }
+        }
+        let seen = marrow.Vein.open(64)
+        let _ = seen.grow(64)
+        for k in 0..q.parts() {
+            let x = q.part(k)
+            let kind = x.get32(P_KIND)
+            let nth = seen.get64(kind.to_u64() * 8)
+            seen.put64(kind.to_u64() * 8, nth + 1)
+            if fresh {
+                let was = if has_twin { twin.nth(kind, nth) } else { NOWHERE }
+                if kind == EVERY { x.put64(P_DUE, now + x.get64(P_NUMBER)) }
+                if was != NOWHERE {
+                    let y = twin.part(was)
+                    if kind == EVERY { x.put64(P_DUE, std.num.min(x.get64(P_DUE), y.get64(P_DUE))) }
+                    x.put64(P_LAST, y.get64(P_LAST))
+                    x.put64(P_LINE, y.get64(P_LINE))
+                    y.put64(P_LINE, 0)
+                }
+            }
+            let event = x.get64(P_NUMBER)
+            if kind == WIDGET { x.put64(P_DUE, now) } else if kind == EXPAND { typing = true } else if kind == SEARCH { seekers = true } else if kind == ON { if event <= E_FOCUSED { windows = true } else if event == E_BATTERY { battery = true } else if event == E_CLIPBOARD { clipboard = true } }
+        }
+        seen.close()
+    }
+    for i in 0..old.len / 8 {
+        let home = old.get64(i * 8)
+        if !among_homes(v.homes, home) {
+            let mark = marrow.Vein.over(home, 0)
+            mark.put64(GONE, 1)
+            if mark.get64(RUNS) == 0 { inter(home) }
+        }
+    }
+    old.close()
+    v.loading = false
+    // Ears, for as long as somebody wants to know.
+    if windows != (v.hook != 0) {
+        if windows {
+            v.hook = Bells.listen(3, 3, 0, Bells.ear_at(), 0, 0, 2)
+            v.hook_too = Bells.listen(0x8002, 0x8002, 0, Bells.ear_at(), 0, 0, 2)
+        } else {
+            let _ = Bells.unlisten(v.hook)
+            let _ = Bells.unlisten(v.hook_too)
+            v.hook = 0
+        }
+    }
+    if clipboard != v.clipboard {
+        let _ = if clipboard { Bells.mind_clipboard(v.ear) } else { Bells.leave_clipboard(v.ear) }
+        v.clipboard = clipboard
+    }
+    if typing != v.typing {
+        // The keyboard, also while another window is in front. Nothing waits for us that way, as it would with a hook.
+        let k = marrow.Vein.open(64)
+        let _ = k.grow(16)
+        k.put32(0, 0x6_0001)
+        k.put32(4, if typing { 0x100 } else { 1 })
+        k.put64(8, if typing { v.ear } else { 0 })
+        let _ = Bells.mind_keys(marrow.addr(k.base), 1, 16)
+        k.close()
+        v.typing = typing
+    }
+    v.typed.len = 0
+    if battery {
+        v.battery = charge()
+        v.battery_due = now + 30_000
+    } else { v.battery_due = 0 }
+    v.take_mod_keys()
+    v.announce_mods(seekers)
+    if !v.begun {
+        v.begun = true
+        v.start_up()
+    }
+    v.write_widgets()
+    v.tick()
+    if v.again { v.reload() }
+}
+
+/// Throws a mod away that nobody uses.
+@overflow(wrap)
+priv fn inter(home: u64) needs { marrow.Win, std.Unsafe } {
+    let p = load_pact(home)
+    for i in 0..p.parts() { if p.part(i).get64(P_LINE) != 0 { parcel_at(p.part(i).get64(P_LINE)).close() } }
+    p.close()
+}
+
+/// Runs what the text mods want to have run when the user signs in.
+@overflow(wrap)
+priv fn Vigil.start_up(v: Vigil) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let at: u64 = 0
+    let name = marrow.Vein.over(0, 0)
+    let cmd = name
+    while true {
+        let kind = next_spell(v.texts, mut at, mut name, mut cmd)
+        if kind == 99 { break }
+        if kind == 2 { v.run_text(cmd) }
+    }
+}
+
+@overflow(wrap)
+priv fn Vigil.run_text(v: Vigil, cmd: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } { let _ = send_off(parcel(RUN, 0, 0, cmd, cmd.window(0, 0)), v.window, v.master) }
+
+/// Asks Windows for the mods' hotkeys. One that somebody else has is left to them.
+@overflow(wrap)
+priv fn Vigil.take_mod_keys(mut v: Vigil) needs { marrow.Win, std.Unsafe, Limbs } {
+    for i in 0..v.keys.len / 16 { let _ = Limbs.no_hotkey(0, (FIRST_KEY + i).to_i32()) }
+    v.keys.len = 0
+    let at: u64 = 0
+    let name = marrow.Vein.over(0, 0)
+    let cmd = name
+    while true {
+        let kind = next_spell(v.texts, mut at, mut name, mut cmd)
+        if kind == 99 { break }
+        if kind == 0 { v.take_key(combo(name), 0, cmd.base - v.texts.base) }
+    }
+    for i in 0..v.homes.len / 8 {
+        let p = load_pact(v.homes.get64(i * 8))
+        for k in 0..p.parts() { if p.part(k).get32(P_KIND) == HOTKEY { v.take_key(p.part(k).get64(P_NUMBER).to_u32(), p.home, k) } }
+    }
+}
+
+@overflow(wrap)
+priv fn Vigil.take_key(mut v: Vigil, g: u32, home: u64, part: u64) needs { marrow.Win, std.Unsafe, Limbs } {
+    let at = v.keys.grow(16)
+    v.keys.put64(at, home)
+    v.keys.put64(at + 8, part)
+    if g != 0 { let _ = Limbs.hotkey(0, (FIRST_KEY + at / 16).to_i32(), g >> 16 | 0x4000, g & 0xFFFF) }
+}
+
+@overflow(wrap)
+priv fn Vigil.press(v: Vigil, id: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let at = (id - FIRST_KEY) * 16
+    if id < FIRST_KEY || at >= v.keys.len { return }
+    let part = v.keys.get64(at + 8)
+    if v.keys.get64(at) != 0 {
+        v.start_one(v.keys.get64(at), part, 0)
+        return
+    }
+    let rest = v.texts.window(part, v.texts.len - part)
+    v.run_text(rest.window(0, first_of(rest, 10)))
+}
+
+/// Tells the thread that answers searches which commands there are now: what to do, the name and what it runs.
+@overflow(wrap)
+priv fn Vigil.announce_mods(v: Vigil, seekers: bool) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let out = marrow.Vein.open(v.texts.len * 3 + 16_777_216)
+    let at: u64 = 0
+    let name = marrow.Vein.over(0, 0)
+    let cmd = name
+    while true {
+        let kind = next_spell(v.texts, mut at, mut name, mut cmd)
+        if kind == 99 { break }
+        if kind == 1 {
+            out.write("run:")
+            out.append(cmd)
+            out.ink(9)
+            out.append(name)
+            out.ink(9)
+            out.append(cmd)
+            out.ink(10)
+        }
+    }
+    for i in 0..v.homes.len / 8 {
+        let p = load_pact(v.homes.get64(i * 8))
+        for k in 0..p.parts() {
+            if p.part(k).get32(P_KIND) != COMMAND { continue }
+            out.write("vow:")
+            out.write_u64(p.home)
+            out.ink(58)
+            out.write_u64(k)
+            out.ink(9)
+            let t = p.text(k)
+            let j: u64 = 0
+            while j < t.len {
+                out.ink(if t.get16(j) < 32 { 32 } else { t.get16(j) })
+                j += 2
+            }
+            out.ink(9)
+            out.ink(10)
+        }
+    }
+    hand_to(v.master, VOWS, parcel(0, if seekers { 1 } else { 0 }, v.me.to_u64(), out, out.window(0, 0)))
+    out.close()
+}
+
+/// Runs the command that a row stands for: a mod's address and the number of the part. Only if it is still there.
+@overflow(wrap)
+priv fn Vigil.bid(v: Vigil, what: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let cut = first_of(what, 58)
+    if cut >= what.len { return }
+    let home: i64 = 0
+    let part: i64 = 0
+    if !grimoire.read_int(what.window(0, cut), 10, mut home) || !grimoire.read_int(what.window(cut + 2, what.len - cut - 2), 10, mut part) { return }
+    if !among_homes(v.homes, home.to_u64()) { return }
+    let p = load_pact(home.to_u64())
+    if part >= 0 && part.to_u64() < p.parts() && p.part(part.to_u64()).get32(P_KIND) == COMMAND { let _ = v.start_one(p.home, part.to_u64(), 0) }
+}
+
+// Running.
+
+/// Sends somebody off to run the parts in `list`, each a mod's address and a number.
+@overflow(wrap)
+priv fn Vigil.perform(v: Vigil, list: marrow.Vein, text: marrow.Vein, number: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    for i in 0..list.len / 16 {
+        let mark = marrow.Vein.over(list.get64(i * 16), 0)
+        mark.put64(RUNS, mark.get64(RUNS) + 1)
+    }
+    if send_off(parcel(PERFORM, 0, number, text, list), v.window, v.me) != 0 { return true }
+    for i in 0..list.len / 16 {
+        let mark = marrow.Vein.over(list.get64(i * 16), 0)
+        mark.put64(RUNS, mark.get64(RUNS) - 1)
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn Vigil.start_one(v: Vigil, home: u64, part: u64, number: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let list = marrow.Vein.open(64)
+    let _ = list.grow(16)
+    list.put64(0, home)
+    list.put64(8, part)
+    let ok = v.perform(list, list.window(0, 0), number)
+    list.close()
+    ok
+}
+
+/// Runs whatever waits for this event.
+@overflow(wrap)
+priv fn Vigil.toll(v: Vigil, event: u64, number: u64, text: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let list = marrow.Vein.open(64)
+    let _ = list.grow(16)
+    for i in 0..v.homes.len / 8 {
+        let p = load_pact(v.homes.get64(i * 8))
+        for k in 0..p.parts() {
+            if p.part(k).get32(P_KIND) != ON || p.part(k).get64(P_NUMBER) != event { continue }
+            list.put64(0, p.home)
+            list.put64(8, k)
+            let _ = v.perform(list, text, number)
+        }
+    }
+    list.close()
+}
+
+@overflow(wrap)
+priv fn Vigil.clip(mut v: Vigil) needs { marrow.Win, std.Unsafe, visage.Gui, Limbs, Servants } {
+    // Some programs change it several times for one copy.
+    let now = Servants.clock()
+    if now - v.clipped < 500 { return }
+    v.clipped = now
+    let text = marrow.Vein.open(4_194_304)
+    take(v.ear, mut text)
+    v.toll(E_CLIPBOARD, 0, text)
+    text.close()
+}
+
+/// A number for this minute, and how many milliseconds of it are left.
+@overflow(wrap)
+priv fn this_minute(mut left: u64, mut of_day: u64) -> u64 needs { marrow.Win, std.Unsafe, Servants } {
+    let t = marrow.Vein.open(64)
+    let _ = t.grow(16)
+    Servants.local_time(marrow.addr(t.base))
+    of_day = t.get16(8).to_u64() * 60 + t.get16(10).to_u64()
+    left = 60_000 - t.get16(12).to_u64() * 1000 - t.get16(14).to_u64()
+    let day = (t.get16(0).to_u64() * 12 + t.get16(2).to_u64()) * 31 + t.get16(6).to_u64()
+    t.close()
+    day * 1440 + of_day
+}
+
+/// Starts what is due and sleeps until the next thing is.
+@overflow(wrap)
+priv fn Vigil.tick(mut v: Vigil) needs { marrow.Win, std.Unsafe, visage.Gui, Hands, Servants } {
+    let now = Servants.clock()
+    let next = std.u64.MAX
+    let left: u64 = 0
+    let of_day: u64 = 0
+    let minute = this_minute(mut left, mut of_day)
+    for i in 0..v.homes.len / 8 {
+        let p = load_pact(v.homes.get64(i * 8))
+        for k in 0..p.parts() {
+            let x = p.part(k)
+            let kind = x.get32(P_KIND)
+            if kind == AT {
+                if x.get64(P_NUMBER) == of_day && x.get64(P_LAST) != minute {
+                    x.put64(P_LAST, minute)
+                    if x.get64(P_BUSY) == 0 && v.start_one(p.home, k, 0) { x.put64(P_BUSY, 1) }
+                }
+                next = std.num.min(next, now + left + 20)
+            } else if kind == EVERY || kind == WIDGET {
+                let due = x.get64(P_DUE)
+                if due <= now {
+                    // From when it was due, or else it would come later and later. After a sleep nothing is made up for.
+                    due = if now - due < 2000 { due } else { now }
+                    due += x.get64(P_NUMBER)
+                    x.put64(P_DUE, due)
+                    // One that is slow doesn't pile up.
+                    if x.get64(P_BUSY) == 0 && v.start_one(p.home, k, 0) { x.put64(P_BUSY, 1) }
+                }
+                next = std.num.min(next, due)
+            }
+        }
+    }
+    if v.battery_due != 0 {
+        if v.battery_due <= now {
+            v.battery_due = now + 30_000
+            let level = charge()
+            if level != v.battery {
+                v.battery = level
+                v.toll(E_BATTERY, level.to_u64(), marrow.Vein.over(0, 0))
+            }
+        }
+        next = std.num.min(next, v.battery_due)
+    }
+    if next == std.u64.MAX { let _ = visage.Gui.no_timer(v.ear, 1) } else { let _ = visage.Gui.timer(v.ear, 1, std.num.min(if next > now { next - now } else { 0 }, 2_000_000_000).to_u32(), 0) }
+}
+
+/// Somebody is back.
+@overflow(wrap)
+priv fn Vigil.done(mut v: Vigil, back: u64, p: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let list = second_in(p)
+    let kind: u32 = 99
+    for i in 0..list.len / 16 {
+        let home = list.get64(i * 16)
+        let mark = marrow.Vein.over(home, 0)
+        let x = load_pact(home).part(list.get64(i * 16 + 8))
+        kind = x.get32(P_KIND)
+        x.put64(P_BUSY, 0)
+        mark.put64(RUNS, mark.get64(RUNS) - 1)
+        if kind == WIDGET {
+            if x.get64(P_LINE) != 0 { parcel_at(x.get64(P_LINE)).close() }
+            x.put64(P_LINE, back)
+        }
+        if mark.get64(GONE) != 0 && mark.get64(RUNS) == 0 { inter(home) }
+    }
+    if kind == WIDGET { v.write_widgets() } else if kind == SEARCH {
+        hand_rows(v.master, p.get64(TICKET), back)
+        v.seeking = false
+        if v.wanted != 0 {
+            let next = v.wanted
+            v.wanted = 0
+            v.seek(next)
+        }
+    }
+    p.close()
+}
+
+@overflow(wrap)
+priv fn hand_rows(master: u32, ticket: u64, rows: u64) needs { marrow.Win, visage.Gui } { if visage.Gui.post_thread(master, GLEANED, ticket, rows) == 0 { Litter.at(rows).close() } }
+
+/// Has the mods look for rows. Whoever types fast only wants those for the last letter.
+@overflow(wrap)
+priv fn Vigil.seek(mut v: Vigil, at: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if v.seeking {
+        if v.wanted != 0 { parcel_at(v.wanted).close() }
+        v.wanted = at
+        return
+    }
+    let p = parcel_at(at)
+    let list = marrow.Vein.open(1_048_576)
+    for i in 0..v.homes.len / 8 {
+        let q = load_pact(v.homes.get64(i * 8))
+        for k in 0..q.parts() {
+            if q.part(k).get32(P_KIND) != SEARCH { continue }
+            let to = list.grow(16)
+            list.put64(to, q.home)
+            list.put64(to + 8, k)
+        }
+    }
+    if list.len > 0 { v.seeking = v.perform(list, first_in(p), p.get64(TICKET)) }
+    list.close()
+    p.close()
+}
+
+/// Runs parts of mods, one after the other, and brings back what comes of them.
+@overflow(wrap)
+priv fn perform(p: marrow.Vein, vigil: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, grimoire.Runes, Hands, Census, Limbs } {
+    let list = second_in(p)
+    let text = first_in(p)
+    let number = p.get64(TICKET)
+    let back: u64 = 0
+    let why = marrow.Vein.open(8_000_000)
+    let place = marrow.Vein.open(64)
+    let _ = place.grow(48)
+    let shout = false
+    for i in 0..list.len / 16 {
+        let pact = load_pact(list.get64(i * 16))
+        let part = list.get64(i * 16 + 8)
+        let kind = pact.part(part).get32(P_KIND)
+        let event = pact.part(part).get64(P_NUMBER)
+        let m = grimoire.Machine.open(pact.book)
+        let n: u32 = 0
+        if kind == SEARCH || (kind == ON && event <= E_CLIPBOARD) {
+            n = 1
+            let x = grimoire.whole(number.to_i64())
+            if kind == SEARCH || event == E_CLIPBOARD { x = m.den.text(text) } else if event <= E_FOCUSED {
+                let crowd = muster()
+                x = portray(mut m.den, place.base, number, crowd)
+                crowd.close()
+            }
+            m.give(x)
+        }
+        why.len = 0
+        let ok = pact.run(mut m, part, n, mut why)
+        if kind == WIDGET {
+            let line = marrow.Vein.open(4_194_304)
+            if ok { write_widget(mut line, m.out) } else { line.ink(0x26A0) }
+            back = parcel(0, 0, 0, line, line.window(0, 0)).base
+            line.close()
+        } else if kind == SEARCH {
+            if back == 0 { back = Litter.new().v.base }
+            // Its length is known only here.
+            if ok { back = glean(m.out, pact, back) }
+        } else if kind == EXPAND && ok {
+            let new = marrow.Vein.open(8_000_000)
+            grimoire.write_val(mut new, m.out)
+            m.close()
+            // The last letter of what it replaces is still on its way to the window.
+            visage.Gui.sleep(30)
+            take_back(letters(pact.text(part)))
+            write_out(new)
+            new.close()
+            continue
+        } else if (kind == HOTKEY || kind == COMMAND) && !ok { shout = true }
+        m.close()
+    }
+    place.close()
+    if visage.Gui.post_thread(vigil, DONE, back, p.base) == 0 { p.close() }
+    if shout {
+        // Somebody pressed a key and waits for something to happen.
+        let words = litany.Litany.open()
+        let v = marrow.Vein.open(why.len + 65_536)
+        words.chant(mut v, "Mod error: {0}", why, why)
+        tell_box(words, v)
+        v.close()
+        words.close()
+    }
+    why.close()
+}
+
+// What comes of it.
+
+/// The value of a map's property. `false` without one.
+@overflow(wrap)
+priv fn prop(v: grimoire.Val, name: str, mut x: grimoire.Val) -> bool needs { marrow.Win, std.Unsafe } {
+    let r = v.room()
+    let i: u64 = 0
+    while i < r.len {
+        if marrow.is(grimoire.val_at(r, i).text(), name) {
+            x = grimoire.val_at(r, i + 16)
+            return true
+        }
+        i += 32
+    }
+    false
+}
+
+/// Adds the rows that a mod has for a search, up to eight.
+@overflow(wrap)
+priv fn glean(v: grimoire.Val, p: Pact, rows: u64) -> u64 needs { marrow.Win, std.Unsafe, litany.Choir, grimoire.Runes } {
+    let words = litany.Litany.open()
+    let one = marrow.Vein.open(8_000_000)
+    let act = marrow.Vein.open(8_000_000)
+    let sub = marrow.Vein.open(8_000_000)
+    let r = if v.kind() == grimoire.LIST { v.room() } else { marrow.Vein.over(0, 16) }
+    let i: u64 = 0
+    let n: u32 = 0
+    let out = Litter.new()
+    // What the mods before this one had.
+    let was = Litter.at(rows)
+    for k in 0..was.count() { out.copy_in(was, k) }
+    was.close()
+    while i < r.len && n < 8 {
+        let x = if r.base == 0 { v } else { grimoire.val_at(r, i) }
+        i += 16
+        one.len = 0
+        act.len = 0
+        sub.len = 0
+        let y = x
+        if x.kind() == grimoire.CHART {
+            if prop(x, "title", mut y) { grimoire.write_val(mut one, y) }
+            if prop(x, "subtitle", mut y) { grimoire.write_val(mut sub, y) }
+            if prop(x, "open", mut y) {
+                act.write("sopen:")
+                grimoire.write_val(mut act, y)
+            } else {
+                act.write("copy:")
+                if prop(x, "copy", mut y) { grimoire.write_val(mut act, y) } else { act.append(one) }
+            }
+        } else if x.kind() != grimoire.NOTHING {
+            grimoire.write_val(mut one, x)
+            act.write("copy:")
+            act.append(one)
+        }
+        if one.len == 0 { continue }
+        n += 1
+        if marrow.starts(act, "sopen:") && !p.may_open(act.window(12, act.len - 12)) { continue }
+        if sub.len == 0 { words.chant(mut sub, "Mod {0}", p.name, p.name) }
+        out.start(AN_ACT, 0xEA86)
+        out.v.append(act)
+        out.turn(ACT)
+        out.v.append(one)
+        out.turn(TITLE)
+        out.v.append(sub)
+        out.turn(SUBTITLE)
+    }
+    one.close()
+    act.close()
+    sub.close()
+    words.close()
+    out.v.base
+}
+
+@overflow(wrap)
+priv fn percent(v: grimoire.Val, mut x: i64) -> bool {
+    if v.kind() != grimoire.WHOLE && v.kind() != grimoire.REAL { return false }
+    let f = if v.kind() == grimoire.WHOLE { v.int().to_f64() } else { v.float() }
+    x = if std.f64.is_nan(f) || f <= 0.0 { 0 } else if f >= 100.0 { 100 } else { (f + 0.5).to_i64() }
+    true
+}
+
+/// The first `n` letters of a text.
+@overflow(wrap)
+priv fn head_of(v: marrow.Vein, n: u64) -> marrow.Vein needs { std.Unsafe } {
+    let i: u64 = 0
+    let k: u64 = 0
+    while i < v.len && k < n {
+        i += if v.get16(i) & 0xFC00 == 0xD800 && i + 2 < v.len { 4 } else { 2 }
+        k += 1
+    }
+    v.window(0, i)
+}
+
+priv const PICTURES: str = "sun moon cloud partly rain snow fog storm up down dot clock"
+
+/// Writes what a widget shows: a text, or `#{ draw: [..] }` as the bar reads it: a 1 in front, and its parts with a 31 between
+/// them.
+@overflow(wrap)
+pub fn write_widget(mut out: marrow.Vein, v: grimoire.Val) needs { marrow.Win, std.Unsafe, grimoire.Runes } {
+    let draw = v
+    if v.kind() != grimoire.CHART || !prop(v, "draw", mut draw) || draw.kind() != grimoire.LIST {
+        // The first row it would have in a search.
+        let r = if v.kind() == grimoire.LIST { v.room() } else { marrow.Vein.over(0, 16) }
+        let i: u64 = 0
+        while i < r.len && out.len == 0 {
+            let x = if r.base == 0 { v } else { grimoire.val_at(r, i) }
+            let y = x
+            if x.kind() == grimoire.CHART { if prop(x, "title", mut y) { grimoire.write_val(mut out, y) } } else if x.kind() != grimoire.NOTHING { grimoire.write_val(mut out, x) }
+            i += 16
+        }
+        return
+    }
+    let left = WIDGET_LETTERS
+    let n: u32 = 0
+    let t = marrow.Vein.open(8_000_000)
+    let r = draw.room()
+    let i: u64 = 0
+    while i < r.len && n < 8 {
+        let x = grimoire.val_at(r, i)
+        i += 16
+        t.len = 0
+        let y = x
+        let some: i64 = 0
+        if x.kind() == grimoire.CHART && prop(x, "graph", mut y) {
+            if y.kind() == grimoire.LIST {
+                let g = y.room()
+                // The newest twelve that are numbers.
+                let from = g.len
+                let k: u32 = 0
+                while from > 0 && k < 12 {
+                    from -= 16
+                    if percent(grimoire.val_at(g, from), mut some) { k += 1 }
+                }
+                while from < g.len {
+                    if percent(grimoire.val_at(g, from), mut some) {
+                        t.ink(if t.len == 0 { 103 } else { 44 })
+                        t.write_u64(some.to_u64())
+                    }
+                    from += 16
+                }
+            }
+        } else if x.kind() == grimoire.CHART && (prop(x, "meter", mut y) || prop(x, "ring", mut y) || prop(x, "battery", mut y)) {
+            if percent(y, mut some) {
+                let z = y
+                let battery = !prop(x, "meter", mut z) && !prop(x, "ring", mut z)
+                t.ink(if battery { 98 } else if prop(x, "meter", mut z) { 109 } else { 114 })
+                t.write_u64(some.to_u64())
+                if battery && prop(x, "charging", mut z) && z.kind() == grimoire.TRUTH && z.int() != 0 { t.ink(43) }
+            }
+        } else if x.kind() == grimoire.CHART && prop(x, "icon", mut y) {
+            let name = marrow.Vein.open(8_000_000)
+            grimoire.write_val(mut name, y)
+            let at: u64 = 0
+            while at < PICTURES.len() {
+                let end = marrow.until(PICTURES, at, 32)
+                let want = pared(name)
+                let same = want.len == (end - at) * 2
+                for k in at..end { if same && lowly(want.get16((k - at) * 2)) != PICTURES.byte(k).to_u16() { same = false } }
+                if same {
+                    t.ink(105)
+                    for k in at..end { t.ink(PICTURES.byte(k).to_u16()) }
+                }
+                at = end + 1
+            }
+            name.close()
+        } else if (x.kind() != grimoire.CHART && x.kind() != grimoire.NOTHING) || (x.kind() == grimoire.CHART && prop(x, "text", mut y)) {
+            let raw = marrow.Vein.open(8_000_000)
+            grimoire.write_val(mut raw, y)
+            t.ink(116)
+            let k: u64 = 0
+            while k < raw.len {
+                let c = raw.get16(k)
+                if c == 9 || c == 10 || c == 13 { t.ink(32) } else if c >= 32 && (c < 127 || c > 159) { t.ink(c) }
+                k += 2
+            }
+            raw.close()
+            let kept = head_of(t.window(2, t.len - 2), left)
+            left -= letters(kept)
+            t.len = if pared(kept).len == 0 { 0 } else { kept.len + 2 }
+        }
+        if t.len == 0 { continue }
+        out.ink(if n == 0 { 1 } else { 31 })
+        out.append(t)
+        n += 1
+    }
+    t.close()
+}
+
+/// Writes what the bar shows of the widgets, if that is something else than before.
+@overflow(wrap)
+priv fn Vigil.write_widgets(mut v: Vigil) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let out = marrow.Vein.open(65_536)
+    let n: u32 = 0
+    for i in 0..v.homes.len / 8 {
+        let p = load_pact(v.homes.get64(i * 8))
+        for k in 0..p.parts() {
+            if p.part(k).get32(P_KIND) != WIDGET || p.part(k).get64(P_LINE) == 0 || n == MOST_WIDGETS { continue }
+            let all = first_in(parcel_at(p.part(k).get64(P_LINE)))
+            let line = all.window(0, 0)
+            let at: u64 = 0
+            while at < all.len && line.len == 0 {
+                let rest = all.window(at, all.len - at)
+                line = rest.window(0, first_of(rest, 10))
+                at += line.len + 2
+                line = pared(line)
+            }
+            if line.len == 0 { continue }
+            narrow(if line.get16(0) == 1 { line } else { head_of(line, WIDGET_LETTERS) }, mut out)
+            litany.scrawl(mut out, "\n")
+            n += 1
+        }
+    }
+    if same_bytes(out, v.shown) {
+        out.close()
+        return
+    }
+    let path = litany.whereabouts("LOCALAPPDATA")
+    if path.len > 0 {
+        path.write("\\WinRust")
+        let _ = marrow.Win.make_folder(path.sealed(), .None)
+        path.write("\\widgets.txt")
+        if enshrine(path, out) {
+            v.shown.len = 0
+            litany.engrave(mut v.shown, out)
+        }
+    }
+    path.close()
+    out.close()
+}
+
+// Texts that stand for others.
+
+/// Adds a letter to what has been typed, and forgets the oldest.
+@overflow(wrap)
+pub fn note_letters(mut typed: marrow.Vein, new: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    typed.append(new)
+    let n = letters(typed)
+    if n <= RECALL { return }
+    let cut = head_of(typed, n - RECALL).len
+    let i = cut
+    while i < typed.len {
+        typed.put16(i - cut, typed.get16(i))
+        i += 2
+    }
+    typed.len -= cut
+}
+
+/// A key went down somewhere.
+@overflow(wrap)
+priv fn Vigil.hark(mut v: Vigil, l: u64) needs { marrow.Win, std.Unsafe, visage.Gui, Hands, Limbs, Bells } {
+    let b = marrow.Vein.open(1024)
+    let _ = b.grow(512)
+    let len: u32 = 256
+    let ok = Bells.stroke(l, 0x1000_0003, marrow.addr(b.base), mut len, 24) != std.u32.MAX
+    let key = b.get16(30).to_u32()
+    // Only from a keyboard that is there: what programs type has none.
+    if ok && b.get32(0) == 1 && b.get64(8) != 0 && (b.get16(26) & 1) == 0 && key != 0 && key != 255 { v.type_key(key, b.get16(24).to_u32(), b) }
+    b.close()
+}
+
+@overflow(wrap)
+priv fn Vigil.type_key(mut v: Vigil, key: u32, scan: u32, b: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, Hands, Limbs, Bells } {
+    let front = Limbs.in_front()
+    if front != v.typed_in || Bells.held(1) != 0 {
+        v.typed_in = front
+        v.typed.len = 0
+    }
+    if key == 8 {
+        // Half a letter is none.
+        if v.typed.len > 0 { v.typed.len = head_of(v.typed, letters(v.typed) - 1).len }
+        return
+    }
+    if (key >= 16 && key <= 18) || key == 20 || (key >= 160 && key <= 165) { return }
+    let ctrl = Bells.held(17) < 0
+    let alt = Bells.held(18) < 0
+    if ctrl != alt || Bells.held(91) < 0 || Bells.held(92) < 0 {
+        v.typed.len = 0
+        return
+    }
+    let state = b.window(256, 256)
+    for i in 0..32u64 { state.put64(i * 8, 0) }
+    if Bells.held(16) < 0 { state.put8(16, 0x80) }
+    if ctrl {
+        // The two together are AltGr.
+        state.put8(17, 0x80)
+        state.put8(18, 0x80)
+    }
+    if (visage.Gui.key(20) & 1) != 0 { state.put8(20, 1) }
+    // 4: accents that wait for their letter go on waiting.
+    let n = Bells.letter(key, scan, marrow.addr(state.base), marrow.addr(b.base), 8, 4, Bells.layout(Hands.whose(front, .None)))
+    let new = b.window(0, if n > 0 { n.to_u64() * 2 } else { 0 })
+    let i: u64 = 0
+    while i < new.len {
+        if new.get16(i) < 32 || (new.get16(i) >= 127 && new.get16(i) < 160) { new.len = 0 }
+        i += 2
+    }
+    if new.len == 0 {
+        v.typed.len = 0
+        return
+    }
+    note_letters(mut v.typed, new)
+    for i in 0..v.homes.len / 8 {
+        let p = load_pact(v.homes.get64(i * 8))
+        for k in 0..p.parts() {
+            let t = p.text(k)
+            if p.part(k).get32(P_KIND) != EXPAND || t.len > v.typed.len || !equal(v.typed.window(v.typed.len - t.len, t.len), t) { continue }
+            v.typed.len = 0
+            let _ = v.start_one(p.home, k, 0)
+            return
+        }
+    }
+}

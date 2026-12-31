@@ -1,0 +1,49 @@
+/// Fingers on a touch screen, and what Windows says about its own errors.
+namespace visage
+
+pub extern service Palm {
+    fn gesture(at: u64, into: Option<marrow.Addr>) -> i32 = "GetGestureInfo"
+    fn gesture_done(at: u64) -> i32 = "CloseGestureInfoHandle"
+    fn gestures(h: u64, zero: u32, n: u32, what: Option<marrow.Addr>, len: u32) -> i32 = "SetGestureConfig"
+    fn message(how: u32, from: u64, code: u32, lang: u32, into: Option<marrow.Addr>, units: u32, more: u64) -> u32 = "FormatMessageW"
+}
+
+/// For message 0x11A: the window wants to hear of fingers that move up and down.
+@overflow(wrap)
+pub fn let_pan(h: u64) needs { marrow.Win, std.Unsafe, Palm } {
+    let f = marrow.Vein.open(64)
+    let _ = f.grow(12)
+    f.put32(0, 4)
+    f.put32(4, 0x1B)
+    f.put32(8, 4)
+    let _ = Palm.gestures(h, 0, 1, marrow.addr(f.base), 12)
+    f.close()
+}
+
+/// For message 0x119: where on the screen the finger is, in pixels from the top, and whether it was put down just now.
+/// `false` when it is about anything but such a movement.
+@overflow(wrap)
+pub fn panned(l: u64, mut at: i32, mut first: bool) -> bool needs { marrow.Win, std.Unsafe, Palm } {
+    let f = marrow.Vein.open(64)
+    let _ = f.grow(56)
+    f.put32(0, 56)
+    let ok = Palm.gesture(l, marrow.addr(f.base)) != 0 && f.get32(8) == 4
+    if ok {
+        let _ = Palm.gesture_done(l)
+        at = f.get16(26).to_i16().to_i32()
+        first = (f.get32(4) & 1) != 0
+    }
+    f.close()
+    ok
+}
+
+/// Appends what Windows says about an error, without the end of its line.
+@overflow(wrap)
+pub fn write_trouble(code: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Palm } {
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(2048)
+    v.len = Palm.message(0x1200, 0, code, 0, marrow.addr(v.base), 1000, 0).to_u64() * 2
+    while v.len > 0 && v.get16(v.len - 2) <= 32 { v.len -= 2 }
+    if v.len > 0 { out.append(v) } else { out.write_u64(code.to_u64()) }
+    v.close()
+}

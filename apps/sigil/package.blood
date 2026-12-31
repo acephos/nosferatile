@@ -1,0 +1,37 @@
+/// `sigil`: every keyboard shortcut in one window, to see and to change.
+Package {
+    name: "sigil"
+    version: "0.1.0"
+    entry: "sigil.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "FindWindowW",
+        "SendMessageW",
+        "SetForegroundWindow",
+        "IsIconic",
+        "CreateMutexW",
+        "ReleaseMutex",
+        "MapVirtualKeyW",
+        "SetScrollInfo",
+        "SetWindowTheme",
+        "OpenClipboard",
+        "GetClipboardData",
+        "CloseClipboard",
+        "GlobalLock",
+        "GlobalUnlock",
+        "CharLowerBuffW",
+        "ClientToScreen",
+        "TranslateMessage",
+        "CreateToolhelp32Snapshot",
+        "Process32FirstW",
+        "Process32NextW",
+        "nf_proc",
+    ], windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "shell32", "ole32", "advapi32"],
+        ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS", "-Wl,/DELAYLOAD:shell32.dll", "-Wl,/DELAYLOAD:ole32.dll", "-Wl,/DELAYLOAD:dwmapi.dll", "-Wl,/DELAYLOAD:uxtheme.dll", "-Wl,/DELAYLOAD:advapi32.dll"],
+    } }
+}

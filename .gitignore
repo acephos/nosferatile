@@ -1,0 +1,5 @@
+# What building needs and makes; docs/building.md tells how to get it.
+/toolchain/
+/baseline/
+/build/
+.blood/

@@ -1,0 +1,297 @@
+/// The service: keeps one drive's index and answers through a pipe. It sleeps until somebody asks, or until so much
+/// has changed on the drive that the journal might lose some of it.
+namespace bloodhound
+
+pub extern service Pipe {
+    fn make(name: Option<marrow.Addr>, open: u32, how: u32, most: u32, out: u32, into: u32, wait: u32, sec: Option<marrow.Addr>) -> u64 = "CreateNamedPipeW"
+    fn greet(pipe: u64, ov: Option<marrow.Addr>) -> i32 = "ConnectNamedPipe"
+    fn dismiss(pipe: u64) -> i32 = "DisconnectNamedPipe"
+    fn wait_any(n: u32, handles: Option<marrow.Addr>, all: i32, ms: u32) -> u32 = "WaitForMultipleObjects"
+    fn cancel(file: u64, ov: Option<marrow.Addr>) -> i32 = "CancelIoEx"
+    fn rights(text: Option<marrow.Addr>, version: u32, mut made: u64, len: Option<marrow.Addr>) -> i32 = "ConvertStringSecurityDescriptorToSecurityDescriptorW"
+    fn drives() -> u32 = "GetLogicalDrives"
+    fn drive_kind(root: Option<marrow.Addr>) -> u32 = "GetDriveTypeW"
+}
+
+/// What happened to names: made, deleted, old name, new name, links.
+priv const REASONS: u32 = 0x0001_3300
+/// Catches up on its own once the journal has grown by this much.
+priv const LAG: u64 = 1_048_576
+/// Reads the drive again once this many names came after the last reading, as those take longer to look through.
+priv const STALE: u64 = 20_000
+/// How long a caller may take over anything, in milliseconds.
+priv const PATIENCE: u32 = 2000
+/// The longest question, in bytes.
+priv const LONGEST: u64 = 65_536
+
+// In `room`: three OVERLAPPED (their events last), the request to the journal, its answer.
+priv const CALL: u64 = 0
+priv const TALK: u64 = 32
+priv const WATCH: u64 = 64
+priv const ASK: u64 = 128
+priv const BOTH: u64 = 192
+priv const FACTS: u64 = 256
+priv const TAIL: u64 = 512
+priv const NEWS: u64 = 8192
+priv const NEWS_LEN: u64 = 65_536
+
+@derive(Copy)
+priv struct Den {
+    drive: u8
+    scent: Scent
+    volume: u64
+    journal: u64
+    next: u64
+    room: marrow.Vein
+}
+
+/// Notes where the journal is, then reads the drive: what happens meanwhile is then seen twice, which does no harm.
+@overflow(wrap)
+priv fn Den.settle(mut d: Den) needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
+    let got: u32 = 0
+    d.journal = 0
+    if d.control(0x0009_00F4, 0, 0, d.room.base + FACTS, 80, mut got) {
+        d.journal = d.room.get64(FACTS)
+        d.next = d.room.get64(FACTS + 16)
+    }
+    let fresh = track(d.drive)?
+    d.scent.close()
+    d.scent = fresh
+}
+
+/// Asks the drive something and waits for the answer.
+@overflow(wrap)
+priv fn Den.control(d: Den, code: u32, from: u64, len: u32, into: u64, room: u32, mut got: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let ov = marrow.addr(d.room.base + TALK)
+    if marrow.Win.device_io(d.volume, code, marrow.addr(from), len, marrow.addr(into), room, mut got, ov) != 0 { return true }
+    marrow.Win.last_error() == 997 && marrow.Win.finish_read(d.volume, ov, mut got, 1) != 0
+}
+
+/// Fills in a request for what came after `next`; `wait` bytes of news end the wait.
+@overflow(wrap)
+priv fn Den.ask(d: Den, wait: u64) needs { std.Unsafe } {
+    d.room.put64(ASK, d.next)
+    d.room.put32(ASK + 8, REASONS)
+    d.room.put32(ASK + 12, 0)
+    d.room.put64(ASK + 16, 0)
+    d.room.put64(ASK + 24, wait)
+    d.room.put64(ASK + 32, d.journal)
+}
+
+/// Takes in everything that happened since.
+@overflow(wrap)
+priv fn Den.catch_up(mut d: Den) needs { marrow.Win, std.Unsafe } fails { marrow.Wound } {
+    if d.journal == 0 {
+        d.settle()?
+        return
+    }
+    while true {
+        let got: u32 = 0
+        d.ask(0)
+        // Also when the journal went on without us, or was made anew.
+        if !d.control(0x0009_00BB, d.room.base + ASK, 40, d.room.base + NEWS, NEWS_LEN.to_u32(), mut got) {
+            d.settle()?
+            return
+        }
+        let news = d.room.window(NEWS, got.to_u64())
+        if news.len < 8 { return }
+        let next = news.get64(0)
+        let at: u64 = 8
+        while at + 60 <= news.len {
+            let r = news.window(at, news.get32(at).to_u64())
+            if r.len < 60 || at + r.len > news.len { break }
+            d.hear(r)
+            at += r.len
+        }
+        let on = next != d.next
+        d.next = next
+        if !on || news.len == 8 { break }
+    }
+    if d.scent.stray.count - d.scent.first_new > STALE { d.settle()? }
+}
+
+/// One record of the journal.
+@overflow(wrap)
+priv fn Den.hear(mut d: Den, r: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = r.get16(58).to_u64()
+    let len = r.get16(56).to_u64()
+    if r.get16(4) != 2 || at + len > r.len || len > 510 { return }
+    let slot = r.get64(8) & 0xFFFF_FFFF_FFFF
+    let up = (r.get64(16) & 0x7FFF_FFFF).to_u32() | if (r.get32(52) & 0x10) != 0 { FOLDER } else { 0 }
+    let reason = r.get32(40)
+    let there = false
+    if (reason & 0x1_0000) != 0 {
+        let path = marrow.Vein.open(131_072)
+        path.write("\\\\?\\")
+        path.ink(d.drive.to_u16())
+        path.ink(58)
+        d.scent.climb((up & SLOT).to_u64(), mut path)
+        path.ink(92)
+        path.append(r.window(at, len))
+        there = marrow.Win.attributes(path.sealed()) != std.u32.MAX
+        path.close()
+    }
+    d.scent.follow(slot, up, reason, r, at, len, there)
+}
+
+/// Finishes a read or write that may still be going on, or gives up on it. Returns the bytes moved.
+@overflow(wrap)
+priv fn Den.finish(d: Den, pipe: u64, started: i32) -> u64 needs { marrow.Win, std.Unsafe, Pipe } {
+    let ov = marrow.addr(d.room.base + TALK)
+    let got: u32 = 0
+    if started == 0 {
+        if marrow.Win.last_error() != 997 { return 0 }
+        if marrow.Win.wait_for(d.room.get64(TALK + 24), PATIENCE) != 0 {
+            let _ = Pipe.cancel(pipe, ov)
+            let _ = marrow.Win.finish_read(pipe, ov, mut got, 1)
+            return 0
+        }
+    }
+    if marrow.Win.finish_read(pipe, ov, mut got, 1) == 0 { 0 } else { got.to_u64() }
+}
+
+/// Everything there is to say to a question, ready to be sent: its length, how many hits there are in all, and for each
+/// of the best its key, its length and its path. What comes after the first line are the user's rules for what to leave
+/// out. A question that starts with the character 2 asks for files to look into: `number of a folder` `endings`.
+@overflow(wrap)
+pub fn answer(s: Scent, line: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe, Text } {
+    let end: u64 = 0
+    while end < line.len && line.get16(end) != 10 { end += 2 }
+    let rules = line.window(std.num.min(end + 2, line.len), line.len - std.num.min(end + 2, line.len))
+    if line.len > 2 && line.get16(0) == 2 {
+        let at: u64 = 2
+        let under: u64 = 0
+        while at < end && line.get16(at) >= 48 && line.get16(at) <= 57 {
+            under = under * 10 + line.get16(at).to_u64() - 48
+            at += 2
+        }
+        at = std.num.min(at + 2, end)
+        let w = Ward.open(s.drive, rules, under)
+        let out = s.roll(line.window(at, end - at), mut w)
+        w.close()
+        return out
+    }
+    let q = scan(line.window(0, end))
+    let w = Ward.open(s.drive, rules, 0)
+    let want = std.num.min(q.page, 50) * PAGE
+    let b = Bag.open(want)
+    s.hunt(q, mut w, mut b)
+    w.close()
+    let out = marrow.Vein.open(want * 65_600 + 64)
+    let _ = out.grow(16)
+    out.put64(8, b.total)
+    for i in 0..b.hits.len / HIT {
+        let at = out.grow(16)
+        out.put64(at, b.hits.get64(i * HIT))
+        s.path(b.hits.get64(i * HIT), mut out)
+        out.put64(at + 8, out.len - at - 16)
+        // Keeps the next one on an even address.
+        while out.len % 8 != 0 { out.ink(0) }
+    }
+    out.put64(0, out.len)
+    b.close()
+    q.close()
+    out
+}
+
+/// Answers one caller.
+@overflow(wrap)
+priv fn Den.talk(mut d: Den, pipe: u64) needs { marrow.Win, std.Unsafe, Pipe, Text } fails { marrow.Wound } {
+    let ov = marrow.addr(d.room.base + TALK)
+    let line = marrow.Vein.open(LONGEST + 1024)
+    let _ = line.grow(LONGEST + 512)
+    defer line.close()
+    let have: u64 = 0
+    while have < 8 || have - 8 < line.get64(0) {
+        let n = d.finish(pipe, marrow.Win.read_file(marrow.addr(pipe), marrow.addr(line.base + have), (LONGEST + 8 - have).to_u32(), .None, ov))
+        if n == 0 { return }
+        have += n
+        // Checked first of all: everything after trusts it.
+        if have >= 8 && line.get64(0) > LONGEST { return }
+    }
+    d.catch_up()?
+    let out = answer(d.scent, line.window(8, line.get64(0) / 2 * 2))
+    // In pieces, each of which the caller has to take in time.
+    let sent: u64 = 0
+    while sent < out.len {
+        let n = d.finish(pipe, marrow.Win.write_some(marrow.addr(pipe), marrow.addr(out.base + sent), std.num.min(out.len - sent, 1_048_576).to_u32(), .None, ov))
+        if n == 0 { break }
+        sent += n
+    }
+    out.close()
+    // The caller hangs up once it has read everything; hanging up first would lose the rest.
+    let _ = d.finish(pipe, marrow.Win.read_file(marrow.addr(pipe), marrow.addr(line.base), 8, .None, ov))
+}
+
+/// Serves until something breaks for good. `who` may ask besides administrators and the system: a user's SID.
+@overflow(wrap)
+pub fn serve(drive: u8, who: marrow.Vein) needs { marrow.Win, std.Unsafe, Pipe, Text } fails { marrow.Wound } {
+    let room = marrow.Vein.open(NEWS + NEWS_LEN)
+    let _ = room.grow(NEWS + NEWS_LEN)
+    for i in 0..3u64 { room.put64(i * 32 + 24, marrow.Win.create_event(.None, 1, 0, .None)) }
+
+    // Full rights for the system and administrators; reading and writing for one more.
+    let text = marrow.Vein.open(4096)
+    text.write("D:P(A;;GA;;;SY)(A;;GA;;;BA)")
+    if who.len > 0 {
+        text.write("(A;;GRGW;;;")
+        text.append(who)
+        text.write(")")
+    }
+    let sd: u64 = 0
+    if Pipe.rights(text.sealed(), 1, mut sd, .None) == 0 { fail .Open { code: marrow.Win.last_error() } }
+    text.close()
+    let sec = marrow.Vein.open(64)
+    let _ = sec.grow(24)
+    sec.put32(0, 24)
+    sec.put64(8, sd)
+    // The only one of its name, not reachable from other computers.
+    let pipe = Pipe.make(ichor.pipe_name(drive).sealed(), 0x4008_0003, 8, 1, 65_536, 4096, 0, marrow.addr(sec.base))
+    if pipe == std.u64.MAX { fail .Open { code: marrow.Win.last_error() } }
+
+    let path = marrow.Vein.open(256)
+    path.write("\\\\.\\")
+    path.ink(drive.to_u16())
+    path.ink(58)
+    let volume = marrow.Win.create_file(path.sealed(), 0x8000_0000, 7, .None, 3, 0x4000_0000, 0)
+    path.close()
+    if volume == std.u64.MAX { fail .Open { code: marrow.Win.last_error() } }
+    let d = Den { drive, scent: Scent.open(drive, 0), volume, journal: 0, next: 0, room }
+    d.settle()?
+    room.put64(BOTH, room.get64(CALL + 24))
+    room.put64(BOTH + 8, room.get64(WATCH + 24))
+    d.watch()
+    while true {
+        let here = Pipe.greet(pipe, marrow.addr(room.base + CALL)) != 0
+        let code = marrow.Win.last_error()
+        // Somebody may be there already (535), or even have left again (232).
+        while !here && code != 535 && code != 232 {
+            if code != 997 { fail .Read { code } }
+            let which = Pipe.wait_any(2, marrow.addr(room.base + BOTH), 0, std.u32.MAX)
+            if which == 0 {
+                here = true
+            } else if which == 1 {
+                d.catch_up()?
+                d.watch()
+            } else { fail .Read { code: marrow.Win.last_error() } }
+        }
+        d.talk(pipe)?
+        let _ = Pipe.dismiss(pipe)
+    }
+}
+
+/// Has Windows wake us once there is much news. Without a journal nothing ever does.
+@overflow(wrap)
+priv fn Den.watch(d: Den) needs { marrow.Win, std.Unsafe } {
+    let got: u32 = 0
+    d.ask(LAG)
+    // A copy, as the request must stay as it is until it is answered, and catching up writes its own.
+    for i in 0..5u64 { d.room.put64(TAIL + i * 8, d.room.get64(ASK + i * 8)) }
+    let ov = marrow.addr(d.room.base + WATCH)
+    // Without a journal the event must not stay set.
+    if d.journal == 0 || (marrow.Win.device_io(d.volume, 0x0009_00BB, marrow.addr(d.room.base + TAIL), 40, marrow.addr(d.room.base + TAIL + 64), 4096, mut got, ov) == 0 && marrow.Win.last_error() != 997) {
+        let _ = marrow.Win.close(d.room.get64(WATCH + 24))
+        d.room.put64(WATCH + 24, marrow.Win.create_event(.None, 1, 0, .None))
+        d.room.put64(BOTH + 8, d.room.get64(WATCH + 24))
+    }
+}

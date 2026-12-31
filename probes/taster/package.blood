@@ -1,0 +1,11 @@
+/// `taster`: a tool for work on the document readers. Prints what they get out of a file, or feeds them broken ones.
+Package {
+    name: "taster"
+    version: "0.1.0"
+    entry: "taster.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "ichor", source: .Path { path: "../../lib/ichor" }, allow_ffi: true },
+    ]
+    ffi: Ffi { }
+}

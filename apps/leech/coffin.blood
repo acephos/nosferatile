@@ -1,0 +1,227 @@
+/// Where files rest that were put aside rather than deleted: `X:\.leech-coffin`, for 30 days.
+///
+/// A list beside the program, one line per file, says what each one was: a number, its size and its old
+/// path, tabs between. The number is the time it was put aside and also its name in the coffin.
+namespace leech
+
+/// Appends the path of the coffin.
+@overflow(wrap)
+priv fn write_coffin(stage: Stage, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.append(stage.base)
+    out.write("\\.leech-coffin")
+}
+
+/// Appends the path of one of our own files, such as `...\coffin-D.tsv`.
+@overflow(wrap)
+priv fn write_own(stage: Stage, name: str, kind: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.append(stage.home)
+    out.write(name)
+    out.ink(stage.letter.to_u16())
+    out.ink(46)
+    out.write(kind)
+}
+
+/// Writes one of our own files anew, as UTF-16 text. The old one stays whole until the new one is.
+@overflow(wrap)
+pub fn save(stage: Stage, name: str, kind: str, text: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(131_072)
+    write_own(stage, name, kind, mut path)
+    let fresh = marrow.Vein.open(131_072)
+    fresh.append(path)
+    fresh.write(".new")
+    let file = marrow.Win.create_file(fresh.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    if file == std.u64.MAX { return false }
+    let mark = marrow.Vein.open(8)
+    mark.ink(0xFEFF)
+    let ok = put(file, mark) && put(file, text) && marrow.Win.flush(file) != 0
+    let _ = marrow.Win.close(file)
+    ok && marrow.Win.move_file(fresh.sealed(), path.sealed(), 9) != 0
+}
+
+@overflow(wrap)
+priv fn put(file: u64, text: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < text.len {
+        let n = std.num.min(text.len - at, 1_073_741_824)
+        let got: u32 = 0
+        if marrow.Win.write_file(marrow.addr(file), marrow.addr(text.base + at), n.to_u32(), mut got, .None) == 0 || got == 0 { return false }
+        at += got.to_u64()
+    }
+    true
+}
+
+/// Moves the open `file`, which lies at `path`, into the coffin.
+@overflow(wrap)
+priv fn entomb(stage: Stage, path: marrow.Vein, file: u64, bytes: u64, id: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    if !marrow.straight(file, path) { return false }
+    let grave = marrow.Vein.open(4096)
+    write_coffin(stage, mut grave)
+    let _ = marrow.Win.make_folder(grave.sealed(), .None)
+    let kind = marrow.Win.attributes(grave.sealed())
+    if kind == std.u32.MAX || (kind & 0x410) != 0x10 { return false }
+    grave.ink(92)
+    grave.write_u64(id)
+    // Can only be taken if the clock was set back.
+    if marrow.Win.attributes(grave.sealed()) != std.u32.MAX { return false }
+    // On the list first: a line without its file does no harm, a file without its line is lost.
+    let own = marrow.Vein.open(131_072)
+    write_own(stage, "coffin-", "tsv", mut own)
+    let line = marrow.Vein.open(262_144)
+    let list = marrow.Win.create_file(own.sealed(), 4, 1, .None, 4, 0x80, 0)
+    if list == std.u64.MAX { return false }
+    if marrow.Win.last_error() != 183 { line.ink(0xFEFF) }
+    line.write_u64(id)
+    line.ink(9)
+    line.write_u64(bytes)
+    line.ink(9)
+    line.append(path.window(stage.base.len, path.len - stage.base.len))
+    line.write("\r\n")
+    let ok = put(list, line) && marrow.Win.flush(list) != 0
+    let _ = marrow.Win.close(list)
+    let moved = ok && rename(file, grave)
+    own.close()
+    line.close()
+    grave.close()
+    moved
+}
+
+/// Renames an open file, but never over another one.
+@overflow(wrap)
+priv fn rename(file: u64, to: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let info = marrow.Vein.open(132_000)
+    let _ = info.grow(20)
+    info.put32(16, to.len.to_u32())
+    info.append(to)
+    let _ = info.sealed()
+    let done = marrow.Win.set(file, 3, marrow.addr(info.base), info.len.to_u32() + 2) != 0
+    let code = marrow.Win.last_error()
+    info.close()
+    if !done { marrow.Win.set_error(code) }
+    done
+}
+
+/// Brings everything back (`restore`), or deletes what has lain there for `days` or more.
+@overflow(wrap)
+pub fn open_coffin(stage: Stage, restore: bool, days: u64, mut found: u64, mut out: marrow.Vein) -> u8 needs { marrow.Win, std.Unsafe } {
+    let own = marrow.Vein.open(131_072)
+    write_own(stage, "coffin-", "tsv", mut own)
+    let list = marrow.Win.create_file(own.sealed(), 0x8000_0000, 1, .None, 3, 0x80, 0)
+    if list == std.u64.MAX { return 0 }
+    let text = marrow.Vein.open(1_073_741_824)
+    let got: u32 = 1
+    while got != 0 {
+        let at = text.grow(65_536)
+        got = 0
+        let _ = marrow.Win.read_some(marrow.addr(list), marrow.addr(text.base + at), 65_536, mut got, .None)
+        text.len = at + got.to_u64()
+    }
+    let _ = marrow.Win.close(list)
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    let left = marrow.Vein.open(1_073_741_824)
+    let count: u64 = 0
+    let bytes: u64 = 0
+    let failed: u64 = 0
+    let at: u64 = 2
+    while at < text.len {
+        let from = at
+        while at < text.len && text.get16(at) != 10 { at += 2 }
+        at += 2
+        let line = text.window(from, std.num.min(at, text.len) - from)
+        let place: u64 = 0
+        let id = field(line, mut place)
+        let size = field(line, mut place)
+        let end = line.len
+        while end > place && line.get16(end - 2) <= 13 { end -= 2 }
+        let old = line.window(place, end - place)
+        if id == 0 || old.len < 4 || old.get16(0) != 92 { continue }
+        let grave = marrow.Vein.open(4096)
+        write_coffin(stage, mut grave)
+        grave.ink(92)
+        grave.write_u64(id)
+        let gone = marrow.Win.attributes(grave.sealed()) == std.u32.MAX && marrow.Win.last_error() <= 3
+        // Moved back or deleted by hand: nothing left to look after.
+        if gone { continue }
+        if !restore && id + days * DAY > now {
+            left.append(line)
+            continue
+        }
+        found += 1
+        let file = marrow.seize(grave)
+        let done = file != std.u64.MAX && if restore { rise(stage, file, old) } else { marrow.burn(file) }
+        if file != std.u64.MAX { let _ = marrow.Win.close(file) }
+        grave.close()
+        if done {
+            count += 1
+            bytes += size
+            continue
+        }
+        failed += 1
+        left.append(line)
+        let path = marrow.Vein.open(131_072)
+        path.ink(stage.letter.to_u16())
+        path.ink(58)
+        path.append(old)
+        if restore { stage.words.chant(mut out, "not restored (the place is taken): {0}", path, path) } else { stage.words.chant(mut out, "could not remove: {0}", path, path) }
+        out.ink(10)
+        path.close()
+    }
+    out.spill(-12)
+    if left.len > 0 { let _ = save(stage, "coffin-", "tsv", left) } else {
+        let _ = marrow.Win.remove_file(own.sealed())
+        let grave = marrow.Vein.open(4096)
+        write_coffin(stage, mut grave)
+        // Fails, as it should, when anything we don't know is in there.
+        let _ = marrow.Win.remove_folder(grave.sealed())
+    }
+    if count > 0 {
+        out.ink(stage.letter.to_u16())
+        out.write(": ")
+        let size = weighed(bytes)
+        if restore {
+            stage.words.tell(mut out, "restored")
+            out.write(": ")
+            out.write_u64(count)
+            out.write(" (")
+            out.append(size)
+            out.ink(41)
+        } else { stage.words.chant(mut out, "quarantine emptied: {0} freed", size, size) }
+        size.close()
+        out.ink(10)
+        out.spill(-11)
+    }
+    if failed > 0 { 1 } else { 0 }
+}
+
+/// The number at `at`, and moves past the tab behind it. 0 when there is none.
+@overflow(wrap)
+priv fn field(line: marrow.Vein, mut at: u64) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    while at < line.len && line.get16(at) >= 48 && line.get16(at) <= 57 {
+        n = n * 10 + (line.get16(at) - 48).to_u64()
+        at += 2
+    }
+    if at < line.len && line.get16(at) == 9 { at += 2 } else { n = 0 }
+    n
+}
+
+/// Moves an open file back to `old`, making its folders again if they are gone.
+@overflow(wrap)
+priv fn rise(stage: Stage, file: u64, old: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let to = marrow.Vein.open(131_072)
+    to.append(stage.base)
+    to.append(old)
+    if rename(file, to) { return true }
+    if marrow.Win.last_error() != 3 { return false }
+    let i = stage.base.len + 2
+    while i < to.len {
+        if to.get16(i) == 92 {
+            // Cuts the path short for a moment.
+            to.put16(i, 0)
+            let _ = marrow.Win.make_folder(marrow.addr(to.base), .None)
+            to.put16(i, 92)
+        }
+        i += 2
+    }
+    rename(file, to)
+}

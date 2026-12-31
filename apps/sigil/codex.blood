@@ -1,0 +1,348 @@
+/// What the window knows, and where everything in it lies.
+namespace sigil
+
+@derive(Copy)
+pub struct Codex {
+    /// Where this is kept while Windows may call.
+    pub home: u64
+    pub window: u64
+    pub dpi: i32
+    /// The window's inside, in pixels.
+    pub w: i32
+    pub h: i32
+    pub words: litany.Litany
+    pub flesh: visage.Flesh
+    pub fonts: marrow.Vein
+    pub veil: visage.Veil
+    /// Room for what Windows wants to read or write, and for texts.
+    pub rect: marrow.Vein
+    pub scratch: marrow.Vein
+    pub one: marrow.Vein
+    pub two: marrow.Vein
+    /// The file, and what is chosen.
+    pub path: marrow.Vein
+    pub table: marrow.Vein
+    /// Which programs are installed, which one is shown or `EVERY`, and whether those that aren't installed are shown.
+    pub there: u32
+    pub kin: u32
+    pub all: bool
+    /// What is searched for, whether typing goes there, how far its line has grown in percent, and the caret.
+    pub query: marrow.Vein
+    pub keen: bool
+    pub glow: i32
+    pub caret: bool
+    /// The rows: deeds, and programs with `HEAD` added.
+    pub view: marrow.Vein
+    pub scroll: i32
+    /// What the scroll bar was told last.
+    pub told: u64
+    /// Where the pointer is and what it is on.
+    pub x: i32
+    pub y: i32
+    pub hot: u32
+    /// The deed picked with the keyboard.
+    pub row: u32
+    /// The deed that waits for its keys, those that are held, and whether the Windows key counts as held.
+    pub rec: u32
+    pub held: u32
+    pub win: bool
+    /// Whether another click puts everything back.
+    pub armed: bool
+    pub said: marrow.Vein
+    pub bad: bool
+    pub looks: u32
+    pub keys: u32
+    pub wheel: i32
+    pub finger: i32
+}
+
+/// Everything here is at 96 dots per inch. `r` and `d` are the right and the lower edge.
+@derive(Copy)
+pub struct Pane { pub x: i32, pub y: i32, pub r: i32, pub d: i32 }
+
+@overflow(wrap)
+pub fn Pane.holds(p: Pane, x: i32, y: i32) -> bool { x >= p.x && x <= p.r && y >= p.y && y <= p.d }
+
+pub const SIDE: i32 = 250
+pub const BROW: i32 = 64
+pub const ROW: i32 = 54
+pub const CROWN: i32 = 34
+pub const FOOT: i32 = 42
+/// Marks a row that is a program's name.
+pub const HEAD: u32 = 0x1_0000
+
+// What a click can meet. The lower half says which one.
+pub const ON_NONE: u32 = 0
+pub const ON_SEARCH: u32 = 0x1_0000
+pub const ON_KIN: u32 = 0x2_0000
+pub const ON_ALL: u32 = 0x3_0000
+pub const ON_RESET: u32 = 0x4_0000
+pub const ON_ROW: u32 = 0x5_0000
+pub const ON_UNDO: u32 = 0x6_0000
+pub const ON_WIN: u32 = 0x7_0000
+pub const ON_OFF: u32 = 0x8_0000
+pub const ON_CANCEL: u32 = 0x9_0000
+
+/// A row that isn't there.
+pub const LOST: i32 = -1_000_000
+
+pub const SEARCH_AT: Pane = Pane { x: 14, y: 16, r: SIDE - 14, d: 48 }
+@overflow(wrap)
+pub fn all_at(high: i32) -> Pane { Pane { x: 14, y: high - 42, r: SIDE - 14, d: high - 12 } }
+@overflow(wrap)
+pub fn kin_at(i: i32) -> Pane { Pane { x: 10, y: 62 + i * 40, r: SIDE - 10, d: 96 + i * 40 } }
+@overflow(wrap)
+pub fn reset_at(wide: i32) -> Pane { Pane { x: wide - 184, y: 16, r: wide - 24, d: 46 } }
+/// The buttons of a row that waits for its keys, and the one that puts a row back. `right` is where the row ends.
+@overflow(wrap)
+pub fn button_at(which: u32, right: i32, top: i32) -> Pane {
+    let r = if which == ON_CANCEL { right - 8 } else if which == ON_OFF { right - 80 } else if which == ON_WIN { right - 152 } else { right - 6 }
+    let wide: i32 = if which == ON_WIN { 50 } else if which == ON_UNDO { 28 } else { 64 }
+    Pane { x: r - wide, y: top + ROW / 2 - 14, r, d: top + ROW / 2 + 14 }
+}
+
+@overflow(wrap)
+pub fn Codex.px(b: Codex, n: i32) -> i32 { if n < 0 { (n * b.dpi - 48) / 96 } else { (n * b.dpi + 48) / 96 } }
+/// Pixels as they would be at 96 dots per inch.
+@overflow(wrap)
+pub fn Codex.plain(b: Codex, n: i32) -> i32 { (n * 96 + b.dpi / 2) / b.dpi }
+@overflow(wrap)
+pub fn Codex.save(b: Codex) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Codex>(b.home).write(b) }
+@overflow(wrap)
+pub fn Codex.load(mut b: Codex) needs { std.Unsafe } { b = std.ffi.Ptr.from_raw<Codex>(b.home).read() }
+@overflow(wrap)
+pub fn Codex.spoil(b: Codex) needs { visage.Gui } { let _ = visage.Gui.spoil(b.window, .None, 0) }
+
+/// The `i`th program at the side, or `EVERY` past the last.
+@overflow(wrap)
+pub fn Codex.shelf(b: Codex, i: u32) -> u32 {
+    let left = i
+    for k in 0..KIN_COUNT {
+        if !b.all && (b.there >> k & 1) == 0 { continue }
+        if left == 0 { return k }
+        left -= 1
+    }
+    EVERY
+}
+
+/// How many pages there are: each program at the side, and before them all at once.
+@overflow(wrap)
+pub fn Codex.pages(b: Codex) -> u32 {
+    let n: u32 = 0
+    while b.shelf(n) != EVERY { n += 1 }
+    n + 1
+}
+
+/// Which page is open.
+@overflow(wrap)
+pub fn Codex.page(b: Codex) -> u32 {
+    for i in 1..b.pages() { if b.shelf(i - 1) == b.kin { return i } }
+    0
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn height_of(row: u32) -> i32 { if row >= HEAD { CROWN } else { ROW } }
+
+@inline(always)
+@overflow(wrap)
+pub fn Codex.row_at(b: Codex, i: u64) -> u32 needs { std.Unsafe } { b.view.get32(i * 4) }
+@inline(always)
+@overflow(wrap)
+pub fn Codex.rows(b: Codex) -> u64 { b.view.len / 4 }
+
+/// Works out the rows anew.
+@overflow(wrap)
+pub fn Codex.gather(mut b: Codex) needs { marrow.Win, std.Unsafe, Seals } {
+    let want = b.one
+    want.len = 0
+    want.append(pared(b.query))
+    let _ = Seals.lower(marrow.addr(want.base), (want.len / 2).to_u32())
+    b.view.len = 0
+    for k in 0..KIN_COUNT {
+        if b.kin != k && (b.kin != EVERY || (!b.all && (b.there >> k & 1) == 0)) { continue }
+        let first = true
+        for d in first_of(k)..first_of(k + 1) {
+            if want.len > 0 && !b.fits(d, k, want) { continue }
+            if first && b.kin == EVERY {
+                let at = b.view.grow(4)
+                b.view.put32(at, HEAD | k)
+            }
+            first = false
+            let at = b.view.grow(4)
+            b.view.put32(at, d)
+        }
+    }
+    b.scroll_to(b.scroll)
+}
+
+/// Whether a deed, its program or its keys hold what is searched for.
+@overflow(wrap)
+priv fn Codex.fits(b: Codex, d: u32, k: u32, want: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Seals } {
+    let v = b.two
+    v.len = 0
+    write_deed(b.words, d, mut v)
+    v.ink(10)
+    write_kin(b.words, k, mut v)
+    v.ink(10)
+    write_kin_name(k, mut v)
+    v.ink(10)
+    let g = grip_in(b.table, d)
+    if g != 0 { visage.write_grip(mut v, g) } else {
+        v.write("none\n")
+        b.words.tell(mut v, "Disabled")
+    }
+    let _ = Seals.lower(marrow.addr(v.base), (v.len / 2).to_u32())
+    let at: u64 = 0
+    while at + want.len <= v.len {
+        if marrow.same(v.window(at, want.len), want) { return true }
+        at += 2
+    }
+    false
+}
+
+/// Cuts blanks off both ends of a text.
+@overflow(wrap)
+pub fn pared(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let from: u64 = 0
+    let end = v.len
+    while from < end && blank(v.get16(from)) { from += 2 }
+    while end > from && blank(v.get16(end - 2)) { end -= 2 }
+    v.window(from, end - from)
+}
+
+@overflow(wrap)
+pub fn blank(c: u16) -> bool { c <= 32 || c == 0xA0 || c == 0x3000 }
+
+/// How much of the list there is room for.
+@overflow(wrap)
+pub fn Codex.span(b: Codex) -> i32 { std.num.max(b.plain(b.h) - BROW - FOOT - 16, 1) }
+
+/// How far the list can be moved.
+@overflow(wrap)
+pub fn Codex.deep(b: Codex) -> i32 needs { std.Unsafe } {
+    let n: i32 = 0
+    for i in 0..b.rows() { n += height_of(b.row_at(i)) }
+    std.num.max(n - b.span(), 0)
+}
+
+@overflow(wrap)
+pub fn Codex.scroll_to(mut b: Codex, to: i32) needs { std.Unsafe } {
+    b.scroll = std.num.max(std.num.min(to, b.deep()), 0)
+    // The pointer is on something else now.
+    b.hot = b.at(b.x, b.y)
+}
+
+/// Where a deed's row starts, or `LOST` when it isn't listed.
+@overflow(wrap)
+pub fn Codex.top_of(b: Codex, d: u32) -> i32 needs { std.Unsafe } {
+    let y = BROW + 8 - b.scroll
+    for i in 0..b.rows() {
+        if b.row_at(i) == d { return y }
+        y += height_of(b.row_at(i))
+    }
+    LOST
+}
+
+/// Picks the row that is `by` rows away from the picked one, or else the first in view, and moves the list to it. The
+/// first row brings the name above it along.
+@overflow(wrap)
+pub fn Codex.pick(mut b: Codex, by: i32) needs { std.Unsafe } {
+    let count: i32 = 0
+    let now: i32 = -1
+    let seen: i32 = -1
+    let y: i32 = 0
+    for i in 0..b.rows() {
+        let r = b.row_at(i)
+        if r < HEAD {
+            if r == b.row { now = count }
+            if seen < 0 && y >= b.scroll { seen = count }
+            count += 1
+        }
+        y += height_of(r)
+    }
+    if count == 0 { return }
+    let to = if now >= 0 { now + by } else if by == FAR { count } else if by == 0 - FAR { 0 } else if seen >= 0 { seen } else { count }
+    to = std.num.max(std.num.min(to, count - 1), 0)
+    let left = to
+    y = 0
+    for i in 0..b.rows() {
+        let r = b.row_at(i)
+        if r < HEAD {
+            if left == 0 {
+                b.row = r
+                break
+            }
+            left -= 1
+        }
+        y += height_of(r)
+    }
+    let highest = if to == 0 { 0 } else { y }
+    b.scroll_to(std.num.max(std.num.min(b.scroll, highest), std.num.min(y + ROW - b.span(), highest)))
+}
+
+/// To the first or the last.
+pub const FAR: i32 = 100_000
+
+/// What lies at a point, given at 96 dots per inch.
+@overflow(wrap)
+pub fn Codex.at(b: Codex, x: i32, y: i32) -> u32 needs { std.Unsafe } {
+    let wide = b.plain(b.w)
+    let high = b.plain(b.h)
+    if SEARCH_AT.holds(x, y) { return ON_SEARCH }
+    if all_at(high).holds(x, y) { return ON_ALL }
+    for i in 0..b.pages() { if kin_at(i.to_i32()).holds(x, y) { return ON_KIN | i } }
+    if reset_at(wide).holds(x, y) { return ON_RESET }
+    let right = wide - 24
+    if y < BROW || y > high - FOOT || x < SIDE + 24 || x > right { return ON_NONE }
+    let top = BROW + 8 - b.scroll
+    for i in 0..b.rows() {
+        let r = b.row_at(i)
+        let h = height_of(r)
+        if y >= top && y < top + h {
+            if r >= HEAD { return ON_NONE }
+            if b.rec == r { for which in [ON_CANCEL, ON_OFF, ON_WIN] { if button_at(which, right, top).holds(x, y) { return which } } } else if grip_in(b.table, r) != usual(r) && button_at(ON_UNDO, right, top).holds(x, y) { return ON_UNDO | r }
+            return ON_ROW | r
+        }
+        top += h
+    }
+    ON_NONE
+}
+
+/// Takes a letter for the search. The first one starts it. `false` when it changes nothing.
+@overflow(wrap)
+pub fn Codex.type_in(mut b: Codex, c: u16) -> bool needs { marrow.Win, std.Unsafe } {
+    if b.rec != NOBODY || (!b.keen && blank(c)) { return false }
+    let q = b.query
+    if c == 8 {
+        if q.len > 0 {
+            // Some letters are two.
+            q.len -= if q.len > 2 && (q.get16(q.len - 2) & 0xFC00) == 0xDC00 { 4 } else { 2 }
+        }
+    } else if c == 127 {
+        while q.len > 0 && blank(q.get16(q.len - 2)) { q.len -= 2 }
+        while q.len > 0 && q.get16(q.len - 2) != 32 { q.len -= 2 }
+    } else if c < 32 { return false } else if q.len < 96 { q.ink(c) }
+    b.query = q
+    b.scroll = 0
+    true
+}
+
+/// How far a movement has come, in percent, when it starts and ends slowly.
+@overflow(wrap)
+pub fn eased(n: i32) -> u32 { (n * n * (300 - 2 * n) / 10_000).to_u32() }
+
+/// The first line with something in it of a text that ends at its zero.
+@overflow(wrap)
+pub fn first_line(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let from: u64 = 0
+    while from < v.len && v.get16(from) != 0 {
+        let end = from
+        while end < v.len && v.get16(end) != 0 && v.get16(end) != 10 && v.get16(end) != 13 { end += 2 }
+        let line = pared(v.window(from, end - from))
+        if line.len > 0 { return line }
+        if end >= v.len || v.get16(end) == 0 { break }
+        from = end + 2
+    }
+    v.window(0, 0)
+}

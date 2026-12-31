@@ -1,0 +1,149 @@
+namespace bloodhound
+
+/// A file record with one name, as the drive holds it.
+priv fn record(name: str, up: u64, folder: bool) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let r = marrow.Vein.open(4096)
+    let _ = r.grow(1024)
+    r.put16(20, 56)
+    r.put16(22, if folder { 3 } else { 1 })
+    let len = 24 + 66 + name.len() * 2
+    r.put32(56, 0x30)
+    r.put32(60, len.to_u32())
+    r.put16(76, 24)
+    r.put64(80, up)
+    r.put8(144, name.len().to_u8())
+    r.put8(145, 1)
+    for i in 0..name.len() { r.put16(146 + i * 2, name.byte(i).to_u16()) }
+    r.put32(56 + len, 0xFFFF_FFFF)
+    r
+}
+
+/// C:\Windows\{notepad.exe, System32\{notepad.exe, note.txt}, WinSxS\notepad.exe}, C:\pad notes.md
+priv fn den() -> Scent needs { marrow.Win, std.Unsafe } {
+    let s = Scent.open(67, 4096)
+    s.take(30, record("Windows", 5, true))
+    s.take(31, record("System32", 30, true))
+    s.take(32, record("WinSxS", 30, true))
+    s.take(40, record("notepad.exe", 30, false))
+    s.take(41, record("notepad.exe", 31, false))
+    s.take(42, record("note.txt", 31, false))
+    s.take(43, record("notepad.exe", 32, false))
+    s.take(700, record("pad notes.md", 5, false))
+    s.settle()
+    s
+}
+
+/// The paths found, one after the other with | between.
+priv fn found(s: Scent, question: str, expected: str) -> bool needs { marrow.Win, std.Unsafe, Text } {
+    let line = marrow.Vein.open(4096)
+    line.write(question)
+    let a = answer(s, line)
+    let all = marrow.Vein.open(65_536)
+    let at: u64 = 16
+    while at < a.len {
+        if all.len > 0 { all.ink(124) }
+        all.append(a.window(at + 16, a.get64(at + 8)))
+        at += (16 + a.get64(at + 8) + 7) / 8 * 8
+    }
+    marrow.is(all, expected)
+}
+
+test "finds, and puts the likeliest first" {
+    provide { std.Unsafe, marrow.Win, Text } {
+        let s = den()
+        assert found(s, "notepad.exe", "C:\\Windows\\notepad.exe|C:\\Windows\\System32\\notepad.exe|C:\\Windows\\WinSxS\\notepad.exe")
+        assert found(s, "NOTE txt", "C:\\Windows\\System32\\note.txt")
+        assert found(s, "pad note", "C:\\Windows\\notepad.exe|C:\\Windows\\System32\\notepad.exe|C:\\pad notes.md|C:\\Windows\\WinSxS\\notepad.exe")
+        assert found(s, "\"pad note\"", "C:\\pad notes.md")
+        assert found(s, "*.txt", "C:\\Windows\\System32\\note.txt")
+        assert found(s, "n*d.e?e page:1", "C:\\Windows\\notepad.exe|C:\\Windows\\System32\\notepad.exe|C:\\Windows\\WinSxS\\notepad.exe")
+        assert found(s, "notepad.exe page:2", "C:\\Windows\\notepad.exe|C:\\Windows\\System32\\notepad.exe|C:\\Windows\\WinSxS\\notepad.exe")
+        assert found(s, "?ystem*", "C:\\Windows\\System32")
+        assert found(s, "ote", "C:\\Windows\\notepad.exe|C:\\Windows\\System32\\notepad.exe|C:\\Windows\\System32\\note.txt|C:\\pad notes.md|C:\\Windows\\WinSxS\\notepad.exe")
+        assert found(s, "nothing", "")
+        assert found(s, "", "")
+    }
+}
+
+test "follows what happens" {
+    provide { std.Unsafe, marrow.Win, Text } {
+        let s = den()
+        let old = record("notepad.exe", 30, false)
+        let new = record("scribble.exe", 30, false)
+        // Renamed: the old name goes, the new one comes, also when told twice.
+        s.follow(40, 30, 0x1000, old, 146, 22, false)
+        s.follow(40, 30, 0x2000, new, 146, 24, false)
+        s.follow(40, 30, 0x8000_2000, new, 146, 24, false)
+        assert found(s, "scribble", "C:\\Windows\\scribble.exe")
+        assert found(s, "notepad", "C:\\Windows\\System32\\notepad.exe|C:\\Windows\\WinSxS\\notepad.exe")
+        // A folder gets another name; what is in it moves along.
+        let folder = record("System64", 30, true)
+        s.follow(31, 30 | FOLDER, 0x1000, record("System32", 30, true), 146, 16, false)
+        s.follow(31, 30 | FOLDER, 0x2000, folder, 146, 16, false)
+        assert found(s, "note.txt", "C:\\Windows\\System64\\note.txt")
+        // A second name comes and goes.
+        let link = record("alias.txt", 5, false)
+        s.follow(42, 5, 0x1_0000, link, 146, 18, true)
+        assert found(s, "alias", "C:\\alias.txt")
+        s.follow(42, 5, 0x1_0000, link, 146, 18, false)
+        assert found(s, "alias", "")
+        // Deleted, and its slot used again.
+        s.follow(42, 31, 0x8000_0200, record("note.txt", 31, false), 146, 16, false)
+        assert found(s, "note.txt", "")
+        s.follow(42, 5, 0x100, record("fresh", 5, false), 146, 10, false)
+        assert found(s, "fresh", "C:\\fresh")
+        // Something in a folder that is gone can't be shown.
+        s.follow(32, 30 | FOLDER, 0x200, record("WinSxS", 30, true), 146, 12, false)
+        assert found(s, "notepad", "C:\\Windows\\System64\\notepad.exe")
+    }
+}
+
+test "text survives the way to UTF-8 and back" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(256)
+        // A, e acute, euro, a wolf, half a pair, z.
+        for c in [0x41u16, 0xE9, 0x20AC, 0xD83D, 0xDC3A, 0xD800, 0x7A] { v.ink(c) }
+        let small = marrow.Vein.open(256)
+        let _ = small.grow(64)
+        let end = narrow(v, 0, v.len, small.base)
+        assert end - small.base == 1 + 2 + 3 + 4 + 3 + 1
+        let back = marrow.Vein.open(256)
+        widen(small, 0, end - small.base, mut back)
+        assert back.len == v.len
+        for i in 0..v.len / 2 { assert back.get16(i * 2) == v.get16(i * 2) }
+    }
+}
+
+test "the bag keeps the smallest" {
+    provide { std.Unsafe, marrow.Win } {
+        let b = Bag.open(10)
+        let x: u64 = 7
+        for _ in 0..1000u32 {
+            x = x * 1103 % 1009
+            b.put(x)
+        }
+        b.sort()
+        assert b.hits.len == 10 * HIT
+        for i in 0..9u64 { assert b.hits.get64(i * HIT) <= b.hits.get64((i + 1) * HIT) }
+        assert b.hits.get64(0) <= 2
+    }
+}
+
+test "a drive's task" {
+    provide { std.Unsafe, marrow.Win } {
+        let program = marrow.Vein.open(256)
+        program.write("C:\\Programs & more\\b.exe")
+        let sid = marrow.Vein.open(256)
+        sid.write("S-1-5-21-1-2-3-1001")
+        let on = marrow.Vein.open(65_536)
+        write_task(mut on, 67, program, sid, true)
+        assert marrow.holds(on, "<command>\"c:\\programs &amp; more\\b.exe\"</command><arguments>-d c --serve --allow s-1-5-21-1-2-3-1001</arguments>")
+        assert !off_in(on)
+        let off = marrow.Vein.open(65_536)
+        write_task(mut off, 67, program, sid, false)
+        assert off_in(off)
+        assert is_sid(sid) && !is_sid(program)
+        sid.write(" /x")
+        assert !is_sid(sid)
+    }
+}
