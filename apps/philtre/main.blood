@@ -1,0 +1,1363 @@
+/// `philtre`: Oxid / Liquid Glass dock, appearance, start menu, and multi-bar configurator (`--welcome`, `--page 0..2`, `--bar <n>`, `--tall <px>`).
+namespace philtre
+
+priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
+priv const DEBOUNCE: u64 = 2
+priv const SEEN_TICK: u64 = 3
+priv const WM_WALL_READY: u32 = 0x8001
+priv const DT_LEFT: u32 = 0x8824
+priv const DT_CENTER: u32 = 0x0825
+priv const DT_RIGHT: u32 = 0x0826
+priv const DT_WRAP: u32 = 0x0810
+
+// Interactive hit target kinds recorded on every layout pass
+priv const HIT_NAV: u32 = 1          // a = page (0..2)
+priv const HIT_WELCOME_LINK: u32 = 2
+priv const HIT_WELCOME_DONE: u32 = 3
+priv const HIT_WELCOME_MORE: u32 = 4
+priv const HIT_BAR_PICK: u32 = 5     // a = bar idx (0..2)
+priv const HIT_BAR_OWN: u32 = 6
+priv const HIT_TOGGLE: u32 = 7       // a = field id
+priv const HIT_SEG: u32 = 8          // a = field id, b = option idx
+priv const HIT_SLIDER: u32 = 9       // a = field id (0=tint, 1=clarity, 2=round)
+priv const HIT_ACCENT: u32 = 10      // a = swatch 0..7
+priv const HIT_LINK: u32 = 11        // a = start link bit 0..21
+priv const HIT_W_SIZE: u32 = 12      // a = 0..2 (Small/Medium/Large)
+priv const HIT_APP_UP: u32 = 13      // a = dock_apps index
+priv const HIT_APP_DOWN: u32 = 14    // a = dock_apps index
+priv const HIT_APP_DEL: u32 = 15     // a = dock_apps index
+priv const HIT_APP_ADD_SEEN: u32 = 16 // a = index in dock_seen or preset (1000+preset)
+priv const HIT_APP_INPUT: u32 = 17
+priv const HIT_APP_ADD_BTN: u32 = 18
+
+// Toggle field IDs
+priv const TOG_LIQUID: u32 = 0
+priv const TOG_TASKVIEW: u32 = 1
+priv const TOG_BELL: u32 = 2
+priv const TOG_DOTS: u32 = 3
+priv const TOG_FAVORITES: u32 = 4
+priv const TOG_MOSTUSED: u32 = 5
+priv const TOG_STORE: u32 = 6
+priv const TOG_LINKS_ON: u32 = 7
+priv const TOG_SECONDS: u32 = 8
+priv const TOG_P_START: u32 = 9
+priv const TOG_P_PINS: u32 = 10
+priv const TOG_P_TRAY: u32 = 11
+priv const TOG_P_WIDGETS: u32 = 12
+priv const TOG_P_CLOCK: u32 = 13
+
+// Segmented field IDs
+priv const SEG_APPEARANCE: u32 = 0   // 0=Light, 1=Dark, 2=Auto
+priv const SEG_LOOK: u32 = 1         // 0..4 -> [0,1,2,5,10]
+priv const SEG_FONT: u32 = 2         // 0..3 -> Inter, Segoe UI Var, Segoe UI, Other
+priv const SEG_DOCK_H: u32 = 3       // 0..4 -> DOCK_HEIGHTS
+priv const SEG_ICON_SZ: u32 = 4      // 0..4 -> DOCK_ICONS
+priv const SEG_FILL: u32 = 5         // 0=Above dock, 1=Full screen
+priv const SEG_FLOAT: u32 = 6        // 0=Notch, 1=Hides, 2=Stays
+priv const SEG_SEARCH: u32 = 7       // 0=Off, 1=Icon, 2=Pill (stored as 0, 2, 1)
+priv const SEG_ROWS: u32 = 8         // 0..3 -> rows 1..4
+priv const SEG_KBD: u32 = 9          // 0=Auto, 1=Always, 2=Never
+priv const SEG_RECENT: u32 = 10      // 0..3 -> [0,4,6,8]
+priv const SEG_HIDE: u32 = 11        // 0=Never, 1=Under windows(2), 2=Always(1)
+
+priv const HIT_STRIDE: u64 = 32
+priv const MAX_HITS: u64 = 160
+
+pub extern service WinExtra {
+    fn find_window(cls: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn to_front(h: u64) -> i32 = "SetForegroundWindow"
+    fn is_small(h: u64) -> i32 = "IsIconic"
+    fn mutex(sec: u64, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn attire(h: u64, sub: Option<marrow.Addr>, list: Option<marrow.Addr>) -> i32 = "SetWindowTheme"
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn start_wall(h: u64, msg: u32) = "philtre_start_wallpaper"
+    fn get_wall(mut w: u32, mut h: u32) -> u64 = "philtre_get_wallpaper"
+    fn decode_img(src: Option<marrow.Addr>, len: u32, max_w: u32, max_h: u32, dst: Option<marrow.Addr>, cap: u32, mut w: u32, mut h: u32) -> u32 = "philtre_decode_image"
+}
+
+/// Pure `SaveDebouncer` matching `oxid-settings/src/bg.rs` (140 ms trailing window preserving accent_dirty).
+@derive(Copy)
+pub struct SaveDebouncer {
+    pub delay_ms: u64
+    pub dirty: bool
+    pub accent_dirty: bool
+    pub due_ms: u64
+}
+
+pub fn SaveDebouncer.new(delay_ms: u64) -> SaveDebouncer {
+    SaveDebouncer { delay_ms, dirty: false, accent_dirty: false, due_ms: 0 }
+}
+
+@overflow(wrap)
+pub fn SaveDebouncer.mark(mut d: SaveDebouncer, accent_changed: bool, now_ms: u64) {
+    d.dirty = true
+    if accent_changed { d.accent_dirty = true }
+    d.due_ms = now_ms + d.delay_ms
+}
+
+@overflow(wrap)
+pub fn SaveDebouncer.take_ready(mut d: SaveDebouncer, now_ms: u64, mut accent_out: bool) -> bool {
+    if d.dirty && now_ms >= d.due_ms {
+        accent_out = d.accent_dirty
+        d.dirty = false; d.accent_dirty = false; d.due_ms = 0
+        return true
+    }
+    false
+}
+
+/// Pure `should_refresh_seen` cadence predicate matching `bg.rs` (2000 ms interval, never overlaps in-flight).
+@overflow(wrap)
+pub fn should_refresh_seen(in_flight: bool, has_last: bool, last_ms: u64, now_ms: u64) -> bool {
+    !in_flight && (!has_last || (now_ms >= last_ms && now_ms - last_ms >= 2000))
+}
+
+/// Pure `appearance_is_dark` matching `oxid-settings/src/main.rs` (0=Light, 1=Dark, 2=Auto).
+pub fn appearance_is_dark(appearance: u32, windows_light: bool) -> bool {
+    if appearance == 0 { false } else if appearance == 1 { true } else { !windows_light }
+}
+
+/// Blits cover-cropped BGRA wallpaper (or Oxid's teal `#2A7F8C` -> amber `#D07A2C` gradient fallback) into `dst_bits` (`w x h`).
+@overflow(wrap)
+priv fn blit_preview_bg(dst_bits: u64, w: i32, h: i32, wall_ptr: u64, wall_w: u32, wall_h: u32) needs { std.Unsafe } {
+    if dst_bits == 0 || w <= 0 || h <= 0 { return }
+    let dst = marrow.Vein.over(dst_bits, 0)
+    if wall_ptr != 0 && wall_w > 0 && wall_h > 0 {
+        let src = marrow.Vein.over(wall_ptr, (wall_w * wall_h * 4).to_u64())
+        let iw = wall_w.to_f64(); let ih = wall_h.to_f64()
+        let sw = w.to_f64(); let sh = h.to_f64()
+        let u = if iw / ih > sw / sh { (sw / sh) * ih / iw } else { 1.0 }
+        let v = if iw / ih > sw / sh { 1.0 } else { (sh / sw) * iw / ih }
+        let u0 = (1.0 - u) * 0.5; let v0 = (1.0 - v) * 0.5
+        for py in 0i32..h {
+            let fy = v0 + (py.to_f64() / sh) * v
+            let sy = std.num.min(std.num.max((fy * ih).to_i32(), 0), wall_h.to_i32() - 1)
+            for px in 0i32..w {
+                let fx = u0 + (px.to_f64() / sw) * u
+                let sx = std.num.min(std.num.max((fx * iw).to_i32(), 0), wall_w.to_i32() - 1)
+                let p = src.get32(((sy * wall_w.to_i32() + sx).to_u64()) * 4)
+                dst.put32(((py * w + px).to_u64()) * 4, p | 0xFF00_0000)
+            }
+        }
+    } else {
+        // Oxid ring's own teal (#2A7F8C) -> amber (#D07A2C) diagonal gradient
+        let inv = 1.0 / std.num.max((w + h).to_f64(), 1.0)
+        for py in 0i32..h {
+            for px in 0i32..w {
+                let t = (px + py).to_f64() * inv
+                let r = (42.0 + (208.0 - 42.0) * t + 0.5).to_u32()
+                let g = (127.0 + (122.0 - 127.0) * t + 0.5).to_u32()
+                let b = (140.0 + (44.0 - 140.0) * t + 0.5).to_u32()
+                dst.put32(((py * w + px).to_u64()) * 4, 0xFF00_0000 | (r << 16) | (g << 8) | b)
+            }
+        }
+    }
+}
+
+/// Renders a live frosted-glass rounded capsule directly over the wallpaper pixels in `dst_bits` (`cw x ch`)
+/// (clarity controls blur radius; tint + dark/light controls glass color; subtle specular rim around edge).
+@overflow(wrap)
+pub fn frost_glass_capsule(dst_bits: u64, cw: i32, ch: i32, bx: i32, by: i32, bw: i32, bh: i32, rad: f64, liquid: bool, dark: bool, tint_pct: u32, clarity_pct: u32, acc_col: u32) needs { marrow.Win, std.Unsafe } {
+    if dst_bits == 0 || bw <= 2 || bh <= 2 { return }
+    let rx0 = std.num.max(bx, 0); let ry0 = std.num.max(by, 0)
+    let rx1 = std.num.min(bx + bw, cw); let ry1 = std.num.min(by + bh, ch)
+    if rx1 <= rx0 || ry1 <= ry0 { return }
+    let sw = rx1 - rx0; let sh = ry1 - ry0
+    let tmp = marrow.Vein.open((sw * sh * 4).to_u64()); let _ = tmp.grow((sw * sh * 4).to_u64())
+    let dst = marrow.Vein.over(dst_bits, 0)
+    let blur_r: i32 = if liquid { 1 + ((100 - std.num.min(clarity_pct, 100)) * 7 / 100).to_i32() } else { 0 }
+    // Snapshot & blur underlying wallpaper inside capsule bounding box
+    for y in 0i32..sh {
+        let py = ry0 + y
+        for x in 0i32..sw {
+            let px = rx0 + x
+            let sr: u64 = 0; let sg: u64 = 0; let sb: u64 = 0; let cnt: u64 = 0
+            let k = 0 - blur_r
+            while k <= blur_r {
+                let qx = std.num.max(0, std.num.min(px + k, cw - 1))
+                let qy = std.num.max(0, std.num.min(py + (k / 2), ch - 1))
+                let p = dst.get32(((qy * cw + qx).to_u64()) * 4)
+                sb += (p & 255).to_u64(); sg += ((p >> 8) & 255).to_u64(); sr += ((p >> 16) & 255).to_u64()
+                cnt += 1
+                k += if blur_r > 3 { 2 } else { 1 }
+            }
+            let off = ((y * sw + x).to_u64()) * 4
+            tmp.put32(off, 0xFF00_0000 | (((sr / cnt).to_u32()) << 16) | (((sg / cnt).to_u32()) << 8) | (sb / cnt).to_u32())
+        }
+    }
+    let hw = bw.to_f64() * 0.5; let hh = bh.to_f64() * 0.5
+    let r = if rad > hw { hw } else if rad > hh { hh } else if rad < 0.0 { 0.0 } else { rad }
+    let base_r: f64 = if dark { 24.0 } else { 245.0 }
+    let base_g: f64 = if dark { 24.0 } else { 247.0 }
+    let base_b: f64 = if dark { 28.0 } else { 250.0 }
+    let ar = (acc_col & 255).to_f64(); let ag = ((acc_col >> 8) & 255).to_f64(); let ab = ((acc_col >> 16) & 255).to_f64()
+    let tr = base_r + (ar - base_r) * 0.14; let tg = base_g + (ag - base_g) * 0.14; let tb = base_b + (ab - base_b) * 0.14
+    let glass_a = if !liquid { 0.92 } else { 0.22 + (tint_pct.to_f64() / 100.0) * 0.58 }
+
+    for y in 0i32..sh {
+        let py = ry0 + y
+        let dy = std.f64.abs((py - by).to_f64() + 0.5 - hh) - hh + r
+        for x in 0i32..sw {
+            let px = rx0 + x
+            let dx = std.f64.abs((px - bx).to_f64() + 0.5 - hw) - hw + r
+            let ox = if dx > 0.0 { dx } else { 0.0 }
+            let oy = if dy > 0.0 { dy } else { 0.0 }
+            let m = if dx > dy { dx } else { dy }
+            let inside = if m < 0.0 { m } else { 0.0 }
+            let dist = std.f64.sqrt(ox * ox + oy * oy) + inside - r
+            if dist > 0.5 { continue }
+            let cov = if 0.5 - dist > 1.0 { 1.0 } else if 0.5 - dist < 0.0 { 0.0 } else { 0.5 - dist }
+            let bp = tmp.get32(((y * sw + x).to_u64()) * 4)
+            let br = ((bp >> 16) & 255).to_f64(); let bg = ((bp >> 8) & 255).to_f64(); let bb = (bp & 255).to_f64()
+            let gr = br + (tr - br) * glass_a
+            let gg = bg + (tg - bg) * glass_a
+            let gb = bb + (tb - bb) * glass_a
+            // Specular rim highlight within 1.5px of border
+            let rim = if dist > -1.5 { (if dark { 0.32 } else { 0.55 }) * (1.0 - std.f64.abs(dist + 0.6) / 1.2) } else { 0.0 }
+            if rim > 0.0 {
+                gr = gr + (255.0 - gr) * rim
+                gg = gg + (255.0 - gg) * rim
+                gb = gb + (255.0 - gb) * rim
+            }
+            let doff = ((py * cw + px).to_u64()) * 4
+            let up = dst.get32(doff)
+            let ur = ((up >> 16) & 255).to_f64(); let ug = ((up >> 8) & 255).to_f64(); let ub = (up & 255).to_f64()
+            let fr = (ur + (gr - ur) * cov + 0.5).to_u32()
+            let fg = (ug + (gg - ug) * cov + 0.5).to_u32()
+            let fb = (ub + (gb - ub) * cov + 0.5).to_u32()
+            dst.put32(doff, 0xFF00_0000 | (std.num.min(fr, 255) << 16) | (std.num.min(fg, 255) << 8) | std.num.min(fb, 255))
+        }
+    }
+    tmp.close()
+}
+
+@derive(Copy)
+pub struct Philtre {
+    pub home: u64
+    pub window: u64
+    pub dpi: i32
+    pub w: i32
+    pub h: i32
+    pub flesh: visage.Flesh
+    pub words: litany.Litany
+    pub fonts: marrow.Vein
+    pub band: Band
+    pub record_hits: bool
+    pub prev_dc: u64
+    pub prev_bmp: u64
+    pub prev_old: u64
+    pub prev_w: i32
+    pub prev_h: i32
+    pub rect: marrow.Vein
+    pub scratch: marrow.Vein
+    pub hits: marrow.Vein
+    pub hit_cnt: u64
+    pub dock_apps: marrow.Vein
+    pub dock_seen: marrow.Vein
+    pub app_input: marrow.Vein
+    pub input_focused: bool
+    pub custom_font: marrow.Vein
+    pub main_cfg: GlassCfg
+    pub cfg: GlassCfg
+    pub parts: ScreenParts
+    pub accent_idx: u32
+    pub icon_idx: u32
+    pub search_ui: u32    // 0=Off, 1=Icon, 2=Pill
+    pub float_ui: u32     // 0=Notch, 1=Hides, 2=Stays
+    pub page: u32
+    pub bar_idx: u32      // 0=Main bar, 1..2=Display 2..3
+    pub bar_own: bool
+    pub scroll: i32
+    pub content_h: i32
+    pub view_top: i32
+    pub view_bot: i32
+    pub drag_slider: i32  // -1 none, else 0..2
+    pub drag_x: i32
+    pub drag_w: i32
+    pub dirty: bool
+    pub accent_dirty: bool
+    pub font_dirty: bool
+    pub looks_msg: u32
+    pub welcome: bool
+}
+
+@overflow(wrap)
+priv fn low16(x: u64) -> i32 { (x & 0xFFFF).to_u16().to_i16().to_i32() }
+@overflow(wrap)
+priv fn hi16(x: u64) -> i32 { ((x >> 16) & 0xFFFF).to_u16().to_i16().to_i32() }
+@overflow(wrap)
+priv fn Philtre.px(p: Philtre, v: i32) -> i32 { (v * p.dpi + 48) / 96 }
+@overflow(wrap)
+priv fn Philtre.spoil(p: Philtre) needs { visage.Gui } { let _ = visage.Gui.spoil(p.window, .None, 0) }
+
+@overflow(wrap)
+priv fn Philtre.add_hit(mut p: Philtre, x: i32, y: i32, r: i32, d: i32, kind: u32, a: u32, b: u32) needs { std.Unsafe } {
+    if !p.record_hits || p.hit_cnt >= MAX_HITS { return }
+    let base = p.hit_cnt * HIT_STRIDE
+    p.hits.put32(base, x.to_u32())
+    p.hits.put32(base + 4, y.to_u32())
+    p.hits.put32(base + 8, r.to_u32())
+    p.hits.put32(base + 12, d.to_u32())
+    p.hits.put32(base + 16, kind)
+    p.hits.put32(base + 20, a)
+    p.hits.put32(base + 24, b)
+    p.hit_cnt += 1
+}
+
+/// Loads `cfg` into UI mirror fields (`icon_idx`, `search_ui`, `float_ui`, snapped `dock`).
+@overflow(wrap)
+priv fn Philtre.sync_ui_from_cfg(mut p: Philtre, raw: GlassCfg) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let c = raw
+    let old = 22.0 + 16.0 * read_icon_size_pct().to_f64() / 100.0
+    let di = 0.0; let dd = 0.0
+    dock_sizes(c.icon, c.dock, old, mut di, mut dd)
+    p.icon_idx = nearest_dock_icon(if c.icon > 0 { c.icon.to_f64() } else { old })
+    c.dock = dock_height_at(nearest_dock_height(dd))
+    p.search_ui = if c.search == 1 { 2 } else if c.search == 2 { 1 } else { 0 }
+    p.float_ui = if c.float_bar { 2 } else if c.shelf { 0 } else { 1 }
+    if read_custom_ui_font(mut p.custom_font) { c.font = 3 }
+    p.cfg = c
+}
+
+@overflow(wrap)
+priv fn Philtre.bar_key(p: Philtre, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if p.bar_idx == 1 { litany.scrawl(mut out, "DISPLAY#2") }
+    else if p.bar_idx == 2 { litany.scrawl(mut out, "DISPLAY#3") }
+}
+
+@overflow(wrap)
+priv fn Philtre.pick_bar(mut p: Philtre, idx: u32) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    p.bar_idx = std.num.min(idx, 2)
+    p.scroll = 0
+    if p.bar_idx == 0 {
+        p.bar_own = false
+        p.parts = ScreenParts.defaults()
+        p.sync_ui_from_cfg(p.main_cfg)
+    } else {
+        let key = marrow.Vein.open(32); p.bar_key(mut key)
+        let own = false; let parts = ScreenParts.defaults(); let scfg = p.main_cfg
+        let found = load_screen_dock(key, p.main_cfg, mut own, mut parts, mut scfg)
+        key.close()
+        if found && own {
+            p.bar_own = true; p.parts = parts; p.sync_ui_from_cfg(scfg)
+        } else {
+            p.bar_own = false; p.parts = ScreenParts.defaults(); p.sync_ui_from_cfg(p.main_cfg)
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn Philtre.make_fonts(p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    for i in 0..4u64 {
+        if p.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(p.fonts.get64(i * 8)) }
+        let face = p.scratch; face.len = 0
+        p.flesh.write_voice(mut face)
+        let sz: i32 = if i == 0 { 25 } else if i == 1 { 36 } else if i == 2 { 21 } else { 23 }
+        let wt: i32 = if i == 1 || i == 3 { 600 } else { 400 }
+        p.fonts.put64(i * 8, visage.Gui.font(0 - (sz * p.dpi + 96) / 192, 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+}
+
+@overflow(wrap)
+priv fn Philtre.dress(mut p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, WinExtra } {
+    p.flesh = visage.Flesh.wear()
+    p.make_fonts()
+    let v = p.scratch; v.len = 0; v.write("Oxid")
+    let _ = visage.Gui.title(p.window, v.sealed())
+    v.len = 0; if !p.flesh.light { v.write("DarkMode_") }; v.write("Explorer")
+    let _ = WinExtra.attire(p.window, v.sealed(), .None)
+    p.flesh.frame(p.window)
+    p.spoil()
+}
+
+@overflow(wrap)
+priv fn Philtre.text_v(p: Philtre, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, v: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    if p.band.dc == 0 || d <= p.band.y0 || y >= p.band.y0 + p.band.h { return }
+    let _ = visage.Gui.select(p.band.dc, p.fonts.get64(f * 8))
+    let _ = visage.Gui.text_colour(p.band.dc, col)
+    p.rect.put32(0, x.to_u32()); p.rect.put32(4, (y - p.band.y0).to_u32()); p.rect.put32(8, r.to_u32()); p.rect.put32(12, (d - p.band.y0).to_u32())
+    let _ = visage.Gui.draw_text(p.band.dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(p.rect.base), how)
+}
+
+@overflow(wrap)
+priv fn Philtre.text_s(p: Philtre, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if p.band.dc == 0 || d <= p.band.y0 || y >= p.band.y0 + p.band.h { return }
+    let v = p.scratch; v.len = 0; v.write(s)
+    p.text_v(f, col, x, y, r, d, how, v)
+}
+
+// Tells: text_t 0
+@overflow(wrap)
+priv fn Philtre.text_t(p: Philtre, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, key: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if p.band.dc == 0 || d <= p.band.y0 || y >= p.band.y0 + p.band.h { return }
+    let v = p.scratch; v.len = 0; p.words.tell(mut v, key)
+    p.text_v(f, col, x, y, r, d, how, v)
+}
+
+@overflow(wrap)
+priv fn Philtre.card(p: Philtre, x: i32, y: i32, r: i32, d: i32, edge: u32, fill: u32) needs { std.Unsafe } {
+    if d <= p.band.y0 || y >= p.band.y0 + p.band.h { return }
+    if p.flesh.square {
+        p.band.block(x, y, r, d, edge)
+        p.band.block(x + 1, y + 1, r - 1, d - 1, fill)
+    } else {
+        p.band.round(x.to_f64(), y.to_f64(), (r - x).to_f64(), (d - y).to_f64(), p.px(8).to_f64(), edge)
+        p.band.round((x + 1).to_f64(), (y + 1).to_f64(), (r - x - 2).to_f64(), (d - y - 2).to_f64(), p.px(7).to_f64(), fill)
+    }
+}
+
+// Tells: draw_toggle 0
+@overflow(wrap)
+priv fn Philtre.draw_toggle(mut p: Philtre, x: i32, y: i32, w: i32, label: str, on: bool, field: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let rh = p.px(38)
+    let acc = accent_color(p.accent_idx)
+    if y + rh > p.view_top && y < p.view_bot {
+        p.card(x, y, x + w, y + rh, p.flesh.line, p.flesh.card())
+        p.text_t(0, p.flesh.text, x + p.px(12), y, x + w - p.px(64), y + rh, DT_LEFT, label)
+        let tw = p.px(40); let th = p.px(22)
+        let tx = x + w - p.px(12) - tw; let ty = y + (rh - th) / 2
+        let rad = (th / 2).to_f64()
+        p.band.round(tx.to_f64(), ty.to_f64(), tw.to_f64(), th.to_f64(), rad, if on { acc } else { p.flesh.line })
+        let kn = th - p.px(4)
+        let kx = if on { tx + tw - kn - p.px(2) } else { tx + p.px(2) }
+        p.band.round(kx.to_f64(), (ty + p.px(2)).to_f64(), kn.to_f64(), kn.to_f64(), (kn / 2).to_f64(), 0x00FF_FFFF)
+        p.add_hit(x, std.num.max(y, p.view_top), x + w, std.num.min(y + rh, p.view_bot), HIT_TOGGLE, field, 0)
+    }
+}
+
+// Tells: draw_slider 0
+@overflow(wrap)
+priv fn Philtre.draw_slider(mut p: Philtre, x: i32, y: i32, w: i32, label: str, pct: u32, sid: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let rh = p.px(38)
+    let acc = accent_color(p.accent_idx)
+    if y + rh > p.view_top && y < p.view_bot {
+        p.card(x, y, x + w, y + rh, p.flesh.line, p.flesh.card())
+        p.text_t(0, p.flesh.text, x + p.px(12), y, x + p.px(170), y + rh, DT_LEFT, label)
+        let sw = std.num.min(p.px(190), w - p.px(230))
+        let sx = x + w - p.px(52) - sw
+        let sy = y + rh / 2 - p.px(3)
+        let sh = p.px(6)
+        p.band.round(sx.to_f64(), sy.to_f64(), sw.to_f64(), sh.to_f64(), 3.0, p.flesh.line)
+        let fw = (sw.to_u64() * pct.to_u64() / 100).to_i32()
+        if fw > 0 { p.band.round(sx.to_f64(), sy.to_f64(), fw.to_f64(), sh.to_f64(), 3.0, acc) }
+        let kd = p.px(14)
+        let kx = sx + fw - kd / 2
+        p.band.round(kx.to_f64(), (y + (rh - kd) / 2).to_f64(), kd.to_f64(), kd.to_f64(), (kd / 2).to_f64(), 0x00FF_FFFF)
+        let pv = p.scratch; pv.len = 0; pv.write_u64(pct.to_u64()); pv.write("%")
+        p.text_v(2, p.flesh.quiet, x + w - p.px(46), y, x + w - p.px(10), y + rh, DT_RIGHT, pv)
+        p.add_hit(sx - p.px(6), std.num.max(y, p.view_top), sx + sw + p.px(6), std.num.min(y + rh, p.view_bot), HIT_SLIDER, sid, sx.to_u32())
+    }
+}
+
+// Tells: draw_seg 0
+@overflow(wrap)
+priv fn Philtre.draw_seg(mut p: Philtre, x: i32, y: i32, w: i32, label: str, cur: u32, cnt: u32, seg_id: u32, translate_opts: bool, l0: str, l1: str, l2: str, l3: str, l4: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let rh = p.px(38)
+    let acc = accent_color(p.accent_idx)
+    if y + rh > p.view_top && y < p.view_bot {
+        p.card(x, y, x + w, y + rh, p.flesh.line, p.flesh.card())
+        let seg_total = std.num.min(p.px(if cnt >= 5 { 270 } else if cnt == 4 { 260 } else if cnt == 3 { 230 } else { 220 }), w - p.px(150))
+        p.text_t(0, p.flesh.text, x + p.px(12), y, x + w - seg_total - p.px(18), y + rh, DT_LEFT, label)
+        let sx = x + w - p.px(10) - seg_total
+        let sy = y + p.px(6); let sh = rh - p.px(12)
+        let bw = seg_total / cnt.to_i32()
+        for i in 0..cnt {
+            let bx = sx + i.to_i32() * bw
+            let on = cur == i
+            p.band.round((bx + 1).to_f64(), sy.to_f64(), (bw - 2).to_f64(), sh.to_f64(), p.px(5).to_f64(), if on { acc } else { p.flesh.hover })
+            let txt = if i == 0 { l0 } else if i == 1 { l1 } else if i == 2 { l2 } else if i == 3 { l3 } else { l4 }
+            if translate_opts { p.text_t(2, if on { 0x00FF_FFFF } else { p.flesh.text }, bx + 1, sy, bx + bw - 1, sy + sh, DT_CENTER, txt) }
+            else { p.text_s(2, if on { 0x00FF_FFFF } else { p.flesh.text }, bx + 1, sy, bx + bw - 1, sy + sh, DT_CENTER, txt) }
+            p.add_hit(bx, std.num.max(sy, p.view_top), bx + bw, std.num.min(sy + sh, p.view_bot), HIT_SEG, seg_id, i)
+        }
+    }
+}
+
+// Tells: draw_seg_t 0
+// Tells: draw_seg_t 1
+// Tells: draw_seg_t 2
+// Tells: draw_seg_t 3
+// Tells: draw_seg_t 4
+// Tells: draw_seg_t 5
+@overflow(wrap)
+priv fn Philtre.draw_seg_t(mut p: Philtre, x: i32, y: i32, w: i32, label: str, cur: u32, cnt: u32, seg_id: u32, l0: str, l1: str, l2: str, l3: str, l4: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    p.draw_seg(x, y, w, label, cur, cnt, seg_id, true, l0, l1, l2, l3, l4)
+}
+
+// Tells: draw_swatches 0
+@overflow(wrap)
+priv fn Philtre.draw_swatches(mut p: Philtre, x: i32, y: i32, w: i32, label: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let rh = p.px(42)
+    if y + rh > p.view_top && y < p.view_bot {
+        p.card(x, y, x + w, y + rh, p.flesh.line, p.flesh.card())
+        p.text_t(0, p.flesh.text, x + p.px(12), y, x + p.px(160), y + rh, DT_LEFT, label)
+        let sw = p.px(24)
+        for a in 0..ACCENT_COUNT {
+            let sx = x + w - p.px(12) - (ACCENT_COUNT - a).to_i32() * (sw + p.px(8))
+            let cy = y + (rh - sw) / 2
+            if a == p.accent_idx {
+                p.band.round((sx - 3).to_f64(), (cy - 3).to_f64(), (sw + 6).to_f64(), (sw + 6).to_f64(), p.px(15).to_f64(), 0x00FF_FFFF)
+            }
+            p.band.round(sx.to_f64(), cy.to_f64(), sw.to_f64(), sw.to_f64(), (sw / 2).to_f64(), accent_color(a))
+            p.add_hit(sx - 3, std.num.max(cy - 3, p.view_top), sx + sw + 3, std.num.min(cy + sw + 3, p.view_bot), HIT_ACCENT, a, 0)
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn Philtre.drop_preview_buf(mut p: Philtre) needs { visage.Gui, visage.Brushes } {
+    if p.prev_old != 0 { let _ = visage.Gui.select(p.prev_dc, p.prev_old) }
+    if p.prev_bmp != 0 { let _ = visage.Gui.drop_object(p.prev_bmp) }
+    if p.prev_dc != 0 { let _ = visage.Brushes.drop_dc(p.prev_dc) }
+    p.prev_dc = 0; p.prev_bmp = 0; p.prev_old = 0; p.prev_w = 0; p.prev_h = 0
+}
+
+@overflow(wrap)
+priv fn Philtre.paint_preview(mut p: Philtre, px0: i32, py0: i32, pw: i32, ph: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, WinExtra } {
+    if pw <= 4 || ph <= 4 || py0 + ph <= p.band.y0 || py0 >= p.band.y0 + p.band.h { return }
+    let acc = accent_color(p.accent_idx)
+    let dark = appearance_is_dark(p.cfg.appearance, p.flesh.light)
+    p.card(px0, py0, px0 + pw, py0 + ph, p.flesh.line, p.flesh.back)
+
+    // Exact dock sizing from `preview.rs`: Start + Search + TaskView + divider + 6 colorful app tiles
+    let di = 0.0; let dd = 0.0
+    dock_sizes(dock_icon_at(p.icon_idx), p.cfg.dock, 0.0, mut di, mut dd)
+    let bh = p.px(dd.to_i32())
+    let isz = p.px(di.to_i32())
+    let cell = isz + p.px(16)
+    let search_w = if p.search_ui == 2 { p.px(110) } else if p.search_ui == 1 { p.px(36) } else { 0 }
+    let tv_w = if p.cfg.taskview { p.px(34) } else { 0 }
+    let div_w = p.px(18)
+    let raw_bw = p.px(10) + cell + search_w + tv_w + div_w + cell * 6 + p.px(54)
+    let bw = if p.cfg.fill { pw - p.px(16) } else { std.num.min(raw_bw, pw - p.px(24)) }
+    let bx = px0 + (pw - bw) / 2
+    let by = py0 + ph - bh - p.px(14)
+    let rad = (bh.to_f64() * 0.5) * (0.12 + 0.88 * (p.cfg.round.to_f64() / 100.0))
+
+    let iw = pw - 2; let ih = ph - 2
+    if p.prev_dc == 0 || p.prev_w != iw || p.prev_h != ih {
+        p.drop_preview_buf()
+        let ww: u32 = 0; let wh: u32 = 0
+        let wp = WinExtra.get_wall(mut ww, mut wh)
+        let info = marrow.Vein.open(64); let _ = info.grow(40)
+        info.put32(0, 40); info.put32(4, iw.to_u32()); info.put32(8, (0 - ih).to_u32()); info.put32(12, 0x0020_0001)
+        let bits: u64 = 0
+        let bmp = visage.Brushes.new_picture(0, marrow.addr(info.base), 0, mut bits, 0, 0)
+        info.close()
+        if bmp != 0 && bits != 0 {
+            blit_preview_bg(bits, iw, ih, wp, ww, wh)
+            frost_glass_capsule(bits, iw, ih, bx - (px0 + 1), by - (py0 + 1), bw, bh, rad, p.cfg.liquid, dark, p.cfg.tint, p.cfg.clarity, acc)
+            let td = visage.Brushes.new_dc(0)
+            if td != 0 {
+                p.prev_old = visage.Gui.select(td, bmp)
+                p.prev_dc = td; p.prev_bmp = bmp; p.prev_w = iw; p.prev_h = ih
+            } else {
+                let _ = visage.Gui.drop_object(bmp)
+            }
+        }
+    }
+    if p.prev_dc != 0 {
+        let sy0 = std.num.max(py0 + 1, p.band.y0)
+        let sy1 = std.num.min(py0 + 1 + ih, p.band.y0 + p.band.h)
+        if sy1 > sy0 {
+            let _ = visage.Brushes.copy_over(p.band.dc, px0 + 1, sy0 - p.band.y0, iw, sy1 - sy0, p.prev_dc, 0, sy0 - (py0 + 1), 0x00CC_0020)
+        }
+    }
+
+    let ink = if dark { 0x00F2_F2F7 } else { 0x001A_1A1C }
+    let sub_fill = if dark { 0x0046_464C } else { 0x00E4_E6EC }
+    let iy = by + (bh - isz) / 2
+    let cx = bx + p.px(10)
+    // Start 2x2 grid glyph
+    let gsz = std.num.max(isz / 3, 4); let ggap = std.num.max(p.px(2), 1)
+    let gx0 = cx + (cell - (gsz * 2 + ggap)) / 2; let gy0 = by + (bh - (gsz * 2 + ggap)) / 2
+    p.band.round(gx0.to_f64(), gy0.to_f64(), gsz.to_f64(), gsz.to_f64(), 2.0, ink)
+    p.band.round((gx0 + gsz + ggap).to_f64(), gy0.to_f64(), gsz.to_f64(), gsz.to_f64(), 2.0, ink)
+    p.band.round(gx0.to_f64(), (gy0 + gsz + ggap).to_f64(), gsz.to_f64(), gsz.to_f64(), 2.0, ink)
+    p.band.round((gx0 + gsz + ggap).to_f64(), (gy0 + gsz + ggap).to_f64(), gsz.to_f64(), gsz.to_f64(), 2.0, ink)
+    cx += cell
+    // Search pill or icon
+    if p.search_ui == 2 && search_w > 0 {
+        let ph_s = bh - p.px(12)
+        p.band.round((cx + p.px(4)).to_f64(), (by + p.px(6)).to_f64(), (search_w - p.px(8)).to_f64(), ph_s.to_f64(), (ph_s / 2).to_f64(), sub_fill)
+        p.text_t(2, ink, cx + p.px(12), by, cx + search_w - p.px(6), by + bh, DT_LEFT, "Search")
+    } else if p.search_ui == 1 {
+        let sr = p.px(12)
+        p.band.round((cx + (search_w - sr) / 2).to_f64(), (by + (bh - sr) / 2).to_f64(), sr.to_f64(), sr.to_f64(), (sr / 2).to_f64(), sub_fill)
+    }
+    cx += search_w
+    // Task View icon
+    if tv_w > 0 {
+        let tw = p.px(14); let th = p.px(10)
+        p.band.round((cx + (tv_w - tw) / 2).to_f64(), (by + (bh - th) / 2).to_f64(), tw.to_f64(), th.to_f64(), 2.0, ink)
+        cx += tv_w
+    }
+    // Vertical divider
+    p.band.block(cx + div_w / 2, by + p.px(10), cx + div_w / 2 + 1, by + bh - p.px(10), p.flesh.line)
+    cx += div_w
+    // 6 colorful macOS-style app tiles (accent, orange, green, pink, indigo, teal) + running indicator dots
+    for k in 0..6i32 {
+        if cx + isz >= bx + bw - p.px(52) { break }
+        let tile_col: u32 = if k == 0 { acc }
+            else if k == 1 { 0x000A_9FFF } // Orange
+            else if k == 2 { 0x0058_D130 } // Green
+            else if k == 3 { 0x005F_37FF } // Pink
+            else if k == 4 { 0x00E6_5C5E } // Indigo
+            else { 0x00FA_C85A }           // Teal
+        let tx = cx + (cell - isz) / 2
+        if k == 1 {
+            p.band.round((cx + p.px(2)).to_f64(), (by + p.px(3)).to_f64(), (cell - p.px(4)).to_f64(), (bh - p.px(6)).to_f64(), p.px(7).to_f64(), sub_fill)
+        }
+        p.band.round(tx.to_f64(), iy.to_f64(), isz.to_f64(), isz.to_f64(), (isz.to_f64() * 0.23), tile_col)
+        if p.cfg.dots && k < 3 {
+            let dw = if k == 1 { p.px(14) } else { p.px(5) }
+            p.band.round((cx + (cell - dw) / 2).to_f64(), (by + bh - p.px(4)).to_f64(), dw.to_f64(), p.px(2).to_f64(), 1.0, ink)
+        }
+        cx += cell
+    }
+    // Clock preview on right
+    p.text_s(2, ink, bx + bw - p.px(52), by, bx + bw - p.px(8), by + bh, DT_RIGHT, if p.cfg.seconds { "12:34:56" } else { "12:34" })
+}
+
+// Tells: draw_section_hdr 0
+@overflow(wrap)
+priv fn Philtre.draw_section_hdr(p: Philtre, x: i32, y: i32, w: i32, title: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let sh = p.px(22)
+    if y + sh > p.view_top && y < p.view_bot {
+        p.text_t(3, p.flesh.quiet, x + p.px(2), y, x + w, y + sh, DT_LEFT, title)
+    }
+}
+
+@overflow(wrap)
+priv fn Philtre.paint_band(mut p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, WinExtra } {
+    p.band.block(0, p.band.y0, p.w, p.band.y0 + p.band.h, p.flesh.back)
+    let _ = visage.Gui.see_through(p.band.dc, 1)
+    let pad = p.px(16)
+    let acc = accent_color(p.accent_idx)
+    let prev_h = p.px(96)
+
+    if p.welcome {
+        p.view_top = pad
+        p.view_bot = p.h - prev_h - pad
+        let body_w = p.w - 2 * pad
+        let left_w = body_w * 62 / 100
+        let right_x = pad + left_w + pad
+        let right_w = p.w - pad - right_x
+
+        p.text_t(1, p.flesh.text, pad, pad, pad + left_w, pad + p.px(32), DT_LEFT, "Welcome to Oxid")
+        p.text_t(2, p.flesh.quiet, pad, pad + p.px(32), pad + left_w, pad + p.px(52), DT_LEFT, "Five choices set up your dock. It changes as you pick.")
+        let y = pad + p.px(64)
+        let gap = p.px(6); let rh = p.px(38)
+        p.draw_seg_t(pad, y, left_w, "Appearance", p.cfg.appearance, 3, SEG_APPEARANCE, "Light", "Dark", "Auto", "", ""); y += rh + gap
+        p.draw_swatches(pad, y, left_w, "Accent"); y += p.px(42) + gap
+        // Welcome Size: Small (0), Medium (1), Large (2)
+        let wsz = welcome_size_of(p.cfg.dock)
+        p.card(pad, y, pad + left_w, y + rh, p.flesh.line, p.flesh.card())
+        p.text_t(0, p.flesh.text, pad + p.px(12), y, pad + left_w - p.px(230), y + rh, DT_LEFT, "Size")
+        let sx = pad + left_w - p.px(10) - p.px(210); let bw = p.px(70); let sy = y + p.px(6); let sh = rh - p.px(12)
+        for s in 0..3u32 {
+            let bx = sx + s.to_i32() * bw; let on = wsz == s
+            p.band.round((bx + 1).to_f64(), sy.to_f64(), (bw - 2).to_f64(), sh.to_f64(), p.px(5).to_f64(), if on { acc } else { p.flesh.hover })
+            if s == 0 { p.text_t(2, if on { 0x00FF_FFFF } else { p.flesh.text }, bx + 1, sy, bx + bw - 1, sy + sh, DT_CENTER, "Small") }
+            else if s == 1 { p.text_t(2, if on { 0x00FF_FFFF } else { p.flesh.text }, bx + 1, sy, bx + bw - 1, sy + sh, DT_CENTER, "Medium") }
+            else { p.text_t(2, if on { 0x00FF_FFFF } else { p.flesh.text }, bx + 1, sy, bx + bw - 1, sy + sh, DT_CENTER, "Large") }
+            p.add_hit(bx, sy, bx + bw, sy + sh, HIT_W_SIZE, s, 0)
+        }
+        y += rh + gap
+        p.draw_seg_t(pad, y, left_w, "Search", p.search_ui, 3, SEG_SEARCH, "Off", "Icon", "Pill", "", ""); y += rh + gap
+        p.draw_seg_t(pad, y, left_w, "Maximized windows", if p.cfg.fill { 1 } else { 0 }, 2, SEG_FILL, "Above the dock", "Whole screen", "", "", "")
+
+        // Right card: Good to know + More settings / Done
+        p.card(right_x, pad, right_x + right_w, p.view_bot - p.px(8), p.flesh.line, p.flesh.card())
+        p.text_t(3, p.flesh.text, right_x + p.px(14), pad + p.px(12), right_x + right_w - p.px(14), pad + p.px(34), DT_LEFT, "Good to know")
+        p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(40), right_x + right_w - p.px(14), pad + p.px(94), DT_WRAP, "Right-click the dock and choose Oxid settings to come back to all of this.")
+        p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(98), right_x + right_w - p.px(14), pad + p.px(152), DT_WRAP, "Point at an app on the dock to see its windows, then click the one you want.")
+        p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(156), right_x + right_w - p.px(14), pad + p.px(210), DT_WRAP, "Click the bottom right corner of the screen to show the desktop.")
+        let by = p.view_bot - p.px(52)
+        let half = (right_w - p.px(36)) / 2
+        p.card(right_x + p.px(14), by, right_x + p.px(14) + half, by + p.px(34), p.flesh.line, p.flesh.hover)
+        p.text_t(3, p.flesh.text, right_x + p.px(14), by, right_x + p.px(14) + half, by + p.px(34), DT_CENTER, "More settings")
+        p.add_hit(right_x + p.px(14), by, right_x + p.px(14) + half, by + p.px(34), HIT_WELCOME_MORE, 0, 0)
+        let dx = right_x + p.px(22) + half
+        p.band.round(dx.to_f64(), by.to_f64(), half.to_f64(), p.px(34).to_f64(), p.px(6).to_f64(), acc)
+        p.text_t(3, 0x00FF_FFFF, dx, by, dx + half, by + p.px(34), DT_CENTER, "Done")
+        p.add_hit(dx, by, dx + half, by + p.px(34), HIT_WELCOME_DONE, 0, 0)
+
+        p.paint_preview(pad, p.h - prev_h - pad / 2, body_w, prev_h - pad / 2)
+        return
+    }
+
+    // Sidebar (left 190px)
+    let side_w = p.px(190)
+    p.card(pad, pad, pad + side_w, p.h - pad, p.flesh.line, p.flesh.card())
+    p.text_s(1, p.flesh.text, pad + p.px(14), pad + p.px(14), pad + side_w - p.px(14), pad + p.px(44), DT_LEFT, "Oxid")
+    p.text_t(2, p.flesh.quiet, pad + p.px(14), pad + p.px(44), pad + side_w - p.px(14), pad + p.px(66), DT_LEFT, "Liquid Glass for WinRust")
+    for pg in 0..3u32 {
+        let ny = pad + p.px(82) + pg.to_i32() * p.px(40)
+        let on = p.page == pg
+        if on {
+            p.band.round((pad + p.px(8)).to_f64(), ny.to_f64(), (side_w - p.px(16)).to_f64(), p.px(34).to_f64(), p.px(6).to_f64(), acc)
+        }
+        let col_pg = if on { 0x00FF_FFFF } else { p.flesh.text }
+        if pg == 0 { p.text_t(3, col_pg, pad + p.px(18), ny, pad + side_w - p.px(14), ny + p.px(34), DT_LEFT, "Appearance") }
+        else if pg == 1 { p.text_t(3, col_pg, pad + p.px(18), ny, pad + side_w - p.px(14), ny + p.px(34), DT_LEFT, "Dock") }
+        else { p.text_t(3, col_pg, pad + p.px(18), ny, pad + side_w - p.px(14), ny + p.px(34), DT_LEFT, "Start & Clock") }
+        p.add_hit(pad + p.px(8), ny, pad + side_w - p.px(8), ny + p.px(34), HIT_NAV, pg, 0)
+    }
+    let wy = p.h - pad - p.px(44)
+    p.text_t(2, acc, pad + p.px(18), wy, pad + side_w - p.px(14), wy + p.px(30), DT_LEFT, "Welcome page")
+    p.add_hit(pad + p.px(8), wy, pad + side_w - p.px(8), wy + p.px(30), HIT_WELCOME_LINK, 0, 0)
+
+    // Main scrollable content area + bottom live dock preview
+    let mx = pad + side_w + pad
+    let mw = p.w - pad - mx
+    p.view_top = pad
+    p.view_bot = p.h - prev_h - pad
+    let gap = p.px(6); let rh = p.px(38); let sh = p.px(22)
+    let y = p.view_top - p.scroll
+    let main_bar = p.bar_idx == 0
+
+    // Per-bar picker on pages 0 and 1
+    if p.page == 0 || p.page == 1 {
+        p.draw_section_hdr(mx, y, mw, "Bar"); y += sh
+        if y + rh > p.view_top && y < p.view_bot {
+            p.card(mx, y, mx + mw, y + rh, p.flesh.line, p.flesh.card())
+            let bw = p.px(108); let sx = mx + p.px(10); let sy = y + p.px(6); let bh = rh - p.px(12)
+            for b in 0..3u32 {
+                let bx = sx + b.to_i32() * bw; let on = p.bar_idx == b
+                p.band.round((bx + 1).to_f64(), sy.to_f64(), (bw - 2).to_f64(), bh.to_f64(), p.px(5).to_f64(), if on { acc } else { p.flesh.hover })
+                let bc = if on { 0x00FF_FFFF } else { p.flesh.text }
+                if b == 0 {
+                    p.text_t(2, bc, bx + 1, sy, bx + bw - 1, sy + bh, DT_CENTER, "Main bar")
+                } else {
+                    let dv = p.scratch; dv.len = 0; p.words.tell(mut dv, "Display"); dv.write(" "); dv.write_u64(b.to_u64() + 1)
+                    p.text_v(2, bc, bx + 1, sy, bx + bw - 1, sy + bh, DT_CENTER, dv)
+                }
+                p.add_hit(bx, std.num.max(sy, p.view_top), bx + bw, std.num.min(sy + bh, p.view_bot), HIT_BAR_PICK, b, 0)
+            }
+        }
+        y += rh + gap
+        if !main_bar {
+            if y + rh > p.view_top && y < p.view_bot {
+                p.card(mx, y, mx + mw, y + rh, p.flesh.line, p.flesh.card())
+                p.text_t(0, p.flesh.text, mx + p.px(12), y, mx + mw - p.px(64), y + rh, DT_LEFT, "Its own settings for this bar")
+                let tw = p.px(40); let th = p.px(22); let tx = mx + mw - p.px(12) - tw; let ty = y + (rh - th) / 2
+                p.band.round(tx.to_f64(), ty.to_f64(), tw.to_f64(), th.to_f64(), (th / 2).to_f64(), if p.bar_own { acc } else { p.flesh.line })
+                let kn = th - p.px(4); let kx = if p.bar_own { tx + tw - kn - p.px(2) } else { tx + p.px(2) }
+                p.band.round(kx.to_f64(), (ty + p.px(2)).to_f64(), kn.to_f64(), kn.to_f64(), (kn / 2).to_f64(), 0x00FF_FFFF)
+                p.add_hit(mx, std.num.max(y, p.view_top), mx + mw, std.num.min(y + rh, p.view_bot), HIT_BAR_OWN, 0, 0)
+            }
+            y += rh + gap
+        }
+    }
+
+    if (p.page == 0 || p.page == 1) && !main_bar && !p.bar_own {
+        if y + rh > p.view_top && y < p.view_bot {
+            p.text_t(2, p.flesh.quiet, mx + p.px(4), y, mx + mw, y + p.px(24), DT_LEFT, "This bar looks like the main one.")
+        }
+        y += p.px(28)
+    } else if p.page == 0 {
+        p.draw_section_hdr(mx, y, mw, "Material"); y += sh
+        p.draw_toggle(mx, y, mw, "Liquid Glass", p.cfg.liquid, TOG_LIQUID); y += rh + gap
+        p.draw_seg_t(mx, y, mw, "Appearance", p.cfg.appearance, 3, SEG_APPEARANCE, "Light", "Dark", "Auto", "", ""); y += rh + gap
+        p.draw_slider(mx, y, mw, "Tint", p.cfg.tint, 0); y += rh + gap
+        p.draw_slider(mx, y, mw, "Clarity", p.cfg.clarity, 1); y += rh + gap
+        if p.cfg.liquid {
+            let l_idx: u32 = if p.cfg.look == 0 { 0 } else if p.cfg.look == 1 { 1 } else if p.cfg.look <= 2 { 2 } else if p.cfg.look <= 5 { 3 } else { 4 }
+            p.draw_seg_t(mx, y, mw, "Refresh", l_idx, 5, SEG_LOOK, "Off", "1 s", "2 s", "5 s", "10 s"); y += rh + gap
+        }
+        if main_bar {
+            p.draw_section_hdr(mx, y, mw, "Accent"); y += sh
+            p.draw_swatches(mx, y, mw, "Accent"); y += p.px(42) + gap
+            p.draw_section_hdr(mx, y, mw, "Font"); y += sh
+            // Font segment: 3 proper font names + localized "Other"
+            let rh_f = rh
+            if y + rh_f > p.view_top && y < p.view_bot {
+                p.card(mx, y, mx + mw, y + rh_f, p.flesh.line, p.flesh.card())
+                let seg_total = std.num.min(p.px(260), mw - p.px(150))
+                p.text_t(0, p.flesh.text, mx + p.px(12), y, mx + mw - seg_total - p.px(18), y + rh_f, DT_LEFT, "Font")
+                let sx = mx + mw - p.px(10) - seg_total; let sy = y + p.px(6); let sh_f = rh_f - p.px(12); let bw_f = seg_total / 4
+                for fi in 0..4u32 {
+                    let bx = sx + fi.to_i32() * bw_f; let on = p.cfg.font == fi
+                    p.band.round((bx + 1).to_f64(), sy.to_f64(), (bw_f - 2).to_f64(), sh_f.to_f64(), p.px(5).to_f64(), if on { acc } else { p.flesh.hover })
+                    let fc = if on { 0x00FF_FFFF } else { p.flesh.text }
+                    if fi == 0 { p.text_s(2, fc, bx + 1, sy, bx + bw_f - 1, sy + sh_f, DT_CENTER, "Inter") }
+                    else if fi == 1 { p.text_s(2, fc, bx + 1, sy, bx + bw_f - 1, sy + sh_f, DT_CENTER, "Segoe Var") }
+                    else if fi == 2 { p.text_s(2, fc, bx + 1, sy, bx + bw_f - 1, sy + sh_f, DT_CENTER, "Segoe UI") }
+                    else { p.text_t(2, fc, bx + 1, sy, bx + bw_f - 1, sy + sh_f, DT_CENTER, "Other") }
+                    p.add_hit(bx, std.num.max(sy, p.view_top), bx + bw_f, std.num.min(sy + sh_f, p.view_bot), HIT_SEG, SEG_FONT, fi)
+                }
+            }
+            y += rh + gap
+        }
+    } else if p.page == 1 {
+        if !main_bar {
+            p.draw_section_hdr(mx, y, mw, "On this bar"); y += sh
+            p.draw_toggle(mx, y, mw, "Start button", p.parts.start, TOG_P_START); y += rh + gap
+            p.draw_toggle(mx, y, mw, "Unopened pinned apps", p.parts.pins, TOG_P_PINS); y += rh + gap
+            p.draw_toggle(mx, y, mw, "Tray icons", p.parts.tray, TOG_P_TRAY); y += rh + gap
+            p.draw_toggle(mx, y, mw, "Widgets", p.parts.widgets, TOG_P_WIDGETS); y += rh + gap
+            p.draw_toggle(mx, y, mw, "Clock", p.parts.clock, TOG_P_CLOCK); y += rh + gap
+            let h_ui: u32 = if p.parts.hide == AUTOHIDE_SMART { 1 } else if p.parts.hide == AUTOHIDE_ALWAYS { 2 } else { 0 }
+            p.draw_seg_t(mx, y, mw, "Hide the bar", h_ui, 3, SEG_HIDE, "Never", "Under windows", "Always", "", ""); y += rh + gap
+        }
+        p.draw_section_hdr(mx, y, mw, "Dock"); y += sh
+        let dh_i = nearest_dock_height(p.cfg.dock.to_f64())
+        p.draw_seg(mx, y, mw, "Dock size", dh_i, 5, SEG_DOCK_H, false, "XS", "S", "M", "L", "XL"); y += rh + gap
+        p.draw_seg(mx, y, mw, "Icon size", p.icon_idx, 5, SEG_ICON_SZ, false, "XS", "S", "M", "L", "XL"); y += rh + gap
+        p.draw_slider(mx, y, mw, "Roundness", p.cfg.round, 2); y += rh + gap
+
+        p.draw_section_hdr(mx, y, mw, "Maximized apps"); y += sh
+        p.draw_seg_t(mx, y, mw, "Maximized apps", if p.cfg.fill { 1 } else { 0 }, 2, SEG_FILL, "With the dock below", "Full screen", "", "", ""); y += rh + gap
+        if main_bar {
+            p.draw_seg_t(mx, y, mw, "Dock over a full-screen app", p.float_ui, 3, SEG_FLOAT, "Notch", "Hides", "Stays", "", ""); y += rh + gap
+
+            // Interactive pinned/override apps list (dock-apps.txt): reorder Up/Down, Remove, and Add
+            p.draw_section_hdr(mx, y, mw, "App list"); y += sh
+            let acnt = dock_apps_count(p.dock_apps)
+            let exe_buf = marrow.Vein.open(128)
+            let lbl_buf = marrow.Vein.open(128)
+            for ai in 0..acnt {
+                if dock_apps_at(p.dock_apps, ai, mut exe_buf) {
+                    if y + rh > p.view_top && y < p.view_bot {
+                        p.card(mx, y, mx + mw, y + rh, p.flesh.line, p.flesh.card())
+                        dock_app_label(p.words, exe_buf, mut lbl_buf)
+                        lbl_buf.write("  (")
+                        for ci in 0..exe_buf.len { lbl_buf.ink(exe_buf.get8(ci).to_u16()) }
+                        lbl_buf.write(")")
+                        let btn_w = p.px(28); let btn_h = p.px(24); let by = y + (rh - btn_h) / 2
+                        let dx = mx + mw - p.px(10) - btn_w
+                        let dnx = dx - btn_w - p.px(4)
+                        let upx = dnx - btn_w - p.px(4)
+                        p.text_v(0, p.flesh.text, mx + p.px(12), y, upx - p.px(8), y + rh, DT_LEFT, lbl_buf)
+                        // Up button
+                        p.band.round(upx.to_f64(), by.to_f64(), btn_w.to_f64(), btn_h.to_f64(), 4.0, p.flesh.hover)
+                        p.text_s(2, if ai > 0 { p.flesh.text } else { p.flesh.quiet }, upx, by, upx + btn_w, by + btn_h, DT_CENTER, "^")
+                        if ai > 0 { p.add_hit(upx, std.num.max(by, p.view_top), upx + btn_w, std.num.min(by + btn_h, p.view_bot), HIT_APP_UP, ai.to_u32(), 0) }
+                        // Down button
+                        p.band.round(dnx.to_f64(), by.to_f64(), btn_w.to_f64(), btn_h.to_f64(), 4.0, p.flesh.hover)
+                        p.text_s(2, if ai + 1 < acnt { p.flesh.text } else { p.flesh.quiet }, dnx, by, dnx + btn_w, by + btn_h, DT_CENTER, "v")
+                        if ai + 1 < acnt { p.add_hit(dnx, std.num.max(by, p.view_top), dnx + btn_w, std.num.min(by + btn_h, p.view_bot), HIT_APP_DOWN, ai.to_u32(), 0) }
+                        // Remove button
+                        p.band.round(dx.to_f64(), by.to_f64(), btn_w.to_f64(), btn_h.to_f64(), 4.0, 0x003A_35C8)
+                        p.text_s(2, 0x00FF_FFFF, dx, by, dx + btn_w, by + btn_h, DT_CENTER, "x")
+                        p.add_hit(dx, std.num.max(by, p.view_top), dx + btn_w, std.num.min(by + btn_h, p.view_bot), HIT_APP_DEL, ai.to_u32(), 0)
+                    }
+                    y += rh + gap
+                }
+            }
+            // Add custom app input row + Add button
+            if y + rh > p.view_top && y < p.view_bot {
+                let add_w = p.px(72)
+                let ix = mx; let iw = mw - add_w - p.px(8)
+                p.card(ix, y, ix + iw, y + rh, if p.input_focused { acc } else { p.flesh.line }, p.flesh.card())
+                if p.app_input.len > 0 {
+                    lbl_buf.len = 0
+                    for ci in 0..p.app_input.len { lbl_buf.ink(p.app_input.get8(ci).to_u16()) }
+                    if p.input_focused { lbl_buf.write("|") }
+                    p.text_v(0, p.flesh.text, ix + p.px(12), y, ix + iw - p.px(8), y + rh, DT_LEFT, lbl_buf)
+                } else if p.input_focused {
+                    p.text_t(2, p.flesh.quiet, ix + p.px(12), y, ix + iw - p.px(8), y + rh, DT_LEFT, "Type app.exe and press Enter...")
+                } else {
+                    p.text_t(2, p.flesh.quiet, ix + p.px(12), y, ix + iw - p.px(8), y + rh, DT_LEFT, "Add app (e.g. chrome.exe)...")
+                }
+                p.add_hit(ix, std.num.max(y, p.view_top), ix + iw, std.num.min(y + rh, p.view_bot), HIT_APP_INPUT, 0, 0)
+                let bx = ix + iw + p.px(8)
+                p.band.round(bx.to_f64(), (y + p.px(4)).to_f64(), add_w.to_f64(), (rh - p.px(8)).to_f64(), 6.0, acc)
+                p.text_t(3, 0x00FF_FFFF, bx, y, bx + add_w, y + rh, DT_CENTER, "Add")
+                p.add_hit(bx, std.num.max(y, p.view_top), bx + add_w, std.num.min(y + rh, p.view_bot), HIT_APP_ADD_BTN, 0, 0)
+            }
+            y += rh + gap
+            // Offer quick-add rows for seen dock apps (from dock-seen.txt) + common presets not yet listed
+            let sat: u64 = 0; let sidx: u32 = 0
+            while sat < p.dock_seen.len {
+                let ln = litany.trim(litany.piece(p.dock_seen, mut sat, 10, 10))
+                if ln.len == 0 { sidx += 1; continue }
+                let tab: u64 = 0
+                while tab < ln.len && ln.get8(tab) != 9 { tab += 1 }
+                let exe = ln.window(0, tab)
+                if exe.len > 0 && !dock_apps_has(p.dock_apps, exe) {
+                    if y + rh > p.view_top && y < p.view_bot {
+                        p.card(mx, y, mx + mw, y + rh, p.flesh.line, p.flesh.card())
+                        dock_app_label(p.words, exe, mut lbl_buf)
+                        p.text_v(0, p.flesh.quiet, mx + p.px(12), y, mx + mw - p.px(74), y + rh, DT_LEFT, lbl_buf)
+                        let bx = mx + mw - p.px(66); let by = y + p.px(6); let bw = p.px(56); let bh = rh - p.px(12)
+                        p.band.round(bx.to_f64(), by.to_f64(), bw.to_f64(), bh.to_f64(), 5.0, p.flesh.hover)
+                        p.text_t(2, acc, bx, by, bx + bw, by + bh, DT_CENTER, "Add")
+                        p.add_hit(bx, std.num.max(by, p.view_top), bx + bw, std.num.min(by + bh, p.view_bot), HIT_APP_ADD_SEEN, sidx, 0)
+                    }
+                    y += rh + gap
+                }
+                sidx += 1
+            }
+            // Quick-add chips for standard Windows apps not yet added
+            let chip_x = mx; let chip_h = p.px(26)
+            let any_chip = false
+            for pi in 0..4u32 {
+                exe_buf.len = 0
+                if pi == 0 { litany.scrawl(mut exe_buf, "explorer.exe") }
+                else if pi == 1 { litany.scrawl(mut exe_buf, "chrome.exe") }
+                else if pi == 2 { litany.scrawl(mut exe_buf, "msedge.exe") }
+                else { litany.scrawl(mut exe_buf, "notepad.exe") }
+                if !dock_apps_has(p.dock_apps, exe_buf) {
+                    any_chip = true
+                    let cw = p.px(118)
+                    if y + chip_h > p.view_top && y < p.view_bot && chip_x + cw <= mx + mw {
+                        p.card(chip_x, y, chip_x + cw, y + chip_h, p.flesh.line, p.flesh.hover)
+                        lbl_buf.len = 0; lbl_buf.write("+ ")
+                        let tmp_l = marrow.Vein.open(64); dock_app_label(p.words, exe_buf, mut tmp_l)
+                        lbl_buf.append(tmp_l); tmp_l.close()
+                        p.text_v(2, p.flesh.text, chip_x + p.px(4), y, chip_x + cw - p.px(4), y + chip_h, DT_CENTER, lbl_buf)
+                        p.add_hit(chip_x, std.num.max(y, p.view_top), chip_x + cw, std.num.min(y + chip_h, p.view_bot), HIT_APP_ADD_SEEN, 1000 + pi, 0)
+                    }
+                    chip_x += cw + p.px(6)
+                }
+            }
+            if any_chip { y += chip_h + gap }
+            exe_buf.close(); lbl_buf.close()
+        }
+        p.draw_section_hdr(mx, y, mw, "On the dock"); y += sh
+        p.draw_seg_t(mx, y, mw, "Search", p.search_ui, 3, SEG_SEARCH, "Off", "Icon", "Pill", "", ""); y += rh + gap
+        p.draw_toggle(mx, y, mw, "Task View and desktops", p.cfg.taskview, TOG_TASKVIEW); y += rh + gap
+        p.draw_toggle(mx, y, mw, "Notifications", p.cfg.bell, TOG_BELL); y += rh + gap
+        p.draw_toggle(mx, y, mw, "Show running apps", p.cfg.dots, TOG_DOTS); y += rh + gap
+    } else {
+        // Page 2: Start & Clock
+        p.draw_section_hdr(mx, y, mw, "Start"); y += sh
+        p.draw_toggle(mx, y, mw, "Quick access", p.cfg.favorites, TOG_FAVORITES); y += rh + gap
+        if p.cfg.favorites {
+            let ri = if p.cfg.rows >= 1 && p.cfg.rows <= 4 { p.cfg.rows - 1 } else { 1 }
+            p.draw_seg(mx, y, mw, "Rows", ri, 4, SEG_ROWS, false, "1", "2", "3", "4", ""); y += rh + gap
+            p.draw_toggle(mx, y, mw, "Fill up with the apps you open most", p.cfg.mostused, TOG_MOSTUSED); y += rh + gap
+        }
+        p.draw_seg_t(mx, y, mw, "On-screen keyboard button", p.cfg.kbd, 3, SEG_KBD, "Auto", "Always", "Never", "", ""); y += rh + gap
+
+        p.draw_section_hdr(mx, y, mw, "App list"); y += sh
+        let rec_i: u32 = if p.cfg.recent == 0 { 0 } else if p.cfg.recent <= 4 { 1 } else if p.cfg.recent <= 6 { 2 } else { 3 }
+        if y + rh > p.view_top && y < p.view_bot {
+            p.card(mx, y, mx + mw, y + rh, p.flesh.line, p.flesh.card())
+            let seg_total = std.num.min(p.px(260), mw - p.px(150))
+            p.text_t(0, p.flesh.text, mx + p.px(12), y, mx + mw - seg_total - p.px(18), y + rh, DT_LEFT, "Recent apps first")
+            let sx = mx + mw - p.px(10) - seg_total; let sy = y + p.px(6); let sh_r = rh - p.px(12); let bw_r = seg_total / 4
+            for ri2 in 0..4u32 {
+                let bx = sx + ri2.to_i32() * bw_r; let on = rec_i == ri2
+                p.band.round((bx + 1).to_f64(), sy.to_f64(), (bw_r - 2).to_f64(), sh_r.to_f64(), p.px(5).to_f64(), if on { acc } else { p.flesh.hover })
+                let rc = if on { 0x00FF_FFFF } else { p.flesh.text }
+                if ri2 == 0 { p.text_t(2, rc, bx + 1, sy, bx + bw_r - 1, sy + sh_r, DT_CENTER, "Off") }
+                else if ri2 == 1 { p.text_s(2, rc, bx + 1, sy, bx + bw_r - 1, sy + sh_r, DT_CENTER, "4") }
+                else if ri2 == 2 { p.text_s(2, rc, bx + 1, sy, bx + bw_r - 1, sy + sh_r, DT_CENTER, "6") }
+                else { p.text_s(2, rc, bx + 1, sy, bx + bw_r - 1, sy + sh_r, DT_CENTER, "8") }
+                p.add_hit(bx, std.num.max(sy, p.view_top), bx + bw_r, std.num.min(sy + sh_r, p.view_bot), HIT_SEG, SEG_RECENT, ri2)
+            }
+        }
+        y += rh + gap
+        p.draw_toggle(mx, y, mw, "Mod store", p.cfg.store, TOG_STORE); y += rh + gap
+
+        p.draw_section_hdr(mx, y, mw, "Side list"); y += sh
+        p.draw_toggle(mx, y, mw, "Places and tools beside the list", p.cfg.links != 0, TOG_LINKS_ON); y += rh + gap
+        if p.cfg.links != 0 {
+            let col_w = (mw - p.px(10)) / 2
+            let ch_h = p.px(28)
+            let lv = marrow.Vein.open(128)
+            for row in 0..11u32 {
+                for col in 0..2u32 {
+                    let bit = row + col * 11
+                    let lx = mx + col.to_i32() * (col_w + p.px(10))
+                    let on = (p.cfg.links & (1u32 << bit)) != 0
+                    if y + ch_h > p.view_top && y < p.view_bot {
+                        let bx = lx + p.px(4); let by = y + p.px(5); let bs = p.px(16)
+                        p.band.round(bx.to_f64(), by.to_f64(), bs.to_f64(), bs.to_f64(), 4.0, if on { acc } else { p.flesh.line })
+                        if !on { p.band.round((bx + 1).to_f64(), (by + 1).to_f64(), (bs - 2).to_f64(), (bs - 2).to_f64(), 3.0, p.flesh.card()) }
+                        write_start_link_name(p.words, bit, mut lv)
+                        p.text_v(2, p.flesh.text, bx + bs + p.px(8), y, lx + col_w, y + ch_h, DT_LEFT, lv)
+                        p.add_hit(lx, std.num.max(y, p.view_top), lx + col_w, std.num.min(y + ch_h, p.view_bot), HIT_LINK, bit, 0)
+                    }
+                }
+                y += ch_h
+            }
+            lv.close()
+            y += gap
+        }
+        p.draw_section_hdr(mx, y, mw, "Clock"); y += sh
+        p.draw_toggle(mx, y, mw, "Show seconds", p.cfg.seconds, TOG_SECONDS); y += rh + gap
+    }
+    p.content_h = y + p.scroll - p.view_top
+
+    // Mask top/bottom overflow outside viewport and paint live dock preview underneath
+    p.band.block(mx, 0, p.w - pad, p.view_top, p.flesh.back)
+    p.band.block(mx, p.view_bot, p.w - pad, p.h, p.flesh.back)
+    p.paint_preview(mx, p.view_bot + p.px(6), mw, prev_h - p.px(6))
+}
+
+@overflow(wrap)
+priv fn Philtre.paint(mut p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, WinExtra } {
+    let dc = visage.Gui.begin_paint(p.window, marrow.addr(p.rect.base + 128))
+    p.hit_cnt = 0
+    if p.w > 0 && p.h > 0 {
+        let bh = std.num.min(BAND_H, p.h)
+        p.band = Band.new(p.w, bh)
+        if p.band.bits != 0 {
+            let by: i32 = 0
+            while by < p.h {
+                p.band.y0 = by
+                p.record_hits = by == 0
+                let rows = std.num.min(bh, p.h - by)
+                p.paint_band()
+                p.band.blit_to(dc, rows)
+                by += bh
+            }
+            p.band.drop()
+        }
+        p.drop_preview_buf()
+    }
+    let _ = visage.Gui.end_paint(p.window, marrow.addr(p.rect.base + 128))
+}
+
+@overflow(wrap)
+priv fn Philtre.flush_save(mut p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, WinExtra } {
+    if !p.dirty { return }
+    p.dirty = false
+    let _ = visage.Gui.no_timer(p.window, DEBOUNCE)
+
+    // Convert UI mirrors back into exact file fields (`oxid-settings/src/main.rs::save`)
+    p.cfg.search = if p.search_ui == 0 { 0 } else if p.search_ui == 1 { 2 } else { 1 }
+    p.cfg.float_bar = p.float_ui == 2
+    p.cfg.shelf = p.float_ui != 1
+    p.cfg.icon = dock_icon_at(p.icon_idx)
+
+    if p.bar_idx == 0 {
+        p.main_cfg = p.cfg
+        save_glass(p.cfg)
+        if p.accent_dirty {
+            p.accent_dirty = false
+            save_accent_idx(p.accent_idx)
+        }
+        if p.font_dirty {
+            p.font_dirty = false
+            if p.cfg.font < 3 && p.custom_font.len > 0 {
+                remove_pd_file("ui-font.txt")
+                p.custom_font.len = 0
+            }
+        }
+    } else {
+        let key = marrow.Vein.open(32); p.bar_key(mut key)
+        save_screen_dock(key, p.bar_own, p.parts, p.cfg, p.main_cfg)
+        key.close()
+    }
+    if p.looks_msg != 0 { let _ = visage.Gui.post(0xFFFF, p.looks_msg, 0, 0) }
+    p.dress()
+}
+
+@overflow(wrap)
+priv fn Philtre.mark_dirty(mut p: Philtre) needs { visage.Gui } {
+    p.dirty = true
+    let _ = visage.Gui.timer(p.window, DEBOUNCE, 140, 0)
+    p.spoil()
+}
+
+@overflow(wrap)
+priv fn Philtre.apply_slider_x(mut p: Philtre, sid: i32, sx: i32, sw: i32, x: i32) needs { visage.Gui } {
+    if sw <= 0 { return }
+    let rel = std.num.max(0, std.num.min(x - sx, sw))
+    let pct = (rel * 100 / sw).to_u32()
+    if sid == 0 { p.cfg.tint = pct }
+    else if sid == 1 { p.cfg.clarity = pct }
+    else if sid == 2 { p.cfg.round = pct }
+    p.mark_dirty()
+}
+
+@overflow(wrap)
+priv fn Philtre.commit_app_input(mut p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    if p.app_input.len == 0 { return }
+    if dock_apps_add(mut p.dock_apps, p.app_input) {
+        save_dock_apps(p.dock_apps)
+    }
+    p.app_input.len = 0
+    p.spoil()
+}
+
+@overflow(wrap)
+priv fn Philtre.on_click(mut p: Philtre, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, WinExtra } {
+    p.input_focused = false
+    for i in 0..p.hit_cnt {
+        let base = i * HIT_STRIDE
+        let hx = p.hits.get32(base).to_i32()
+        let hy = p.hits.get32(base + 4).to_i32()
+        let hr = p.hits.get32(base + 8).to_i32()
+        let hd = p.hits.get32(base + 12).to_i32()
+        if x < hx || x >= hr || y < hy || y >= hd { continue }
+        let kind = p.hits.get32(base + 16)
+        let a = p.hits.get32(base + 20)
+        let b = p.hits.get32(base + 24)
+        if kind == HIT_NAV {
+            if a == 2 && p.bar_idx != 0 { p.flush_save(); p.pick_bar(0) }
+            p.page = a; p.scroll = 0; p.spoil(); return
+        } else if kind == HIT_WELCOME_LINK {
+            p.welcome = true; p.scroll = 0; p.spoil(); return
+        } else if kind == HIT_WELCOME_MORE {
+            p.welcome = false; p.scroll = 0; p.spoil(); return
+        } else if kind == HIT_WELCOME_DONE {
+            p.flush_save(); mark_welcome_seen()
+            let _ = visage.Gui.destroy(p.window); return
+        } else if kind == HIT_BAR_PICK {
+            if a != p.bar_idx { p.flush_save(); p.pick_bar(a); p.spoil() }
+            return
+        } else if kind == HIT_BAR_OWN {
+            p.flush_save()
+            p.bar_own = !p.bar_own
+            let key = marrow.Vein.open(32); p.bar_key(mut key)
+            save_screen_dock(key, p.bar_own, p.parts, p.cfg, p.main_cfg)
+            key.close()
+            p.pick_bar(p.bar_idx)
+            p.spoil(); return
+        } else if kind == HIT_TOGGLE {
+            if a == TOG_LIQUID { p.cfg.liquid = !p.cfg.liquid }
+            else if a == TOG_TASKVIEW { p.cfg.taskview = !p.cfg.taskview }
+            else if a == TOG_BELL { p.cfg.bell = !p.cfg.bell }
+            else if a == TOG_DOTS { p.cfg.dots = !p.cfg.dots }
+            else if a == TOG_FAVORITES { p.cfg.favorites = !p.cfg.favorites }
+            else if a == TOG_MOSTUSED { p.cfg.mostused = !p.cfg.mostused }
+            else if a == TOG_STORE { p.cfg.store = !p.cfg.store }
+            else if a == TOG_LINKS_ON { p.cfg.links = if p.cfg.links == 0 { START_LINKS_DEFAULT } else { 0 } }
+            else if a == TOG_SECONDS { p.cfg.seconds = !p.cfg.seconds }
+            else if a == TOG_P_START { p.parts.start = !p.parts.start }
+            else if a == TOG_P_PINS { p.parts.pins = !p.parts.pins }
+            else if a == TOG_P_TRAY { p.parts.tray = !p.parts.tray }
+            else if a == TOG_P_WIDGETS { p.parts.widgets = !p.parts.widgets }
+            else if a == TOG_P_CLOCK { p.parts.clock = !p.parts.clock }
+            p.mark_dirty(); return
+        } else if kind == HIT_SEG {
+            if a == SEG_APPEARANCE { p.cfg.appearance = b }
+            else if a == SEG_LOOK { p.cfg.look = if b == 0 { 0 } else if b == 1 { 1 } else if b == 2 { 2 } else if b == 3 { 5 } else { 10 } }
+            else if a == SEG_FONT { p.cfg.font = b; p.font_dirty = true }
+            else if a == SEG_DOCK_H { p.cfg.dock = dock_height_at(b) }
+            else if a == SEG_ICON_SZ { p.icon_idx = b }
+            else if a == SEG_FILL { p.cfg.fill = b == 1 }
+            else if a == SEG_FLOAT { p.float_ui = b }
+            else if a == SEG_SEARCH { p.search_ui = b }
+            else if a == SEG_ROWS { p.cfg.rows = b + 1 }
+            else if a == SEG_KBD { p.cfg.kbd = b }
+            else if a == SEG_RECENT { p.cfg.recent = if b == 0 { 0 } else if b == 1 { 4 } else if b == 2 { 6 } else { 8 } }
+            else if a == SEG_HIDE { p.parts.hide = if b == 1 { AUTOHIDE_SMART } else if b == 2 { AUTOHIDE_ALWAYS } else { AUTOHIDE_OFF } }
+            p.mark_dirty(); return
+        } else if kind == HIT_SLIDER {
+            let sx = b.to_i32()
+            let sw = hr - sx - p.px(6)
+            p.drag_slider = a.to_i32(); p.drag_x = sx; p.drag_w = sw
+            p.apply_slider_x(p.drag_slider, sx, sw, x)
+            let _ = visage.Gui.capture(p.window)
+            return
+        } else if kind == HIT_ACCENT {
+            p.accent_idx = a; p.accent_dirty = true
+            p.mark_dirty(); return
+        } else if kind == HIT_LINK {
+            p.cfg.links = p.cfg.links ^ (1u32 << a)
+            p.mark_dirty(); return
+        } else if kind == HIT_W_SIZE {
+            let si = welcome_size_idx(a)
+            p.icon_idx = si; p.cfg.dock = dock_height_at(si)
+            p.mark_dirty(); return
+        } else if kind == HIT_APP_UP {
+            if dock_apps_move(mut p.dock_apps, a.to_u64(), true) { save_dock_apps(p.dock_apps) }
+            p.spoil(); return
+        } else if kind == HIT_APP_DOWN {
+            if dock_apps_move(mut p.dock_apps, a.to_u64(), false) { save_dock_apps(p.dock_apps) }
+            p.spoil(); return
+        } else if kind == HIT_APP_DEL {
+            if dock_apps_remove_at(mut p.dock_apps, a.to_u64()) { save_dock_apps(p.dock_apps) }
+            p.spoil(); return
+        } else if kind == HIT_APP_INPUT {
+            p.input_focused = true; p.spoil(); return
+        } else if kind == HIT_APP_ADD_BTN {
+            p.commit_app_input(); return
+        } else if kind == HIT_APP_ADD_SEEN {
+            let add = marrow.Vein.open(128)
+            if a >= 1000 {
+                let pi = a - 1000
+                if pi == 0 { litany.scrawl(mut add, "explorer.exe") }
+                else if pi == 1 { litany.scrawl(mut add, "chrome.exe") }
+                else if pi == 2 { litany.scrawl(mut add, "msedge.exe") }
+                else { litany.scrawl(mut add, "notepad.exe") }
+            } else {
+                let sat: u64 = 0; let sidx: u32 = 0
+                while sat < p.dock_seen.len {
+                    let ln = litany.trim(litany.piece(p.dock_seen, mut sat, 10, 10))
+                    if sidx == a {
+                        let tab: u64 = 0
+                        while tab < ln.len && ln.get8(tab) != 9 { tab += 1 }
+                        litany.engrave(mut add, ln.window(0, tab))
+                        break
+                    }
+                    sidx += 1
+                }
+            }
+            if add.len > 0 && dock_apps_add(mut p.dock_apps, add) { save_dock_apps(p.dock_apps) }
+            add.close(); p.spoil(); return
+        }
+    }
+    p.spoil()
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, litany.Choir, WinExtra } {
+        if m == 0x14 { return 1 }
+        let at = visage.Gui.get_long(h, -21)
+        if m == 2 {
+            if at != 0 {
+                let home = std.ffi.MutPtr.from_raw<Philtre>(at + 16)
+                let p = home.read()
+                p.flush_save()
+                home.write(p)
+            }
+            visage.remember(h, "Philtre"); visage.Gui.quit(0); return 0
+        }
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Philtre>(at + 16)
+        let p = home.read()
+        let out: u64 = USUALLY
+        if m == 5 { p.w = low16(l); p.h = hi16(l); p.spoil(); out = 0 }
+        else if m == 15 { p.paint(); out = 0 }
+        else if m == 0x113 && w == DEBOUNCE { p.flush_save(); out = 0 }
+        else if m == 0x113 && w == SEEN_TICK {
+            let fresh = marrow.Vein.open(2048); load_dock_seen(mut fresh)
+            let same = fresh.len == p.dock_seen.len
+            if same { for i in 0..fresh.len { if fresh.get8(i) != p.dock_seen.get8(i) { same = false; break } } }
+            if !same {
+                p.dock_seen.len = 0; litany.engrave(mut p.dock_seen, fresh)
+                p.spoil()
+            }
+            fresh.close(); out = 0
+        }
+        else if m == WM_WALL_READY { p.spoil(); out = 0 }
+        else if m == 0x20A { // WM_MOUSEWHEEL
+            let delta = hi16(w)
+            let max_s = std.num.max(p.content_h - (p.view_bot - p.view_top), 0)
+            p.scroll = std.num.max(0, std.num.min(p.scroll - delta / 3, max_s))
+            p.spoil(); out = 0
+        } else if m == 0x201 { p.on_click(low16(l), hi16(l)); out = 0 }
+        else if m == 0x200 && p.drag_slider >= 0 { p.apply_slider_x(p.drag_slider, p.drag_x, p.drag_w, low16(l)); out = 0 }
+        else if m == 0x202 && p.drag_slider >= 0 { p.drag_slider = -1; let _ = visage.Gui.release(); out = 0 }
+        else if m == 0x102 && p.input_focused { // WM_CHAR
+            if w == 13 { p.commit_app_input(); out = 0 }
+            else if w == 8 {
+                if p.app_input.len > 0 { p.app_input.len -= 1; p.spoil() }
+                out = 0
+            } else if w >= 32 && w < 127 && p.app_input.len < 80 {
+                let pos = p.app_input.grow(1); p.app_input.put8(pos, w.to_u8())
+                p.spoil(); out = 0
+            }
+        } else if m == 0x100 { // WM_KEYDOWN
+            if w == 27 {
+                if p.input_focused { p.input_focused = false; p.spoil(); out = 0 }
+                else { let _ = visage.Gui.destroy(h); out = 0 }
+            } else if w == 13 && p.input_focused {
+                p.commit_app_input(); out = 0
+            } else if !p.input_focused && (w == 38 || w == 40) { // Up / Down scroll
+                let max_s = std.num.max(p.content_h - (p.view_bot - p.view_top), 0)
+                let step = p.px(44)
+                p.scroll = std.num.max(0, std.num.min(p.scroll + (if w == 40 { step } else { 0 - step }), max_s))
+                p.spoil(); out = 0
+            } else if w == 9 { // Tab switches pages
+                p.input_focused = false
+                let nxt = (p.page + 1) % 3
+                if nxt == 2 && p.bar_idx != 0 { p.flush_save(); p.pick_bar(0) }
+                p.page = nxt; p.scroll = 0; p.spoil(); out = 0
+            }
+        }
+        else if m == 0x2E0 { p.dpi = low16(w); p.make_fonts(); visage.rescale(h, l); p.spoil(); out = 0 }
+        else if m == p.looks_msg && p.looks_msg != 0 { p.dress(); out = 0 }
+        home.write(p)
+        if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
+    }
+}
+
+@overflow(wrap)
+priv fn parse_w_u32(w: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let n: u64 = 0
+    for i in 0..w.len / 2 {
+        let c = w.get16(i * 2)
+        if c < 48 || c > 57 { break }
+        n = n * 10 + (c - 48).to_u64()
+    }
+    n.to_u32()
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, WinExtra } {
+        let line = marrow.command_line()
+        let at: u64 = 0; let _ = marrow.next_word(line, mut at)
+        let force_welcome = false
+        let page: u32 = 0
+        let bar_idx: u32 = 0
+        let tall: i32 = 640
+        let wide: i32 = 820
+        loop {
+            let w = marrow.next_word(line, mut at)
+            if w.len == 0 { break }
+            if marrow.one_of(w, "--welcome") { force_welcome = true }
+            else if marrow.one_of(w, "--page") {
+                let v = marrow.next_word(line, mut at)
+                if v.len > 0 { page = std.num.min(parse_w_u32(v), 2) }
+            } else if marrow.one_of(w, "--bar") {
+                let v = marrow.next_word(line, mut at)
+                if v.len > 0 { bar_idx = std.num.min(parse_w_u32(v), 2) }
+            } else if marrow.one_of(w, "--tall") {
+                let v = marrow.next_word(line, mut at)
+                if v.len > 0 { let t = parse_w_u32(v).to_i32(); if t >= 300 && t <= 1600 { tall = t } }
+            }
+        }
+        let welcome = force_welcome || welcome_due()
+        if welcome { wide = 880; if tall == 640 { tall = 680 } }
+
+        let mname = marrow.Vein.open(64); mname.write("Local\\NosferatilePhiltre")
+        let _ = WinExtra.mutex(0, 0, mname.sealed())
+        let exists = marrow.Win.last_error() == 183
+        mname.close()
+        if exists {
+            let cls = marrow.Vein.open(64); cls.write("Philtre")
+            let oh = WinExtra.find_window(cls.sealed(), .None)
+            cls.close()
+            if oh != 0 { let _ = visage.Gui.show(oh, if WinExtra.is_small(oh) != 0 { 9 } else { 5 }); let _ = WinExtra.to_front(oh); return 0 }
+        }
+        let h = visage.conjure("Philtre", 0)
+        if h == 0 { return 1 }
+        let how = visage.size_up(h, "Philtre", wide, tall)
+        let home_v = marrow.Vein.open(4096); let _ = home_v.grow(4096)
+        let rect_v = marrow.Vein.open(512); let _ = rect_v.grow(256)
+        let fonts_v = marrow.Vein.open(64); let _ = fonts_v.grow(64)
+        let hits_v = marrow.Vein.open(MAX_HITS * HIT_STRIDE); let _ = hits_v.grow(MAX_HITS * HIT_STRIDE)
+        let dock_apps = marrow.Vein.open(2048); load_dock_apps(mut dock_apps)
+        let dock_seen = marrow.Vein.open(2048); load_dock_seen(mut dock_seen)
+        let main_cfg = GlassCfg.defaults()
+        load_glass(mut main_cfg)
+        let p = Philtre {
+            home: home_v.base, window: h, dpi: visage.Gui.dpi(h).to_i32(), w: 0, h: 0,
+            flesh: visage.Flesh.bare(), words: litany.Litany.open(), fonts: fonts_v, band: Band.none(), record_hits: false,
+            prev_dc: 0, prev_bmp: 0, prev_old: 0, prev_w: 0, prev_h: 0,
+            rect: rect_v, scratch: marrow.Vein.open(4096), hits: hits_v, hit_cnt: 0,
+            dock_apps, dock_seen, app_input: marrow.Vein.open(128), input_focused: false, custom_font: marrow.Vein.open(128),
+            main_cfg, cfg: main_cfg, parts: ScreenParts.defaults(),
+            accent_idx: load_accent_idx(), icon_idx: 2, search_ui: 2, float_ui: 0,
+            page, bar_idx: 0, bar_own: false,
+            scroll: 0, content_h: 0, view_top: 0, view_bot: 0,
+            drag_slider: -1, drag_x: 0, drag_w: 0,
+            dirty: false, accent_dirty: false, font_dirty: false,
+            looks_msg: visage.omen(h, "WinRustStyleChanged"), welcome,
+        }
+        p.pick_bar(bar_idx)
+        if welcome { mark_welcome_seen() }
+        visage.inherit()
+        p.dress()
+        std.ffi.MutPtr.from_raw<Philtre>(p.home + 16).write(p)
+        let _ = visage.Gui.set_long(h, -21, p.home)
+        WinExtra.start_wall(h, WM_WALL_READY)
+        let _ = visage.Gui.timer(h, SEEN_TICK, 2000, 0)
+        let _ = visage.Gui.show(h, how)
+        let _ = visage.Gui.paint_now(h)
+        visage.live()
+        0
+    }
+}

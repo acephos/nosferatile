@@ -1,0 +1,11 @@
+/// `lancet`: a tool for work on `hemogram`. Counts the processes as often as asked and prints the last count.
+Package {
+    name: "lancet"
+    version: "0.1.0"
+    entry: "lancet.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "hemogram", source: .Path { path: "../../lib/hemogram" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: ["Sleep"], windows: Link { libs: ["kernel32"] } }
+}

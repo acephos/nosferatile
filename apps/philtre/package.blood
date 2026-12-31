@@ -1,0 +1,30 @@
+/// `philtre`: glass dock, theme, accent, and typography configurator compatible with `%ProgramData%\WinRust`.
+Package {
+    name: "philtre"
+    version: "0.1.0"
+    entry: "philtre.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "FindWindowW",
+        "SetForegroundWindow",
+        "IsIconic",
+        "CreateMutexW",
+        "SetWindowTheme",
+        "TranslateMessage",
+        "philtre_start_wallpaper",
+        "philtre_get_wallpaper",
+        "philtre_decode_image",
+        "nf_proc",
+    ], common: Link { c_sources: ["wall.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:dwmapi.dll",
+            "-Wl,/DELAYLOAD:uxtheme.dll",
+        ],
+    } }
+}

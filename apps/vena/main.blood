@@ -1,0 +1,835 @@
+/// `vena`: the file manager.
+namespace vena
+
+/// What `hear` returns for messages that Windows should handle.
+priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
+/// Something in the folder has changed.
+priv const MSG_STIR: u32 = 0x8006
+/// A key in the box that may not be for writing. It answers 1 if it wasn't.
+priv const MSG_KEY: u32 = 0x8007
+/// What marks a path that another window of this program hands over.
+priv const HAND: u64 = 0x5645_4E41
+
+@overflow(wrap)
+priv fn low16(x: u64) -> i32 { (x & 0xFFFF).to_u16().to_i16().to_i32() }
+
+@overflow(wrap)
+priv fn high16(x: u64) -> i32 { (x >> 16 & 0xFFFF).to_u16().to_i16().to_i32() }
+
+/// Puts on the looks everything else has, light or dark.
+@overflow(wrap)
+pub fn Vena.dress(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.flesh = visage.Flesh.wear()
+    v.make_fonts()
+    let t = v.scratch
+    t.len = 0
+    if !v.flesh.light { t.write("DarkMode_") }
+    t.write("Explorer")
+    // Windows tells the window about each of these.
+    v.dressing = true
+    v.save()
+    let _ = Desk.attire(v.window, t.sealed(), .None)
+    v.flesh.frame(v.window)
+    let corner: u32 = if v.flesh.square { 1 } else { 2 }
+    let _ = visage.Gui.dwm(v.window, 33, mut corner, 4)
+    v.wake()
+    v.dressing = false
+    v.spoil()
+}
+
+/// Has the drives looked at, for the pane on the left.
+@overflow(wrap)
+pub fn Vena.fetch_drives(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let e = Errand.new(E_FETCH, v.window)
+    e.path = marrow.Vein.open(64)
+    e.path.write(PLACE_PC)
+    e.shut = marrow.Vein.open(64)
+    e.words = v.words
+    e.n = 1
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) }
+}
+
+/// Somebody who was sent off is back.
+@overflow(wrap)
+priv fn Vena.back(mut v: Vena, home: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let e = std.ffi.MutPtr.from_raw<Errand>(home).read()
+    marrow.Vein.over(home, 1).close()
+    if e.taken { return }
+    if e.what == E_FETCH {
+        if e.n == 1 { v.drives.close(); v.drives = e.r; e.path.close(); e.shut.close(); v.build_nav(); v.spoil() } else { v.arrive(e) }
+    }
+    else if e.what == E_PICTURES { e.more.close(); v.looking = false; v.fetch_pictures() }
+    else if e.what == E_OPERATE || e.what == E_UNDO { v.settle(e) }
+    else if e.what == E_SEEK { if e.turn == v.seek_live.get64(0) { v.seeking = false; v.spoil() }; e.path.close(); e.shut.close() }
+    else if e.what == E_PACK || e.what == E_UNPACK { v.job_done(e) }
+    else if e.what == E_GLIMPSE { v.glimpsed(e) }
+    else if e.what == E_SUM { v.summed(e) }
+    else if e.what == E_MEASURE { e.path.close() }
+}
+
+// ---- the mouse ----
+
+/// Finds what the pointer is on.
+@overflow(wrap)
+priv fn Vena.point(mut v: Vena, x: i32, y: i32) needs { std.Unsafe, visage.Gui } {
+    let kind: u32 = 0
+    let arg: u32 = 0
+    let _ = v.hit(x, y, mut kind, mut arg)
+    let moved = x != v.mx || y != v.my
+    v.mx = x
+    v.my = y
+    if kind != v.hot || arg != v.hot_arg || (v.tip && moved) { v.hot = kind; v.hot_arg = arg; v.tip = false; v.spoil() }
+    if moved { if kind == HIT_ROW || kind == HIT_DO || kind == HIT_TAB || kind == HIT_NAV { let _ = visage.Gui.timer(v.window, TIMER_TIP, 600, 0) } else { let _ = visage.Gui.no_timer(v.window, TIMER_TIP) } }
+}
+
+/// Which keys are held: 1 Alt, 2 Ctrl, 4 Shift.
+@overflow(wrap)
+priv fn held() -> u32 needs { visage.Gui } { visage.gripped(0) >> 16 }
+
+@overflow(wrap)
+priv fn Vena.seize(mut v: Vena, kind: u32, arg: u32, x: i32, y: i32, was: i32) needs { visage.Gui } {
+    v.grip = kind
+    v.grip_arg = arg
+    v.grip_x = x
+    v.grip_y = y
+    v.grip_was = was
+    let _ = visage.Gui.capture(v.window)
+}
+
+@overflow(wrap)
+priv fn Vena.release(mut v: Vena) needs { std.Unsafe, visage.Gui } {
+    v.grip = HIT_NONE
+    v.lasso = false
+    v.save()
+    let _ = visage.Gui.no_timer(v.window, TIMER_EDGE)
+    let _ = visage.Gui.release()
+    v.wake()
+}
+
+/// Folds a group up, or unfolds it.
+@overflow(wrap)
+priv fn Vena.fold(mut v: Vena, i: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if i >= v.r.shown_count() || v.r.at(i) != NO { return }
+    let m = group_mark(v.order.by, v.r.order.get32(i * 4) & ~HEADING)
+    let at: u64 = 0
+    while at < v.shut.len && v.shut.get64(at) != m { at += 8 }
+    if at < v.shut.len { v.shut.put64(at, v.shut.get64(v.shut.len - 8)); v.shut.len -= 8 } else { let to = v.shut.grow(8); v.shut.put64(to, m) }
+    v.arrange()
+    v.focus = i
+}
+
+/// The path of what is under the pointer, for whatever leads somewhere.
+@overflow(wrap)
+priv fn Vena.write_led(v: Vena, kind: u32, arg: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i = arg.to_u64()
+    if kind == HIT_NAV { out.append(v.nav_path(i)) }
+    else if kind == HIT_TAB || kind == HIT_TAB_X { out.append(v.tab_at(i).place()) }
+    else if kind == HIT_CRUMB { out.append(v.path.window(0, std.num.min(i, v.path.len))); if out.len == 4 { out.ink(92) } }
+    else if kind == HIT_ROW { let n = v.r.at(i); if n != NO && v.r.is(n, F_FOLDER) { v.write_path(n, mut out) } }
+}
+
+@overflow(wrap)
+priv fn Vena.press(mut v: Vena, x: i32, y: i32, right: bool, twice: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.point(x, y)
+    v.tip = false
+    let kind = v.hot
+    let arg = v.hot_arg
+    let i = arg.to_u64()
+    v.toast.len = 0
+    if kind == HIT_SHADE { if v.card == CARD_PEEK || v.card == CARD_SUM { v.close_card() }; return }
+    if kind == HIT_FIELD { if v.field != arg { v.to_field(arg) }; return }
+    if v.box != 0 && v.card == CARD_NONE && !(v.box_for == BOX_SEARCH && kind == HIT_DO) { v.save(); let _ = Desk.focus(v.window); v.wake() }
+    let keys = held()
+    v.grip_right = right
+    if kind == HIT_ROW || kind == HIT_CHECK {
+        if kind == HIT_CHECK && !right { v.choose(i, true); v.spoil(); return }
+        if right { if !v.is_chosen(i) { v.choose(i, false) } }
+        else if (keys & 4) != 0 { v.stretch(i, (keys & 2) != 0) }
+        else if (keys & 2) != 0 { v.choose(i, true) }
+        else if twice { v.choose(i, false); v.open_chosen(false); v.spoil(); return }
+        else if !v.is_chosen(i) { v.choose(i, false) }
+        else { v.focus = i }
+        v.seize(kind, arg, x, y, 0)
+        v.spoil()
+        return
+    }
+    if right {
+        if kind == HIT_GROUND { v.choose_none(); v.seize(kind, 0, x, y, v.scroll); v.spoil() }
+        else if kind != HIT_NONE && kind != HIT_PANE { v.seize(kind, arg, x, y, 0) }
+        return
+    }
+    if kind == HIT_TAB { v.show_tab(i); v.seize(kind, arg, x, y, 0) }
+    else if kind == HIT_TAB_X { v.close_tab(i) }
+    else if kind == HIT_DO { v.menu_x = x; v.menu_y = y; v.deed(arg) }
+    else if kind == HIT_CRUMB { let p = marrow.Vein.open(140_000); v.write_led(kind, arg, mut p); if (keys & 2) != 0 { v.open_tab(p, true) } else { v.go(p, GO_ON) }; p.close() }
+    else if kind == HIT_BESIDE { v.beside_menu(i, x - v.px(10), v.px(82)) }
+    else if kind == HIT_ADDRESS { if v.at == AT_FOUND || v.box_for == BOX_SEARCH { v.start_search() } else { v.deed(DO_ADDRESS) } }
+    else if kind == HIT_NAV { v.seize(kind, arg, x, y, 0) }
+    else if kind == HIT_NAV_EDGE { v.seize(kind, 0, x, y, v.k.nav) }
+    else if kind == HIT_PANE_EDGE { v.seize(kind, 0, x, y, v.k.pane) }
+    else if kind == HIT_EDGE {
+        if twice { v.widths.put32(i * 4, if arg == 1 { 130 } else if arg == 2 { 100 } else if arg == 3 { 80 } else if arg == 4 { 120 } else { 240 }); v.lay(); v.keep_widths(); v.spoil(); return }
+        v.seize(kind, arg, x, y, v.widths.get32(i * 4).to_i32())
+    }
+    else if kind == HIT_HEAD { v.seize(kind, arg, x, y, 0) }
+    else if kind == HIT_BAR { v.seize(kind, 0, x, y, v.scroll); v.spoil() }
+    else if kind == HIT_TITLE { v.fold(i) }
+    else if kind == HIT_GROUND {
+        if (keys & 2) == 0 && v.chosen > 0 { v.choose_none() }
+        v.focus = NO
+        v.seize(kind, 0, x, y, v.scroll)
+        v.spoil()
+    }
+}
+
+@overflow(wrap)
+priv fn Vena.keep_widths(v: Vena) needs { marrow.Win, std.Unsafe } {
+    let t = marrow.Vein.open(256)
+    for i in 0..6u64 { write_bytes_u64(mut t, v.widths.get32(i * 4).to_u64()); litany.scrawl(mut t, " ") }
+    let _ = put_in(v.k.here, "vena-widths.txt", t)
+    t.close()
+}
+
+/// Drags the chosen files, here or to another program.
+@overflow(wrap)
+priv fn Vena.drag(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let right = v.grip_right
+    v.release()
+    if v.chosen == 0 || v.at == AT_BIN || v.at == AT_PC { return }
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    if v.at == AT_ZIP { if !v.take_chosen(mut list) { list.close(); return } } else { v.write_chosen(mut list) }
+    list.ink(0)
+    v.save()
+    let _ = Shell.drag(marrow.addr(list.base), if right { 1 } else { 0 })
+    v.wake()
+    list.close()
+    v.spoil()
+}
+
+@overflow(wrap)
+priv fn Vena.is_far(v: Vena, x: i32, y: i32) -> bool { std.num.max(x - v.grip_x, v.grip_x - x) > 4 || std.num.max(y - v.grip_y, v.grip_y - y) > 4 }
+
+@overflow(wrap)
+priv fn Vena.moved(mut v: Vena, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let g = v.grip
+    if g == HIT_NONE {
+        let how = v.rect.window(1104, 24)
+        how.put32(0, 24); how.put32(4, 2); how.put64(8, v.window); how.put32(16, 0)
+        let _ = visage.Gui.track(marrow.addr(how.base))
+        v.point(x, y)
+        return
+    }
+    let far = v.is_far(x, y)
+    if g == HIT_ROW { if far { v.drag() }; return }
+    if v.grip_right { v.mx = x; v.my = y; return }
+    if g == HIT_GROUND {
+        if !v.lasso && !far { return }
+        v.mx = x
+        v.my = y
+        if !v.lasso { v.lasso = true; let _ = visage.Gui.timer(v.window, TIMER_EDGE, 30, 0) }
+        v.catch(v.lasso_box(), (held() & 2) != 0)
+        v.spoil()
+    }
+    else if g == HIT_BAR {
+        let room = v.room()
+        let by = if v.view == VIEW_LIST { x - v.grip_x } else { y - v.grip_y }
+        v.scroll = v.grip_was + (by.to_i64() * v.most().to_i64() / std.num.max(room - v.slider(), 1).to_i64()).to_i32()
+        v.bound()
+        v.spoil()
+    }
+    else if g == HIT_NAV_EDGE { v.k.nav = std.num.min(std.num.max(v.grip_was + (x - v.grip_x) * 96 / v.dpi, 140), 480); v.lay(); v.spoil() }
+    else if g == HIT_PANE_EDGE { v.k.pane = std.num.min(std.num.max(v.grip_was - (x - v.grip_x) * 96 / v.dpi, 200), 700); v.lay(); v.spoil() }
+    else if g == HIT_EDGE { v.widths.put32(v.grip_arg.to_u64() * 4, std.num.min(std.num.max(v.grip_was - (x - v.grip_x) * 96 / v.dpi, 40), 2000).to_u32()); v.lay(); v.spoil() }
+    else if g == HIT_TAB {
+        if !far { return }
+        let to = std.num.min(std.num.max((x - v.px(12)) / v.tab_w(), 0).to_u64(), v.tab_count - 1)
+        if to != v.grip_arg.to_u64() { v.move_tab(v.grip_arg.to_u64(), to); v.grip_arg = to.to_u32(); v.spoil() }
+    }
+    else { v.point(x, y) }
+}
+
+@overflow(wrap)
+priv fn Vena.let_go(mut v: Vena, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let g = v.grip
+    let arg = v.grip_arg
+    let right = v.grip_right
+    let far = v.is_far(x, y)
+    let lasso = v.lasso
+    if g == HIT_NONE { return }
+    v.release()
+    v.menu_x = x
+    v.menu_y = y
+    if right {
+        if g == HIT_ROW || g == HIT_CHECK { v.item_menu(x, y, (held() & 4) != 0) }
+        else if g == HIT_GROUND { v.ground_menu(x, y, (held() & 4) != 0) }
+        else if g == HIT_DO { if arg == DO_BACK || arg == DO_FORWARD { v.trail_menu(x, y) } }
+        else if g == HIT_HEAD || g == HIT_EDGE { v.sort_here(x, y) }
+        else if g == HIT_TAB || g == HIT_TAB_X || g == HIT_NAV || g == HIT_CRUMB || g == HIT_ADDRESS {
+            if g == HIT_NAV && !v.leads(arg.to_u64()) { return }
+            v.aim.len = 0
+            if g == HIT_ADDRESS { v.aim.append(v.path) } else { let t = v.aim; v.write_led(g, arg, mut t); v.aim = t }
+            v.aim_tab = arg.to_u64()
+            v.aim_menu(x, y, g == HIT_TAB || g == HIT_TAB_X)
+        }
+        return
+    }
+    v.point(x, y)
+    if g == HIT_ROW { if !far && held() == 0 && v.chosen > 1 { v.choose(arg.to_u64(), false) } }
+    else if g == HIT_HEAD { if v.hot == HIT_HEAD && v.hot_arg == arg { v.sort_by(arg, true) } }
+    else if g == HIT_NAV { v.let_go_nav(arg.to_u64(), far) }
+    else if g == HIT_EDGE { v.keep_widths() }
+    else if g == HIT_NAV_EDGE { v.k.put_number("nav.txt", v.k.nav.to_u32(), false) }
+    else if g == HIT_PANE_EDGE { v.k.put_number("details-pane-w", v.k.pane.to_u32(), false) }
+    else if g == HIT_GROUND && !lasso && v.chosen > 0 && held() == 0 { v.choose_none() }
+    v.spoil()
+}
+
+/// Whether a line on the left is a place or a drive.
+@overflow(wrap)
+priv fn Vena.leads(v: Vena, i: u64) -> bool needs { std.Unsafe } { let what = v.nav.get32(i * NAV + N_WHAT); what == NAV_PLACE || what == NAV_DRIVE }
+
+@overflow(wrap)
+priv fn Vena.is_pin(v: Vena, i: u64) -> bool needs { std.Unsafe } { v.nav.get32(i * NAV + N_WHAT) == NAV_PLACE && v.nav.get32(i * NAV + N_ARG) == 1 }
+
+@overflow(wrap)
+priv fn Vena.let_go_nav(mut v: Vena, i: u64, far: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.hot != HIT_NAV { return }
+    let to = v.hot_arg.to_u64()
+    if to != i {
+        // Pinned folders can be put in another order.
+        if !far || !v.is_pin(i) || !v.is_pin(to) { return }
+        let first: u64 = 0
+        while !v.is_pin(first) { first += 1 }
+        let p = marrow.Vein.open(140_000)
+        p.append(v.nav_path(i))
+        v.k.pin(v.known, p, to - first)
+        p.close()
+        v.build_nav()
+        return
+    }
+    let what = v.nav.get32(i * NAV + N_WHAT)
+    let arg = v.nav.get32(i * NAV + N_ARG)
+    if what == NAV_HEAD {
+        if arg == SHUT_LABELS { v.k.turn(K_LABELS_SHUT, !v.k.has(K_LABELS_SHUT)) } else { v.nav_shut = v.nav_shut ^ arg }
+        v.build_nav()
+    }
+    else if what == NAV_DO { v.deed(arg) }
+    else {
+        let p = marrow.Vein.open(140_000)
+        p.append(v.nav_path(i))
+        if (held() & 2) != 0 { v.open_tab(p, true) } else { v.go(p, GO_ON) }
+        p.close()
+    }
+}
+
+/// The wheel in the middle: a tab is closed, whatever leads somewhere opens in a new one.
+@overflow(wrap)
+priv fn Vena.middle(mut v: Vena, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.point(x, y)
+    if v.card != CARD_NONE { return }
+    if v.hot == HIT_TAB || v.hot == HIT_TAB_X { v.close_tab(v.hot_arg.to_u64()); return }
+    let p = marrow.Vein.open(140_000)
+    v.write_led(v.hot, v.hot_arg, mut p)
+    if p.len > 0 { v.open_tab(p, true) }
+    p.close()
+}
+
+@overflow(wrap)
+priv fn Vena.roll(mut v: Vena, by: i32, across: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.tip = false
+    if v.card == CARD_PEEK { v.peek_at = std.num.max(v.peek_at - by / 40, 0); v.spoil(); return }
+    if v.card != CARD_NONE { return }
+    if (held() & 2) != 0 { v.zoom(by > 0); return }
+    if v.box_for == BOX_RENAME { v.save(); let _ = Desk.focus(v.window); v.wake() }
+    if v.hot == HIT_NAV || (v.mx < v.nav_w() && v.my > v.body_y()) { v.nav_scroll -= by * v.px(34) * 2 / 120 }
+    else if across { if v.view == VIEW_LIST { v.scroll += by * v.px(80) / 120 } else { return } }
+    else if v.view == VIEW_LIST { v.scroll -= by * v.cell().r / 120 }
+    else if v.view == VIEW_DETAILS { v.scroll -= by * v.row_h() * 3 / 120 }
+    else { v.scroll -= by * std.num.max(v.cell().d, v.px(90)) / 120 }
+    v.bound()
+    if v.lasso { v.catch(v.lasso_box(), (held() & 2) != 0) }
+    v.spoil()
+}
+
+// ---- something is dragged over the window ----
+
+/// The folder that would get what is dropped here, or nothing.
+@overflow(wrap)
+priv fn Vena.write_drop(mut v: Vena, x: i32, y: i32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let kind: u32 = 0
+    let arg: u32 = 0
+    let _ = v.hit(x, y, mut kind, mut arg)
+    if kind == HIT_SHADE || v.card != CARD_NONE { return }
+    if kind == HIT_CHECK { kind = HIT_ROW }
+    if kind == HIT_NAV && !v.leads(arg.to_u64()) { return }
+    v.write_led(kind, arg, mut out)
+    let found = out.len > 0
+    if !found && (kind == HIT_ROW || kind == HIT_GROUND || kind == HIT_TITLE) && (v.at == AT_FOLDER || v.at == AT_BIN) { out.append(v.path) }
+    if is_place(out) && !marrow.is(out, PLACE_BIN) { out.len = 0 }
+    let was = v.drop_kind
+    let was_arg = v.drop_arg
+    v.drop_kind = if found { kind } else { HIT_NONE }
+    v.drop_arg = arg
+    if was != v.drop_kind || was_arg != v.drop_arg {
+        // Whoever waits over a tab gets to see it.
+        if v.drop_kind == HIT_TAB { let _ = visage.Gui.timer(v.window, TIMER_DROP, 700, 0) } else { let _ = visage.Gui.no_timer(v.window, TIMER_DROP) }
+        v.spoil()
+    }
+}
+
+@overflow(wrap)
+priv fn Vena.over(mut v: Vena, step: u64, l: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if step == 1 { v.drop_kind = HIT_NONE; let _ = visage.Gui.no_timer(v.window, TIMER_DROP); v.spoil(); return 0 }
+    let o = marrow.Vein.over(l, 40)
+    let at = v.rect.window(1200, 8)
+    at.put64(0, o.get64(0))
+    let _ = visage.Gui.to_client(v.window, marrow.addr(at.base))
+    let x = at.get32(0).to_i32()
+    let y = at.get32(4).to_i32()
+    let keys = o.get32(8)
+    let allowed = o.get32(12)
+    let list = marrow.Vein.over(o.get64(16), o.get32(24).to_u64() * 2)
+    let to = marrow.Vein.open(140_000)
+    v.write_drop(x, y, mut to)
+    let first: u64 = 0
+    let from = next_text(list, mut first)
+    let bin = marrow.is(to, PLACE_BIN)
+    let same = to.len >= 4 && from.len >= 4 && marrow.same(to.window(0, 4), from.window(0, 4)) && to.get16(0) != 92
+    let how: u32 = if bin { 2 } else if (keys & 0x20) != 0 || (keys & 12) == 12 { 4 } else if (keys & 8) != 0 { 1 } else if (keys & 4) != 0 || same { 2 } else { 1 }
+    if (allowed & how) == 0 { how = if (allowed & 1) != 0 { 1 } else { allowed & 6 } }
+    if to.len == 0 || from.len == 0 || marrow.same(from, to) || (how == 2 && marrow.same(above(from), to)) || in_archive(to) { how = 0 }
+    if step != 2 { to.close(); return how.to_u64() }
+    v.drop_kind = HIT_NONE
+    let _ = visage.Gui.no_timer(v.window, TIMER_DROP)
+    if (keys & 0x100) != 0 && !bin && to.len > 0 && from.len > 0 { how = v.ask_drop(x, y) }
+    if how == 4 { v.link_all(list, to) }
+    else if how != 0 && bin { let own = marrow.Vein.open(list.len + 16); own.append(list); v.send_off(3, own, nothing(), nothing(), 0); own.close() }
+    else if how != 0 { v.bring(list, to, how == 2, 0) }
+    to.close()
+    v.spoil()
+    how.to_u64()
+}
+
+// ---- the keys ----
+
+/// Goes to a row with the keys: with Shift all up to it are chosen, with Ctrl it is only looked at.
+@overflow(wrap)
+priv fn Vena.walk(mut v: Vena, to: u64, keys: u32) needs { std.Unsafe, visage.Gui } {
+    let n = v.r.shown_count()
+    if n == 0 { return }
+    let i = std.num.min(to, n - 1)
+    if (keys & 4) != 0 { v.stretch(i, (keys & 2) != 0) } else if (keys & 2) != 0 { v.focus = i } else { v.choose(i, false) }
+    v.reach(i)
+    v.spoil()
+}
+
+/// The row that an arrow leads to.
+@overflow(wrap)
+priv fn Vena.beyond(v: Vena, key: u32) -> u64 needs { std.Unsafe } {
+    let n = v.r.shown_count()
+    let i = v.focus
+    if i >= n { return if key == 35 { n - 1 } else { 0 } }
+    if key == 36 { return 0 }
+    if key == 35 { return n - 1 }
+    let back = key == 37 || key == 38 || key == 33
+    let page = key == 33 || key == 34
+    let by: u64 = 1
+    if v.view == VIEW_DETAILS { if page { by = std.num.max(v.room() / v.row_h() - 1, 1).to_u64() } }
+    else if v.view == VIEW_LIST { if key == 37 || key == 39 { by = v.per_col().to_u64() } else if page { by = v.per_col().to_u64() * std.num.max(v.room() / v.cell().r, 1).to_u64() } }
+    else if key != 37 && key != 39 {
+        // Up and down in lines of pictures: the same place in the next line.
+        let q = v.line_of(i)
+        let all = v.lines.len / LINE
+        let place = i - v.lines.get32(q * LINE + 4).to_u64()
+        let lines: u64 = if page { std.num.max(v.room() / v.cell().d, 1).to_u64() } else { 1 }
+        let to = q
+        if back { if q >= lines { to = q - lines } else if page { to = 0 } } else { to = std.num.min(q + lines, all - 1) }
+        if to == q { return i }
+        return v.lines.get32(to * LINE + 4).to_u64() + std.num.min(place, v.lines.get32(to * LINE + 8).to_u64() - 1)
+    }
+    if back { if i >= by { i - by } else { 0 } } else { std.num.min(i + by, n - 1) }
+}
+
+/// A letter leads to the next file that begins with what was written in the last second.
+@overflow(wrap)
+priv fn Vena.wrote(mut v: Vena, c: u16) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if v.card != CARD_NONE || c < 32 { return }
+    let now: i64 = 0
+    let rate: i64 = 0
+    let _ = marrow.Win.ticks(mut now)
+    let _ = marrow.Win.tick_rate(mut rate)
+    if now - v.typed_at > rate { v.typed.len = 0 }
+    if c == 32 && v.typed.len == 0 { return }
+    v.typed_at = now
+    // The same letter again: the next one with it.
+    if !(v.typed.len == 2 && lower16(v.typed.get16(0)) == lower16(c)) { v.typed.ink(c) }
+    let n = v.r.shown_count()
+    let from = if v.focus >= n { 0 } else if v.typed.len > 2 { v.focus } else { v.focus + 1 }
+    for k in 0..n {
+        let i = (from + k) % n
+        let at = v.r.at(i)
+        if at == NO { continue }
+        let name = v.r.name(at)
+        if name.len >= v.typed.len && marrow.same(name.window(0, v.typed.len), v.typed) { v.walk(i, 0); return }
+    }
+}
+
+/// What each of the changeable shortcuts does, in their order.
+priv const DEEDS: [u32; 22] = [DO_NEW_TAB, DO_CLOSE, DO_REOPEN, 0, DO_FOLDER, DO_SEARCH, DO_ADDRESS, DO_MARK, 0, DO_RENAME, DO_DELETE, DO_UNDO, DO_REDO, DO_COPY_PATH, DO_PASTE_LINK, DO_AGAIN, DO_PEEK, DO_UP, DO_BACK, DO_FORWARD, DO_FACTS, DO_FULL]
+
+/// Which of them a key is, or `NO`.
+@overflow(wrap)
+priv fn Vena.grip_at(v: Vena, now: u32) -> u64 needs { std.Unsafe } { for i in 0..22u64 { if v.grips.get32(i * 4) == now { return i } }; NO }
+
+/// A key. False: nobody here wants it.
+@overflow(wrap)
+priv fn Vena.key(mut v: Vena, key: u32, again: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    // Those that are only held with others.
+    if key >= 16 && key <= 18 { return false }
+    let now = visage.gripped(key)
+    let keys = now >> 16
+    let g = v.grip_at(now)
+    if v.tip { v.tip = false; v.spoil() }
+    if v.card != CARD_NONE {
+        if v.card != CARD_PEEK { return v.card_key(key) }
+        if key == 27 || g == GRIP_PEEK.to_u64() || key == 13 { v.close_card(); return true }
+        if key < 33 || key > 40 { return key != 115 }
+        if (key == 34 || key == 33) && v.seen.text.len > 0 { v.peek_at = std.num.max(v.peek_at + if key == 34 { 20 } else { -20 }, 0); v.spoil() } else { v.walk(v.beyond(key), 0); v.peek_at = 0 }
+        return true
+    }
+    if key == 27 {
+        if v.lasso { v.release(); v.choose_none() }
+        else if v.toast.len > 0 { v.toast.len = 0 }
+        else if v.at == AT_FOUND || v.box_for == BOX_SEARCH { v.end_search() }
+        else if v.full { v.deed(DO_FULL) }
+        else { v.choose_none(); for i in 0..v.r.count { let x = v.r.row(i); x.put32(R_FLAGS, x.get32(R_FLAGS) & ~F_CUT) } }
+        v.spoil()
+        return true
+    }
+    if g != NO {
+        let which = g.to_u32()
+        // Held down, only these may happen again and again.
+        if again && which != GRIP_NEXT && which != GRIP_PARENT && which != GRIP_BACK && which != GRIP_FORWARD { return true }
+        if which == GRIP_NEXT { v.show_tab((v.tab + 1) % v.tab_count) }
+        else if which == GRIP_VIEW { v.look_as(if v.view == VIEW_DETAILS { v.k.thumb } else { VIEW_DETAILS }) }
+        else if which == GRIP_PEEK && v.at_heading() { v.fold(v.focus) }
+        else { v.deed(DEEDS[g]) }
+        return true
+    }
+    let c = key
+    if keys == 2 && c >= 49 && c <= 57 { v.show_tab(if c == 57 { v.tab_count - 1 } else { (c - 49).to_u64() }); return true }
+    if keys == 6 && c >= 49 && c <= 54 { v.deed(DO_LOOK + c - 49); return true }
+    if keys == 6 && c == 9 { v.show_tab((v.tab + v.tab_count - 1) % v.tab_count); return true }
+    if keys == 2 && !again {
+        let what: u32 = if c == 65 { DO_ALL } else if c == 67 || c == 45 { DO_COPY } else if c == 88 { DO_CUT } else if c == 86 { DO_PASTE } else if c == 78 { DO_WINDOW } else if c == 68 { DO_DELETE } else if c == 69 { DO_SEARCH } else { 0 }
+        if what != 0 { v.deed(what); return true }
+    }
+    if keys == 4 && c == 45 { v.deed(DO_PASTE); return true }
+    if keys == 4 && c == 46 { v.deed(DO_WIPE); return true }
+    if keys == 0 && c == 114 { v.deed(DO_SEARCH); return true }
+    if (keys == 0 && c == 115) || (keys == 1 && c == 68) { v.deed(DO_ADDRESS); return true }
+    if keys == 1 && c == 38 { v.deed(DO_UP); return true }
+    if (keys == 1 || keys == 5) && c == 80 { v.deed(DO_PANE); return true }
+    if keys == 2 && c == 32 { if v.focus < v.r.shown_count() { v.choose(v.focus, true); v.spoil() }; return true }
+    if c == 93 || (keys == 4 && c == 121) {
+        let s = v.list()
+        if v.focus < v.r.shown_count() && v.is_chosen(v.focus) { v.reach(v.focus); s = v.seat(v.focus) }
+        v.menu_x = s.x + v.px(60)
+        v.menu_y = std.num.min(s.y + v.px(24), v.h - v.px(30))
+        v.item_menu(v.menu_x, v.menu_y, keys == 4 && c == 93)
+        return true
+    }
+    if (keys & 1) != 0 { return false }
+    if c == 13 { if v.at_heading() { v.fold(v.focus) } else { v.open_chosen((keys & 2) != 0) }; return true }
+    if v.view == VIEW_DETAILS && (c == 37 || c == 39) {
+        if v.at_heading() { let shut = has_mark(v.shut, group_mark(v.order.by, v.r.order.get32(v.focus * 4) & ~HEADING)); if shut == (c == 39) { v.fold(v.focus) } }
+        return true
+    }
+    if c >= 33 && c <= 40 { if v.r.shown_count() > 0 { v.walk(v.beyond(c), keys) }; return true }
+    false
+}
+
+@overflow(wrap)
+priv fn Vena.at_heading(v: Vena) -> bool needs { std.Unsafe } { v.focus < v.r.shown_count() && v.r.at(v.focus) == NO }
+
+// ---- everything Windows says ----
+
+@overflow(wrap)
+priv fn Vena.timer(mut v: Vena, which: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if which == TIMER_EDGE {
+        // Beyond the edge the list goes on by itself.
+        let l = v.list()
+        let by: i32 = 0
+        if v.view == VIEW_LIST { if v.mx < l.x { by = v.mx - l.x } else if v.mx > l.r { by = v.mx - l.r } } else if v.my < l.y { by = v.my - l.y } else if v.my > l.d { by = v.my - l.d }
+        if !v.lasso { let _ = visage.Gui.no_timer(v.window, TIMER_EDGE) } else if by != 0 { v.scroll += std.num.max(std.num.min(by / 2, v.px(60)), 0 - v.px(60)); v.bound(); v.catch(v.lasso_box(), (held() & 2) != 0); v.spoil() }
+        return
+    }
+    if which == TIMER_EJECTABLE {
+        let facts = roomy(64)
+        if stat(v.path, facts) { let t = facts.get64(20); if v.folder_time != 0 && t != v.folder_time { v.again() }; v.folder_time = t } else if v.code == 0 { v.again() }
+        facts.close()
+        return
+    }
+    let _ = visage.Gui.no_timer(v.window, which)
+    if which == TIMER_TOAST { v.toast.len = 0; v.spoil() }
+    else if which == TIMER_TIP { if v.hot != HIT_NONE && v.grip == HIT_NONE && v.box == 0 && v.card == CARD_NONE { v.tip = true; v.spoil() } }
+    else if which == TIMER_AGAIN { v.stale = false; v.again() }
+    else if which == TIMER_SEEK { v.seek() }
+    else if which == TIMER_SPRING { if v.loading { v.waited = true; v.spoil() } }
+    else if which == TIMER_SORT { v.arrange() }
+    else if which == TIMER_DROP { if v.drop_kind == HIT_TAB { v.show_tab(v.drop_arg.to_u64()) } }
+}
+
+@overflow(wrap)
+priv fn Vena.hear(mut v: Vena, m: u32, w: u64, l: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if m == 15 { v.paint(); return 0 }
+    if m == 5 {
+        if w == 1 { return 0 }
+        v.w = low16(l)
+        v.h = high16(l)
+        v.lay()
+        v.spoil()
+        return 0
+    }
+    if m == 0x113 { v.timer(w); return 0 }
+    if m == MSG_DONE { v.back(w); return 0 }
+    if m == MSG_PICTURE { v.hang_up(w, l); return 0 }
+    if m == MSG_OVER { return v.over(w, l) }
+    if m == MSG_FOUND { v.take_found(w, l); return 0 }
+    if m == MSG_SIZED { v.sized(w, l); return 0 }
+    if m == MSG_STIR { if !v.stale { v.stale = true; let _ = visage.Gui.timer(v.window, TIMER_AGAIN, 200, 0) }; return 0 }
+    if m == MSG_KEY { return if v.box_key(w.to_u32()) { 1 } else { 0 } }
+    if m == 0x200 { v.moved(low16(l), high16(l)); return 0 }
+    if m == 0x2A3 { if v.grip == HIT_NONE { v.hot = HIT_NONE; v.tip = false; v.spoil() }; return 0 }
+    if m == 0x201 || m == 0x203 { v.press(low16(l), high16(l), false, m == 0x203); return 0 }
+    if m == 0x204 || m == 0x206 { v.press(low16(l), high16(l), true, false); return 0 }
+    if m == 0x202 { if !v.grip_right { v.let_go(low16(l), high16(l)) }; return 0 }
+    if m == 0x205 { if v.grip_right { v.let_go(low16(l), high16(l)) }; return 0 }
+    if m == 0x208 { v.middle(low16(l), high16(l)); return 0 }
+    if m == 0x20B { if v.card == CARD_NONE { v.deed(if high16(w) == 1 { DO_BACK } else { DO_FORWARD }) }; return 1 }
+    // Something else took the mouse.
+    if m == 0x215 { if v.grip != HIT_NONE { v.grip = HIT_NONE; v.lasso = false; v.spoil() }; return 0 }
+    if m == 0x20A || m == 0x20E { v.roll(if m == 0x20A && (w & 4) != 0 { 0 - high16(w) } else { high16(w) }, m == 0x20E || (w & 4) != 0); return 0 }
+    if m == 0x20 {
+        let k = if v.grip != HIT_NONE { v.grip } else { v.hot }
+        if (l & 0xFFFF) != 1 || (k != HIT_EDGE && k != HIT_NAV_EDGE && k != HIT_PANE_EDGE) { return USUALLY }
+        let _ = visage.Gui.use_cursor(visage.Gui.cursor(0, 32_644))
+        return 1
+    }
+    if m == 0x100 || m == 0x104 { return if v.key(w.to_u32(), (l >> 30 & 1) != 0) { 0 } else { USUALLY } }
+    if m == 0x102 { v.wrote((w & 0xFFFF).to_u16()); return 0 }
+    // Alt and a letter would beep. Alt and the space bar open the window's own menu.
+    if m == 0x106 && w != 32 { return 0 }
+    // Whatever a menu can do can be asked for by its number, too.
+    if m == 0x111 && l == 0 { v.deed((w & 0xFFFF).to_u32()); return 0 }
+    if m == 0x111 { if l == v.box { v.box_heard((w >> 16 & 0xFFFF).to_u32()) }; return 0 }
+    if m == 0x133 {
+        let back = visage.mix(v.flesh.back, 0, if v.flesh.light { 0 } else { 25 })
+        let _ = visage.Gui.text_colour(w, v.flesh.text)
+        let _ = Desk.under_colour(w, back)
+        let _ = visage.Gui.brush_colour(w, back)
+        return visage.Gui.stock(18)
+    }
+    if m == 0x117 || m == 0x2B || m == 0x2C || m == 0x120 {
+        let out: u64 = 0
+        v.save()
+        let did = Shell.menu_hears(m, w, l, mut out)
+        v.wake()
+        return if did != 0 { out } else { USUALLY }
+    }
+    if m == 0x219 { v.fetch_drives(); if v.at == AT_PC { v.again() }; return 1 }
+    if m == 0x4A {
+        let c = marrow.Vein.over(l, 24)
+        if c.get64(0) != HAND || c.get32(8) > 65_000 || c.get32(8) < 2 { return 0 }
+        let p = marrow.Vein.open(140_000)
+        p.append(marrow.Vein.over(c.get64(16), (c.get32(8) & ~1).to_u64()))
+        v.close_card()
+        if is_place(p) || (p.len >= 6 && (p.get16(2) == 58 || p.get16(0) == 92)) { v.open_tab(p, false) }
+        p.close()
+        return 1
+    }
+    if m == 0x2E0 {
+        v.dpi = low16(w)
+        v.make_fonts()
+        v.save()
+        visage.rescale(v.window, l)
+        v.wake()
+        v.forget_wants()
+        v.lay()
+        v.spoil()
+        return 0
+    }
+    // Putting on the looks makes Windows say so too.
+    if m == v.looks_msg || m == 0x1A || m == 0x31A { if !v.dressing { v.dress() }; return 0 }
+    if m == v.keys_msg { v.grips.close(); v.grips = visage.grips(GRIPS); return 0 }
+    if m == 0x10 { v.leaving = true; return 0 }
+    USUALLY
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+        if m == 0x14 { return 1 }
+        if m == 0x24 {
+            let least = marrow.Vein.over(l, 40)
+            let dpi = visage.Gui.dpi(h)
+            least.put32(24, 420 * dpi / 96)
+            least.put32(28, 300 * dpi / 96)
+            return 0
+        }
+        if m == 2 {
+            visage.Gui.quit(0)
+            return 0
+        }
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Vena>(at)
+        let v = home.read()
+        // It is on its way out.
+        if v.leaving { return visage.Gui.usual(h, m, w, l) }
+        let out = v.hear(m, w, l)
+        home.write(v)
+        if v.leaving {
+            if !v.full { visage.remember(h, "Vena") }
+            let _ = visage.Gui.destroy(h)
+            return 0
+        }
+        if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
+    }
+}
+
+// ---- the beginning ----
+
+/// What the program was told: where to go, what to choose there, and whether it has to be a window of its own.
+@overflow(wrap)
+priv fn read_line(mut path: marrow.Vein, mut pick: marrow.Vein, mut own: bool, mut peek: bool) needs { marrow.Win, std.Unsafe, Desk } {
+    let line = marrow.command_line()
+    let at: u64 = 0
+    let _ = marrow.next_word(line, mut at)
+    let choose = false
+    loop {
+        let w = marrow.next_word(line, mut at)
+        if w.len == 0 { return }
+        if marrow.is(w, "--new-window") { own = true; continue }
+        if marrow.is(w, "--select") { choose = true; continue }
+        if marrow.is(w, "--preview") { choose = true; peek = true; continue }
+        if marrow.is(w, "--bin") { path.len = 0; path.write(PLACE_BIN); continue }
+        if marrow.is(w, "--settings") { continue }
+        path.len = 0
+        pick.len = 0
+        if is_place(w) { path.append(w); continue }
+        if marrow.one_of(w, "shell:mycomputerfolder|::{20d04fe0-3aea-1069-a2d8-08002b30309d}|shell:::{20d04fe0-3aea-1069-a2d8-08002b30309d}") { path.write(PLACE_PC); continue }
+        if marrow.one_of(w, "shell:recyclebinfolder|::{645ff040-5081-101b-9f08-00aa002f954e}|shell:::{645ff040-5081-101b-9f08-00aa002f954e}") { path.write(PLACE_BIN); continue }
+        // Explorer's own way of saying it.
+        if marrow.starts(w, "/select,") { choose = true; w = w.window(16, w.len - 16); if w.len == 0 { continue } }
+        let t = marrow.Vein.open(140_000)
+        t.append(w)
+        if t.len == 4 && t.get16(2) == 58 { t.ink(92) }
+        let full = roomy(65_600)
+        full.len = Desk.whole_path(t.sealed(), 32_000, marrow.addr(full.base), 0).to_u64() * 2
+        if full.len == 0 || full.len >= 64_000 { full.len = 0; full.append(t) }
+        let facts = roomy(64)
+        let there = stat(full, facts)
+        if there && (choose || (facts.get32(0) & 0x10) == 0) && !is_root(full) && !(is_zip(full) && !choose) { path.append(above(full)); pick.append(leaf(full)) } else { path.append(full) }
+        t.close(); full.close(); facts.close()
+        choose = false
+    }
+}
+
+/// Gives a path to the window that is there already. False when there is none.
+@overflow(wrap)
+priv fn hand_over(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, Desk } {
+    let name = marrow.Vein.open(64)
+    name.write("Vena")
+    let other = Desk.find_window(name.sealed(), .None)
+    name.close()
+    if other == 0 { return false }
+    let pid: u32 = 0
+    let _ = Desk.whose(other, mut pid)
+    let _ = Desk.allow_front(pid)
+    let c = roomy(32)
+    c.put64(0, HAND)
+    c.put32(8, path.len.to_u32())
+    c.put64(16, path.base)
+    let took = Desk.send(other, 0x4A, 0, c.base) != 0
+    if took {
+        if Desk.is_small(other) != 0 { let _ = visage.Gui.show(other, 9) }
+        let _ = Desk.to_front(other)
+    }
+    c.close()
+    took
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+        let path = marrow.Vein.open(140_000)
+        let pick = marrow.Vein.open(140_000)
+        let own = false
+        let peek = false
+        read_line(mut path, mut pick, mut own, mut peek)
+        let home = roomy(16_384)
+        // The one that is there already must be asked before this one has a window as well.
+        let k = Keep.load()
+        if !own && k.has(K_SINGLE) {
+            if path.len == 0 { path.append(k.start); if path.len == 0 { path.write("C:\\") } }
+            if hand_over(path) { return 0 }
+        }
+        // Clicks twice.
+        let h = visage.conjure("Vena", 8)
+        if h == 0 { return 1 }
+        let v = Vena.new(h, home.base, k)
+        if path.len == 0 { v.write_start(true, mut path) }
+        let how = visage.size_up(h, "Vena", 1180, 740)
+        // What is drawn stays clear of the box somebody writes in.
+        let _ = visage.Gui.set_long(h, -16, visage.Gui.get_long(h, -16) | 0x0200_0000)
+        v.looks_msg = visage.omen(h, "WinRustStyleChanged")
+        v.keys_msg = visage.omen(h, "WinRustShortcutsChanged")
+        visage.inherit()
+        v.dress()
+        let _ = visage.Gui.client(h, marrow.addr(v.rect.base))
+        v.w = v.rect.get32(8).to_i32()
+        v.h = v.rect.get32(12).to_i32()
+        v.build_nav()
+        v.fetch_drives()
+        v.save()
+        let _ = visage.Gui.set_long(h, -21, v.home)
+        v.open_tab(path, false)
+        if pick.len > 0 {
+            if v.loading { v.pick.len = 0; v.pick.append(pick) } else { let i = v.r.find(pick); if i != NO { v.choose(i, false); v.reach(i) } }
+            if peek && v.chosen == 1 { v.open_card(CARD_PEEK) }
+        }
+        v.save()
+        let _ = visage.Gui.show(h, how)
+        let _ = visage.Gui.paint_now(h)
+        let _ = Shell.welcome(h, MSG_OVER)
+        path.close(); pick.close()
+        let state = std.ffi.MutPtr.from_raw<Vena>(home.base)
+        let msg = roomy(64)
+        let to = marrow.addr(msg.base)
+        let list = roomy(16)
+        loop {
+            while visage.Gui.peek_message(to, 0, 0, 0, 1) != 0 {
+                let m = msg.get32(8)
+                if m == 18 { return 0 }
+                let key = msg.get64(16)
+                if m == 0x100 && (key == 13 || key == 27 || key == 9 || key == 40) && msg.get64(0) != h && msg.get64(0) == state.read().box {
+                    if Desk.send(h, MSG_KEY, key, 0) != 0 { continue }
+                }
+                // Ctrl and Backspace write a letter that nobody can read.
+                if m == 0x102 && key == 127 { continue }
+                let _ = Desk.translate(to)
+                let _ = visage.Gui.dispatch(to)
+            }
+            let watch = state.read().watch
+            list.put64(0, watch)
+            let got = Desk.wait(if watch != 0 { 1 } else { 0 }, marrow.addr(list.base), 0, 0xFFFF_FFFF, 0x04FF)
+            if got == 0 && watch != 0 { let _ = Desk.watch_on(watch); let _ = visage.Gui.post(h, MSG_STIR, 0, 0) }
+            // The folder it listened to is gone.
+            if got == 0xFFFF_FFFF { visage.Gui.sleep(20) }
+        }
+    }
+}

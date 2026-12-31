@@ -1,0 +1,187 @@
+namespace chirurgeon
+
+@overflow(wrap)
+priv fn assert_calc_str(expr: str, rad: bool, comma: bool, want: str) needs { std.Unsafe, marrow.Win, CalcMath } {
+    let e = marrow.Vein.open(256)
+    e.write(expr)
+    let n = Num.zero()
+    let ok = calc_eval(e, rad, comma, mut n)
+    assert ok
+    let o = marrow.Vein.open(128)
+    n.show(mut o)
+    assert marrow.is(o, want)
+    e.close(); o.close()
+}
+
+@overflow(wrap)
+priv fn assert_calc_fail(expr: str, rad: bool, comma: bool) needs { std.Unsafe, marrow.Win, CalcMath } {
+    let e = marrow.Vein.open(256)
+    e.write(expr)
+    let n = Num.zero()
+    assert !calc_eval(e, rad, comma, mut n)
+    e.close()
+}
+
+test "calculator evaluates exact 64-bit and 128-bit whole numbers without f64 precision loss" {
+    provide { std.Unsafe, marrow.Win, CalcMath } {
+        // Exact > 2^53 integers and 64-bit boundaries
+        assert_calc_str("2^53+1", false, false, "9007199254740993")
+        assert_calc_str("9007199254740993/3", false, false, "3002399751580331")
+        assert_calc_str("0xffffffffffffffff", false, false, "18446744073709551615")
+        assert_calc_str("2^64-1", false, false, "18446744073709551615")
+        assert_calc_str("-2^63", false, false, "-9223372036854775808")
+        assert_calc_str("1<<62", false, false, "4611686018427387904")
+        assert_calc_str("1<<63", false, false, "9223372036854775808")
+        assert_calc_str("20!", false, false, "2432902008176640000")
+        assert_calc_str("abs(-(2^100+1))-2^100", false, false, "1")
+        assert_calc_str("abs(-(2^53+1))&1", false, false, "1")
+        assert_calc_str("abs(-2^63)", false, false, "9223372036854775808")
+        assert_calc_str("~0xffffffff", false, false, "-4294967296")
+        assert_calc_str("~0xffffffffffffffff", false, false, "0")
+        assert_calc_str("~0", false, false, "-1")
+        // Verify HEX/DEC/OCT/BIN live programmer base formatting for -1
+        let e = marrow.Vein.open(32); e.write("-1")
+        let n = Num.zero(); assert calc_eval(e, false, false, mut n); assert n.has_bits()
+        let hx = marrow.Vein.open(64); write_u64_hex_raw(n.w.bits64(), mut hx); assert marrow.is(hx, "FFFFFFFFFFFFFFFF")
+        let oc = marrow.Vein.open(64); write_u64_oct(n.w.bits64(), mut oc); assert marrow.is(oc, "1777777777777777777777")
+        let bn = marrow.Vein.open(128); write_u64_bin(n.w.bits64(), mut bn); assert bn.len == 128
+        e.close(); hx.close(); oc.close(); bn.close()
+    }
+}
+
+test "calculator handles precedence, scientific trig DEG/RAD, percent, mod, implicit mul, and errors" {
+    provide { std.Unsafe, marrow.Win, CalcMath } {
+        assert_calc_str("(7 + 3) * 4.5", false, false, "45")
+        assert_calc_str("0.1+0.2", false, false, "0.3")
+        assert_calc_str("0,1+0,2", false, false, "0.3")
+        assert_calc_str("1,000+1", false, false, "1001")
+        assert_calc_str("1,000+1", false, true, "2")
+        assert_calc_str("1.234,56+1", false, true, "1235.56")
+        assert_calc_str("-2^2", false, false, "-4")
+        assert_calc_str("2^3^2", false, false, "512")
+        assert_calc_str("200+10%", false, false, "220")
+        assert_calc_str("200-10%-20", false, false, "160")
+        assert_calc_str("50%*200", false, false, "100")
+        assert_calc_str("1 mod 0.1", false, false, "0")
+        assert_calc_str("1 mod 0.3", false, false, "0.1")
+        assert_calc_str("5.5 mod 2", false, false, "1.5")
+        assert_calc_str("2(3+4)", false, false, "14")
+        assert_calc_str("3sqrt(16)", false, false, "12")
+        assert_calc_str("sqrt(9", false, false, "3")
+        assert_calc_str("sin(30)^2", false, false, "0.25")
+        assert_calc_str("sin(180)", false, false, "0")
+        assert_calc_str("cos(60)", false, false, "0.5")
+        assert_calc_str("atan(1)", false, false, "45")
+        assert_calc_str("log(1000)", false, false, "3")
+        assert_calc_str("5!", false, false, "120")
+        assert_calc_str("0xffand1", false, false, "1")
+        assert_calc_str("1<<4|1", false, false, "17")
+        assert_calc_str("6 xor 3", false, false, "5")
+        assert_calc_str("1.5E+10", false, false, "15000000000")
+        assert_calc_str("1.5E-3", false, false, "0.0015")
+        // Radians mode
+        assert_calc_str("sin(pi/2)", true, false, "1")
+        assert_calc_str("cos(pi)", true, false, "-1")
+        assert_calc_str("4*atan(1)-pi", true, false, "0")
+        assert_calc_fail("tan(pi/2)", true, false)
+        // Rejection of invalid / out-of-range inputs
+        assert_calc_fail("10 / 0", false, false)
+        assert_calc_fail("tan(90)", false, false)
+        assert_calc_fail("1<<64", false, false)
+        assert_calc_fail("1.5 and 1", false, false)
+        assert_calc_fail("5 mod 0", false, false)
+        assert_calc_fail("200!", false, false)
+        assert_calc_fail("1.234,56+1", false, false)
+    }
+}
+
+test "calculator supports all 12 unit converter categories with overflow and identity safety" {
+    provide { std.Unsafe, marrow.Win, CalcMath } {
+        let out = marrow.Vein.open(128)
+        // 0 Length: 1 km -> 1000 m
+        calc_show_converted(0, true, Num.from_f64(1.0), 3, 2, mut out); assert marrow.is(out, "1000")
+        // 1 Mass: 1 kg -> 1000 g
+        calc_show_converted(1, true, Num.from_f64(1.0), 1, 0, mut out); assert marrow.is(out, "1000")
+        // 2 Data: 1 KB -> 1024 B
+        calc_show_converted(2, true, Num.from_f64(1.0), 2, 1, mut out); assert marrow.is(out, "1024")
+        // 3 Speed: 36 km/h -> 10 m/s
+        calc_show_converted(3, true, Num.from_f64(36.0), 1, 0, mut out); assert marrow.is(out, "10")
+        // 4 Area: 1 ha -> 10000 m²
+        calc_show_converted(4, true, Num.from_f64(1.0), 2, 1, mut out); assert marrow.is(out, "10000")
+        // 5 Temperature: 100 °C -> 212 °F, identity 0.1 °F -> 0.1 °F
+        calc_show_converted(5, true, Num.from_f64(100.0), 0, 1, mut out); assert marrow.is(out, "212")
+        calc_show_converted(5, true, Num.from_f64(0.1), 1, 1, mut out); assert marrow.is(out, "0.1")
+        // 6 Volume: 1 gal (US) -> 3.785411784 l, 2 cup (US) -> 16 fl oz (US)
+        calc_show_converted(6, true, Num.from_f64(1.0), 7, 1, mut out); assert marrow.is(out, "3.785411784")
+        calc_show_converted(6, true, Num.from_f64(2.0), 5, 4, mut out); assert marrow.is(out, "16")
+        // 7 Time: 1 wk -> 168 h
+        calc_show_converted(7, true, Num.from_f64(1.0), 4, 2, mut out); assert marrow.is(out, "168")
+        // 8 Energy: 1 kWh -> 3600 kJ, 1 kcal -> 4184 J
+        calc_show_converted(8, true, Num.from_f64(1.0), 5, 0, mut out); assert marrow.is(out, "3600")
+        calc_show_converted(8, true, Num.from_f64(1.0), 1, 2, mut out); assert marrow.is(out, "4184")
+        // 9 Power: 100 kW -> 135.96216173039 PS
+        calc_show_converted(9, true, Num.from_f64(100.0), 0, 1, mut out); assert marrow.is(out, "135.96216173039")
+        // 10 Pressure: 1 atm -> 1013.25 hPa
+        calc_show_converted(10, true, Num.from_f64(1.0), 5, 2, mut out); assert marrow.is(out, "1013.25")
+        // 11 Angle: 200 gon -> 180 °
+        calc_show_converted(11, true, Num.from_f64(200.0), 2, 0, mut out); assert marrow.is(out, "180")
+        // Overflow safety: 1e308 mi -> mm must produce empty string, not Inf/NaN
+        calc_show_converted(0, true, Num.from_f64(1e308), 7, 0, mut out); assert out.len == 0
+        // Large intermediate avoidance: 1e308 km -> mi stays finite
+        calc_show_converted(0, true, Num.from_f64(1e308), 3, 7, mut out); assert out.len > 0
+        out.close()
+    }
+}
+
+test "calculator sign toggle, hex auto-prefix, after-result replacement, memory overflow, and history work" {
+    provide { std.Unsafe, marrow.Win, CalcMath, litany.Choir } {
+        let s = marrow.Vein.open(128)
+        let o = marrow.Vein.open(128)
+        // Sign toggle keeps brackets paired
+        s.write("5"); calc_negated(s, mut o); assert marrow.is(o, "-(5)")
+        s.len = 0; s.write("-(5)"); calc_negated(s, mut o); assert marrow.is(o, "5")
+        s.len = 0; s.write("-(5)*(3+1)"); calc_negated(s, mut o); assert marrow.is(o, "-(-(5)*(3+1))")
+        // Hex digit auto-prefix
+        s.len = 0; s.write("1"); calc_with_hex_digit(s, 102, mut o); assert marrow.is(o, "0x1f")
+        s.len = 0; s.write("0xf+10"); calc_with_hex_digit(s, 102, mut o); assert marrow.is(o, "0xf+0x10f")
+        // After-result: digit starts new sum, operator continues
+        let prev = marrow.Vein.open(64); prev.write("56")
+        s.len = 0; s.write("567"); assert calc_after_result(prev, s, mut o); assert marrow.is(o, "7")
+        s.len = 0; s.write("56+"); assert !calc_after_result(prev, s, mut o)
+        // Memory overflow keeps previous finite value
+        let m0 = calc_memory_step(Num.zero(), Num.from_f64(1e308), true)
+        let m1 = calc_memory_step(m0, Num.from_f64(1e308), true)
+        assert m1.v == 1e308
+        // Full CalcState history + recall + memory
+        let st = CalcState.new()
+        st.sub_mode = CALC_MODE_STANDARD
+        s.len = 0; s.write("6*7"); st.put_expr(s); st.equals()
+        assert marrow.is(st.expr, "42")
+        assert st.hist_disp.count == 1
+        assert marrow.is(st.hist_disp.at(0), "6*7 = 42")
+        st.press_key(26) // M+ (42)
+        st.press_key(3)  // C
+        st.press_key(25) // MR
+        assert marrow.is(st.expr, "42")
+        // Typing '9' right after equals starts new sum "9"
+        s.len = 0; s.write("3*5"); st.put_expr(s); st.equals()
+        assert marrow.is(st.expr, "15")
+        st.type_char(55) // '7'
+        assert marrow.is(st.expr, "7")
+        st.clear_history()
+        assert st.hist_disp.count == 0
+        s.close(); o.close(); prev.close()
+    }
+}
+
+test "live disk, registry, device, and event log probes return real Windows data" {
+    provide { std.Unsafe, marrow.Win, ToolApi } {
+        let l = Lines.new()
+        list_disks(mut l); assert l.count >= 1
+        list_devices(mut l); assert l.count >= 5
+        list_events(mut l); assert l.count >= 5
+        let sub = marrow.Vein.open(128); sub.write("Software")
+        list_reg_keys(0xFFFF_FFFF_8000_0001, sub, mut l); assert l.count >= 1
+        sub.close(); l.close()
+    }
+}

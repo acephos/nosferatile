@@ -1,0 +1,294 @@
+/// Album art downscaling (`pic_small`), dominant vivid color extraction (`pic_vivid`), readability adjustment, and rounded blit.
+namespace banshee
+
+pub const NO_COLOR: u32 = 0xFFFF_FFFF
+
+/// Premultiplied 32bpp BGRA image (`w * h * 4` bytes).
+@derive(Copy)
+pub struct Pic {
+    pub w: i32
+    pub h: i32
+    pub px: marrow.Vein
+}
+
+pub fn Pic.none() -> Pic { Pic { w: 0, h: 0, px: marrow.Vein.over(0, 0) } }
+
+@overflow(wrap)
+pub fn Pic.drop(mut p: Pic) needs { marrow.Win } {
+    if p.px.base != 0 { p.px.close() }
+    p = Pic.none()
+}
+
+/// Center-crops to square and area-averages down to `size x size` (`cover.rs::Pic::small` parity).
+@overflow(wrap)
+pub fn pic_small(src: Pic, req_size: i32) -> Pic needs { marrow.Win, std.Unsafe } {
+    if src.px.base == 0 || src.w <= 0 || src.h <= 0 || req_size <= 0 { return Pic.none() }
+    let side = std.num.min(src.w, src.h)
+    let size = std.num.max(1, std.num.min(req_size, side))
+    let left = (src.w - side) / 2
+    let top = (src.h - side) / 2
+    let bytes = (size * size).to_u64() * 4
+    let dst = marrow.Vein.open(std.num.max(bytes, 16)); let _ = dst.grow(bytes)
+    for y in 0i32..size {
+        let y0 = y * side / size
+        let y1 = std.num.max((y + 1) * side / size, y0 + 1)
+        for x in 0i32..size {
+            let x0 = x * side / size
+            let x1 = std.num.max((x + 1) * side / size, x0 + 1)
+            let cnt = ((x1 - x0) * (y1 - y0)).to_u64()
+            let sb: u64 = 0; let sg: u64 = 0; let sr: u64 = 0
+            for v in y0..y1 {
+                for u in x0..x1 {
+                    let off = (((top + v) * src.w + left + u).to_u64()) * 4
+                    sb += src.px.get8(off).to_u64()
+                    sg += src.px.get8(off + 1).to_u64()
+                    sr += src.px.get8(off + 2).to_u64()
+                }
+            }
+            let doff = ((y * size + x).to_u64()) * 4
+            dst.put8(doff, (sb / cnt).to_u8())
+            dst.put8(doff + 1, (sg / cnt).to_u8())
+            dst.put8(doff + 2, (sr / cnt).to_u8())
+            dst.put8(doff + 3, 255)
+        }
+    }
+    Pic { w: size, h: size, px: dst }
+}
+
+/// Extracts dominant vivid accent color (COLORREF `0x00BBGGRR`) from `src` via 24-hue histogram, or `NO_COLOR` if grayscale/black/white.
+@overflow(wrap)
+pub fn pic_vivid(src: Pic) -> u32 needs { marrow.Win, std.Unsafe } {
+    if src.px.base == 0 || src.w <= 0 || src.h <= 0 { return NO_COLOR }
+    let s = pic_small(src, 40)
+    if s.px.base == 0 { return NO_COLOR }
+    // 24 bins x 4 f64s (weight, r, g, b) = 768 bytes
+    let bins = marrow.Vein.open(1024); let _ = bins.grow(24 * 32)
+    for i in 0..96u64 { bins.put64(i * 8, 0) }
+    let total = (s.w * s.h).to_u64()
+    for p in 0..total {
+        let b = s.px.get8(p * 4).to_f64()
+        let g = s.px.get8(p * 4 + 1).to_f64()
+        let r = s.px.get8(p * 4 + 2).to_f64()
+        let mx = if r > g { if r > b { r } else { b } } else { if g > b { g } else { b } }
+        let mn = if r < g { if r < b { r } else { b } } else { if g < b { g } else { b } }
+        let d = mx - mn
+        if mx < 40.0 || d / mx < 0.25 { continue }
+        let hue = if mx == r {
+            let h0 = (g - b) / d + 6.0
+            h0 - std.f64.floor(h0 / 6.0) * 6.0
+        } else if mx == g { (b - r) / d + 2.0 }
+        else { (r - g) / d + 4.0 }
+        let k = ((hue * 4.0).to_i32() % 24).to_u64()
+        let w = (d / mx) * (mx / 255.0)
+        let base = k * 32
+        let pw = std.ffi.MutPtr.from_raw<f64>(bins.base + base)
+        let pr = std.ffi.MutPtr.from_raw<f64>(bins.base + base + 8)
+        let pg = std.ffi.MutPtr.from_raw<f64>(bins.base + base + 16)
+        let pb = std.ffi.MutPtr.from_raw<f64>(bins.base + base + 24)
+        pw.write(pw.read() + w)
+        pr.write(pr.read() + r * w)
+        pg.write(pg.read() + g * w)
+        pb.write(pb.read() + b * w)
+    }
+    let best_w = 0.0; let best_r = 0.0; let best_g = 0.0; let best_b = 0.0
+    for k in 0..24u64 {
+        let base = k * 32
+        let w = std.ffi.MutPtr.from_raw<f64>(bins.base + base).read()
+        if w > best_w {
+            best_w = w
+            best_r = std.ffi.MutPtr.from_raw<f64>(bins.base + base + 8).read()
+            best_g = std.ffi.MutPtr.from_raw<f64>(bins.base + base + 16).read()
+            best_b = std.ffi.MutPtr.from_raw<f64>(bins.base + base + 24).read()
+        }
+    }
+    let min_w = total.to_f64() * 0.02
+    bins.close()
+    s.drop()
+    if best_w < min_w { return NO_COLOR }
+    let cr = ((best_r / best_w) + 0.5).to_u32()
+    let cg = ((best_g / best_w) + 0.5).to_u32()
+    let cb = ((best_b / best_w) + 0.5).to_u32()
+    let rc = if cr > 255 { 255 } else { cr }
+    let gc = if cg > 255 { 255 } else { cg }
+    let bc = if cb > 255 { 255 } else { cb }
+    rc | (gc << 8) | (bc << 16)
+}
+
+/// Relative luminance `0.0..=1.0` of a Win32 COLORREF (`0x00BBGGRR`).
+pub fn color_light(col: u32) -> f64 {
+    let r = (col & 255).to_f64()
+    let g = ((col >> 8) & 255).to_f64()
+    let b = ((col >> 16) & 255).to_f64()
+    (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+}
+
+/// Adjusts accent `col` (COLORREF) to remain readable over background `bg` (`cover.rs::readable` parity).
+@overflow(wrap)
+pub fn color_readable(col: u32, bg: u32) -> u32 {
+    let dark = color_light(bg) < 0.5
+    let r: u32 = col & 255
+    let g: u32 = (col >> 8) & 255
+    let b: u32 = (col >> 16) & 255
+    for _ in 0..12u64 {
+        let cur = r | (g << 8) | (b << 16)
+        let l = color_light(cur)
+        if dark && l >= 0.45 { return cur }
+        if !dark && l <= 0.45 { return cur }
+        if dark {
+            r = (r.to_f64() + (255.0 - r.to_f64()) * 0.12).to_u32()
+            g = (g.to_f64() + (255.0 - g.to_f64()) * 0.12).to_u32()
+            b = (b.to_f64() + (255.0 - b.to_f64()) * 0.12).to_u32()
+        } else {
+            r = (r.to_f64() * 0.88).to_u32()
+            g = (g.to_f64() * 0.88).to_u32()
+            b = (b.to_f64() * 0.88).to_u32()
+        }
+    }
+    r | (g << 8) | (b << 16)
+}
+
+/// Composites `pic` (`w x h` BGRA) onto `Canvas` at `(dx, dy)` with smooth rounded corners (`radius`) and opacity `alpha`.
+@overflow(wrap)
+pub fn Canvas.put_pic(c: Canvas, pic: Pic, dx: i32, dy: i32, radius: f64, alpha: f64, clip: Area) needs { std.Unsafe } {
+    if c.bits == 0 || pic.px.base == 0 || pic.w <= 0 || pic.h <= 0 || alpha <= 0.0 { return }
+    let hw = pic.w.to_f64() * 0.5
+    let hh = pic.h.to_f64() * 0.5
+    let rad = radius
+    if rad > hw { rad = hw }
+    if rad > hh { rad = hh }
+    if rad < 0.0 { rad = 0.0 }
+    let y0 = std.num.max(std.num.max(dy, clip.y), 0)
+    let y1 = std.num.min(std.num.min(dy + pic.h, clip.y + clip.h), c.h)
+    let x0 = std.num.max(std.num.max(dx, clip.x), 0)
+    let x1 = std.num.min(std.num.min(dx + pic.w, clip.x + clip.w), c.w)
+    let v = marrow.Vein.over(c.bits, 0)
+    for y in y0..std.num.max(y1, y0) {
+        let sy = y - dy
+        let fy = std.f64.abs(sy.to_f64() + 0.5 - hh) - hh + rad
+        for x in x0..std.num.max(x1, x0) {
+            let sx = x - dx
+            let fx = std.f64.abs(sx.to_f64() + 0.5 - hw) - hw + rad
+            let ox = if fx > 0.0 { fx } else { 0.0 }
+            let oy = if fy > 0.0 { fy } else { 0.0 }
+            let m = if fx > fy { fx } else { fy }
+            let inside = if m < 0.0 { m } else { 0.0 }
+            let out = std.f64.sqrt(ox * ox + oy * oy) + inside - rad
+            let cov = if 0.5 - out <= 0.0 { 0.0 } else if 0.5 - out >= 1.0 { 1.0 } else { 0.5 - out }
+            if cov > 0.0 {
+                let soff = ((sy * pic.w + sx).to_u64()) * 4
+                let pb = pic.px.get8(soff).to_u32()
+                let pg = pic.px.get8(soff + 1).to_u32()
+                let pr = pic.px.get8(soff + 2).to_u32()
+                let pa = pic.px.get8(soff + 3).to_f64() / 255.0
+                let a = alpha * cov * pa
+                if a > 0.0 {
+                    let cref = pr | (pg << 8) | (pb << 16)
+                    let doff = ((y * c.w + x).to_u64()) * 4
+                    v.put32(doff, over(v.get32(doff), cref, a))
+                }
+            }
+        }
+    }
+}
+
+/// Generates a crisp 96x96 crimson-and-gold demo cover artwork (for isolated `--demo` visual verification).
+@overflow(wrap)
+pub fn make_demo_cover() -> Pic needs { marrow.Win, std.Unsafe } {
+    let n: i32 = 96
+    let px = marrow.Vein.open((n * n).to_u64() * 4); let _ = px.grow((n * n).to_u64() * 4)
+    for y in 0i32..n {
+        for x in 0i32..n {
+            let dx = x.to_f64() - 48.0; let dy = y.to_f64() - 48.0
+            let d = std.f64.sqrt(dx * dx + dy * dy)
+            let r: u32 = 205; let g: u32 = 34; let b: u32 = 62
+            if d < 28.0 && d > 12.0 { r = 244; g = 186; b = 64 }
+            else if d <= 12.0 { r = 34; g = 14; b = 22 }
+            else {
+                let fade = (y * 65 / n).to_u32()
+                r = if r > fade { r - fade } else { 20 }
+                g = if g > fade / 3 { g - fade / 3 } else { 10 }
+            }
+            let off = ((y * n + x).to_u64()) * 4
+            px.put8(off, b.to_u8()); px.put8(off + 1, g.to_u8())
+            px.put8(off + 2, r.to_u8()); px.put8(off + 3, 255)
+        }
+    }
+    Pic { w: n, h: n, px }
+}
+
+/// Hover marquee scroll offset (DIPs): holds 0.9 s at start, glides at 30 px/s to `extra`, holds 0.9 s, glides back.
+pub fn marquee_slide(t_secs: f64, extra: f64) -> f64 {
+    if extra <= 0.0 || t_secs <= 0.0 { return 0.0 }
+    let go = extra / 30.0
+    if go < 0.6 { go = 0.6 }
+    let wait = 0.9
+    let period = 2.0 * wait + 2.0 * go
+    let t = t_secs - std.f64.floor(t_secs / period) * period
+    if t < wait { 0.0 }
+    else if t < wait + go { extra * (t - wait) / go }
+    else if t < 2.0 * wait + go { extra }
+    else { extra * (1.0 - (t - 2.0 * wait - go) / go) }
+}
+
+/// Fast accurate `atan2(dy, dx)` mapped to `[0.0, 1.0)` turns (max error < 0.0005 turns).
+priv fn atan2_unit(dy: f64, dx: f64) -> f64 {
+    let ax = std.f64.abs(dx); let ay = std.f64.abs(dy)
+    if ax == 0.0 && ay == 0.0 { return 0.0 }
+    let a = if ax > ay { ay / ax } else { ax / ay }
+    let s = a * a
+    let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * a + a
+    if ay > ax { r = 1.5707963267948966 - r }
+    if dx < 0.0 { r = 3.141592653589793 - r }
+    if dy < 0.0 { r = 0.0 - r }
+    let u = r / 6.283185307179586
+    if u < 0.0 { u + 1.0 } else { u }
+}
+
+/// Rainbow HSV hue-to-COLORREF (`0x00BBGGRR`) matching `view-bar-spotify/src/cover.rs::ring`.
+@overflow(wrap)
+pub fn glass_ring_rgb(angle_01: f64) -> u32 {
+    let h = (angle_01 - std.f64.floor(angle_01)) * 6.0
+    let r0 = h; r0 = r0 - std.f64.floor(r0 / 6.0) * 6.0
+    let vr = std.f64.abs(r0 - 3.0) - 1.0
+    if vr < 0.0 { vr = 0.0 } else if vr > 1.0 { vr = 1.0 }
+    let g0 = h + 4.0; g0 = g0 - std.f64.floor(g0 / 6.0) * 6.0
+    let vg = std.f64.abs(g0 - 3.0) - 1.0
+    if vg < 0.0 { vg = 0.0 } else if vg > 1.0 { vg = 1.0 }
+    let b0 = h + 2.0; b0 = b0 - std.f64.floor(b0 / 6.0) * 6.0
+    let vb = std.f64.abs(b0 - 3.0) - 1.0
+    if vb < 0.0 { vb = 0.0 } else if vb > 1.0 { vb = 1.0 }
+    let cr = ((vr * 0.8 + 0.2) * 255.0 + 0.5).to_u32()
+    let cg = ((vg * 0.8 + 0.2) * 255.0 + 0.5).to_u32()
+    let cb = ((vb * 0.8 + 0.2) * 255.0 + 0.5).to_u32()
+    cr | (cg << 8) | (cb << 16)
+}
+
+/// Paints the Glass-look rotating rainbow ring around the circular album cover (60 deg/s while playing).
+@overflow(wrap)
+pub fn Canvas.draw_glass_ring(c: Canvas, dx: i32, dy: i32, size: i32, rot_turns: f64, alpha: f64, clip: Area) needs { std.Unsafe } {
+    if c.bits == 0 || size <= 4 || alpha <= 0.0 { return }
+    let center = (size - 1).to_f64() * 0.5
+    let outer = size.to_f64() * 0.5 - 0.5
+    let inner = outer * 0.85
+    let y0 = std.num.max(std.num.max(dy, clip.y), 0)
+    let y1 = std.num.min(std.num.min(dy + size, clip.y + clip.h), c.h)
+    let x0 = std.num.max(std.num.max(dx, clip.x), 0)
+    let x1 = std.num.min(std.num.min(dx + size, clip.x + clip.w), c.w)
+    let v = marrow.Vein.over(c.bits, 0)
+    for y in y0..std.num.max(y1, y0) {
+        let ry = (y - dy).to_f64() - center
+        for x in x0..std.num.max(x1, x0) {
+            let rx = (x - dx).to_f64() - center
+            let d = std.f64.sqrt(rx * rx + ry * ry)
+            let a_out = outer - d + 0.5
+            let a_in = d - inner + 0.5
+            if a_out <= 0.0 || a_in <= 0.0 { continue }
+            if a_out > 1.0 { a_out = 1.0 }
+            if a_in > 1.0 { a_in = 1.0 }
+            let cov = a_out * a_in * alpha
+            let col = glass_ring_rgb(atan2_unit(ry, rx) - rot_turns)
+            let off = ((y * c.w + x).to_u64()) * 4
+            v.put32(off, over(v.get32(off), col, cov))
+        }
+    }
+}

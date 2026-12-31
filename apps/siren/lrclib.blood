@@ -1,0 +1,295 @@
+/// Native WinHTTP `lrclib.net/api/get` lyrics fetcher with duration matching, artist fallback, and disk cache.
+namespace siren
+
+pub const LYRIC_LOADING: u32 = 0
+pub const LYRIC_SYNCED: u32 = 1
+pub const LYRIC_NOT_FOUND: u32 = 2
+pub const LYRIC_OFFLINE: u32 = 3
+
+pub extern service LrcHttp {
+    fn open(agent: Option<marrow.Addr>, access: u32, proxy: Option<marrow.Addr>, bypass: Option<marrow.Addr>, flags: u32) -> u64 = "WinHttpOpen"
+    fn connect(ses: u64, host: Option<marrow.Addr>, port: u16, zero: u32) -> u64 = "WinHttpConnect"
+    fn req(con: u64, verb: Option<marrow.Addr>, path: Option<marrow.Addr>, ver: Option<marrow.Addr>, ref_: Option<marrow.Addr>, accept: Option<marrow.Addr>, flags: u32) -> u64 = "WinHttpOpenRequest"
+    fn send(req: u64, hdrs: Option<marrow.Addr>, hlen: u32, body: Option<marrow.Addr>, blen: u32, total: u32, ctx: u64) -> i32 = "WinHttpSendRequest"
+    fn recv(req: u64, res: u64) -> i32 = "WinHttpReceiveResponse"
+    fn query_hdr(req: u64, level: u32, name: Option<marrow.Addr>, buf: Option<marrow.Addr>, mut blen: u32, idx: Option<marrow.Addr>) -> i32 = "WinHttpQueryHeaders"
+    fn read(req: u64, buf: Option<marrow.Addr>, len: u32, mut got: u32) -> i32 = "WinHttpReadData"
+    fn close(h: u64) -> i32 = "WinHttpCloseHandle"
+}
+
+@overflow(wrap)
+priv fn hex_u16(v: u8) -> u16 { if v < 10 { (48 + v).to_u16() } else { (55 + v).to_u16() } }
+
+@overflow(wrap)
+priv fn pct_byte(b: u8, mut dst: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    dst.ink(37); dst.ink(hex_u16(b >> 4)); dst.ink(hex_u16(b & 15))
+}
+
+/// URL-encodes UTF-16 `src` (full UTF-8 percent-encoding for non-ASCII & surrogate pairs) into UTF-16 `dst`.
+@overflow(wrap)
+pub fn url_encode_w(src: marrow.Vein, mut dst: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.get16(i).to_u32()
+        if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95 || c == 46 || c == 126 {
+            dst.ink(c.to_u16())
+        } else if c < 0x80 {
+            pct_byte(c.to_u8(), mut dst)
+        } else if c < 0x800 {
+            pct_byte((0xC0 | (c >> 6)).to_u8(), mut dst)
+            pct_byte((0x80 | (c & 0x3F)).to_u8(), mut dst)
+        } else if c >= 0xD800 && c <= 0xDBFF && i + 2 < src.len {
+            let lo = src.get16(i + 2).to_u32()
+            if lo >= 0xDC00 && lo <= 0xDFFF {
+                let cp = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00)
+                pct_byte((0xF0 | (cp >> 18)).to_u8(), mut dst)
+                pct_byte((0x80 | ((cp >> 12) & 0x3F)).to_u8(), mut dst)
+                pct_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8(), mut dst)
+                pct_byte((0x80 | (cp & 0x3F)).to_u8(), mut dst)
+                i += 2
+            }
+        } else {
+            pct_byte((0xE0 | (c >> 12)).to_u8(), mut dst)
+            pct_byte((0x80 | ((c >> 6) & 0x3F)).to_u8(), mut dst)
+            pct_byte((0x80 | (c & 0x3F)).to_u8(), mut dst)
+        }
+        i += 2
+    }
+}
+
+/// Extracts first artist before `", "` into `out` if present. Returns true if a fallback distinct from `artist` exists.
+@overflow(wrap)
+pub fn first_artist(artist: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if artist.len < 4 { return false }
+    let i: u64 = 0
+    while i + 2 < artist.len {
+        if artist.get16(i) == 44 && artist.get16(i + 2) == 32 { // ", "
+            out.append(artist.window(0, i))
+            return out.len > 0
+        }
+        i += 2
+    }
+    false
+}
+
+/// Extracts a JSON string value (unescaping `\n`, `\r`, `\t`, `\"`, `\\`) for `"key":` into UTF-8 `out`.
+@overflow(wrap)
+pub fn extract_json_lyrics(json: marrow.Vein, key: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let pat = marrow.Vein.open(64)
+    let q = pat.grow(1); pat.put8(q, 34)
+    litany.scrawl(mut pat, key)
+    litany.scrawl(mut pat, "\":")
+    let ok = false
+    if json.len >= pat.len + 2 {
+        let lim = json.len - pat.len
+        for i in 0..lim {
+            let eq = true
+            for k in 0..pat.len { if json.get8(i + k) != pat.get8(k) { eq = false; break } }
+            if eq {
+                let p = i + pat.len
+                while p < json.len && json.get8(p) == 32 { p += 1 }
+                if p < json.len && json.get8(p) == 34 {
+                    p += 1
+                    while p < json.len {
+                        let c = json.get8(p)
+                        if c == 34 { ok = true; break }
+                        if c == 92 && p + 1 < json.len {
+                            p += 1
+                            let e = json.get8(p)
+                            let d = out.grow(1)
+                            if e == 110 { out.put8(d, 10) }
+                            else if e == 114 { out.put8(d, 13) }
+                            else if e == 116 { out.put8(d, 9) }
+                            else { out.put8(d, e) }
+                        } else {
+                            let d = out.grow(1); out.put8(d, c)
+                        }
+                        p += 1
+                    }
+                    break
+                }
+            }
+        }
+    }
+    pat.close()
+    ok && out.len > 0
+}
+
+/// Checks LRCLIB JSON `"duration"` (seconds) against `len_ms`: returns true if `len_ms == 0`, missing, or within 10 s.
+@overflow(wrap)
+pub fn json_duration_fits(json: marrow.Vein, len_ms: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    if len_ms == 0 { return true }
+    let pat = marrow.Vein.open(32)
+    litany.scrawl(mut pat, "\"duration\":")
+    let fits = true
+    if json.len > pat.len {
+        let lim = json.len - pat.len
+        for i in 0..lim {
+            let eq = true
+            for k in 0..pat.len { if json.get8(i + k) != pat.get8(k) { eq = false; break } }
+            if eq {
+                let p = i + pat.len
+                while p < json.len && json.get8(p) == 32 { p += 1 }
+                let secs: u64 = 0
+                let has_d = false
+                while p < json.len {
+                    let b = json.get8(p)
+                    if b >= 48 && b <= 57 { secs = secs * 10 + (b - 48).to_u64(); has_d = true; p += 1 } else { break }
+                }
+                let frac_ms: u64 = 0
+                if p < json.len && json.get8(p) == 46 {
+                    p += 1
+                    let mult: u64 = 100
+                    while p < json.len {
+                        let b = json.get8(p)
+                        if b >= 48 && b <= 57 {
+                            if mult > 0 { frac_ms += (b - 48).to_u64() * mult; mult = mult / 10 }
+                            p += 1
+                        } else { break }
+                    }
+                }
+                if has_d {
+                    let dur_ms = secs * 1000 + frac_ms
+                    let diff = if dur_ms > len_ms { dur_ms - len_ms } else { len_ms - dur_ms }
+                    fits = diff <= 10_000
+                }
+                break
+            }
+        }
+    }
+    pat.close()
+    fits
+}
+
+/// Builds sanitized cache file path `%APPDATA%\WinRust\lyrics\<artist> - <title>.lrc`.
+@overflow(wrap)
+priv fn cache_path(artist: marrow.Vein, title: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let base = litany.whereabouts("APPDATA")
+    out.append(base); base.close()
+    if out.len == 0 { return }
+    out.write("\\WinRust"); let _ = marrow.Win.make_folder(out.sealed(), .None)
+    out.write("\\lyrics"); let _ = marrow.Win.make_folder(out.sealed(), .None)
+    out.ink(92)
+    let i: u64 = 0
+    while i < artist.len {
+        let c = artist.get16(i)
+        out.ink(if c == 92 || c == 47 || c == 58 || c == 42 || c == 63 || c == 34 || c == 60 || c == 62 || c == 124 { 95 } else { c })
+        i += 2
+    }
+    out.write(" - ")
+    i = 0
+    while i < title.len {
+        let c = title.get16(i)
+        out.ink(if c == 92 || c == 47 || c == 58 || c == 42 || c == 63 || c == 34 || c == 60 || c == 62 || c == 124 { 95 } else { c })
+        i += 2
+    }
+    out.write(".lrc")
+}
+
+/// Performs one HTTPS GET to `lrclib.net` and returns HTTP status code (`0` on transport failure).
+@overflow(wrap)
+priv fn lrclib_get(con: u64, path: marrow.Vein, mut resp: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, LrcHttp } {
+    resp.len = 0
+    let verb = marrow.Vein.open(16); verb.write("GET")
+    let rq = LrcHttp.req(con, verb.sealed(), path.sealed(), .None, .None, .None, 0x0080_0000)
+    verb.close()
+    if rq == 0 { return 0 }
+    let status: u32 = 0
+    if LrcHttp.send(rq, .None, 0, .None, 0, 0, 0) != 0 && LrcHttp.recv(rq, 0) != 0 {
+        let sb = marrow.Vein.open(16); let _ = sb.grow(8)
+        let slen: u32 = 4
+        if LrcHttp.query_hdr(rq, 0x2000_0013, .None, marrow.addr(sb.base), mut slen, .None) != 0 {
+            status = sb.get32(0)
+        }
+        sb.close()
+        if status == 200 {
+            let chunk = marrow.Vein.open(8192); let _ = chunk.grow(4096)
+            loop {
+                let got: u32 = 0
+                if LrcHttp.read(rq, marrow.addr(chunk.base), 4096, mut got) == 0 || got == 0 { break }
+                let d = resp.grow(got.to_u64())
+                for k in 0..got.to_u64() { resp.put8(d + k, chunk.get8(k)) }
+                if resp.len > 262_144 { break }
+            }
+            chunk.close()
+        }
+    }
+    let _ = LrcHttp.close(rq)
+    status
+}
+
+/// Fetches synced LRC lyrics (disk cache, then `https://lrclib.net/api/get` with duration + artist fallback).
+/// Returns `LYRIC_SYNCED`, `LYRIC_NOT_FOUND`, or `LYRIC_OFFLINE`.
+@overflow(wrap)
+pub fn fetch_lyrics(artist: marrow.Vein, title: marrow.Vein, len_ms: u64, mut lrc: Lyrics) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, LrcHttp } {
+    lrc.clear()
+    if title.len == 0 { return LYRIC_NOT_FOUND }
+    let cp = marrow.Vein.open(1024)
+    cache_path(artist, title, mut cp)
+    if cp.len > 0 {
+        let cached = litany.read_whole(cp)
+        if cached.base != 0 {
+            parse_lrc(cached, mut lrc)
+            litany.furl(cached)
+            if lrc.count > 0 { cp.close(); return LYRIC_SYNCED }
+        }
+    }
+
+    let ag = marrow.Vein.open(64); ag.write("Nosferatile-Siren/0.1.0")
+    let ses = LrcHttp.open(ag.sealed(), 0, .None, .None, 0)
+    ag.close()
+    if ses == 0 { cp.close(); return LYRIC_OFFLINE }
+    let hv = marrow.Vein.open(64); hv.write("lrclib.net")
+    let con = LrcHttp.connect(ses, hv.sealed(), 443, 0)
+    hv.close()
+    if con == 0 { let _ = LrcHttp.close(ses); cp.close(); return LYRIC_OFFLINE }
+
+    let alt_artist = marrow.Vein.open(256)
+    let has_alt = first_artist(artist, mut alt_artist)
+    let resp = marrow.Vein.open(65_536)
+    let body = marrow.Vein.open(65_536)
+    let path = marrow.Vein.open(1024)
+    let result = LYRIC_NOT_FOUND
+    let done = false
+
+    // Try exact duration first (if known), then without duration; for each, try full artist then first artist.
+    let dur_pass: u32 = if len_ms > 0 { 0 } else { 1 }
+    while dur_pass < 2 && !done {
+        let art_pass: u32 = 0
+        let art_lim: u32 = if has_alt { 2 } else { 1 }
+        while art_pass < art_lim && !done {
+            let cur_art = if art_pass == 0 { artist } else { alt_artist }
+            path.len = 0
+            path.write("/api/get?artist_name="); url_encode_w(cur_art, mut path)
+            path.write("&track_name="); url_encode_w(title, mut path)
+            if dur_pass == 0 {
+                path.write("&duration="); path.write_u64((len_ms + 500) / 1000)
+            }
+            let st = lrclib_get(con, path, mut resp)
+            if st == 200 {
+                if extract_json_lyrics(resp, "syncedLyrics", mut body) && json_duration_fits(resp, len_ms) {
+                    parse_lrc(body, mut lrc)
+                    if lrc.count > 0 {
+                        if cp.len > 0 { let _ = litany.inscribe(cp, body) }
+                        result = LYRIC_SYNCED
+                        done = true
+                    }
+                }
+            } else if st / 100 == 4 && st != 429 {
+                // 404 (not known) or 400 (no artist): continue trying fallback
+            } else {
+                result = LYRIC_OFFLINE
+                done = true
+            }
+            art_pass += 1
+        }
+        dur_pass += 1
+    }
+
+    let _ = LrcHttp.close(con); let _ = LrcHttp.close(ses)
+    alt_artist.close(); resp.close(); body.close(); path.close(); cp.close()
+    result
+}

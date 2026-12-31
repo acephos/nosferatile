@@ -1,0 +1,540 @@
+/// Draws the window: into a picture in memory first, which is then copied over. Whatever can be clicked is noted on the way.
+namespace pulse
+
+pub const INK_BODY: u64 = 0
+pub const INK_TITLE: u64 = 1
+pub const INK_SIGN: u64 = 2
+pub const INK_SMALL: u64 = 3
+pub const INK_BOLD: u64 = 4
+pub const INK_BIG: u64 = 5
+/// Signs again, but small.
+pub const INK_MARK: u64 = 6
+priv const INKS: u64 = 7
+
+/// One line, in the middle of its height, with dots where it is too long.
+pub const LEFT: u32 = 0x8824
+pub const CENTER: u32 = 0x8825
+pub const RIGHT: u32 = 0x8826
+/// As many lines as it takes.
+pub const WRAP: u32 = 0x0810
+
+priv const RED: u32 = 0x3A3AE0
+priv const AMBER: u32 = 0x1E96E8
+pub const GREEN: u32 = 0x58D130
+
+@derive(Copy)
+pub struct Rect { pub x: i32, pub y: i32, pub r: i32, pub d: i32 }
+
+@overflow(wrap)
+priv fn Pulse.no_fonts(p: Pulse) needs { std.Unsafe, visage.Gui } {
+    for i in 0..INKS {
+        if p.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(p.fonts.get64(i * 8)) }
+        p.fonts.put64(i * 8, 0)
+    }
+}
+
+/// Makes the letters, and finds how wide the names of the pages are with them.
+@overflow(wrap)
+pub fn Pulse.make_fonts(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    p.no_fonts()
+    for i in 0..INKS {
+        let face = p.scratch
+        face.len = 0
+        if i == INK_SIGN || i == INK_MARK { visage.write_sign_face(mut face) } else { p.flesh.write_voice(mut face) }
+        let size: i32 = if i == INK_BODY || i == INK_BOLD { 26 } else if i == INK_TITLE { 38 } else if i == INK_SIGN { 28 } else if i == INK_SMALL { 23 } else if i == INK_BIG { 38 } else { 16 }
+        let weight: i32 = if i == INK_TITLE || i == INK_BOLD { 600 } else { 400 }
+        p.fonts.put64(i * 8, visage.Gui.font(0 - (size * p.dpi + 96) / 192, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+    let dc = visage.Gui.screen(p.window)
+    let old = visage.Gui.select(dc, p.fonts.get64(INK_BOLD * 8))
+    let wide: i32 = 0
+    for i in 0..PAGE_COUNT {
+        let v = p.scratch
+        v.len = 0
+        p.write_page_name(i, mut v)
+        wide = std.num.max(wide, p.measure(dc, v, 10_000, 0x20).r)
+    }
+    let _ = visage.Gui.select(dc, old)
+    let _ = visage.Gui.leave_screen(p.window, dc)
+    p.nav = std.num.max(std.num.min(wide + p.px(60), p.px(250)), p.px(150))
+}
+
+/// How much room a text takes with the letters chosen in `dc`.
+@overflow(wrap)
+priv fn Pulse.measure(p: Pulse, dc: u64, v: marrow.Vein, w: i32, how: u32) -> Rect needs { std.Unsafe, visage.Gui } {
+    // Windows reads even a text without letters, and that may have no memory yet.
+    if v.len == 0 { return Rect { x: 0, y: 0, r: 0, d: 0 } }
+    p.rect.put64(0, 0)
+    p.rect.put32(8, w.to_u32())
+    p.rect.put32(12, 0)
+    let _ = visage.Gui.draw_text(dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(p.rect.base), how | 0xC00)
+    Rect { x: 0, y: 0, r: p.rect.get32(8).to_i32(), d: p.rect.get32(12).to_i32() }
+}
+
+@overflow(wrap)
+pub fn Pulse.extent(p: Pulse, font: u64, v: marrow.Vein, w: i32, how: u32) -> Rect needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.select(p.veil.dc, p.fonts.get64(font * 8))
+    p.measure(p.veil.dc, v, w, how)
+}
+
+@overflow(wrap)
+pub fn Pulse.fill(p: Pulse, r: Rect, round: i32, colour: u32) needs { std.Unsafe } {
+    if r.r <= r.x || r.d <= r.y { return }
+    if p.flesh.square || round == 0 { p.veil.block(r.x, r.y, r.r, r.d, colour) }
+    else { p.veil.round(r.x.to_f64(), r.y.to_f64(), (r.r - r.x).to_f64(), (r.d - r.y).to_f64(), p.px(round).to_f64() / 2.0, colour) }
+}
+
+@overflow(wrap)
+pub fn Pulse.framed(p: Pulse, r: Rect, round: i32, edge: u32, inside: u32) needs { std.Unsafe } {
+    p.fill(r, round, edge)
+    p.fill(Rect { x: r.x + 1, y: r.y + 1, r: r.r - 1, d: r.d - 1 }, round, inside)
+}
+
+@overflow(wrap)
+pub fn Pulse.text(p: Pulse, font: u64, colour: u32, r: Rect, how: u32, v: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    if v.len == 0 || r.r <= r.x || p.veil.w == 0 { return }
+    let _ = visage.Gui.select(p.veil.dc, p.fonts.get64(font * 8))
+    let _ = visage.Gui.text_colour(p.veil.dc, colour)
+    p.rect.put32(0, r.x.to_u32()); p.rect.put32(4, r.y.to_u32()); p.rect.put32(8, r.r.to_u32()); p.rect.put32(12, r.d.to_u32())
+    let _ = visage.Gui.draw_text(p.veil.dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(p.rect.base), how)
+}
+
+/// Draws one of the program's own texts, in the reader's language.
+// Tells: label 0
+@overflow(wrap)
+pub fn Pulse.label(p: Pulse, font: u64, colour: u32, r: Rect, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = p.scratch
+    v.len = 0
+    p.v.voice.tell(mut v, s)
+    p.text(font, colour, r, how, v)
+}
+
+@overflow(wrap)
+pub fn Pulse.glyph(p: Pulse, font: u64, colour: u32, r: Rect, code: u16) needs { std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.over(p.rect.base + 32, 2)
+    v.put16(0, code)
+    p.text(font, colour, r, 0x0825, v)
+}
+
+@overflow(wrap)
+priv fn page_sign(page: u32) -> u16 {
+    if page == PAGE_PROCS { 0xE9D9 } else if page == PAGE_PERF { 0xE9D2 } else if page == PAGE_HISTORY { 0xE81C } else if page == PAGE_STARTUP { 0xEC4A } else if page == PAGE_USERS { 0xE77B } else if page == PAGE_DETAILS { 0xEA37 } else if page == PAGE_SERVICES { 0xE9F5 } else if page == PAGE_INSIGHTS { 0xE946 } else if page == PAGE_RULES { 0xE7BA } else if page == PAGE_SETTINGS { 0xE713 } else { 0xE945 }
+}
+
+@overflow(wrap)
+pub fn Pulse.write_page_name(p: Pulse, page: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let o = p.v.voice
+    if page == PAGE_PROCS { o.tell(mut out, "Processes") }
+    else if page == PAGE_PERF { o.tell(mut out, "Performance") }
+    else if page == PAGE_HISTORY { o.tell(mut out, "App history") }
+    else if page == PAGE_STARTUP { o.tell(mut out, "Startup") }
+    else if page == PAGE_USERS { o.tell(mut out, "Users") }
+    else if page == PAGE_DETAILS { o.tell(mut out, "Details") }
+    else if page == PAGE_SERVICES { o.tell(mut out, "Services") }
+    else if page == PAGE_INSIGHTS { o.tell(mut out, "What's slow") }
+    else if page == PAGE_RULES { o.tell(mut out, "Rules") }
+    else if page == PAGE_SETTINGS { o.tell(mut out, "Settings") }
+    else { o.tell(mut out, "Speed") }
+}
+
+@overflow(wrap)
+priv fn Pulse.draw_pages(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    p.veil.block(0, 0, p.nav, p.h, visage.mix(f.back, f.card(), 50))
+    p.veil.block(p.nav - 1, 0, p.nav, p.h, f.line)
+    let pad = p.px(8)
+    for i in 0..PAGE_COUNT {
+        let y = p.px(10) + i.to_i32() * p.px(36)
+        let r = Rect { x: pad, y, r: p.nav - pad - 1, d: y + p.px(34) }
+        let on = i == p.v.page
+        if on {
+            p.fill(r, 8, f.active)
+            p.fill(Rect { x: r.x, y: r.y + p.px(9), r: r.x + p.px(3), d: r.d - p.px(9) }, 3, f.accent)
+        } else if p.hot == HIT_PAGE && p.hot_arg == i { p.fill(r, 8, f.hover) }
+        p.glyph(INK_SIGN, if on { f.accent } else { f.quiet }, Rect { x: r.x + p.px(8), y: r.y, r: r.x + p.px(32), d: r.d }, page_sign(i))
+        let v = p.scratch
+        v.len = 0
+        p.write_page_name(i, mut v)
+        p.text(if on { INK_BOLD } else { INK_BODY }, if on { f.text } else { f.quiet }, Rect { x: r.x + p.px(38), y: r.y, r: r.r - p.px(4), d: r.d }, LEFT, v)
+        p.touch(r, HIT_PAGE, i)
+    }
+}
+
+@overflow(wrap)
+priv fn Pulse.search_box(p: Pulse) -> Rect {
+    let w = std.num.min(p.px(260), p.width() / 2)
+    Rect { x: p.w - w - p.px(12), y: p.px(11), r: p.w - p.px(12), d: p.px(41) }
+}
+
+/// What somebody writes, with the place where the next letter comes.
+@overflow(wrap)
+priv fn Pulse.field(p: Pulse, r: Rect, v: marrow.Vein, focus: bool) needs { std.Unsafe, visage.Gui, visage.Brushes } {
+    let wide = p.extent(INK_BODY, v, 100_000, 0x20).r
+    // The end stays in view.
+    let from = if wide > r.r - r.x - 2 { r.r - 2 - wide } else { r.x }
+    let _ = visage.Brushes.keep(p.veil.dc)
+    let _ = visage.Brushes.only(p.veil.dc, r.x, r.y, r.r, r.d)
+    p.text(INK_BODY, p.flesh.text, Rect { x: from, y: r.y, r: r.r + 4, d: r.d }, 0x0824, v)
+    let _ = visage.Brushes.back(p.veil.dc, -1)
+    if focus { let mid = (r.y + r.d) / 2; p.veil.block(from + wide + 1, mid - p.px(8), from + wide + 2, mid + p.px(8), p.flesh.text) }
+}
+
+@overflow(wrap)
+priv fn Pulse.draw_top(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let f = p.flesh
+    p.veil.block(p.nav, 0, p.w, p.body_y(), f.back)
+    let v = p.scratch
+    v.len = 0
+    p.write_page_name(p.v.page, mut v)
+    let end = if p.is_table() { p.search_box().x - p.px(10) } else { p.w - p.px(12) }
+    p.text(INK_TITLE, f.text, Rect { x: p.nav + p.px(16), y: 0, r: end, d: p.top_h() }, LEFT, v)
+    if !p.is_table() { return }
+    let b = p.search_box()
+    p.framed(b, 8, if p.typing { f.accent } else { f.line }, f.card())
+    p.touch(b, HIT_SEARCH, 0)
+    p.glyph(INK_SIGN, f.quiet, Rect { x: b.x + p.px(4), y: b.y, r: b.x + p.px(30), d: b.d }, 0xE721)
+    let inside = Rect { x: b.x + p.px(34), y: b.y, r: b.r - p.px(30), d: b.d }
+    if p.v.query.len == 0 && !p.typing { p.label(INK_BODY, f.quiet, inside, LEFT, "Search") } else { p.field(inside, p.v.query, p.typing) }
+    if p.v.query.len > 0 {
+        let c = Rect { x: b.r - p.px(28), y: b.y, r: b.r, d: b.d }
+        p.glyph(INK_MARK, if p.hot == HIT_CLEAR { f.text } else { f.quiet }, c, 0xE711)
+        p.touch(c, HIT_CLEAR, 0)
+    }
+    p.draw_buttons()
+}
+
+/// A button. Returns where the next one begins.
+// Tells: button 0
+@overflow(wrap)
+pub fn Pulse.button(p: Pulse, x: i32, y: i32, what: u32, sign: u16, s: str) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = p.scratch
+    v.len = 0
+    p.v.voice.tell(mut v, s)
+    let wide = p.extent(INK_BODY, v, 10_000, 0x20).r
+    let can = p.can(what)
+    let sign_w = if sign != 0 { p.px(26) } else { p.px(12) }
+    let r = Rect { x, y, r: x + sign_w + wide + p.px(12), d: y + p.px(30) }
+    let ink = if can { p.flesh.text } else { visage.mix(p.flesh.back, p.flesh.quiet, 55) }
+    if sign == 0 { p.framed(r, 6, p.flesh.line, if can && p.hot == HIT_DO && p.hot_arg == what { p.flesh.hover } else { p.flesh.card() }) }
+    else if can && p.hot == HIT_DO && p.hot_arg == what { p.fill(r, 6, p.flesh.hover) }
+    if sign != 0 { p.glyph(INK_SIGN, if !can { ink } else if what == DO_ECO { GREEN } else { p.flesh.accent }, Rect { x: r.x + p.px(2), y: r.y, r: r.x + p.px(26), d: r.d }, sign) }
+    p.text(INK_BODY, ink, Rect { x: r.x + sign_w, y: r.y, r: r.r, d: r.d }, 0x0824, v)
+    if can { p.touch(r, HIT_DO, what) }
+    r.r + p.px(4)
+}
+
+@overflow(wrap)
+priv fn Pulse.draw_buttons(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let x = p.nav + p.px(10)
+    let y = p.top_h()
+    let page = p.v.page
+    if page == PAGE_PROCS || page == PAGE_DETAILS { x = p.button(x, y, DO_RUN, 0xE710, "Run new task") }
+    if page == PAGE_PROCS || page == PAGE_DETAILS || page == PAGE_USERS {
+        if p.is_shell() { x = p.button(x, y, DO_SHELL, 0xE72C, "Restart") } else { x = p.button(x, y, DO_END, 0xE711, "End task") }
+    }
+    if page == PAGE_PROCS { x = p.button(x, y, DO_ECO, 0xE945, "Efficiency mode") }
+    if page == PAGE_SERVICES { x = p.button(x, y, DO_START, 0xE768, "Start"); x = p.button(x, y, DO_STOP, 0xE71A, "Stop"); x = p.button(x, y, DO_AGAIN, 0xE72C, "Restart") }
+    if page == PAGE_STARTUP { x = p.button(x, y, DO_ENABLE, 0xE73E, "Enable"); x = p.button(x, y, DO_DISABLE, 0xE711, "Disable") }
+    if page == PAGE_RULES { x = p.button(x, y, DO_DROP, 0xE74D, "Delete rule") }
+    let _ = p.button(x, y, DO_MORE, 0xE712, "More")
+}
+
+/// How warm a cell is, in hundredths of the accent.
+@overflow(wrap)
+priv fn Pulse.heat(p: Pulse, x: marrow.Vein, c: u32) -> u32 needs { std.Unsafe } {
+    // On every page the warm columns come in this order: processor, memory, disk, network, graphics.
+    let n: u64 = if c == 2 { x.get32(ROW_CPU).to_u64() * 100 / 40_000 } else if c == 3 { x.get64(ROW_MEM) / 15_000_000 } else if c == 4 { x.get64(ROW_DISK) / 50_000 } else if c == 5 { x.get64(ROW_NET) / 50_000 } else if c == 6 { x.get32(ROW_GPU).to_u64() * 100 / 40_000 } else { 0 }
+    (std.num.min(n, 100) * 40 / 100).to_u32()
+}
+
+/// Above a warm column: how much all of them use together.
+@overflow(wrap)
+priv fn Pulse.write_total(p: Pulse, c: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let s = p.v.s
+    let n = if c == 2 { s.census.load } else if c == 3 { s.mem.used_pct } else if c == 4 { s.disks.active } else if c == 5 { s.net.util } else { s.gpu.gpu_total }
+    p.v.voice.whole_pct(n, mut out)
+}
+
+/// Hashes a text into `h`; never 0.
+@overflow(wrap)
+pub fn stir(h: u64, v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n = h ^ v.len
+    for i in 0..v.len / 2 { n = (n ^ v.get16(i * 2).to_u64()) * 0x0000_0100_0000_01B3 }
+    (n ^ n >> 29) | 1
+}
+
+@overflow(wrap)
+pub fn stir_in(h: u64, n: u64) -> u64 { ((h ^ n) * 0x9E37_79B9_7F4A_7C15) ^ h >> 31 }
+
+/// Whether a cell (`row` 0 is the head) shows something else than before, which is noted.
+@overflow(wrap)
+priv fn Pulse.differs(p: Pulse, row: u64, k: u64, h: u64) -> bool needs { std.Unsafe } {
+    if row >= DRAWN || k > COLS { return true }
+    let at = (row * (COLS + 1) + k) * 8
+    if p.drawn.get64(at) == h { return false }
+    p.drawn.put64(at, h)
+    true
+}
+
+/// The same for all of a row; its cells have to be drawn again then.
+@overflow(wrap)
+priv fn Pulse.row_differs(p: Pulse, row: u64, h: u64) -> bool needs { std.Unsafe } {
+    if !p.differs(row, COLS, h) { return false }
+    if row < DRAWN { for k in 0..COLS { p.drawn.put64((row * (COLS + 1) + k) * 8, 0) } }
+    true
+}
+
+/// What the picture depends on, apart from the numbers in it: if this is another, all of it is drawn.
+@overflow(wrap)
+priv fn Pulse.frame(p: Pulse) -> u64 needs { std.Unsafe } {
+    let h = stir(p.v.page.to_u64(), p.cols)
+    h = stir_in(h, p.v.count << 32 | p.scroll.to_u32().to_u64())
+    h = stir_in(h, p.w.to_u32().to_u64() << 32 | p.h.to_u32().to_u64())
+    // Which buttons can be pressed.
+    let can: u64 = if p.is_shell() { 1 } else { 0 }
+    for what in [DO_RUN, DO_END, DO_ECO, DO_START, DO_STOP, DO_AGAIN, DO_ENABLE, DO_DISABLE, DO_DROP] { can = can * 2 + if p.can(what) { 1 } else { 0 } }
+    h = stir_in(h, can)
+    // Something lies over the rows.
+    stir_in(h, if p.asking || p.tip || p.toast.len > 0 || p.grip != HIT_NONE { p.turn } else { 0 }) | 1
+}
+
+/// Draws the rows and their heads. Letters are what costs: a cell that shows what it showed before is left alone. What can
+/// be clicked is always noted, since another program may stand in the same row with the same numbers.
+@overflow(wrap)
+priv fn Pulse.draw_table(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let f = p.flesh
+    let page = p.v.page
+    let top = p.body_y() + p.head_h()
+    let rh = p.row_h()
+    let pad = p.px(8)
+    let n = p.cols.len / SEAT
+    let warm = page == PAGE_PROCS || page == PAGE_USERS
+    let first = (p.scroll / rh).to_u64()
+    let last = std.num.min(first + (p.room() / rh + 2).to_u64(), p.v.count)
+    if p.v.count == 0 {
+        let r = Rect { x: p.nav, y: top + p.px(30), r: p.w, d: top + p.px(60) }
+        if p.v.query.len > 0 { p.label(INK_BODY, f.quiet, r, CENTER, "Nothing found") } else if p.seen < 2 || p.startup_due { p.label(INK_BODY, f.quiet, r, CENTER, "Loading…") } else { p.label(INK_BODY, f.quiet, r, CENTER, "No data") }
+    }
+    let s = p.scratch
+    let icon = p.px(16)
+    let bar = p.bar_place()
+    for i in first..last {
+        let y = top + i.to_i32() * rh - p.scroll
+        let d = y + rh
+        let x = p.v.row(i)
+        let line = i - first + 1
+        // The bar has round ends, which must not be drawn twice over the same row.
+        if bar.r > 0 && ((bar.y + 4 > y && bar.y < d) || (bar.d > y && bar.d - 4 < d)) { let _ = p.row_differs(line, 0) }
+        if (x.get32(ROW_FLAGS) & RF_HEADING) != 0 {
+            s.len = 0
+            p.v.cell(x, 0, mut s)
+            if !p.row_differs(line, stir(1, s)) { continue }
+            p.veil.block(p.nav, y, p.w, d, f.back)
+            p.text(INK_BOLD, f.text, Rect { x: p.nav + p.px(12), y, r: p.w, d }, LEFT, s)
+            continue
+        }
+        let chosen = p.sel == i.to_i32()
+        let hot = (p.hot == HIT_ROW || p.hot == HIT_OPEN) && p.hot_arg == i.to_u32()
+        let back = if chosen { f.active } else if hot { f.hover } else { f.back }
+        if p.row_differs(line, back.to_u64() << 8 | 4) { p.veil.block(p.nav, y, p.w, d, back) }
+        p.touch(Rect { x: p.nav, y: std.num.max(y, top), r: p.w, d }, HIT_ROW, i.to_u32())
+        for k in 0..n {
+            let q = p.cols.window(k * SEAT, SEAT)
+            let c = q.get32(0)
+            let how = q.get32(12)
+            let r = Rect { x: q.get32(4).to_i32(), y, r: q.get32(8).to_i32(), d }
+            if r.r <= p.nav || r.x >= p.w { continue }
+            let under = back
+            if how == 104 && warm { under = visage.mix(if chosen || hot { back } else { visage.mix(f.back, f.accent, 4) }, f.accent, p.heat(x, c)) }
+            let sign = if c == 0 { p.row_icon(x) } else { 0 }
+            let ink = f.text
+            if warm && c == 7 { let g = grade(x.get32(ROW_WHY)); ink = if g == RISK_HIGH { RED } else if g == RISK_MED { AMBER } else { f.quiet } }
+            else if (how == 108 && c != 0) || (page == PAGE_RULES && p.v.cfg.rules.get32(x.get32(ROW_IDX).to_u64() * RULE_ROW + RULE_ENABLED) == 0) { ink = f.quiet }
+            if warm && c == 1 && page == PAGE_PROCS && (x.get32(ROW_STATE) & STATE_HELD) == 0 && (x.get32(ROW_STATE) & STATE_ECO) != 0 { ink = if f.light { visage.mix(GREEN, 0, 35) } else { GREEN } }
+            s.len = 0
+            p.v.cell(x, c, mut s)
+            if unknown_column(page, c) { s.ink(0x2014) }
+            let new = p.differs(line, k, stir(stir_in(stir_in(under.to_u64() << 32 | ink.to_u64(), sign), (x.get32(ROW_FLAGS) & (RF_EXPANDABLE | RF_EXPANDED)).to_u64() << 32 | x.get32(ROW_DEPTH).to_u64()), s))
+            if new { p.veil.block(r.x, y, r.r, d, under) }
+            r.x += pad
+            r.r -= pad
+            if c == 0 {
+                if warm {
+                    if (x.get32(ROW_FLAGS) & RF_EXPANDABLE) != 0 {
+                        let a = Rect { x: r.x, y, r: r.x + p.px(18), d }
+                        if new { p.glyph(INK_MARK, f.quiet, a, if (x.get32(ROW_FLAGS) & RF_EXPANDED) != 0 { 0xE70D } else { 0xE76C }) }
+                        p.touch(Rect { x: a.x - pad, y: std.num.max(y, top), r: a.r + p.px(4), d }, HIT_OPEN, i.to_u32())
+                    }
+                    r.x += p.px(20) + if x.get32(ROW_DEPTH) > 0 { p.px(18) } else { 0 }
+                }
+                if page != PAGE_SERVICES && page != PAGE_HISTORY && page != PAGE_RULES && !(page == PAGE_USERS && x.get32(ROW_DEPTH) == 0) {
+                    if sign != 0 && new { let _ = visage.Brushes.finish(); let _ = visage.Brushes.put_icon(p.veil.dc, r.x, y + (rh - icon) / 2, sign, icon, icon, 0, 0, 3) }
+                    r.x += p.px(24)
+                }
+            }
+            if new { p.text(INK_BODY, ink, r, if how == 108 { LEFT } else { RIGHT }, s) }
+        }
+    }
+    // The heads go over the first row, which may be half gone: then they are always drawn.
+    if p.scroll % rh != 0 { let _ = p.row_differs(0, 0) }
+    if p.row_differs(0, 5) {
+        p.veil.block(p.nav, p.body_y(), p.w, top, f.back)
+        p.veil.block(p.nav, top - 1, p.w, top, f.line)
+    }
+    for k in 0..n {
+        let q = p.cols.window(k * SEAT, SEAT)
+        let c = q.get32(0)
+        let how = q.get32(12)
+        let r = Rect { x: q.get32(4).to_i32(), y: p.body_y(), r: q.get32(8).to_i32(), d: top - 1 }
+        if r.r <= p.nav || r.x >= p.w { continue }
+        p.touch(r, HIT_HEAD, c)
+        p.touch(Rect { x: r.r - p.px(5), y: r.y, r: r.r + p.px(3), d: r.d }, HIT_EDGE, c)
+        s.len = 0
+        if how == 104 && warm { p.write_total(c, mut s) }
+        if !p.differs(0, k, stir(9, s)) { continue }
+        p.veil.block(r.x, r.y, r.r, r.d, f.back)
+        if (p.hot == HIT_HEAD || p.hot == HIT_EDGE) && p.hot_arg == c { p.veil.block(r.x, r.y, r.r, r.d, f.hover); p.veil.block(r.r - 1, r.y + p.px(6), r.r, r.d - p.px(6), f.line) }
+        let in = Rect { x: r.x + pad, y: r.y, r: r.r - pad, d: r.d }
+        if s.len > 0 {
+            p.text(INK_BIG, f.text, Rect { x: in.x, y: r.y, r: in.r, d: r.y + p.px(26) }, RIGHT, s)
+            in.y = r.y + p.px(24)
+            s.len = 0
+        }
+        write_column(p.v.voice.words, page, c, mut s)
+        p.text(INK_SMALL, f.quiet, in, if how == 108 { LEFT } else { RIGHT }, s)
+        if p.v.sort_col == c { p.glyph(INK_MARK, f.accent, Rect { x: r.x, y: r.y, r: r.r, d: r.y + p.px(10) }, if p.v.sort_desc { 0xE70D } else { 0xE70E }) }
+        // The one that is being moved comes here.
+        if p.grip == HIT_HEAD && p.hot == HIT_HEAD && p.hot_arg == c && p.grip_arg != c { p.veil.block(r.x, r.y, r.x + p.px(3), r.d, f.accent) }
+    }
+}
+
+@overflow(wrap)
+priv fn Pulse.row_icon(p: Pulse, x: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let page = p.v.page
+    if page == PAGE_STARTUP { return p.v.s.roll.row(p.v.s.startup.rows.get32(x.get32(ROW_IDX).to_u64() * START_ROW + START_FILE)).get64(FILE_ICON) }
+    if page != PAGE_PROCS && page != PAGE_USERS && page != PAGE_DETAILS { return 0 }
+    p.v.s.roll.row(tag_file(p.v.s.census.cell(x.get32(ROW_IDX).to_u64()).get64(hemogram.TAG))).get64(FILE_ICON)
+}
+
+/// Where the bar is that shows how far the page is scrolled; `r` is 0 when everything fits.
+@overflow(wrap)
+priv fn Pulse.bar_place(p: Pulse) -> Rect {
+    let more = p.most_scroll()
+    if more == 0 { return Rect { x: 0, y: 0, r: 0, d: 0 } }
+    let room = p.room()
+    let long = std.num.max(room * room / (room + more), p.px(30))
+    let y = p.h - room + (room - long).to_i64().to_i32() * (p.scroll * 100 / more) / 100
+    let w = if p.hot == HIT_BAR || p.grip == HIT_BAR { p.px(8) } else { p.px(4) }
+    Rect { x: p.w - w - p.px(2), y: y + 2, r: p.w - p.px(2), d: y + long - 2 }
+}
+
+@overflow(wrap)
+priv fn Pulse.draw_bar(p: Pulse) needs { std.Unsafe } {
+    let r = p.bar_place()
+    if r.r == 0 { return }
+    p.fill(r, 4, visage.mix(p.flesh.back, p.flesh.quiet, 60))
+    p.touch(Rect { x: p.w - p.px(12), y: p.h - p.room(), r: p.w, d: p.h }, HIT_BAR, 0)
+}
+/// A box of text over the rest.
+@overflow(wrap)
+priv fn Pulse.bubble(p: Pulse, v: marrow.Vein, x: i32, y: i32, most: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let e = p.extent(INK_BODY, v, most, WRAP)
+    let w = e.r + p.px(20)
+    let h = e.d + p.px(14)
+    let left = std.num.max(std.num.min(x, p.w - w - p.px(6)), p.px(6))
+    let top = if y + h > p.h - p.px(6) { std.num.max(y - h - p.px(30), p.px(6)) } else { y }
+    let r = Rect { x: left, y: top, r: left + w, d: top + h }
+    p.framed(r, 8, p.flesh.line, p.flesh.card())
+    p.text(INK_BODY, p.flesh.text, Rect { x: r.x + p.px(10), y: r.y + p.px(7), r: r.r - p.px(8), d: r.d }, WRAP, v)
+}
+
+/// The box that asks what to run.
+@overflow(wrap)
+priv fn Pulse.draw_run(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let f = p.flesh
+    p.touch(Rect { x: 0, y: 0, r: p.w, d: p.h }, HIT_SHADE, 0)
+    let w = std.num.min(p.px(460), p.w - p.px(20))
+    let x = (p.w - w) / 2
+    let y = std.num.max((p.h - p.px(176)) / 2, 0)
+    let r = Rect { x, y, r: x + w, d: y + p.px(176) }
+    p.framed(r, 10, f.accent, f.card())
+    let pad = p.px(18)
+    p.label(INK_BOLD, f.text, Rect { x: x + pad, y: y + p.px(12), r: r.r - pad, d: y + p.px(36) }, LEFT, "Run new task")
+    p.label(INK_SMALL, f.quiet, Rect { x: x + pad, y: y + p.px(38), r: r.r - pad, d: y + p.px(58) }, LEFT, "A program, folder, document or web address")
+    let b = Rect { x: x + pad, y: y + p.px(68), r: r.r - pad, d: y + p.px(100) }
+    p.framed(b, 6, f.accent, f.back)
+    p.field(Rect { x: b.x + p.px(10), y: b.y, r: b.r - p.px(10), d: b.d }, p.typed, true)
+    let at = p.button(x + pad, y + p.px(124), DO_RUN_IT, 0, "OK")
+    at = p.button(at, y + p.px(124), DO_BROWSE, 0, "Browse…")
+    let _ = p.button(at, y + p.px(124), DO_LEAVE, 0, "Cancel")
+}
+
+/// The hint at the pointer: why a process is odd, where something is started from, or what a cell is too narrow for.
+@overflow(wrap)
+priv fn Pulse.draw_tip(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if p.hot != HIT_ROW || p.hot_arg.to_u64() >= p.v.count { return }
+    let x = p.v.row(p.hot_arg.to_u64())
+    for k in 0..p.cols.len / SEAT {
+        let q = p.cols.window(k * SEAT, SEAT)
+        let c = q.get32(0)
+        let left = q.get32(4).to_i32()
+        let right = q.get32(8).to_i32()
+        if p.mx < left || p.mx >= right { continue }
+        let v = marrow.Vein.open(262_144)
+        p.write_hint(x, c, mut v)
+        if v.len == 0 {
+            p.v.cell(x, c, mut v)
+            let room = std.num.min(right, p.w) - std.num.max(left, p.nav) - p.px(16) - if c == 0 && p.v.page != PAGE_SERVICES { p.px(44) } else { 0 }
+            if p.extent(INK_BODY, v, 100_000, 0x20).r <= room { v.len = 0 }
+        }
+        if v.len > 0 { p.bubble(v, p.mx + p.px(12), p.my + p.px(20), std.num.min(p.px(560), p.w - p.px(40))) }
+        v.close()
+        return
+    }
+}
+
+/// Draws everything there is.
+@overflow(wrap)
+pub fn Pulse.paint(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let ps = marrow.addr(p.rect.base + 128)
+    let dc = visage.Gui.begin_paint(p.window, ps)
+    if p.w > 0 && p.h > 0 {
+        let known = p.veil.dc != 0 && p.veil.w >= p.w && p.veil.h >= p.h
+        // While the numbers are being counted the last picture stays; if there is none, everything but them is drawn.
+        if (p.stale && !p.gathering || !known) && p.veil.fit(dc, p.w, p.h) {
+            p.stale = p.gathering
+            p.hits.put64(0, 0)
+            let table = p.is_table()
+            let frame = p.frame()
+            let whole = p.whole || !known || p.gathering || frame != p.drawn_as
+            p.whole = p.gathering
+            p.drawn_as = frame
+            if whole {
+                p.veil.block(0, 0, p.w, p.h, p.flesh.back)
+                for i in 0..p.drawn.len / 8 { p.drawn.put64(i * 8, 0) }
+            } else if !table { p.veil.block(p.nav, 0, p.w, p.h, p.flesh.back) }
+            let _ = visage.Gui.see_through(p.veil.dc, 1)
+            if !p.gathering {
+                if table { p.draw_table() }
+                else {
+                    p.tall = if p.v.page == PAGE_PERF { p.draw_perf() } else if p.v.page == PAGE_INSIGHTS { p.draw_insights() } else if p.v.page == PAGE_SETTINGS { p.draw_settings() } else { p.draw_speed() }
+                    p.scroll = std.num.max(std.num.min(p.scroll, p.most_scroll()), 0)
+                }
+            }
+            // What stays as it is only notes what can be clicked: on a picture without any width nothing is drawn.
+            let mute = p
+            mute.veil.w = 0
+            mute.veil.h = 0
+            if whole || !table { p.draw_top() } else { mute.draw_top() }
+            // A table that is moved sideways reaches under the pages.
+            if whole || p.slide > 0 { p.draw_pages() } else { mute.draw_pages() }
+            if !p.gathering {
+                p.draw_bar()
+                if p.asking { p.draw_run() } else if p.tip { p.draw_tip() }
+            }
+            if p.toast.len > 0 { p.bubble(p.toast, p.nav + p.px(16), p.h - p.px(60), p.width() - p.px(60)) }
+        }
+        let _ = visage.Brushes.copy_over(dc, 0, 0, p.w, p.h, p.veil.dc, 0, 0, 0x00CC_0020)
+    }
+    let _ = visage.Gui.end_paint(p.window, ps)
+}

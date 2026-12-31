@@ -1,0 +1,184 @@
+/// Paths and names, and the places that are no folders.
+namespace vena
+
+/// A place that is no folder has a name that no folder can have.
+pub const PLACE_PC: str = "?pc"
+pub const PLACE_BIN: str = "?bin"
+pub const PLACE_RECENT: str = "?recent"
+pub const PLACE_FOUND: str = "?found"
+pub const PLACE_HOME: str = "?home"
+
+pub const AT_FOLDER: u32 = 0
+pub const AT_PC: u32 = 1
+pub const AT_BIN: u32 = 2
+pub const AT_RECENT: u32 = 3
+/// What a search found.
+pub const AT_FOUND: u32 = 4
+/// Inside a ZIP file.
+pub const AT_ZIP: u32 = 5
+pub const AT_HOME: u32 = 6
+
+@overflow(wrap)
+pub fn roomy(n: u64) -> marrow.Vein needs { marrow.Win } {
+    let v = marrow.Vein.open(n)
+    let _ = v.grow(n)
+    v
+}
+
+@overflow(wrap)
+pub fn nothing() -> marrow.Vein { marrow.Vein.over(0, 0) }
+
+@overflow(wrap)
+pub fn lower16(c: u16) -> u16 {
+    if c < 128 { return if c >= 65 && c <= 90 { c + 32 } else { c } }
+    // Letters with accents, and Cyrillic.
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) || (c >= 0x410 && c <= 0x42F) { c + 32 } else if c >= 0x400 && c <= 0x40F { c + 80 } else { c }
+}
+
+/// A number for a text, the same in any case; never 0.
+@overflow(wrap)
+pub fn mark(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let h: u64 = 0xCBF2_9CE4_8422_2325
+    let i: u64 = 0
+    while i < v.len { h = (h ^ lower16(v.get16(i)).to_u64()) * 0x0000_0100_0000_01B3; i += 2 }
+    (h ^ h >> 29) | 1
+}
+
+@overflow(wrap)
+pub fn stir_in(h: u64, n: u64) -> u64 { ((h ^ n) * 0x9E37_79B9_7F4A_7C15) ^ h >> 31 }
+
+@overflow(wrap)
+pub fn is_place(path: marrow.Vein) -> bool needs { std.Unsafe } { path.len > 2 && path.get16(0) == 63 }
+
+/// Which kind of place a path stands for, without looking at the drive.
+@overflow(wrap)
+pub fn place_of(path: marrow.Vein) -> u32 needs { std.Unsafe } {
+    if !is_place(path) { return AT_FOLDER }
+    if marrow.is(path, PLACE_PC) { AT_PC } else if marrow.is(path, PLACE_BIN) { AT_BIN } else if marrow.is(path, PLACE_RECENT) { AT_RECENT } else if marrow.is(path, PLACE_HOME) { AT_HOME } else { AT_FOUND }
+}
+
+/// Cuts the backslashes off the end, but not the one that makes `C:\` a folder.
+@overflow(wrap)
+pub fn trimmed(path: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let v = path
+    while v.len > 2 && v.get16(v.len - 2) == 92 && !(v.len == 6 && v.get16(2) == 58) { v.len -= 2 }
+    v
+}
+
+/// `C:\`, or a share such as `\\server\share`: nothing is above it.
+@overflow(wrap)
+pub fn is_root(path: marrow.Vein) -> bool needs { std.Unsafe } {
+    if path.len <= 6 { return path.len >= 4 && path.get16(2) == 58 }
+    if path.get16(0) != 92 || path.get16(2) != 92 { return false }
+    let bars: u64 = 0
+    for i in 2..path.len / 2 { if path.get16(i * 2) == 92 { bars += 1 } }
+    bars < 2
+}
+
+/// Where the last part of a path begins, in bytes.
+@overflow(wrap)
+pub fn last_part(path: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let i = path.len
+    while i > 0 && path.get16(i - 2) != 92 { i -= 2 }
+    i
+}
+
+@overflow(wrap)
+pub fn leaf(path: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let v = trimmed(path)
+    let at = last_part(v)
+    if at >= v.len { v } else { v.window(at, v.len - at) }
+}
+
+/// The folder a path lies in; empty for a drive.
+@overflow(wrap)
+pub fn above(path: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let v = trimmed(path)
+    if is_root(v) || is_place(v) { return v.window(0, 0) }
+    let at = last_part(v)
+    if at == 0 { return v.window(0, 0) }
+    // `C:\` keeps its backslash.
+    v.window(0, if at == 6 && v.get16(2) == 58 { 6 } else { at - 2 })
+}
+
+/// Appends a folder and a name in it.
+@overflow(wrap)
+pub fn join(mut out: marrow.Vein, folder: marrow.Vein, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.append(folder)
+    if folder.len > 0 && folder.get16(folder.len - 2) != 92 { out.ink(92) }
+    out.append(name)
+}
+
+/// Where the ending of a name begins, with its dot, or the end of the name. `.gitignore` has none.
+@overflow(wrap)
+pub fn ending_at(name: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let i = name.len
+    while i > 2 {
+        i -= 2
+        let c = name.get16(i)
+        if c == 92 { return name.len }
+        if c == 46 { return if i + 2 == name.len || name.get16(i - 2) == 92 { name.len } else { i } }
+    }
+    name.len
+}
+
+/// The ending without its dot.
+@overflow(wrap)
+pub fn ending(name: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let at = ending_at(name)
+    if at == name.len { name.window(at, 0) } else { name.window(at + 2, name.len - at - 2) }
+}
+
+/// Whether `path` is `folder` or lies somewhere in it.
+@overflow(wrap)
+pub fn within(path: marrow.Vein, folder: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let f = trimmed(folder)
+    if path.len < f.len || f.len == 0 { return false }
+    if !marrow.same(path.window(0, f.len), f) { return false }
+    path.len == f.len || f.get16(f.len - 2) == 92 || path.get16(f.len) == 92
+}
+
+/// Whether a name can be given to a file: 0 yes, 1 it has a letter that is not allowed, 2 there is nothing in it.
+@overflow(wrap)
+pub fn bad_name(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let only = true
+    for i in 0..v.len / 2 {
+        let c = v.get16(i * 2)
+        if c < 32 || c == 92 || c == 47 || c == 58 || c == 42 || c == 63 || c == 34 || c == 60 || c == 62 || c == 124 { return 1 }
+        if c != 46 && c != 32 { only = false }
+    }
+    if only { 2 } else { 0 }
+}
+
+/// Appends a path the way Windows takes even a very long one.
+@overflow(wrap)
+pub fn write_long(mut out: marrow.Vein, path: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if path.len >= 4 && path.get16(0) == 92 && path.get16(2) == 92 {
+        if path.len >= 8 && path.get16(4) == 63 { out.append(path); return }
+        out.write("\\\\?\\UNC\\")
+        out.append(path.window(4, path.len - 4))
+        return
+    }
+    out.write("\\\\?\\")
+    out.append(path)
+}
+
+/// Appends a name that nothing in `folder` has yet: `name`, or `name (2)`, `name (3)` and so on.
+@overflow(wrap)
+pub fn write_free(mut out: marrow.Vein, folder: marrow.Vein, name: marrow.Vein, whole: bool) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(140_000)
+    let cut = if whole { name.len } else { ending_at(name) }
+    let n: u64 = 1
+    loop {
+        v.len = 0
+        write_long(mut v, folder)
+        if v.get16(v.len - 2) != 92 { v.ink(92) }
+        let from = v.len
+        v.append(name.window(0, cut))
+        if n > 1 { v.write(" ("); v.write_u64(n); v.write(")") }
+        v.append(name.window(cut, name.len - cut))
+        if marrow.Win.attributes(v.sealed()) == 0xFFFF_FFFF || n > 9999 { out.append(v.window(from, v.len - from)); break }
+        n += 1
+    }
+    v.close()
+}

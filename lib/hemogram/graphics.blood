@@ -1,0 +1,532 @@
+/// GPU engine utilization (per-PID and per-LUID), GPU adapter memory, and CPU % Processor Performance
+/// via PerfLib V2 (`PerfQueryCounterData` — ~89 us total vs ~568 us for D3DKMT).
+namespace hemogram
+
+pub extern service PerfApi {
+    fn open(machine: Option<marrow.Addr>, mut query: u64) -> u32 = "PerfOpenQueryHandle"
+    fn add(query: u64, spec: Option<marrow.Addr>, size: u32) -> u32 = "PerfAddCounters"
+    fn info(query: u64, buf: Option<marrow.Addr>, size: u32, mut used: u32) -> u32 = "PerfQueryCounterInfo"
+    fn collect(query: u64, data: Option<marrow.Addr>, size: u32, mut used: u32) -> u32 = "PerfQueryCounterData"
+    fn close(query: u64) -> u32 = "PerfCloseQueryHandle"
+    fn kmt_open(p: Option<marrow.Addr>) -> i32 = "D3DKMTOpenAdapterFromLuid"
+    fn kmt_query(p: Option<marrow.Addr>) -> i32 = "D3DKMTQueryAdapterInfo"
+    fn kmt_close(p: Option<marrow.Addr>) -> i32 = "D3DKMTCloseAdapter"
+}
+
+/// Per-adapter GPU summary in `Graphics.adapters`.
+pub const GPU_ROW: u64 = 64
+pub const GPU_LUID_LO: u64 = 0
+pub const GPU_LUID_HI: u64 = 4
+/// Dedicated and shared memory usage in bytes.
+pub const GPU_DED: u64 = 8
+pub const GPU_SHR: u64 = 16
+/// Total, 3D, Copy, VideoEncode, VideoDecode utilization in thousandths of a percent (0..100_000).
+pub const GPU_TOTAL: u64 = 24
+pub const GPU_3D: u64 = 28
+pub const GPU_COPY: u64 = 32
+pub const GPU_ENC: u64 = 36
+pub const GPU_DEC: u64 = 40
+/// GPU core temperature in tenths of a degree C (0 if unavailable).
+pub const GPU_TEMP: u64 = 44
+
+/// Per-PID GPU utilization entry in `Graphics.by_pid`: `(pid: u32, load: u32)`.
+pub const GPU_PID_ROW: u64 = 8
+pub const GPU_PID: u64 = 0
+pub const GPU_PID_LOAD: u64 = 4
+
+/// Internal previous engine sample: `(instance_id: u32, pad: u32, val: u64)`.
+priv const ENG_PREV: u64 = 16
+
+// Engine kinds parsed from `..._engtype_<kind>`
+priv const ENG_OTHER: u32 = 0
+priv const ENG_3D: u32 = 1
+priv const ENG_COPY: u32 = 2
+priv const ENG_ENC: u32 = 3
+priv const ENG_DEC: u32 = 4
+
+@derive(Copy)
+pub struct Graphics {
+    priv query: u64
+    priv raw: marrow.Vein
+    priv prev_eng: marrow.Vein
+    priv cur_eng: marrow.Vein
+    pub adapters: marrow.Vein
+    pub by_pid: marrow.Vein
+    pub adapter_count: u64
+    pub pid_count: u64
+    /// Aggregate GPU utilization (max across adapters) in thousandths of a percent.
+    pub gpu_total: u32
+    /// Aggregate GPU dedicated and shared memory in bytes.
+    pub gpu_ded: u64
+    pub gpu_shr: u64
+    /// `% Processor Performance` in thousandths of a percent (e.g. 100_000 = 100.0%).
+    pub cpu_perf: u32
+    priv prev_t100: u64
+    priv prev_p24: u64
+    priv prev_p25: u64
+    priv idx_eng: u32
+    priv idx_ded: u32
+    priv idx_shr: u32
+    priv idx_p24: u32
+    priv idx_p25: u32
+    priv settled: bool
+}
+
+@overflow(wrap)
+priv fn put_guid(v: marrow.Vein, off: u64, d1: u32, d2: u16, d3: u16, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8, b5: u8, b6: u8, b7: u8) needs { std.Unsafe } {
+    v.put32(off, d1)
+    v.put16(off + 4, d2)
+    v.put16(off + 6, d3)
+    v.put8(off + 8, b0)
+    v.put8(off + 9, b1)
+    v.put8(off + 10, b2)
+    v.put8(off + 11, b3)
+    v.put8(off + 12, b4)
+    v.put8(off + 13, b5)
+    v.put8(off + 14, b6)
+    v.put8(off + 15, b7)
+}
+
+@overflow(wrap)
+pub fn Graphics.new() -> Graphics needs { marrow.Win, std.Unsafe, PerfApi } {
+    let raw = marrow.Vein.open(4_194_304)
+    let _ = raw.grow(131_072)
+    let q: u64 = 0
+    if PerfApi.open(.None, mut q) == 0 && q != 0 {
+        // Add all 5 counters in one contiguous buffer so PerfAddCounters assigns each a distinct Index.
+        let specs = marrow.Vein.open(4096)
+        let _ = specs.grow(256)
+        // [0] @0 (48 B): GPU Engine {978c167d-4764-4d9c-9824-14747351dc81} counter 2 ("*")
+        put_guid(specs, 0, 0x978C_167D, 0x4764, 0x4D9C, 0x98, 0x24, 0x14, 0x74, 0x73, 0x51, 0xDC, 0x81)
+        specs.put32(20, 48)
+        specs.put32(24, 2)
+        specs.put32(28, 0xFFFF_FFFF)
+        specs.put16(40, 42)
+        // [1] @48 (48 B): GPU Adapter Memory {be2139c7-ab81-424d-b107-d87f7c9322ac} counter 2 ("*")
+        put_guid(specs, 48, 0xBE21_39C7, 0xAB81, 0x424D, 0xB1, 0x07, 0xD8, 0x7F, 0x7C, 0x93, 0x22, 0xAC)
+        specs.put32(48 + 20, 48)
+        specs.put32(48 + 24, 2)
+        specs.put32(48 + 28, 0xFFFF_FFFF)
+        specs.put16(48 + 40, 42)
+        // [2] @96 (48 B): GPU Adapter Memory counter 3 ("*")
+        put_guid(specs, 96, 0xBE21_39C7, 0xAB81, 0x424D, 0xB1, 0x07, 0xD8, 0x7F, 0x7C, 0x93, 0x22, 0xAC)
+        specs.put32(96 + 20, 48)
+        specs.put32(96 + 24, 3)
+        specs.put32(96 + 28, 0xFFFF_FFFF)
+        specs.put16(96 + 40, 42)
+        // [3] @144 (56 B): Processor Information {b4fc721a-0378-476f-89ba-a5a79f810b36} counter 24 ("_Total")
+        put_guid(specs, 144, 0xB4FC_721A, 0x0378, 0x476F, 0x89, 0xBA, 0xA5, 0xA7, 0x9F, 0x81, 0x0B, 0x36)
+        specs.put32(144 + 20, 56)
+        specs.put32(144 + 24, 24)
+        specs.put32(144 + 28, 0xFFFF_FFFF)
+        specs.put16(144 + 40, 95)
+        specs.put16(144 + 42, 84)
+        specs.put16(144 + 44, 111)
+        specs.put16(144 + 46, 116)
+        specs.put16(144 + 48, 97)
+        specs.put16(144 + 50, 108)
+        // [4] @200 (56 B): Processor Information counter 25 ("_Total")
+        put_guid(specs, 200, 0xB4FC_721A, 0x0378, 0x476F, 0x89, 0xBA, 0xA5, 0xA7, 0x9F, 0x81, 0x0B, 0x36)
+        specs.put32(200 + 20, 56)
+        specs.put32(200 + 24, 25)
+        specs.put32(200 + 28, 0xFFFF_FFFF)
+        specs.put16(200 + 40, 95)
+        specs.put16(200 + 42, 84)
+        specs.put16(200 + 44, 111)
+        specs.put16(200 + 46, 116)
+        specs.put16(200 + 48, 97)
+        specs.put16(200 + 50, 108)
+        let _ = PerfApi.add(q, marrow.addr(specs.base), 256)
+        // Query Windows for the exact Index each counter occupies in PerfQueryCounterData's output.
+        let idx_eng: u32 = 0xFFFF_FFFF
+        let idx_ded: u32 = 0xFFFF_FFFF
+        let idx_shr: u32 = 0xFFFF_FFFF
+        let idx_p24: u32 = 0xFFFF_FFFF
+        let idx_p25: u32 = 0xFFFF_FFFF
+        let _ = specs.grow(2048)
+        let info_used: u32 = 0
+        if PerfApi.info(q, marrow.addr(specs.base), specs.len.to_u32(), mut info_used) == 0 {
+            let at: u64 = 0
+            while at + 40 <= info_used.to_u64() {
+                let d1 = specs.get32(at)
+                let sz = specs.get32(at + 20).to_u64()
+                let cid = specs.get32(at + 24)
+                let idx = specs.get32(at + 32)
+                if sz < 40 { break }
+                if d1 == 0x978C_167D && cid == 2 { idx_eng = idx }
+                else if d1 == 0xBE21_39C7 && cid == 2 { idx_ded = idx }
+                else if d1 == 0xBE21_39C7 && cid == 3 { idx_shr = idx }
+                else if d1 == 0xB4FC_721A && cid == 24 { idx_p24 = idx }
+                else if d1 == 0xB4FC_721A && cid == 25 { idx_p25 = idx }
+                at += sz
+            }
+        }
+        specs.close()
+        return Graphics {
+            query: q, raw,
+            prev_eng: marrow.Vein.open(524_288),
+            cur_eng: marrow.Vein.open(524_288),
+            adapters: marrow.Vein.open(65_536),
+            by_pid: marrow.Vein.open(262_144),
+            adapter_count: 0, pid_count: 0,
+            gpu_total: 0, gpu_ded: 0, gpu_shr: 0, cpu_perf: 0,
+            prev_t100: 0, prev_p24: 0, prev_p25: 0,
+            idx_eng, idx_ded, idx_shr, idx_p24, idx_p25,
+            settled: false,
+        }
+    }
+    Graphics {
+        query: 0, raw,
+        prev_eng: marrow.Vein.open(4096),
+        cur_eng: marrow.Vein.open(4096),
+        adapters: marrow.Vein.open(4096),
+        by_pid: marrow.Vein.open(4096),
+        adapter_count: 0, pid_count: 0,
+        gpu_total: 0, gpu_ded: 0, gpu_shr: 0, cpu_perf: 0,
+        prev_t100: 0, prev_p24: 0, prev_p25: 0,
+        idx_eng: 0xFFFF_FFFF, idx_ded: 0xFFFF_FFFF, idx_shr: 0xFFFF_FFFF, idx_p24: 0xFFFF_FFFF, idx_p25: 0xFFFF_FFFF,
+        settled: false,
+    }
+}
+
+@overflow(wrap)
+pub fn Graphics.close(g: Graphics) needs { marrow.Win, PerfApi } {
+    if g.query != 0 { let _ = PerfApi.close(g.query) }
+    for v in [g.raw, g.prev_eng, g.cur_eng, g.adapters, g.by_pid] { v.close() }
+}
+
+@overflow(wrap)
+pub fn Graphics.adapter(g: Graphics, i: u64) -> marrow.Vein { g.adapters.window(i * GPU_ROW, GPU_ROW) }
+
+/// Queries GPU temperature in tenths of a degree Celsius via `D3DKMTQueryAdapterInfo(KMTQAITYPE_ADAPTERPERFDATA)`.
+/// Returns 0 if unavailable or unsupported by the driver.
+@overflow(wrap)
+pub fn gpu_temperature(lo: u32, hi: u32) -> u32 needs { marrow.Win, std.Unsafe, PerfApi } {
+    let buf = marrow.Vein.open(256)
+    let _ = buf.grow(128)
+    // OpenFromLuid @0 (12 B): lo @0, hi @4, handle @8
+    buf.put32(0, lo)
+    buf.put32(4, hi)
+    buf.put32(8, 0)
+    if PerfApi.kmt_open(marrow.addr(buf.base)) != 0 { buf.close(); return 0 }
+    let h = buf.get32(8)
+    // D3DKMT_QUERYADAPTERINFO @16 (24 B): hAdapter @16, Type @20 (62), pPrivateDriverData @24, Size @32 (64)
+    // D3DKMT_ADAPTER_PERFDATA @64 (64 B): Temperature @64+56 (u32, tenths of C)
+    buf.put32(16, h)
+    buf.put32(20, 62)
+    buf.put64(24, buf.base + 64)
+    buf.put32(32, 64)
+    let ok = PerfApi.kmt_query(marrow.addr(buf.base + 16)) == 0
+    buf.put32(0, h)
+    let _ = PerfApi.kmt_close(marrow.addr(buf.base))
+    let t = if ok { buf.get32(64 + 56) } else { 0 }
+    buf.close()
+    if t > 0 && t < 1500 { t } else { 0 }
+}
+
+@overflow(wrap)
+pub fn Graphics.pid_load(g: Graphics, pid: u32) -> u32 needs { std.Unsafe } {
+    for i in 0..g.pid_count {
+        let p = g.by_pid.window(i * GPU_PID_ROW, GPU_PID_ROW)
+        if p.get32(GPU_PID) == pid { return p.get32(GPU_PID_LOAD) }
+    }
+    0
+}
+
+@overflow(wrap)
+priv fn hex_digit(c: u16) -> u32 {
+    if c >= 48 && c <= 57 { return (c - 48).to_u32() }
+    if c >= 65 && c <= 70 { return (c - 55).to_u32() }
+    if c >= 97 && c <= 102 { return (c - 87).to_u32() }
+    0xFFFF_FFFF
+}
+
+/// Parses `0x<hex>` starting at `at` (byte offset in UTF-16 `v`), returning value and advancing `at`.
+@overflow(wrap)
+priv fn parse_hex(v: marrow.Vein, mut at: u64, end: u64) -> u32 needs { std.Unsafe } {
+    if at + 4 <= end && v.get16(at) == 48 && (v.get16(at + 2) == 120 || v.get16(at + 2) == 88) { at += 4 }
+    let n: u32 = 0
+    while at + 2 <= end {
+        let d = hex_digit(v.get16(at))
+        if d == 0xFFFF_FFFF { break }
+        n = (n << 4) | d
+        at += 2
+    }
+    n
+}
+
+/// Parses `luid_0x<hi>_0x<lo>` anywhere in UTF-16 instance name `v`. Returns true if found.
+@overflow(wrap)
+pub fn parse_luid_w(v: marrow.Vein, mut lo: u32, mut hi: u32) -> bool needs { std.Unsafe } {
+    // Look for "luid_" (108, 117, 105, 100, 95)
+    let i: u64 = 0
+    while i + 14 <= v.len {
+        if v.get16(i) == 108 && v.get16(i + 2) == 117 && v.get16(i + 4) == 105 && v.get16(i + 6) == 100 && v.get16(i + 8) == 95 {
+            let at = i + 10
+            hi = parse_hex(v, mut at, v.len)
+            if at + 2 <= v.len && v.get16(at) == 95 {
+                at += 2
+                lo = parse_hex(v, mut at, v.len)
+                return true
+            }
+        }
+        i += 2
+    }
+    false
+}
+
+/// Parses leading `pid_<decimal>_` from a GPU Engine instance name. Returns 0 if absent.
+@overflow(wrap)
+pub fn parse_pid_w(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    if v.len < 10 { return 0 }
+    if v.get16(0) != 112 || v.get16(2) != 105 || v.get16(4) != 100 || v.get16(6) != 95 { return 0 }
+    let i: u64 = 8
+    let pid: u32 = 0
+    while i + 2 <= v.len {
+        let c = v.get16(i)
+        if c < 48 || c > 57 { break }
+        pid = pid * 10 + (c - 48).to_u32()
+        i += 2
+    }
+    pid
+}
+
+/// Parses trailing `engtype_<kind>` from a GPU Engine instance name.
+@overflow(wrap)
+priv fn parse_eng_kind(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    // Search for "engtype_" (101, 110, 103, 116, 121, 112, 101, 95)
+    let i: u64 = 0
+    while i + 18 <= v.len {
+        if v.get16(i) == 101 && v.get16(i + 2) == 110 && v.get16(i + 4) == 103 && v.get16(i + 6) == 116 && v.get16(i + 8) == 121 && v.get16(i + 10) == 112 && v.get16(i + 12) == 101 && v.get16(i + 14) == 95 {
+            let tail = v.window(i + 16, v.len - (i + 16))
+            if marrow.is(tail, "3D") { return ENG_3D }
+            if marrow.is(tail, "Copy") { return ENG_COPY }
+            if marrow.is(tail, "VideoEncode") { return ENG_ENC }
+            if marrow.is(tail, "VideoDecode") { return ENG_DEC }
+            return ENG_OTHER
+        }
+        i += 2
+    }
+    ENG_OTHER
+}
+
+@overflow(wrap)
+priv fn Graphics.find_or_add_adapter(mut g: Graphics, lo: u32, hi: u32) -> u64 needs { marrow.Win, std.Unsafe } {
+    for i in 0..g.adapter_count {
+        let a = g.adapters.window(i * GPU_ROW, GPU_ROW)
+        if a.get32(GPU_LUID_LO) == lo && a.get32(GPU_LUID_HI) == hi { return i }
+    }
+    let at = g.adapters.grow(GPU_ROW)
+    let a = g.adapters.window(at, GPU_ROW)
+    for k in 0..8u64 { a.put64(k * 8, 0) }
+    a.put32(GPU_LUID_LO, lo)
+    a.put32(GPU_LUID_HI, hi)
+    let idx = g.adapter_count
+    g.adapter_count += 1
+    idx
+}
+
+@overflow(wrap)
+priv fn Graphics.add_pid_load(mut g: Graphics, pid: u32, pct: u32) needs { marrow.Win, std.Unsafe } {
+    if pid == 0 || pct == 0 { return }
+    for i in 0..g.pid_count {
+        let p = g.by_pid.window(i * GPU_PID_ROW, GPU_PID_ROW)
+        if p.get32(GPU_PID) == pid {
+            p.put32(GPU_PID_LOAD, std.num.min(p.get32(GPU_PID_LOAD) + pct, 100_000))
+            return
+        }
+    }
+    let at = g.by_pid.grow(GPU_PID_ROW)
+    let p = g.by_pid.window(at, GPU_PID_ROW)
+    p.put32(GPU_PID, pid)
+    p.put32(GPU_PID_LOAD, std.num.min(pct, 100_000))
+    g.pid_count += 1
+}
+
+@overflow(wrap)
+priv fn wide_len(v: marrow.Vein, off: u64, max_bytes: u64) -> u64 needs { std.Unsafe } {
+    let i: u64 = 0
+    while i + 2 <= max_bytes {
+        if v.get16(off + i) == 0 { break }
+        i += 2
+    }
+    i
+}
+
+@overflow(wrap)
+priv fn read_counter_val(raw: marrow.Vein, cd_off: u64) -> u64 needs { std.Unsafe } {
+    let dsz = raw.get32(cd_off)
+    if dsz == 8 { raw.get64(cd_off + 8) } else if dsz == 4 { raw.get32(cd_off + 8).to_u64() } else { 0 }
+}
+
+/// Samples GPU engines, GPU memory, and `% Processor Performance`.
+@overflow(wrap)
+pub fn Graphics.take(mut g: Graphics) -> bool needs { marrow.Win, std.Unsafe, PerfApi } {
+    if g.query == 0 { return false }
+    let used: u32 = 0
+    let tries: u32 = 0
+    loop {
+        let rc = PerfApi.collect(g.query, marrow.addr(g.raw.base), g.raw.len.to_u32(), mut used)
+        if rc == 0 { break }
+        tries += 1
+        // ERROR_NOT_ENOUGH_MEMORY (8)
+        if rc != 8 || tries == 4 || used == 0 { return false }
+        let want = used.to_u64() + 32_768
+        if want > g.raw.len { let _ = g.raw.grow(want - g.raw.len) }
+    }
+    if used < 48 { return false }
+
+    let num_counters = g.raw.get32(4)
+    let t100 = g.raw.get64(16)
+    let dt100 = since(t100, g.prev_t100)
+
+    // Swap engine history buffers
+    let old_eng = g.prev_eng
+    g.prev_eng = g.cur_eng
+    g.cur_eng = old_eng
+    g.cur_eng.len = 0
+    g.adapters.len = 0
+    g.adapter_count = 0
+    g.by_pid.len = 0
+    g.pid_count = 0
+
+    let p24: u64 = 0
+    let p25: u64 = 0
+    let has_p24 = false
+    let has_p25 = false
+    let off: u64 = 48
+
+    for c in 0..num_counters {
+        if off + 16 > used.to_u64() { break }
+        let status = g.raw.get32(off)
+        let ctype = g.raw.get32(off + 4)
+        let csize = g.raw.get32(off + 8).to_u64()
+        if csize < 16 || off + csize > used.to_u64() { break }
+        if status == 0 {
+            if c == g.idx_p24 && ctype == 1 {
+                p24 = read_counter_val(g.raw, off + 16)
+                has_p24 = true
+            } else if c == g.idx_p25 && ctype == 1 {
+                p25 = read_counter_val(g.raw, off + 16)
+                has_p25 = true
+            } else if (c == g.idx_ded || c == g.idx_shr) && ctype == 4 {
+                let ninst = g.raw.get32(off + 20)
+                let ioff = off + 24
+                for _ in 0..ninst {
+                    if ioff + 8 > off + csize { break }
+                    let ih_sz = g.raw.get32(ioff).to_u64()
+                    let cd_off = ioff + ih_sz
+                    if cd_off + 8 > off + csize { break }
+                    let cd_sz = g.raw.get32(cd_off + 4).to_u64()
+                    let nlen = wide_len(g.raw, ioff + 8, since(ih_sz, 8))
+                    let nm = g.raw.window(ioff + 8, nlen)
+                    let lo: u32 = 0
+                    let hi: u32 = 0
+                    if parse_luid_w(nm, mut lo, mut hi) {
+                        let ai = g.find_or_add_adapter(lo, hi)
+                        let val = read_counter_val(g.raw, cd_off)
+                        let a = g.adapters.window(ai * GPU_ROW, GPU_ROW)
+                        if c == g.idx_ded { a.put64(GPU_DED, val) } else { a.put64(GPU_SHR, val) }
+                    }
+                    ioff = cd_off + cd_sz
+                }
+            } else if c == g.idx_eng && ctype == 4 {
+                let ninst = g.raw.get32(off + 20)
+                let ioff = off + 24
+                let prev_n = g.prev_eng.len / ENG_PREV
+                for _ in 0..ninst {
+                    if ioff + 8 > off + csize { break }
+                    let ih_sz = g.raw.get32(ioff).to_u64()
+                    let inst_id = g.raw.get32(ioff + 4)
+                    let cd_off = ioff + ih_sz
+                    if cd_off + 8 > off + csize { break }
+                    let cd_sz = g.raw.get32(cd_off + 4).to_u64()
+                    let val = read_counter_val(g.raw, cd_off)
+
+                    // Record current value for next tick
+                    let ce = g.cur_eng.grow(ENG_PREV)
+                    g.cur_eng.put32(ce, inst_id)
+                    g.cur_eng.put64(ce + 8, val)
+
+                    if g.settled && dt100 > 0 {
+                        // Find previous sample for same InstanceId
+                        let found = false
+                        let pval: u64 = 0
+                        for k in 0..prev_n {
+                            if g.prev_eng.get32(k * ENG_PREV) == inst_id {
+                                pval = g.prev_eng.get64(k * ENG_PREV + 8)
+                                found = true
+                                break
+                            }
+                        }
+                        if found && val > pval {
+                            let pct = share(val - pval, dt100)
+                            if pct > 0 {
+                                let nlen = wide_len(g.raw, ioff + 8, since(ih_sz, 8))
+                                let nm = g.raw.window(ioff + 8, nlen)
+                                let pid = parse_pid_w(nm)
+                                g.add_pid_load(pid, pct)
+                                let lo: u32 = 0
+                                let hi: u32 = 0
+                                if parse_luid_w(nm, mut lo, mut hi) {
+                                    let ai = g.find_or_add_adapter(lo, hi)
+                                    let a = g.adapters.window(ai * GPU_ROW, GPU_ROW)
+                                    let kind = parse_eng_kind(nm)
+                                    if kind == ENG_3D {
+                                        let v3d = std.num.min(a.get32(GPU_3D) + pct, 100_000)
+                                        a.put32(GPU_3D, v3d)
+                                        if v3d > a.get32(GPU_TOTAL) { a.put32(GPU_TOTAL, v3d) }
+                                    } else if kind == ENG_COPY {
+                                        let vc = std.num.min(a.get32(GPU_COPY) + pct, 100_000)
+                                        a.put32(GPU_COPY, vc)
+                                        if vc > a.get32(GPU_TOTAL) { a.put32(GPU_TOTAL, vc) }
+                                    } else if kind == ENG_ENC {
+                                        let ve = std.num.min(a.get32(GPU_ENC) + pct, 100_000)
+                                        a.put32(GPU_ENC, ve)
+                                        if ve > a.get32(GPU_TOTAL) { a.put32(GPU_TOTAL, ve) }
+                                    } else if kind == ENG_DEC {
+                                        let vd = std.num.min(a.get32(GPU_DEC) + pct, 100_000)
+                                        a.put32(GPU_DEC, vd)
+                                        if vd > a.get32(GPU_TOTAL) { a.put32(GPU_TOTAL, vd) }
+                                    } else {
+                                        if pct > a.get32(GPU_TOTAL) { a.put32(GPU_TOTAL, pct) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ioff = cd_off + cd_sz
+                }
+            }
+        }
+        off += csize
+    }
+
+    if g.settled && has_p24 && has_p25 {
+        let d24 = since(p24, g.prev_p24)
+        let d25 = (p25.to_u32() - g.prev_p25.to_u32()).to_u64()
+        if d25 > 0 {
+            let v = if d24 < 18_000_000_000_000_000 { d24 * 1000 / d25 } else { d24 / (d25 / 1000 + 1) }
+            g.cpu_perf = std.num.min(v, 500_000).to_u32()
+        }
+    }
+    if has_p24 { g.prev_p24 = p24 }
+    if has_p25 { g.prev_p25 = p25 }
+    g.prev_t100 = t100
+
+    let max_gpu: u32 = 0
+    let tot_ded: u64 = 0
+    let tot_shr: u64 = 0
+    for i in 0..g.adapter_count {
+        let a = g.adapters.window(i * GPU_ROW, GPU_ROW)
+        let t = a.get32(GPU_TOTAL)
+        if t > max_gpu { max_gpu = t }
+        tot_ded += a.get64(GPU_DED)
+        tot_shr += a.get64(GPU_SHR)
+    }
+    g.gpu_total = max_gpu
+    g.gpu_ded = tot_ded
+    g.gpu_shr = tot_shr
+    g.settled = true
+    true
+}

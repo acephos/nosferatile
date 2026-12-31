@@ -1,0 +1,5090 @@
+# What this program says, and how in the other languages. Most of it comes from WinRust (see NOTICE.md); what WinRust
+# has no translation for was translated by a machine and nobody has checked it yet.
+
+% utilization
+  ru % использования
+  ja 使用率 (%)
+  pt % de utilização
+  zh % 利用率
+  cs % využití
+  es % de uso
+  de % Auslastung
+  fr  % d’utilisation
+  tr % kullanım
+  tw % 使用率
+  ko % 사용률
+  uk % використання
+  ar نسبة الاستخدام %
+  pl % użycia
+
+(processes: {0})
+  ru (процессов: {0})
+  ja (プロセス: {0})
+  pt (processos: {0})
+  zh （进程数：{0}）
+  cs (procesy: {0})
+  es (procesos: {0})
+  de (Prozesse: {0})
+  fr (processus : {0})
+  tr (işlemler: {0})
+  tw （處理程序數：{0}）
+  ko (프로세스: {0}개)
+  uk (процесів: {0})
+  ar (العمليات: {0})
+  pl (procesy: {0})
+
+\n… and {0} more reasons
+  ru \n… и ещё причин: {0}
+  ja \n… ほか {0} 件の理由
+  pt \n… e mais {0} motivos
+  zh \n…以及另外 {0} 个原因
+  cs \n… a další důvody: {0}
+  es \n… y {0} motivos más
+  de \n… und {0} weitere Gründe
+  fr \n… et {0} autres raisons
+  tr \n· ve {0} neden daha
+  tw \n…以及另外 {0} 個原因
+  ko \n… 외 이유 {0}개
+  uk \n… і ще причин: {0}
+  ar \n… و{0} من الأسباب الأخرى
+  pl \n… i jeszcze {0} powodów
+
+{0} ({1} pcs)
+  ru {0} ({1} шт.)
+  ja {0} ({1} 個)
+  pt {0} ({1} un.)
+  zh {0}（{1} 个）
+  cs {0} ({1} ks)
+  es {0} ({1} uds.)
+  de {0} ({1}×)
+  fr {0} ({1})
+  tr {0} ({1} adet)
+  tw {0}（{1} 個）
+  ko {0} ({1}개)
+  uk {0} ({1} шт.)
+  ar {0} ({1} قطعة)
+  pl {0} ({1} szt.)
+
+'{0}' (PID {1}) has used more than {2}% CPU for {3} s
+  ru «{0}» (PID {1}) грузит ЦП больше {2}% уже {3} с
+  ja '{0}' (PID {1}) が CPU を {2}% 超、{3} 秒間使用しています
+  pt '{0}' (PID {1}) usa mais de {2}% da CPU há {3} s
+  zh 「{0}」（PID {1}）已占用超过 {2}% 的 CPU，持续 {3} 秒
+  cs „{0}“ (PID {1}) používá více než {2} % procesoru už {3} s
+  es «{0}» (PID {1}) ha usado más del {2}% de CPU durante {3} s
+  de „{0}“ (PID {1}) hat mehr als {2} % CPU für {3} s genutzt
+  fr '{0}' (PID {1}) a utilisé plus de {2} % du processeur pendant {3} s
+  tr '{0}' (PID {1}) CPU'yu %{2} üzerinde {3} sn kullandı
+  tw 「{0}」（PID {1}）的 CPU 使用率已超過 {2}% 達 {3} 秒
+  ko '{0}'(PID {1})이(가) {3}초 동안 CPU를 {2}% 넘게 사용했습니다
+  uk «{0}» (PID {1}) навантажує ЦП понад {2}% уже {3} с
+  ar «{0}» (PID {1}) استخدم أكثر من {2}% من CPU لمدة {3} ث
+  pl „{0}” (PID {1}) zużywa ponad {2}% CPU od {3} s
+
+{0} freed
+  ru освобождено {0}
+  ja {0} 解放
+  pt {0} liberados
+  zh 已释放 {0}
+  cs uvolněno {0}
+  es {0} liberados
+  de {0} freigegeben
+  fr {0} libérés
+  tr {0} boşaltıldı
+  tw 已釋放 {0}
+  ko {0} 확보됨
+  uk звільнено {0}
+  ar تم تحرير {0}
+  pl zwolniono {0}
+
+{0} GB
+  ru {0} ГБ
+  ja {0} GB
+  pt {0} GB
+  zh {0} GB
+  cs {0} GB
+  es {0} GB
+  de {0} GB
+  fr {0} Go
+  tr {0} GB
+  tw {0} GB
+  ko {0}GB
+  uk {0} ГБ
+  ar {0} GB
+  pl {0} GB
+
+{0} Gbps
+  ru {0} Гбит/с
+  ja {0} Gbps
+  pt {0} Gbps
+  zh {0} Gbps
+  cs {0} Gb/s
+  es {0} Gbps
+  de {0} Gbit/s
+  fr {0} Gbit/s
+  tr {0} Gbps
+  tw {0} Gbps
+  ko {0}Gbps
+  uk {0} Гбіт/с
+  ar {0} Gbps
+  pl {0} Gb/s
+
+{0} GHz
+  ru {0} ГГц
+  ja {0} GHz
+  pt {0} GHz
+  zh {0} GHz
+  cs {0} GHz
+  es {0} GHz
+  de {0} GHz
+  fr {0} GHz
+  tr {0} GHz
+  tw {0} GHz
+  ko {0}GHz
+  uk {0} ГГц
+  ar {0} جيجاهرتز
+  pl {0} GHz
+
+{0} KB
+  ru {0} КБ
+  ja {0} KB
+  pt {0} KB
+  zh {0} KB
+  cs {0} kB
+  es {0} KB
+  de {0} KB
+  fr {0} Ko
+  tr {0} KB
+  tw {0} KB
+  ko {0}KB
+  uk {0} КБ
+  ar {0} كيلوبايت
+  pl {0} KB
+
+{0} Kbps
+  ru {0} Кбит/с
+  ja {0} Kbps
+  pt {0} Kbps
+  zh {0} Kbps
+  cs {0} kb/s
+  es {0} Kbps
+  de {0} Kbit/s
+  fr {0} Kbit/s
+  tr {0} Kbps
+  tw {0} Kbps
+  ko {0}Kbps
+  uk {0} Кбіт/с
+  ar {0} Kbps
+  pl {0} Kb/s
+
+{0} MB
+  ru {0} МБ
+  ja {0} MB
+  pt {0} MB
+  zh {0} MB
+  cs {0} MB
+  es {0} MB
+  de {0} MB
+  fr {0} Mo
+  tr {0} MB
+  tw {0} MB
+  ko {0}MB
+  uk {0} МБ
+  ar {0} MB
+  pl {0} MB
+
+{0} MB/s
+  ru {0} МБ/с
+  ja {0} MB/秒
+  pt {0} MB/s
+  zh {0} MB/s
+  cs {0} MB/s
+  es {0} MB/s
+  de {0} MB/s
+  fr {0} Mo/s
+  tr {0} MB/sn
+  tw {0} MB/s
+  ko {0}MB/s
+  uk {0} МБ/с
+  ar {0} MB/s
+  pl {0} MB/s
+
+{0} Mbps
+  ru {0} Мбит/с
+  ja {0} Mbps
+  pt {0} Mbps
+  zh {0} Mbps
+  cs {0} Mb/s
+  es {0} Mbps
+  de {0} Mbit/s
+  fr {0} Mbit/s
+  tr {0} Mbps
+  tw {0} Mbps
+  ko {0}Mbps
+  uk {0} Мбіт/с
+  ar {0} Mbps
+  pl {0} Mb/s
+
+{0} minutes
+  ru {0} минуты
+  ja {0} 分
+  pt {0} minutos
+  zh {0} 分钟
+  cs {0} min
+  es {0} minutos
+  de {0} Minuten
+  fr {0} minutes
+  tr {0} dakika
+  tw {0} 分鐘
+  ko {0}분
+  uk {0} хвилин
+  ar {0} دقيقة
+  pl {0} min
+
+{0} ms
+  ru {0} мс
+  ja {0} ms
+  pt {0} ms
+  zh {0} ms
+  cs {0} ms
+  es {0} ms
+  de {0} ms
+  fr {0} ms
+  tr {0} ms
+  tw {0} 毫秒
+  ko {0}ms
+  uk {0} мс
+  ar {0} مللي ثانية
+  pl {0} ms
+
+{0} MT/s
+  ru {0} МТ/с
+  ja {0} MT/秒
+  pt {0} MT/s
+  zh {0} MT/s
+  cs {0} MT/s
+  es {0} MT/s
+  de {0} MT/s
+  fr {0} MT/s
+  tr {0} MT/sn
+  tw {0} MT/s
+  ko {0}MT/s
+  uk {0} МТ/с
+  ar {0} MT/s
+  pl {0} MT/s
+
+{0} of {1}
+  ru {0} из {1}
+  ja {0} / {1}
+  pt {0} de {1}
+  zh {0} / {1}
+  cs {0} z {1}
+  es {0} de {1}
+  de {0} von {1}
+  fr {0} sur {1}
+  tr {0} / {1}
+  tw {0} / {1}
+  ko {1} 중 {0}
+  uk {0} із {1}
+  ar {0} من {1}
+  pl {0} z {1}
+
+{0} seconds
+  ru {0} секунд
+  ja {0} 秒
+  pt {0} segundos
+  zh {0} 秒
+  cs {0} s
+  es {0} segundos
+  de {0} Sekunden
+  fr {0} secondes
+  tr {0} saniye
+  tw {0} 秒
+  ko {0}초
+  uk {0} секунд
+  ar {0} ثانية
+  pl {0} s
+
+{0}: {1} of {2} succeeded
+  ru {0}: удалось {1} из {2}
+  ja {0}: {1} / {2} 成功
+  pt {0}: {1} de {2} concluídos
+  zh {0}: 成功 {1} / {2}
+  cs {0}: úspěch {1} z {2}
+  es {0}: {1} de {2} completados
+  de {0}: {1} von {2} erfolgreich
+  fr {0}: {1} sur {2} réussis
+  tr {0}: {1} / {2} başarılı
+  tw {0}: 成功 {1} / {2}
+  ko {0}: {1} / {2} 성공
+  uk {0}: успішно {1} з {2}
+  ar {0}: نجحت {1} من {2}
+  pl {0}: powiodło się {1} z {2}
+
+'{0}': administrator rights needed
+  ru «{0}»: нужны права администратора
+  ja '{0}': 管理者権限が必要です
+  pt '{0}': direitos de administrador necessários
+  zh 「{0}」：需要管理员权限
+  cs „{0}“: jsou potřeba práva správce
+  es «{0}»: se necesitan permisos de administrador
+  de „{0}“: Administratorrechte erforderlich
+  fr « {0} » : droits d’administrateur requis
+  tr '{0}': yönetici izni gerekiyor
+  tw 「{0}」：需要系統管理員權限
+  ko '{0}': 관리자 권한이 필요합니다
+  uk «{0}»: потрібні права адміністратора
+  ar '{0}': يلزم صلاحيات المسؤول
+  pl „{0}”: wymagane uprawnienia administratora
+
+{0}: done ({1})
+  ru {0}: готово ({1})
+  ja {0}: 完了 ({1})
+  pt {0}: concluído ({1})
+  zh {0}：完成（{1}）
+  cs {0}: hotovo ({1})
+  es {0}: listo ({1})
+  de {0}: erledigt ({1})
+  fr {0} : terminé ({1})
+  tr {0}: tamamlandı ({1})
+  tw {0}：已完成（{1}）
+  ko {0}: 완료({1})
+  uk {0}: готово ({1})
+  ar {0}: تم ({1})
+  pl {0}: gotowe ({1})
+
+{0}: error - {1}
+  ru {0}: ошибка — {1}
+  ja {0}: エラー - {1}
+  pt {0}: erro - {1}
+  zh {0}：错误——{1}
+  cs {0}: chyba – {1}
+  es {0}: error: {1}
+  de {0}: Fehler - {1}
+  fr {0} : erreur — {1}
+  tr {0}: hata - {1}
+  tw {0}：錯誤——{1}
+  ko {0}: 오류 - {1}
+  uk {0}: помилка — {1}
+  ar {0}: خطأ - {1}
+  pl {0}: błąd – {1}
+
+'{0}': Win32 error {1}
+  ru «{0}»: ошибка Win32 {1}
+  ja '{0}': Win32 エラー {1}
+  pt '{0}': erro Win32 {1}
+  zh 「{0}」：Win32 错误 {1}
+  cs „{0}“: chyba Win32 {1}
+  es «{0}»: error de Win32 {1}
+  de „{0}“: Win32-Fehler {1}
+  fr « {0} » : erreur Win32 {1}
+  tr '{0}': Win32 hatası {1}
+  tw 「{0}」：Win32 錯誤 {1}
+  ko '{0}': Win32 오류 {1}
+  uk «{0}»: помилка Win32 {1}
+  ar '{0}': خطأ Win32 {1}
+  pl „{0}”: błąd Win32 {1}
+
+▲ Medium
+  ru ▲ Средняя
+  ja ▲ 中
+  pt ▲ Média
+  zh ▲ 中
+  cs ▲ Střední
+  es ▲ Media
+  de ▲ Mittel
+  fr ▲ Moyenne
+  tr → Orta
+  tw ▲ 中
+  ko ▲ 보통
+  uk ▲ Середня
+  ar ▲ متوسطة
+  pl ▲ Średni
+
+● Low
+  ru ● Низкая
+  ja ● 低
+  pt ● Baixa
+  zh ● 低
+  cs ● Nízká
+  es ● Baja
+  de ● Niedrig
+  fr ● Faible
+  tr ↓ Düşük
+  tw ● 低
+  ko ● 낮음
+  uk ● Низька
+  ar ● منخفضة
+  pl ● Niski
+
+⚠ High
+  ru ⚠ Высокая
+  ja ⚠ 高
+  pt ⚠ Alta
+  zh ⚠ 高
+  cs ⚠ Vysoká
+  es ⚠ Alta
+  de ⚠ Hoch
+  fr ⚠ Élevée
+  tr ↑ Yüksek
+  tw ⚠ 高
+  ko ⚠ 높음
+  uk ⚠ Висока
+  ar ⚠ عالية
+  pl ⚠ Wysoki
+
+3D
+  ru 3D
+  ja 3D
+  pt 3D
+  zh 3D
+  cs 3D
+  es 3D
+  de 3D
+  fr 3D
+  tr 3D
+  tw 3D
+  ko 3D
+  uk 3D
+  ar 3D
+  pl 3D
+
+A program, folder, document or web address
+  ru Имя программы, папки, документа или веб-адреса
+  ja プログラム、フォルダー、ドキュメント、または Web アドレス
+  pt Um programa, pasta, documento ou endereço web
+  zh 程序、文件夹、文档或网址
+  cs Program, složka, dokument nebo webová adresa
+  es Un programa, carpeta, documento o dirección web
+  de Ein Programm, Ordner, Dokument oder eine Webadresse
+  fr Un programme, un dossier, un document ou une adresse web
+  tr Program, klasör, belge veya web adresi
+  tw 程式、資料夾、檔案或網址
+  ko 프로그램, 폴더, 문서 또는 웹 주소
+  uk Ім'я програми, теки, документа або вебадреси
+  ar برنامج أو مجلد أو مستند أو عنوان ويب
+  pl Program, folder, dokument lub adres internetowy
+
+a temporary folder
+  ru временной папки
+  ja 一時フォルダー
+  pt uma pasta temporária
+  zh 临时文件夹
+  cs dočasná složka
+  es una carpeta temporal
+  de einem temporären Ordner
+  fr un dossier temporaire
+  tr geçici klasör
+  tw 暫存資料夾
+  ko 임시 폴더
+  uk тимчасової теки
+  ar مجلد مؤقت
+  pl folderu tymczasowego
+
+About 170 ad and tracker domains lead nowhere through the hosts file (Microsoft domains are left alone).
+  ru Около 170 рекламных и следящих доменов ведут в никуда через файл hosts (домены Microsoft не трогаются).
+  ja 約 170 の広告・トラッカーのドメインを hosts ファイルで無効化します (Microsoft のドメインは対象外)。
+  pt Cerca de 170 domínios de anúncios e rastreadores não levam a lugar nenhum pelo arquivo hosts (domínios da Microsoft são preservados).
+  zh hosts 文件让约 170 个广告和跟踪域名无法访问（Microsoft 域名保持原样）。
+  cs Asi 170 reklamních a sledovacích domén vede přes soubor hosts nikam (domén Microsoftu se to netýká).
+  es Unos 170 dominios de anuncios y rastreadores dejan de llevar a ninguna parte mediante el archivo hosts (los dominios de Microsoft no se tocan).
+  de Etwa 170 Werbe- und Tracker-Domains führen über die hosts-Datei ins Leere (Microsoft-Domains bleiben unberührt).
+  fr Environ 170 domaines publicitaires et de suivi sont redirigés vers nulle part via le fichier hosts (les domaines Microsoft ne sont pas concernés).
+  tr Yaklaşık 170 reklam/izleme alan adı hosts dosyasıyla engellenir (Microsoft alan adlarına dokunulmaz).
+  tw 透過 hosts 檔案阻斷約 170 個廣告與追蹤網域（Microsoft 網域保留不動）。
+  ko 약 170개의 광고 및 추적 도메인을 hosts 파일로 막습니다(Microsoft 도메인은 그대로 둡니다).
+  uk Близько 170 рекламних і трекінгових доменів спрямовуються в нікуди через файл hosts (домени Microsoft не змінюються).
+  ar نحو 170 نطاق إعلانات وتتبّع لا تؤدي إلى أي مكان عبر ملف hosts (تُترك نطاقات Microsoft وشأنها).
+  pl Około 170 domen reklamowych i śledzących prowadzi donikąd przez plik hosts (domeny Microsoftu pozostają bez zmian).
+
+Above normal
+  ru Выше среднего
+  ja 通常以上
+  pt Acima do normal
+  zh 高于正常
+  cs Nad normálem
+  es Por encima de lo normal
+  de Höher als normal
+  fr Supérieure à la normale
+  tr Normalin üstünde
+  tw 高於標準
+  ko 보통 초과
+  uk Вище середнього
+  ar أعلى من العادية
+  pl Powyżej normalnego
+
+Action
+  ru Действие
+  ja 操作
+  pt Ação
+  zh 操作
+  cs Akce
+  es Acción
+  de Aktion
+  fr Action
+  tr Eylem
+  tw 動作
+  ko 동작
+  uk Дія
+  ar الإجراء
+  pl Akcja
+
+Active time
+  ru Время активности
+  ja アクティブな時間
+  pt Tempo ativo
+  zh 活动时间
+  cs Doba aktivity
+  es Tiempo activo
+  de Aktive Zeit
+  fr Temps d’activité
+  tr Etkin süre
+  tw 作用時間
+  ko 활성 시간
+  uk Час активності
+  ar وقت النشاط
+  pl Czas aktywności
+
+Adapter name:
+  ru Имя адаптера:
+  ja アダプター名:
+  pt Nome do adaptador:
+  zh 适配器名称：
+  cs Název adaptéru:
+  es Nombre del adaptador:
+  de Adaptername:
+  fr Nom de l’adaptateur :
+  tr Bağdaştırıcı adı:
+  tw 介面卡名稱：
+  ko 어댑터 이름:
+  uk Назва адаптера:
+  ar اسم المحوّل:
+  pl Nazwa karty:
+
+administrator needed
+  ru нужен администратор
+  ja 管理者権限が必要です
+  pt requer administrador
+  zh 需要管理员权限
+  cs je potřeba správce
+  es se necesita administrador
+  de Administrator erforderlich
+  fr droits d’administrateur requis
+  tr yönetici izni gerekiyor
+  tw 需要系統管理員權限
+  ko 관리자 권한 필요
+  uk потрібен адміністратор
+  ar يلزم المسؤول
+  pl wymagany administrator
+
+Administrator rights are needed to change it.
+  ru Для изменения нужны права администратора.
+  ja 変更するには管理者権限が必要です。
+  pt São necessários direitos de administrador para alterar isso.
+  zh 更改此项需要管理员权限。
+  cs Ke změně jsou potřeba práva správce.
+  es Se necesitan permisos de administrador para cambiarlo.
+  de Zum Ändern sind Administratorrechte erforderlich.
+  fr Les droits d’administrateur sont requis pour le modifier.
+  tr Değiştirmek için yönetici izni gerekiyor.
+  tw 變更此項目需要系統管理員權限。
+  ko 변경하려면 관리자 권한이 필요합니다.
+  uk Для зміни потрібні права адміністратора.
+  ar يلزم حقوق المسؤول لتغييره.
+  pl Do zmiany potrzebne są uprawnienia administratora.
+
+All cores
+  ru Все ядра
+  ja すべてのコア
+  pt Todos os núcleos
+  zh 所有核心
+  cs Všechna jádra
+  es Todos los núcleos
+  de Alle Kerne
+  fr Tous les cœurs
+  tr Tüm çekirdekler
+  tw 所有核心
+  ko 모든 코어
+  uk Усі ядра
+  ar كل الأنوية
+  pl Wszystkie rdzenie
+
+All files
+  ru Все файлы
+  ja すべてのファイル
+  pt Todos os arquivos
+  zh 所有文件
+  cs Všechny soubory
+  es Todos los archivos
+  de Alle Dateien
+  fr Tous les fichiers
+  tr Tüm dosyalar
+  tw 所有檔案
+  ko 모든 파일
+  uk Усі файли
+  ar كل الملفات
+  pl Wszystkie pliki
+
+All good: no process uses noticeably more than usual.
+  ru Всё в порядке: ни один процесс не потребляет заметно больше обычного.
+  ja 問題なし: 通常より大幅に多く使用しているプロセスはありません。
+  pt Tudo certo: nenhum processo usa visivelmente mais que o normal.
+  zh 一切正常：没有进程的占用明显高于平时。
+  cs Vše v pořádku: žádný proces nepoužívá výrazně více než obvykle.
+  es Todo bien: ningún proceso usa bastante más de lo normal.
+  de Alles in Ordnung: Kein Prozess verbraucht spürbar mehr als üblich.
+  fr Tout va bien : aucun processus n’utilise sensiblement plus de ressources que d’habitude.
+  tr Her şey yolunda: hiçbir işlem normalden belirgin biçimde fazla kaynak kullanmıyor.
+  tw 一切正常：沒有任何處理程序的資源佔用明顯高於平時。
+  ko 이상 없음: 평소보다 눈에 띄게 많이 사용하는 프로세스가 없습니다.
+  uk Усе гаразд: жоден процес не споживає помітно більше звичайного.
+  ar كل شيء على ما يرام: لا تستخدم أي عملية أكثر من المعتاد بشكل ملحوظ.
+  pl Wszystko w porządku: żaden proces nie zużywa zauważalnie więcej niż zwykle.
+
+Almost no free memory ({0}) while the standby cache holds {1}. In games this shows as stutter: use 'Clear memory cache' on the 'Speed' page.
+  ru Свободной памяти почти нет ({0}), а кэш (standby) занимает {1}. В играх это даёт рывки: включите «Очистить кэш памяти» на странице «Ускорение».
+  ja 空きメモリがほとんどありません ({0})。スタンバイ キャッシュが {1} を占めています。ゲームではカクつきとして現れます。「速度」ページの「メモリ キャッシュをクリア」を使ってください。
+  pt Quase sem memória livre ({0}) enquanto o cache em espera ocupa {1}. Em jogos isso aparece como engasgos: use 'Limpar o cache de memória' na página 'Velocidade'.
+  zh 几乎没有可用内存（{0}），而备用缓存占用了 {1}。游戏中表现为卡顿：请到「速度」页面使用「清理内存缓存」。
+  cs Volná paměť je téměř vyčerpaná ({0}), přitom pohotovostní mezipaměť drží {1}. Ve hrách se to projeví trháním: použijte „Vyčistit mezipaměť“ na stránce „Rychlost“.
+  es Casi no queda memoria libre ({0}) mientras la caché en espera ocupa {1}. En los juegos se nota en forma de tirones: usa «Vaciar la caché de memoria» en la página «Velocidad».
+  de Fast kein freier Speicher ({0}), während der Standby-Cache {1} belegt. In Spielen zeigt sich das als Ruckeln: Verwenden Sie „Arbeitsspeicher-Cache leeren“ auf der Seite „Beschleunigung“.
+  fr La mémoire libre est presque épuisée ({0}) alors que le cache en attente contient {1}. Dans les jeux, cela provoque des saccades : utilisez « Vider le cache mémoire » dans la page « Vitesse ».
+  tr Boş bellek neredeyse yok ({0}), standby önbelleği ise {1}. Oyunlarda takılma yapabilir: 'Hız' sayfasındaki 'Bellek önbelleğini temizle' seçeneğini kullan.
+  tw 可用記憶體所剩無幾（{0}），而待命快取佔用了 {1}。這在遊戲中會表現為卡頓：請至「速度」頁面使用「清除記憶體快取」。
+  ko 사용 가능한 메모리가 거의 없는데({0}) 대기 캐시가 {1}을(를) 차지하고 있습니다. 게임에서는 끊김으로 나타납니다. '속도' 페이지의 '메모리 캐시 비우기'를 사용하세요.
+  uk Вільної пам'яті майже немає ({0}), а кеш (standby) займає {1}. В іграх це спричиняє ривки: увімкніть «Очистити кеш пам'яті» на сторінці «Прискорення».
+  ar لا توجد ذاكرة حرة تقريبًا ({0}) بينما تحتوي ذاكرة الاستعداد المؤقتة على {1}. يظهر هذا في الألعاب على شكل تقطيع: استخدم «مسح ذاكرة التخزين المؤقت» في صفحة «السرعة».
+  pl Prawie nie ma wolnej pamięci ({0}), a pamięć podręczna rezerwowa zajmuje {1}. W grach objawia się to przycięciami: użyj „Wyczyść pamięć podręczną RAM” na stronie „Przyspieszenie”.
+
+already running
+  ru уже выполняется
+  ja すでに実行中
+  pt já em execução
+  zh 已在运行
+  cs už běží
+  es ya está en marcha
+  de läuft bereits
+  fr déjà en cours d’exécution
+  tr zaten çalışıyor
+  tw 已在執行中
+  ko 이미 실행 중
+  uk уже виконується
+  ar يعمل بالفعل
+  pl już w toku
+
+Always read GPU temperature
+  ru Всегда читать температуру GPU
+  ja GPU 温度を常に読み取る
+  pt Sempre ler a temperatura da GPU
+  zh 始终读取 GPU 温度
+  cs Vždy číst teplotu GPU
+  es Leer siempre la temperatura de la GPU
+  de GPU-Temperatur immer lesen
+  fr Toujours lire la température du GPU
+  tr GPU sıcaklığını sürekli oku
+  tw 一律讀取 GPU 溫度
+  ko GPU 온도 항상 읽기
+  uk Завжди читати температуру GPU
+  ar قراءة درجة حرارة GPU دائمًا
+  pl Zawsze odczytuj temperaturę GPU
+
+Always use priority
+  ru Всегда использовать приоритет
+  ja 常に使用する優先度
+  pt Sempre usar prioridade
+  zh 始终使用优先级
+  cs Vždy používat prioritu
+  es Usar siempre la prioridad
+  de Priorität immer verwenden
+  fr Toujours utiliser la priorité
+  tr Her zaman bu önceliği kullan
+  tw 一律使用優先順序
+  ko 항상 우선순위 사용
+  uk Завжди використовувати пріоритет
+  ar استخدام الأولوية دائمًا
+  pl Zawsze używaj priorytetu
+
+any
+  ru любой
+  ja 任意
+  pt qualquer
+  zh 任意
+  cs libovolný
+  es cualquiera
+  de beliebig
+  fr toute
+  tr herhangi biri
+  tw 任意
+  ko 모두
+  uk будь-який
+  ar أي
+  pl dowolny
+
+App history
+  ru Журнал приложений
+  ja アプリの履歴
+  pt Histórico de apps
+  zh 应用历史记录
+  cs Historie aplikací
+  es Historial de aplicaciones
+  de App-Verlauf
+  fr Historique des applications
+  tr Uygulama geçmişi
+  tw 應用程式歷程記錄
+  ko 앱 기록
+  uk Журнал програм
+  ar محفوظات التطبيق
+  pl Historia aplikacji
+
+Ask before ending processes
+  ru Спрашивать перед завершением процессов
+  ja プロセスを終了する前に確認する
+  pt Perguntar antes de finalizar processos
+  zh 结束进程前询问
+  cs Ptát se před ukončením procesů
+  es Preguntar antes de finalizar procesos
+  de Vor dem Beenden von Prozessen nachfragen
+  fr Demander avant de terminer des processus
+  tr İşlemleri sonlandırmadan önce sor
+  tw 結束處理程序前先詢問
+  ko 프로세스를 끝내기 전에 묻기
+  uk Запитувати перед завершенням процесів
+  ar السؤال قبل إنهاء العمليات
+  pl Pytaj przed zakończeniem procesów
+
+Autostart is disabled
+  ru Автозапуск программы отключён
+  ja 自動起動は無効です
+  pt A inicialização automática está desativada
+  zh 已禁用自动启动
+  cs Automatické spouštění je vypnuto
+  es El inicio automático está desactivado
+  de Autostart ist deaktiviert
+  fr Le démarrage automatique est désactivé
+  tr Otomatik başlatma kapalı
+  tw 已停用自動啟動
+  ko 자동 시작을 껐습니다
+  uk Автозапуск програми вимкнено
+  ar بدء التشغيل التلقائي معطّل
+  pl Autostart jest wyłączony
+
+Available
+  ru Доступно
+  ja 利用可能
+  pt Disponível
+  zh 可用
+  cs K dispozici
+  es Disponible
+  de Verfügbar
+  fr Disponible
+  tr Kullanılabilir
+  tw 可用
+  ko 사용 가능
+  uk Доступно
+  ar متوفر
+  pl Dostępne
+
+Average response time
+  ru Средний отклик
+  ja 平均応答時間
+  pt Tempo médio de resposta
+  zh 平均响应时间
+  cs Průměrná doba odezvy
+  es Tiempo medio de respuesta
+  de Durchschnittliche Antwortzeit
+  fr Temps de réponse moyen
+  tr Ortalama yanıt süresi
+  tw 平均回應時間
+  ko 평균 응답 시간
+  uk Середній час відгуку
+  ar متوسط وقت الاستجابة
+  pl Średni czas odpowiedzi
+
+Background processes
+  ru Фоновые процессы
+  ja バックグラウンド プロセス
+  pt Processos em segundo plano
+  zh 后台进程
+  cs Procesy na pozadí
+  es Procesos en segundo plano
+  de Hintergrundprozesse
+  fr Processus en arrière-plan
+  tr Arka plan işlemleri
+  tw 背景處理程序
+  ko 백그라운드 프로세스
+  uk Фонові процеси
+  ar العمليات في الخلفية
+  pl Procesy w tle
+
+Base speed:
+  ru Базовая скорость:
+  ja 基本速度:
+  pt Velocidade base:
+  zh 基准速度：
+  cs Základní rychlost:
+  es Velocidad base:
+  de Basisgeschwindigkeit:
+  fr Vitesse de base :
+  tr Temel hız:
+  tw 基本速度：
+  ko 기본 속도:
+  uk Базова швидкість:
+  ar السرعة الأساسية:
+  pl Szybkość podstawowa:
+
+Below normal
+  ru Ниже среднего
+  ja 通常以下
+  pt Abaixo do normal
+  zh 低于正常
+  cs Pod normálem
+  es Por debajo de lo normal
+  de Niedriger als normal
+  fr Inférieure à la normale
+  tr Normalin altında
+  tw 低於標準
+  ko 보통 미만
+  uk Нижче середнього
+  ar أدنى من العادية
+  pl Poniżej normalnego
+
+Block ads (hosts)
+  ru Блокировать рекламу (hosts)
+  ja 広告をブロック (hosts)
+  pt Bloquear anúncios (hosts)
+  zh 拦截广告（hosts）
+  cs Blokovat reklamy (hosts)
+  es Bloquear anuncios (hosts)
+  de Werbung blockieren (hosts)
+  fr Bloquer les publicités (fichier hosts)
+  tr Reklamları engelle (hosts)
+  tw 封鎖廣告（hosts）
+  ko 광고 차단(hosts)
+  uk Блокувати рекламу (hosts)
+  ar حظر الإعلانات (hosts)
+  pl Blokuj reklamy (hosts)
+
+Browse
+  ru Обзор
+  ja 参照
+  pt Procurar
+  zh 浏览
+  cs Procházet
+  es Examinar
+  de Durchsuchen
+  fr Parcourir
+  tr Gözat
+  tw 瀏覽
+  ko 찾아보기
+  uk Огляд
+  ar استعراض
+  pl Przeglądaj
+
+Browse…
+  ru Обзор…
+  ja 参照…
+  pt Procurar…
+  zh 浏览…
+  cs Procházet…
+  es Examinar…
+  de Durchsuchen…
+  fr Parcourir…
+  tr Gözat…
+  tw 瀏覽…
+  ko 찾아보기…
+  uk Огляд…
+  ar استعراض…
+  pl Przeglądaj…
+
+Cached
+  ru Кэшировано
+  ja キャッシュ済み
+  pt Em cache
+  zh 已缓存
+  cs V mezipaměti
+  es En caché
+  de Zwischengespeichert
+  fr En cache
+  tr Önbelleğe alınmış
+  tw 已快取
+  ko 캐시됨
+  uk Кешовано
+  ar مخزّن مؤقتًا
+  pl Buforowane
+
+Cancel
+  ru Отмена
+  ja キャンセル
+  pt Cancelar
+  zh 取消
+  cs Zrušit
+  es Cancelar
+  de Abbrechen
+  fr Annuler
+  tr İptal
+  tw 取消
+  ko 취소
+  uk Скасувати
+  ar إلغاء
+  pl Anuluj
+
+Capacity:
+  ru Ёмкость:
+  ja 容量:
+  pt Capacidade:
+  zh 容量：
+  cs Kapacita:
+  es Capacidad:
+  de Kapazität:
+  fr Capacité :
+  tr Kapasite:
+  tw 容量：
+  ko 용량:
+  uk Ємність:
+  ar السعة:
+  pl Pojemność:
+
+Change graph to
+  ru Изменить график на
+  ja グラフの変更
+  pt Alterar gráfico para
+  zh 将图形更改为
+  cs Změnit graf na
+  es Cambiar gráfico a
+  de Diagramm ändern in
+  fr Modifier le graphique en
+  tr Grafiği şuna değiştir
+  tw 變更圖表為
+  ko 그래프 변경
+  uk Змінити графік на
+  ar تغيير الرسم البياني إلى
+  pl Zmień wykres na
+
+Clear
+  ru Сбросить
+  ja クリア
+  pt Limpar
+  zh 清除
+  cs Vymazat
+  es Borrar
+  de Zurücksetzen
+  fr Effacer
+  tr Temizle
+  tw 清除
+  ko 지우기
+  uk Очистити
+  ar مسح
+  pl Wyczyść
+
+Clear memory cache now
+  ru Очистить кэш памяти сейчас
+  ja メモリ キャッシュを今すぐクリア
+  pt Limpar o cache de memória agora
+  zh 立即清理内存缓存
+  cs Vyčistit mezipaměť nyní
+  es Vaciar la caché de memoria ahora
+  de Arbeitsspeicher-Cache jetzt leeren
+  fr Vider le cache mémoire maintenant
+  tr Bellek önbelleğini şimdi temizle
+  tw 立即清除記憶體快取
+  ko 지금 메모리 캐시 비우기
+  uk Очистити кеш пам'яті зараз
+  ar مسح مخزن الذاكرة المؤقت الآن
+  pl Wyczyść pamięć podręczną RAM teraz
+
+Closing the window minimizes to tray
+  ru Закрытие окна сворачивает в трей
+  ja ウィンドウを閉じるとトレイに最小化
+  pt Fechar a janela minimiza para a bandeja
+  zh 关闭窗口时最小化到托盘
+  cs Zavření okna minimalizuje do oznamovací oblasti
+  es Cerrar la ventana la minimiza a la bandeja
+  de Beim Schließen des Fensters in den Infobereich minimieren
+  fr La fermeture de la fenêtre réduit l’application dans la zone de notification
+  tr Pencereyi kapatınca tepsiye küçült
+  tw 關閉視窗時最小化至系統匣
+  ko 창을 닫으면 트레이로 최소화
+  uk Закриття вікна згортає його в трей
+  ar إغلاق النافذة يصغّرها إلى علبة النظام
+  pl Zamknięcie okna minimalizuje do zasobnika
+
+Closing the window will minimize to tray
+  ru Закрытие окна будет сворачивать в трей
+  ja ウィンドウを閉じるとトレイに最小化されます
+  pt Fechar a janela vai minimizar para a bandeja
+  zh 关闭窗口将最小化到托盘
+  cs Zavření okna program skryje do oznamovací oblasti
+  es Cerrar la ventana la minimizará a la bandeja
+  de Beim Schließen wird das Fenster in den Infobereich minimiert
+  fr La fermeture de la fenêtre réduira l’application dans la zone de notification
+  tr Pencereyi kapatınca tepsiye küçülecek
+  tw 關閉視窗時將最小化至系統匣
+  ko 창을 닫으면 트레이로 최소화됩니다
+  uk Закриття вікна згортатиме його в трей
+  ar إغلاق النافذة سيصغّرها إلى علبة النظام
+  pl Zamknięcie okna zminimalizuje program do zasobnika
+
+Closing the window will quit the program
+  ru Закрытие окна завершит программу
+  ja ウィンドウを閉じるとプログラムが終了します
+  pt Fechar a janela vai encerrar o programa
+  zh 关闭窗口将退出程序
+  cs Zavření okna program ukončí
+  es Cerrar la ventana cerrará el programa
+  de Beim Schließen des Fensters wird das Programm beendet
+  fr La fermeture de la fenêtre quittera le programme
+  tr Pencereyi kapatınca programdan çıkılacak
+  tw 關閉視窗時將結束程式
+  ko 창을 닫으면 프로그램이 종료됩니다
+  uk Закриття вікна завершить роботу програми
+  ar إغلاق النافذة سيُنهي البرنامج
+  pl Zamknięcie okna zakończy program
+
+Collapse
+  ru Свернуть
+  ja 折りたたむ
+  pt Recolher
+  zh 折叠
+  cs Sbalit
+  es Contraer
+  de Zuklappen
+  fr Réduire
+  tr Daralt
+  tw 摺疊
+  ko 축소
+  uk Згорнути
+  ar طيّ
+  pl Zwiń
+
+Command
+  ru Команда
+  ja コマンド
+  pt Comando
+  zh 命令
+  cs Příkaz
+  es Comando
+  de Befehl
+  fr Commande
+  tr Komut
+  tw 命令
+  ko 명령
+  uk Команда
+  ar الأمر
+  pl Polecenie
+
+Command line
+  ru Командная строка
+  ja コマンド ライン
+  pt Linha de comando
+  zh 命令行
+  cs Příkazový řádek
+  es Línea de comandos
+  de Befehlszeile
+  fr Ligne de commande
+  tr Komut satırı
+  tw 命令列
+  ko 명령줄
+  uk Командний рядок
+  ar سطر الأوامر
+  pl Wiersz polecenia
+
+Command line copied
+  ru Командная строка скопирована
+  ja コマンド ラインをコピーしました
+  pt Linha de comando copiada
+  zh 已复制命令行
+  cs Příkazový řádek zkopírován
+  es Línea de comandos copiada
+  de Befehlszeile kopiert
+  fr Ligne de commande copiée
+  tr Komut satırı kopyalandı
+  tw 已複製命令列
+  ko 명령줄을 복사했습니다
+  uk Командний рядок скопійовано
+  ar نُسخ سطر الأوامر
+  pl Skopiowano wiersz polecenia
+
+Command line unavailable for this process
+  ru Командная строка недоступна для этого процесса
+  ja このプロセスのコマンド ラインを取得できません
+  pt Linha de comando indisponível para este processo
+  zh 此进程无法获取命令行
+  cs Příkazový řádek tohoto procesu není dostupný
+  es Línea de comandos no disponible para este proceso
+  de Befehlszeile für diesen Prozess nicht verfügbar
+  fr Ligne de commande indisponible pour ce processus
+  tr Bu işlemin komut satırı alınamıyor
+  tw 無法取得此處理程序的命令列
+  ko 이 프로세스의 명령줄을 볼 수 없습니다
+  uk Командний рядок недоступний для цього процесу
+  ar سطر الأوامر غير متاح لهذه العملية
+  pl Wiersz polecenia niedostępny dla tego procesu
+
+Commit size
+  ru Выделено
+  ja コミット サイズ
+  pt Tamanho da confirmação
+  zh 提交大小
+  cs Velikost potvrzení
+  es Tamaño de confirmación
+  de Zugesicherter Speicher
+  fr Taille de validation
+  tr Ayrılan boyut
+  tw 認可大小
+  ko 커밋 크기
+  uk Виділено
+  ar حجم التثبيت
+  pl Zadeklarowana
+
+Committed
+  ru Выделено
+  ja コミット済み
+  pt Confirmada
+  zh 已提交
+  cs Potvrzeno
+  es Confirmada
+  de Zugesichert
+  fr Validée
+  tr Taahhüt edilen
+  tw 已認可
+  ko 커밋됨
+  uk Виділено
+  ar مُثبّت
+  pl Zadeklarowane
+
+Condition
+  ru Условие
+  ja 条件
+  pt Condição
+  zh 条件
+  cs Podmínka
+  es Condición
+  de Bedingung
+  fr Condition
+  tr Koşul
+  tw 條件
+  ko 조건
+  uk Умова
+  ar الشرط
+  pl Warunek
+
+Confirmation
+  ru Подтверждение
+  ja 確認
+  pt Confirmação
+  zh 确认
+  cs Potvrzení
+  es Confirmación
+  de Bestätigung
+  fr Confirmation
+  tr Onay
+  tw 確認
+  ko 확인
+  uk Підтвердження
+  ar التأكيد
+  pl Potwierdzenie
+
+Connection type:
+  ru Тип подключения:
+  ja 接続の種類:
+  pt Tipo de conexão:
+  zh 连接类型：
+  cs Typ připojení:
+  es Tipo de conexión:
+  de Verbindungstyp:
+  fr Type de connexion :
+  tr Bağlantı türü:
+  tw 連線類型：
+  ko 연결 형식:
+  uk Тип підключення:
+  ar نوع الاتصال:
+  pl Typ połączenia:
+
+Copied
+  ru Скопировано
+  ja コピーしました
+  pt Copiado
+  zh 已复制
+  cs Zkopírováno
+  es Copiado
+  de Kopiert
+  fr Copié
+  tr Kopyalandı
+  tw 已複製
+  ko 복사됨
+  uk Скопійовано
+  ar نُسخ
+  pl Skopiowano
+
+Copy
+  ru Копирование
+  ja コピー
+  pt Copiar
+  zh 复制
+  cs Kopírovat
+  es Copia
+  de Kopieren
+  fr Copie
+  tr Kopyala
+  tw 複製
+  ko 복사
+  uk Копіювання
+  ar نسخ
+  pl Kopiuj
+
+Copy command line
+  ru Копировать командную строку
+  ja コマンド ラインをコピー
+  pt Copiar linha de comando
+  zh 复制命令行
+  cs Kopírovat příkazový řádek
+  es Copiar línea de comandos
+  de Befehlszeile kopieren
+  fr Copier la ligne de commande
+  tr Komut satırını kopyala
+  tw 複製命令列
+  ko 명령줄 복사
+  uk Копіювати командний рядок
+  ar نسخ سطر الأوامر
+  pl Kopiuj wiersz polecenia
+
+Core affinity
+  ru Привязка к ядрам
+  ja コア アフィニティ
+  pt Afinidade de núcleos
+  zh CPU 相关性
+  cs Přiřazení jader
+  es Afinidad de núcleos
+  de Kernaffinität
+  fr Affinité des cœurs
+  tr Çekirdek ataması
+  tw 核心親和性
+  ko 코어 선호도
+  uk Прив'язка до ядер
+  ar تقارب الأنوية
+  pl Koligacja rdzeni
+
+Cores:
+  ru Ядер:
+  ja コア:
+  pt Núcleos:
+  zh 核心数：
+  cs Jádra:
+  es Núcleos:
+  de Kerne:
+  fr Cœurs :
+  tr Çekirdek sayısı:
+  tw 核心：
+  ko 코어:
+  uk Ядер:
+  ar الأنوية:
+  pl Rdzenie:
+
+Could not change autostart
+  ru Не удалось изменить автозапуск
+  ja 自動起動を変更できませんでした
+  pt Não foi possível alterar a inicialização automática
+  zh 无法更改自动启动
+  cs Automatické spouštění se nepodařilo změnit
+  es No se pudo cambiar el inicio automático
+  de Autostart konnte nicht geändert werden
+  fr Impossible de modifier le démarrage automatique
+  tr Otomatik başlatma değiştirilemedi
+  tw 無法變更自動啟動設定
+  ko 자동 시작을 변경하지 못했습니다
+  uk Не вдалося змінити автозапуск
+  ar تعذّر تغيير بدء التشغيل التلقائي
+  pl Nie udało się zmienić autostartu
+
+Could not end Explorer: Win32 error {0}
+  ru Не удалось завершить Проводник: ошибка Win32 {0}
+  ja エクスプローラーを終了できませんでした: Win32 エラー {0}
+  pt Não foi possível finalizar o Explorer: erro Win32 {0}
+  zh 无法结束资源管理器：Win32 错误 {0}
+  cs Průzkumníka se nepodařilo ukončit: chyba Win32 {0}
+  es No se pudo finalizar el Explorador: error de Win32 {0}
+  de Explorer konnte nicht beendet werden: Win32-Fehler {0}
+  fr Impossible de terminer l’Explorateur : erreur Win32 {0}
+  tr Gezgin sonlandırılamadı: Win32 hatası {0}
+  tw 無法結束檔案總管：Win32 錯誤 {0}
+  ko 탐색기를 종료할 수 없습니다: Win32 오류 {0}
+  uk Не вдалося завершити Провідник: помилка Win32 {0}
+  ar تعذر إنهاء Explorer: خطأ Win32 {0}
+  pl Nie udało się zakończyć Eksploratora: błąd Win32 {0}
+
+Could not save CSV: {0}
+  ru Не удалось сохранить CSV: {0}
+  ja CSV を保存できませんでした: {0}
+  pt Não foi possível salvar o CSV: {0}
+  zh 无法保存 CSV：{0}
+  cs CSV se nepodařilo uložit: {0}
+  es No se pudo guardar el CSV: {0}
+  de CSV konnte nicht gespeichert werden: {0}
+  fr Impossible d’enregistrer le CSV : {0}
+  tr CSV kaydedilemedi: {0}
+  tw 無法儲存 CSV：{0}
+  ko CSV를 저장하지 못했습니다: {0}
+  uk Не вдалося зберегти CSV: {0}
+  ar تعذّر حفظ CSV: {0}
+  pl Nie udało się zapisać pliku CSV: {0}
+
+Could not start: {0}
+  ru Не удалось запустить: {0}
+  ja 起動できませんでした: {0}
+  pt Não foi possível iniciar: {0}
+  zh 无法启动：{0}
+  cs Nepodařilo se spustit: {0}
+  es No se pudo iniciar: {0}
+  de Start nicht möglich: {0}
+  fr Impossible de démarrer : {0}
+  tr Başlatılamadı: {0}
+  tw 無法啟動：{0}
+  ko 시작하지 못했습니다: {0}
+  uk Не вдалося запустити: {0}
+  ar تعذّر البدء: {0}
+  pl Nie udało się uruchomić: {0}
+
+CPU
+  ru ЦП
+  ja CPU
+  pt CPU
+  zh CPU
+  cs Procesor
+  es CPU
+  de CPU
+  fr Processeur
+  tr CPU
+  tw CPU
+  ko CPU
+  uk ЦП
+  ar CPU
+  pl Procesor
+
+CPU %
+  ru ЦП %
+  ja CPU %
+  pt CPU %
+  zh CPU %
+  cs Procesor %
+  es CPU %
+  de CPU %
+  fr Processeur %
+  tr CPU %
+  tw CPU %
+  ko CPU %
+  uk ЦП %
+  ar CPU %
+  pl CPU %
+
+CPU cores
+  ru Ядра процессора
+  ja CPU コア
+  pt Núcleos da CPU
+  zh CPU 核心
+  cs Jádra procesoru
+  es Núcleos de CPU
+  de CPU-Kerne
+  fr Cœurs du processeur
+  tr CPU çekirdekleri
+  tw CPU 核心
+  ko CPU 코어
+  uk Ядра процесора
+  ar أنوية CPU
+  pl Rdzenie procesora
+
+CPU is almost fully used - sort processes by CPU to see the culprit.
+  ru ЦП почти полностью занят — отсортируйте процессы по ЦП, чтобы увидеть виновника.
+  ja CPU がほぼ使い切られています。CPU で並べ替えて原因を確認してください。
+  pt A CPU está quase toda em uso - ordene os processos por CPU para ver o culpado.
+  zh CPU 几乎满载——按 CPU 排序进程，找出占用最多的那个。
+  cs Procesor je téměř plně vytížený – seřaďte procesy podle procesoru a uvidíte viníka.
+  es La CPU está casi al máximo: ordena los procesos por CPU para ver al culpable.
+  de Die CPU ist fast vollständig ausgelastet - sortieren Sie die Prozesse nach CPU, um den Verursacher zu sehen.
+  fr Le processeur est presque entièrement utilisé : triez les processus par processeur pour trouver le responsable.
+  tr CPU neredeyse tamamen dolu; suçluyu bulmak için işlemleri CPU'ya göre sırala.
+  tw CPU 幾乎滿載——請依 CPU 排序處理程序以找出元兇。
+  ko CPU가 거의 모두 사용 중입니다. 프로세스를 CPU 순으로 정렬하면 원인을 알 수 있습니다.
+  uk ЦП майже повністю зайнятий — відсортуйте процеси за ЦП, щоб побачити винуватця.
+  ar CPU مستخدم بالكامل تقريبًا - رتّب العمليات حسب CPU لمعرفة المتسبب.
+  pl Procesor jest prawie całkowicie obciążony – posortuj procesy według CPU, aby znaleźć winowajcę.
+
+CPU: '{0}' averages {1}% over the last 30 s (now {2}%).
+  ru ЦП: «{0}» занимает в среднем {1}% за последние 30 с (сейчас {2}%).
+  ja CPU: '{0}' は直近 30 秒の平均で {1}% を使用 (現在 {2}%)。
+  pt CPU: '{0}' usa em média {1}% nos últimos 30 s (agora {2}%).
+  zh CPU：「{0}」最近 30 秒平均 {1}%（当前 {2}%）。
+  cs Procesor: „{0}“ má za posledních 30 s průměr {1} % (nyní {2} %).
+  es CPU: «{0}» promedia {1}% en los últimos 30 s (ahora {2}%).
+  de CPU: „{0}“ liegt in den letzten 30 s im Durchschnitt bei {1} % (jetzt {2} %).
+  fr Processeur : '{0}' a une moyenne de {1} % sur les 30 dernières s (actuellement {2} %).
+  tr CPU: '{0}' son 30 sn ortalaması %{1} (şimdi %{2}).
+  tw CPU：「{0}」過去 30 秒平均為 {1}%（目前 {2}%）。
+  ko CPU: '{0}'이(가) 최근 30초 평균 {1}%를 사용합니다(현재 {2}%).
+  uk ЦП: «{0}» займає в середньому {1}% за останні 30 с (зараз {2}%).
+  ar CPU: متوسط «{0}» هو {1}% خلال آخر 30 ثانية (الآن {2}%).
+  pl Procesor: „{0}” zużywa średnio {1}% w ostatnich 30 s (teraz {2}%).
+
+Critical system processes (csrss, lsass, smss, etc.) are protected and skipped
+  ru Критичные системные процессы (csrss, lsass, smss и т.п.) защищены и пропущены
+  ja 重要なシステム プロセス (csrss、lsass、smss など) は保護されているためスキップされます
+  pt Processos críticos do sistema (csrss, lsass, smss etc.) são protegidos e ignorados
+  zh 关键系统进程（csrss、lsass、smss 等）受保护，将被跳过
+  cs Kritické systémové procesy (csrss, lsass, smss atd.) jsou chráněny a přeskočeny
+  es Los procesos críticos del sistema (csrss, lsass, smss, etc.) están protegidos y se omiten
+  de Kritische Systemprozesse (csrss, lsass, smss usw.) sind geschützt und werden übersprungen
+  fr Les processus système critiques (csrss, lsass, smss, etc.) sont protégés et ignorés
+  tr Kritik sistem işlemleri (csrss, lsass, smss vb.) korunur ve atlanır
+  tw 關鍵系統處理程序（csrss、lsass、smss 等）受到保護，已予略過
+  ko 중요한 시스템 프로세스(csrss, lsass, smss 등)는 보호되므로 건너뛰었습니다
+  uk Критичні системні процеси (csrss, lsass, smss тощо) захищено та пропущено
+  ar عمليات النظام الحرجة (csrss, lsass, smss، إلخ) محمية ويُتخطاها
+  pl Krytyczne procesy systemowe (csrss, lsass, smss itd.) są chronione i pomijane
+
+Current windows
+  ru Текущие окна
+  ja 現在のウィンドウ
+  pt Janelas atuais
+  zh 当前窗口
+  cs Aktuální okna
+  es Ventanas actuales
+  de Aktuelle Fenster
+  fr Fenêtres actuelles
+  tr Geçerli pencereler
+  tw 目前視窗
+  ko 현재 창
+  uk Поточні вікна
+  ar النوافذ الحالية
+  pl Bieżące okna
+
+Dark
+  ru Тёмная
+  ja ダーク
+  pt Escuro
+  zh 深色
+  cs Tmavý
+  es Oscuro
+  de Dunkel
+  fr Sombre
+  tr Koyu
+  tw 深色
+  ko 어둡게
+  uk Темна
+  ar داكن
+  pl Ciemny
+
+Dedicated GPU memory usage
+  ru Использование выделенной памяти GPU
+  ja 専用 GPU メモリ使用量
+  pt Uso de memória dedicada da GPU
+  zh 专用 GPU 内存使用量
+  cs Využití vyhrazené paměti GPU
+  es Uso de memoria de GPU dedicada
+  de Auslastung des dedizierten GPU-Speichers
+  fr Utilisation de la mémoire dédiée du GPU
+  tr Ayrılmış GPU belleği kullanımı
+  tw 專用 GPU 記憶體使用量
+  ko 전용 GPU 메모리 사용량
+  uk Використання виділеної пам'яті GPU
+  ar استخدام ذاكرة GPU المخصصة
+  pl Użycie dedykowanej pamięci GPU
+
+Dedicated GPU memory:
+  ru Выделенная память GPU:
+  ja 専用 GPU メモリ:
+  pt Memória dedicada da GPU:
+  zh 专用 GPU 内存：
+  cs Vyhrazená paměť GPU:
+  es Memoria de GPU dedicada:
+  de Dedizierter GPU-Speicher:
+  fr Mémoire dédiée du GPU :
+  tr Ayrılmış GPU belleği:
+  tw 專用 GPU 記憶體：
+  ko 전용 GPU 메모리:
+  uk Виділена пам'ять GPU:
+  ar ذاكرة GPU المخصصة:
+  pl Dedykowana pamięć GPU:
+
+Defender exclusions for builds and games
+  ru Исключения Defender для сборок и игр
+  ja ビルドとゲーム用の Defender 除外
+  pt Exclusões do Defender para compilações e jogos
+  zh 为编译和游戏添加 Defender 排除项
+  cs Výjimky Defenderu pro sestavování a hry
+  es Exclusiones de Defender para compilaciones y juegos
+  de Defender-Ausnahmen für Builds und Spiele
+  fr Exclusions Defender pour les compilations et les jeux
+  tr Derleme ve oyunlar için Defender istisnaları
+  tw 為建置與遊戲新增 Defender 排除項目
+  ko 빌드와 게임을 위한 Defender 제외
+  uk Виключення Defender для збірок та ігор
+  ar استثناءات Defender للبناء والألعاب
+  pl Wykluczenia Defendera dla kompilacji i gier
+
+Defender stops scanning the caches of cargo, rustup, npm, pip, NuGet, Gradle and the Steam/Epic libraries, and cargo.exe and rustc.exe. Builds and game loading get faster, but those folders are not scanned.
+  ru Defender перестаёт проверять кэши cargo, rustup, npm, pip, NuGet, Gradle и библиотеки Steam/Epic, а также cargo.exe и rustc.exe. Сборка и загрузка игр быстрее, но эти папки не сканируются.
+  ja Defender は cargo、rustup、npm、pip、NuGet、Gradle、Steam/Epic ライブラリのキャッシュと、cargo.exe および rustc.exe のスキャンを停止します。ビルドとゲームの読み込みが速くなりますが、これらのフォルダーはスキャンされません。
+  pt O Defender deixa de verificar os caches de cargo, rustup, npm, pip, NuGet, Gradle e as bibliotecas do Steam/Epic, além de cargo.exe e rustc.exe. Compilações e carregamento de jogos ficam mais rápidos, mas essas pastas não são verificadas.
+  zh Defender 将不再扫描 cargo、rustup、npm、pip、NuGet、Gradle 的缓存以及 Steam/Epic 库，还有 cargo.exe 和 rustc.exe。编译和游戏加载会更快，但这些文件夹不会被扫描。
+  cs Defender přestane kontrolovat mezipaměti cargo, rustup, npm, pip, NuGet, Gradle a knihovny Steam/Epic a také cargo.exe a rustc.exe. Sestavování a načítání her se zrychlí, ale tyto složky se nekontrolují.
+  es Defender deja de analizar las cachés de cargo, rustup, npm, pip, NuGet y Gradle, las bibliotecas de Steam/Epic, y cargo.exe y rustc.exe. Las compilaciones y la carga de juegos se aceleran, pero esas carpetas no se analizan.
+  de Defender prüft die Caches von cargo, rustup, npm, pip, NuGet und Gradle sowie die Steam-/Epic-Bibliotheken und cargo.exe und rustc.exe nicht mehr. Builds und das Laden von Spielen werden schneller, aber diese Ordner werden nicht gescannt.
+  fr Defender cesse d’analyser les caches de cargo, rustup, npm, pip, NuGet et Gradle, les bibliothèques Steam/Epic, ainsi que cargo.exe et rustc.exe. Les compilations et le chargement des jeux sont plus rapides, mais ces dossiers ne sont plus analysés.
+  tr Defender; cargo, rustup, npm, pip, NuGet, Gradle önbelleklerini, Steam/Epic kitaplıklarını ve cargo.exe/rustc.exe dosyalarını taramaz. Derleme ve oyun açılışı hızlanabilir ama bu konumlar taranmaz.
+  tw Defender 將停止掃描 cargo、rustup、npm、pip、NuGet、Gradle 的快取、Steam/Epic 遊戲庫，以及 cargo.exe 與 rustc.exe。編譯與遊戲載入速度會更快，但這些資料夾將不會被掃描。
+  ko Defender가 cargo, rustup, npm, pip, NuGet, Gradle 캐시와 Steam/Epic 라이브러리, cargo.exe와 rustc.exe를 검사하지 않습니다. 빌드와 게임 로딩이 빨라지지만 해당 폴더는 검사되지 않습니다.
+  uk Defender перестає перевіряти кеші cargo, rustup, npm, pip, NuGet, Gradle і бібліотеки Steam/Epic, а також cargo.exe і rustc.exe. Збірка та запуск ігор прискорюються, але ці теки не скануються.
+  ar يتوقف Defender عن فحص ذاكرات cargo وrustup وnpm وpip وNuGet وGradle المؤقتة ومكتبات Steam/Epic، وcargo.exe وrustc.exe. يصبح البناء وتحميل الألعاب أسرع، لكن تلك المجلدات لا تُفحص.
+  pl Defender przestaje skanować pamięci podręczne cargo, rustup, npm, pip, NuGet, Gradle i biblioteki Steam/Epic oraz cargo.exe i rustc.exe. Kompilacje i wczytywanie gier przyspieszają, ale te foldery nie są skanowane.
+
+Defender will stop scanning build caches and game libraries (cargo, npm, pip, Steam, Epic…). A malicious file in those folders will not be caught when opened. For source code a Windows 11 Dev Drive is safer: Defender scans files there in the background. Enable?
+  ru Defender перестанет проверять кэши сборки и библиотеки игр (cargo, npm, pip, Steam, Epic…). Вредоносный файл в этих папках не будет найден при открытии. Для исходников безопаснее диск разработки Windows 11 (Dev Drive): там Defender проверяет файлы в фоне. Включить?
+  ja Defender はビルド キャッシュとゲーム ライブラリ (cargo、npm、pip、Steam、Epic…) のスキャンを停止します。これらのフォルダー内の悪意のあるファイルは、開いても検出されません。ソース コードには Windows 11 の開発ドライブ (Dev Drive) の方が安全です。Defender がバックグラウンドでスキャンします。有効にしますか?
+  pt O Defender vai deixar de verificar caches de compilação e bibliotecas de jogos (cargo, npm, pip, Steam, Epic…). Um arquivo malicioso nessas pastas não será detectado ao ser aberto. Para código-fonte, uma Unidade de Desenvolvimento (Dev Drive) do Windows 11 é mais segura: nela o Defender verifica os arquivos em segundo plano. Ativar?
+  zh Defender 将不再扫描编译缓存和游戏库（cargo、npm、pip、Steam、Epic…）。这些文件夹中的恶意文件在被打开时不会被拦截。对于源代码，Windows 11 的开发驱动器 (Dev Drive) 更安全：Defender 会在后台扫描其中的文件。要启用吗？
+  cs Defender přestane kontrolovat mezipaměti sestavení a knihovny her (cargo, npm, pip, Steam, Epic…). Škodlivý soubor v těchto složkách nebude při otevření zachycen. Pro zdrojový kód je bezpečnější Dev Drive ve Windows 11: Defender tam soubory kontroluje na pozadí. Zapnout?
+  es Defender dejará de analizar las cachés de compilación y las bibliotecas de juegos (cargo, npm, pip, Steam, Epic…). Un archivo malicioso en esas carpetas no se detectará al abrirlo. Para el código fuente es más segura una unidad de desarrollo (Dev Drive) de Windows 11: allí Defender analiza los archivos en segundo plano. ¿Activar?
+  de Defender prüft Build-Caches und Spielebibliotheken (cargo, npm, pip, Steam, Epic …) nicht mehr. Eine schädliche Datei in diesen Ordnern wird beim Öffnen nicht erkannt. Für Quellcode ist ein Dev Drive von Windows 11 sicherer: Dort prüft Defender die Dateien im Hintergrund. Aktivieren?
+  fr Defender cessera d’analyser les caches de compilation et les bibliothèques de jeux (cargo, npm, pip, Steam, Epic…). Les fichiers malveillants présents dans ces dossiers ne seront pas détectés à leur ouverture. Pour le code source, un lecteur de développement (Dev Drive) de Windows 11 est plus sûr : Defender y analyse les fichiers en arrière-plan. Activer ?
+  tr Defender derleme önbelleklerini ve oyun kitaplıklarını (cargo, npm, pip, Steam, Epic…) taramayı bırakacak. Bu klasörlerdeki kötü amaçlı dosyalar açıldığında yakalanmayabilir. Kaynak kodu için Windows 11 Geliştirme Sürücüsü (Dev Drive) daha güvenlidir: Defender oradaki dosyaları arka planda tarar. Etkinleştirilsin mi?
+  tw Defender 將停止掃描建置快取與遊戲庫（cargo、npm、pip、Steam、Epic…）。開啟這些資料夾中的惡意檔案時將不會被攔截。原始碼放在 Windows 11 的開發磁碟機 (Dev Drive) 更安全：Defender 會在背景掃描其中的檔案。確定要啟用嗎？
+  ko Defender가 빌드 캐시와 게임 라이브러리(cargo, npm, pip, Steam, Epic…)를 검사하지 않게 됩니다. 이 폴더의 악성 파일은 열 때 잡히지 않습니다. 소스 코드에는 Windows 11 Dev Drive가 더 안전합니다. Defender가 그곳의 파일을 백그라운드에서 검사합니다. 켤까요?
+  uk Defender перестане перевіряти кеші збірки та бібліотеки ігор (cargo, npm, pip, Steam, Epic…). Шкідливий файл у цих теках не буде виявлено під час відкриття. Для вихідного коду безпечніший диск розробки Windows 11 (Dev Drive): там Defender перевіряє файли у фоні. Увімкнути?
+  ar سيتوقف Defender عن فحص ذاكرات البناء المؤقتة ومكتبات الألعاب (cargo, npm, pip, Steam, Epic…). ولن يُكتشف ملف ضار في تلك المجلدات عند فتحه. وللشيفرة المصدرية، Dev Drive في Windows 11 أكثر أمانًا: يفحص Defender الملفات هناك في الخلفية. التمكين؟
+  pl Defender przestanie skanować pamięci podręczne kompilacji i biblioteki gier (cargo, npm, pip, Steam, Epic…). Złośliwy plik w tych folderach nie zostanie wykryty przy otwarciu. Dla kodu źródłowego bezpieczniejszy jest Dev Drive z Windows 11: Defender skanuje tam pliki w tle. Włączyć?
+
+Delete rule
+  ru Удалить правило
+  ja ルールを削除
+  pt Excluir regra
+  zh 删除规则
+  cs Odstranit pravidlo
+  es Eliminar regla
+  de Regel löschen
+  fr Supprimer la règle
+  tr Kuralı sil
+  tw 刪除規則
+  ko 규칙 삭제
+  uk Видалити правило
+  ar حذف القاعدة
+  pl Usuń regułę
+
+Description
+  ru Описание
+  ja 説明
+  pt Descrição
+  zh 描述
+  cs Popis
+  es Descripción
+  de Beschreibung
+  fr Description
+  tr Açıklama
+  tw 描述
+  ko 설명
+  uk Опис
+  ar الوصف
+  pl Opis
+
+Details
+  ru Подробности
+  ja 詳細
+  pt Detalhes
+  zh 详细信息
+  cs Podrobnosti
+  es Detalles
+  de Details
+  fr Détails
+  tr Ayrıntılar
+  tw 詳細資料
+  ko 자세히
+  uk Подробиці
+  ar التفاصيل
+  pl Szczegóły
+
+Disable
+  ru Отключить
+  ja 無効にする
+  pt Desativar
+  zh 禁用
+  cs Zakázat
+  es Deshabilitar
+  de Deaktivieren
+  fr Désactiver
+  tr Devre dışı bırak
+  tw 停用
+  ko 사용 안 함
+  uk Вимкнути
+  ar تعطيل
+  pl Wyłącz
+
+Disabled
+  ru Отключено
+  ja 無効
+  pt Desativado
+  zh 已禁用
+  cs Zakázáno
+  es Desactivado
+  de Deaktiviert
+  fr Désactivé
+  tr Devre dışı
+  tw 已停用
+  ko 사용 안 함
+  uk Вимкнено
+  ar معطّل
+  pl Wyłączone
+
+disabled - will not start with Windows
+  ru отключено — не будет запускаться при входе в Windows
+  ja 無効 - Windows と同時に起動しません
+  pt desativado - não vai iniciar com o Windows
+  zh 已禁用——不会随 Windows 启动
+  cs zakázáno – nebude se spouštět s Windows
+  es deshabilitado: no se iniciará con Windows
+  de deaktiviert - startet nicht mit Windows
+  fr désactivé — ne démarrera pas avec Windows
+  tr devre dışı; Windows ile başlamayacak
+  tw 已停用——不會隨 Windows 啟動
+  ko 사용 안 함 - Windows와 함께 시작되지 않습니다
+  uk вимкнено — не запускатиметься під час входу до Windows
+  ar معطّل - لن يبدأ مع Windows
+  pl wyłączone – nie uruchomi się z Windows
+
+Disables updater services and tasks of Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive; winget updates every app once a week. Browsers keep updating themselves.
+  ru Отключает службы и задачи обновления Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive; раз в неделю winget обновляет все программы. Браузеры обновляются сами, как раньше.
+  ja Adobe、Mozilla、Dropbox、CCleaner、Opera、Apple、Zoom、OneDrive のアップデーター サービスとタスクを無効にし、winget がすべてのアプリを週に 1 回更新します。ブラウザーは引き続き自動更新されます。
+  pt Desativa os serviços e tarefas de atualização de Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom e OneDrive; o winget atualiza todos os apps uma vez por semana. Os navegadores continuam se atualizando sozinhos.
+  zh 禁用 Adobe、Mozilla、Dropbox、CCleaner、Opera、Apple、Zoom、OneDrive 的更新服务和任务；winget 每周更新一次所有应用。浏览器会自行更新。
+  cs Vypne aktualizační služby a úlohy Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive; winget aktualizuje všechny aplikace jednou týdně. Prohlížeče se dál aktualizují samy.
+  es Desactiva los servicios y tareas de actualización de Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom y OneDrive; winget actualiza todas las apps una vez por semana. Los navegadores siguen actualizándose solos.
+  de Deaktiviert Updater-Dienste und -Aufgaben von Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom und OneDrive; winget aktualisiert alle Apps einmal pro Woche. Browser aktualisieren sich weiterhin selbst.
+  fr Désactive les services et tâches de mise à jour d’Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom et OneDrive ; winget met à jour chaque application une fois par semaine. Les navigateurs continuent à se mettre à jour eux-mêmes.
+  tr Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom ve OneDrive güncelleme hizmetleri/görevleri kapatılır; winget haftada bir tüm uygulamaları günceller. Tarayıcılar kendini güncellemeye devam eder.
+  tw 停用 Adobe、Mozilla、Dropbox、CCleaner、Opera、Apple、Zoom、OneDrive 的更新服務與排程工作；改由 winget 每週統一更新所有應用程式。瀏覽器仍會自行更新。
+  ko Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive의 업데이트 서비스와 작업을 끕니다. winget이 일주일에 한 번 모든 앱을 업데이트합니다. 브라우저는 계속 스스로 업데이트합니다.
+  uk Вимикає служби та завдання оновлення Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive; раз на тиждень winget оновлює всі програми. Браузери оновлюються самі, як раніше.
+  ar يعطّل خدمات ومهام محدّثات Adobe وMozilla وDropbox وCCleaner وOpera وApple وZoom وOneDrive؛ ويحدّث winget كل تطبيق مرة أسبوعيًا. وتواصل المتصفحات تحديث نفسها.
+  pl Wyłącza usługi i zadania aktualizatorów Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive; winget raz w tygodniu aktualizuje wszystkie aplikacje. Przeglądarki nadal aktualizują się same.
+
+Disk
+  ru Диск
+  ja ディスク
+  pt Disco
+  zh 磁盘
+  cs Disk
+  es Disco
+  de Datenträger
+  fr Disque
+  tr Disk
+  tw 磁碟
+  ko 디스크
+  uk Диск
+  ar القرص
+  pl Dysk
+
+Disk {0} ({1})
+  ru Диск {0} ({1})
+  ja ディスク {0} ({1})
+  pt Disco {0} ({1})
+  zh 磁盘 {0}（{1}）
+  cs Disk {0} ({1})
+  es Disco {0} ({1})
+  de Datenträger {0} ({1})
+  fr Disque {0} ({1})
+  tr Disk {0} ({1})
+  tw 磁碟 {0}（{1}）
+  ko 디스크 {0}({1})
+  uk Диск {0} ({1})
+  ar القرص {0} ({1})
+  pl Dysk {0} ({1})
+
+Disk is {0}% busy (read+write {1} MB/s).
+  ru Диск загружен на {0}% (чтение+запись {1} МБ/с).
+  ja ディスクの使用率 {0}% (読み取り+書き込み {1} MB/秒)。
+  pt O disco está {0}% ocupado (leitura+gravação {1} MB/s).
+  zh 磁盘忙碌 {0}%（读+写 {1} MB/s）。
+  cs Disk je vytížený na {0} % (čtení+zápis {1} MB/s).
+  es El disco está ocupado al {0}% (lectura+escritura {1} MB/s).
+  de Der Datenträger ist zu {0} % ausgelastet (Lesen+Schreiben {1} MB/s).
+  fr Le disque est actif à {0} % (lecture + écriture : {1} Mo/s).
+  tr Disk %{0} meşgul (okuma+yazma {1} MB/sn).
+  tw 磁碟忙碌度 {0}%（讀寫合計 {1} MB/s）。
+  ko 디스크가 {0}% 사용 중입니다(읽기+쓰기 {1}MB/s).
+  uk Диск завантажено на {0}% (читання+запис {1} МБ/с).
+  ar القرص مشغول بنسبة {0}% (قراءة+كتابة {1} MB/s).
+  pl Dysk jest zajęty w {0}% (odczyt+zapis {1} MB/s).
+
+Driver date:
+  ru Дата разработки:
+  ja ドライバーの日付:
+  pt Data do driver:
+  zh 驱动程序日期：
+  cs Datum ovladače:
+  es Fecha del controlador:
+  de Treiberdatum:
+  fr Date du pilote :
+  tr Sürücü tarihi:
+  tw 驅動程式日期：
+  ko 드라이버 날짜:
+  uk Дата драйвера:
+  ar تاريخ برنامج التشغيل:
+  pl Data sterownika:
+
+Driver version:
+  ru Версия драйвера:
+  ja ドライバーのバージョン:
+  pt Versão do driver:
+  zh 驱动程序版本：
+  cs Verze ovladače:
+  es Versión del controlador:
+  de Treiberversion:
+  fr Version du pilote :
+  tr Sürücü sürümü:
+  tw 驅動程式版本：
+  ko 드라이버 버전:
+  uk Версія драйвера:
+  ar إصدار برنامج التشغيل:
+  pl Wersja sterownika:
+
+Drivers are fine: DPC {0}%, interrupts {1}% of CPU time.
+  ru Драйверы в норме: DPC {0}%, прерывания {1}% времени ЦП.
+  ja ドライバーは正常: DPC {0}%、割り込み {1}% (CPU 時間に対して)。
+  pt Drivers em ordem: DPC {0}%, interrupções {1}% do tempo da CPU.
+  zh 驱动程序正常：DPC 占 {0}%，中断占 CPU 时间的 {1}%。
+  cs Ovladače jsou v pořádku: DPC {0} %, přerušení {1} % času procesoru.
+  es Los controladores están bien: DPC {0}%, interrupciones {1}% del tiempo de CPU.
+  de Treiber sind in Ordnung: DPC {0} %, Interrupts {1} % der CPU-Zeit.
+  fr Les pilotes fonctionnent normalement : DPC {0} %, interruptions {1} % du temps processeur.
+  tr Sürücüler iyi durumda: DPC %{0}, kesmeler CPU süresinin %{1} kadarı.
+  tw 驅動程式正常：DPC 佔 {0}%，中斷佔 CPU 時間的 {1}%。
+  ko 드라이버는 정상입니다: CPU 시간 중 DPC {0}%, 인터럽트 {1}%.
+  uk Драйвери в нормі: DPC {0}%, переривання {1}% часу ЦП.
+  ar برامج التشغيل سليمة: DPC {0}%، والمقاطعات {1}% من وقت CPU.
+  pl Sterowniki w porządku: DPC {0}%, przerwania {1}% czasu procesora.
+
+Drivers took {0}% of CPU time (DPC {1}%, interrupts {2}%; normal is under 2%). This is what 'a driver slows the system down' looks like: crackling audio, jerky mouse, frame drops. Usually Wi-Fi/network, audio, graphics or USB drivers: update them or disable them one by one in Device Manager.
+  ru Драйверы заняли {0}% времени ЦП (DPC {1}%, прерывания {2}%; норма — до 2%). Так выглядит «драйвер тормозит систему»: трещит звук, дёргается мышь, проседают кадры. Чаще всего виноваты Wi-Fi/сеть, звук, видеодрайвер или USB: обновите их или отключайте по очереди в диспетчере устройств.
+  ja ドライバーが CPU 時間の {0}% を使用 (DPC {1}%、割り込み {2}%。正常値は 2% 未満)。これが「ドライバーがシステムを遅くする」状態です: 音が途切れる、マウスがぎこちない、フレーム落ち。多くは Wi-Fi/ネットワーク、オーディオ、グラフィックス、USB のドライバーが原因です。更新するか、デバイス マネージャーで 1 つずつ無効にしてください。
+  pt Os drivers consumiram {0}% do tempo da CPU (DPC {1}%, interrupções {2}%; o normal é menos de 2%). É assim que parece 'um driver deixa o sistema lento': áudio chiando, mouse travando, queda de quadros. Em geral são drivers de Wi-Fi/rede, áudio, vídeo ou USB: atualize-os ou desative-os um a um no Gerenciador de Dispositivos.
+  zh 驱动程序占用了 {0}% 的 CPU 时间（DPC {1}%，中断 {2}%；正常应低于 2%）。这就是「驱动程序拖慢系统」的样子：音频爆音、鼠标卡顿、掉帧。通常是 Wi-Fi/网络、声卡、显卡或 USB 驱动：请更新它们，或在设备管理器中逐个禁用排查。
+  cs Ovladače zabraly {0} % času procesoru (DPC {1} %, přerušení {2} %; běžně je to pod 2 %). Takto vypadá „ovladač zpomaluje systém“: praskání zvuku, trhaná myš, propady snímků. Obvykle za to mohou ovladače Wi-Fi/sítě, zvuku, grafiky nebo USB: aktualizujte je, nebo je ve Správci zařízení postupně zakazujte.
+  es Los controladores se llevaron el {0}% del tiempo de CPU (DPC {1}%, interrupciones {2}%; lo normal es menos del 2%). Así se ve «un controlador ralentiza el sistema»: audio con chasquidos, mouse a saltos, caídas de fotogramas. Suelen ser los controladores de Wi-Fi/red, audio, gráficos o USB: actualízalos o desactívalos de uno en uno en el Administrador de dispositivos.
+  de Treiber haben {0} % der CPU-Zeit beansprucht (DPC {1} %, Interrupts {2} %; normal ist unter 2 %). So sieht es aus, wenn „ein Treiber das System ausbremst“: knisterndes Audio, ruckelnde Maus, Bildaussetzer. Meist sind es WLAN-/Netzwerk-, Audio-, Grafik- oder USB-Treiber: Aktualisieren Sie sie oder deaktivieren Sie sie nacheinander im Geräte-Manager.
+  fr Les pilotes ont consommé {0} % du temps processeur (DPC {1} %, interruptions {2} % ; la normale est inférieure à 2 %). Cela peut provoquer des grésillements audio, une souris saccadée ou des pertes d’images. Les pilotes Wi-Fi/réseau, audio, graphiques ou USB sont souvent en cause : mettez-les à jour ou désactivez-les un à un dans le Gestionnaire de périphériques.
+  tr Sürücüler CPU süresinin %{0} kadarını kullandı (DPC %{1}, kesmeler %{2}; normalde %2'nin altında). Ses cızırtısı, takılan fare ve FPS düşüşü buna işaret edebilir. Genellikle Wi-Fi/ağ, ses, ekran kartı veya USB sürücüleri sorumludur; Aygıt Yöneticisi'nde güncelleyerek ya da tek tek kapatarak kontrol et.
+  tw 驅動程式佔用了 {0}% 的 CPU 時間（DPC {1}%、中斷 {2}%；正常應低於 2%）。這就是「驅動程式拖慢系統」的典型現象：音效爆音、滑鼠頓挫、畫面掉幀。通常是 Wi-Fi／網路、音效、顯示卡或 USB 驅動程式所致：請更新它們，或在裝置管理員中逐一停用以排查。
+  ko 드라이버가 CPU 시간의 {0}%를 차지했습니다(DPC {1}%, 인터럽트 {2}%, 정상은 2% 미만). '드라이버가 시스템을 느리게 한다'는 것이 바로 이런 모습입니다: 소리 끊김, 마우스 버벅임, 프레임 저하. 보통 Wi-Fi/네트워크, 오디오, 그래픽 또는 USB 드라이버가 원인입니다. 업데이트하거나 장치 관리자에서 하나씩 꺼 보세요.
+  uk Драйвери зайняли {0}% часу ЦП (DPC {1}%, переривання {2}%; норма — до 2%). Так виглядає «драйвер гальмує систему»: тріщить звук, сіпається миша, падає частота кадрів. Найчастіше винні Wi-Fi/мережа, звук, відеодрайвер або USB: оновіть їх або вимикайте по черзі в Диспетчері пристроїв.
+  ar استغرقت برامج التشغيل {0}% من وقت CPU (DPC {1}%، والمقاطعات {2}%؛ الطبيعي أقل من 2%). هكذا يبدو «برنامج تشغيل يبطئ النظام»: صوت متقطع، وماوس متعثر، وانخفاض الإطارات. عادةً برامج تشغيل Wi-Fi/الشبكة أو الصوت أو الرسومات أو USB: حدّثها أو عطّلها واحدًا تلو الآخر في إدارة الأجهزة.
+  pl Sterowniki zajęły {0}% czasu procesora (DPC {1}%, przerwania {2}%; norma to poniżej 2%). Tak właśnie wygląda „sterownik spowalnia system”: trzaski w dźwięku, szarpiąca mysz, gubione klatki. Zwykle winne są sterowniki Wi-Fi/sieci, dźwięku, grafiki lub USB: zaktualizuj je lub wyłączaj po kolei w Menedżerze urządzeń.
+
+Drops the standby list (cached file data nobody holds), like ISLC. Helps against stutter in games when no memory is free.
+  ru Сбрасывает список standby (кэш файлов, который никто не держит), как ISLC. Помогает от рывков в играх, когда свободной памяти нет.
+  ja ISLC のように、スタンバイ リスト (誰も使っていないキャッシュ済みのファイル データ) を破棄します。空きメモリがないときのゲームのカクつきに効果があります。
+  pt Descarta a lista de espera (dados de arquivos em cache que ninguém usa), como o ISLC. Ajuda contra engasgos em jogos quando não há memória livre.
+  zh 清空备用列表（无人持有的缓存文件数据），类似 ISLC。在没有可用内存时有助于缓解游戏卡顿。
+  cs Zahodí pohotovostní seznam (data souborů v mezipaměti, která nikdo nedrží), jako ISLC. Pomáhá proti trhání ve hrách, když není volná paměť.
+  es Vacía la lista en espera (datos de archivos en caché que nadie usa), como ISLC. Ayuda contra los tirones en juegos cuando no queda memoria libre.
+  de Leert die Standby-Liste (zwischengespeicherte Dateidaten, die niemand hält), wie ISLC. Hilft gegen Ruckeln in Spielen, wenn kein Speicher frei ist.
+  fr Vide la liste d’attente (données de fichiers en cache non utilisées), comme ISLC. Réduit les saccades dans les jeux lorsque la mémoire libre est épuisée.
+  tr ISLC gibi standby listesini (kimsenin kullanmadığı önbellek verisi) temizler. Boş bellek azaldığında oyun takılmalarını azaltabilir.
+  tw 清空待命清單（無人持有的快取檔案資料），類似 ISLC。當可用記憶體不足時，有助於減少遊戲卡頓。
+  ko ISLC처럼 대기 목록(아무도 쓰지 않는 캐시된 파일 데이터)을 비웁니다. 사용 가능한 메모리가 없을 때 게임 끊김에 도움이 됩니다.
+  uk Скидає список standby (кеш файлів, який ніхто не утримує), як ISLC. Допомагає від ривків в іграх, коли немає вільної пам'яті.
+  ar يُسقط قائمة الاستعداد (بيانات ملفات مخزّنة مؤقتًا لا يمسكها أحد)، مثل ISLC. يساعد ضد التقطّع في الألعاب عندما لا توجد ذاكرة حرة.
+  pl Opróżnia listę rezerwową (dane plików w pamięci podręcznej, których nikt nie używa), jak ISLC. Pomaga na przycięcia w grach, gdy brakuje wolnej pamięci.
+
+Efficiency
+  ru Эффективность
+  ja 効率
+  pt Eficiência
+  zh 能效
+  cs Efektivita
+  es Eficiencia
+  de Effizienz
+  fr Efficacité
+  tr Verimlilik
+  tw 效率
+  ko 효율성
+  uk Ефективність
+  ar الكفاءة
+  pl Wydajność energetyczna
+
+Efficiency mode
+  ru Режим эффективности
+  ja 効率モード
+  pt Modo de eficiência
+  zh 能效模式
+  cs Režim efektivity
+  es Modo de eficiencia
+  de Effizienzmodus
+  fr Mode d’efficacité
+  tr Verimlilik modu
+  tw 效率模式
+  ko 효율성 모드
+  uk Режим ефективності
+  ar وضع الكفاءة
+  pl Tryb wydajności
+
+Efficiency mode off
+  ru Режим эффективности выключен
+  ja 効率モードをオフにしました
+  pt Modo de eficiência desligado
+  zh 能效模式已关闭
+  cs Režim efektivity vypnut
+  es Modo de eficiencia desactivado
+  de Effizienzmodus aus
+  fr Mode d’efficacité désactivé
+  tr Verimlilik modu kapalı
+  tw 已關閉效率模式
+  ko 효율성 모드 끔
+  uk Режим ефективності вимкнено
+  ar وضع الكفاءة متوقف
+  pl Tryb wydajności wyłączony
+
+Efficiency mode on
+  ru Режим эффективности включён
+  ja 効率モードをオンにしました
+  pt Modo de eficiência ligado
+  zh 能效模式已开启
+  cs Režim efektivity zapnut
+  es Modo de eficiencia activado
+  de Effizienzmodus an
+  fr Mode d’efficacité activé
+  tr Verimlilik modu açık
+  tw 已開啟效率模式
+  ko 효율성 모드 켬
+  uk Режим ефективності увімкнено
+  ar وضع الكفاءة يعمل
+  pl Tryb wydajności włączony
+
+Enable
+  ru Включить
+  ja 有効にする
+  pt Ativar
+  zh 启用
+  cs Zapnout
+  es Habilitar
+  de Aktivieren
+  fr Activer
+  tr Etkinleştir
+  tw 啟用
+  ko 사용
+  uk Увімкнути
+  ar تمكين
+  pl Włącz
+
+Enabled
+  ru Включено
+  ja 有効
+  pt Ativada
+  zh 已启用
+  cs Povoleno
+  es Activada
+  de Aktiviert
+  fr Activée
+  tr Etkin
+  tw 已啟用
+  ko 사용
+  uk Увімкнено
+  ar مفعّل
+  pl Włączone
+
+enabled
+  ru включено
+  ja 有効
+  pt ativado
+  zh 已启用
+  cs povoleno
+  es habilitado
+  de aktiviert
+  fr activé
+  tr etkin
+  tw 已啟用
+  ko 사용
+  uk увімкнено
+  ar مفعّل
+  pl włączone
+
+End {0} processes (for a tree, together with their children)?
+  ru Завершить процессов: {0} (для дерева — вместе с потомками)?
+  ja {0} 個のプロセスを終了しますか (ツリーの場合は子プロセスも含む)?
+  pt Finalizar {0} processos (no caso de árvore, junto com os filhos)?
+  zh 结束 {0} 个进程（若是进程树，将连同子进程一起结束）？
+  cs Ukončit procesy: {0} (u stromu i s jejich potomky)?
+  es ¿Finalizar {0} procesos (en un árbol, junto con sus procesos hijos)?
+  de {0} Prozesse beenden (bei einer Struktur zusammen mit ihren untergeordneten Prozessen)?
+  fr Terminer {0} processus (avec leurs enfants pour une arborescence) ?
+  tr {0} işlem sonlandırılsın mı (ağaçsa alt işlemleriyle birlikte)?
+  tw 確定要結束 {0} 個處理程序（若為樹狀目錄，將連同子處理程序一併結束）？
+  ko 프로세스 {0}개를 끝낼까요(트리인 경우 하위 프로세스 포함)?
+  uk Завершити процесів: {0} (для дерева — разом із дочірніми)?
+  ar إنهاء {0} عملية (للشجرة، مع عملياتها الفرعية)؟
+  pl Zakończyć procesy ({0}) (w przypadku drzewa razem z procesami podrzędnymi)?
+
+End process tree
+  ru Завершить дерево процессов
+  ja プロセス ツリーの終了
+  pt Finalizar árvore de processos
+  zh 结束进程树
+  cs Ukončit strom procesů
+  es Finalizar árbol de procesos
+  de Prozessstruktur beenden
+  fr Terminer l’arborescence des processus
+  tr İşlem ağacını sonlandır
+  tw 結束處理程序樹狀目錄
+  ko 프로세스 트리 끝내기
+  uk Завершити дерево процесів
+  ar إنهاء شجرة العمليات
+  pl Zakończ drzewo procesów
+
+End task
+  ru Снять задачу
+  ja タスクの終了
+  pt Finalizar tarefa
+  zh 结束任务
+  cs Ukončit úlohu
+  es Finalizar tarea
+  de Task beenden
+  fr Terminer la tâche
+  tr Görevi sonlandır
+  tw 結束工作
+  ko 작업 끝내기
+  uk Зняти завдання
+  ar إنهاء المهمة
+  pl Zakończ zadanie
+
+Ended {0} of {1} (with children)
+  ru Завершено {0} из {1} (с потомками)
+  ja {0} 件中 {1} 件を終了しました (子プロセス含む)
+  pt Finalizados {0} de {1} (com os filhos)
+  zh 已结束 {0} 个，共 {1} 个（含子进程）
+  cs Ukončeno {0} z {1} (i s potomky)
+  es Finalizados {0} de {1} (con sus hijos)
+  de {0} von {1} beendet (mit untergeordneten Prozessen)
+  fr {0} sur {1} terminés (avec les enfants)
+  tr {0} / {1} işlem sonlandırıldı (alt işlemleriyle)
+  tw 已結束 {0}/{1} 個（含子處理程序）
+  ko {1}개 중 {0}개를 끝냈습니다(하위 포함)
+  uk Завершено {0} із {1} (із дочірніми)
+  ar أُنهيت {0} من {1} (مع الفرعية)
+  pl Zakończono {0} z {1} (z podrzędnymi)
+
+Ending
+  ru Завершение
+  ja 終了中
+  pt Finalizando
+  zh 正在结束
+  cs Ukončení
+  es Finalizando
+  de Beenden
+  fr Arrêt en cours
+  tr Sonlandırılıyor
+  tw 正在結束
+  ko 끝내기
+  uk Завершення
+  ar جارٍ الإنهاء
+  pl Kończenie
+
+Exit
+  ru Выход
+  ja 終了
+  pt Sair
+  zh 退出
+  cs Ukončit
+  es Salir
+  de Beenden
+  fr Quitter
+  tr Çıkış
+  tw 結束
+  ko 종료
+  uk Вихід
+  ar خروج
+  pl Zakończ
+
+Expand
+  ru Развернуть
+  ja 展開
+  pt Expandir
+  zh 展开
+  cs Rozbalit
+  es Expandir
+  de Aufklappen
+  fr Développer
+  tr Genişlet
+  tw 展開
+  ko 확장
+  uk Розгорнути
+  ar توسيع
+  pl Rozwiń
+
+Explorer did not come back: enter explorer in 'Run new task'
+  ru Проводник не запустился снова: введите explorer в «Запустить новую задачу»
+  ja エクスプローラーが再起動しませんでした。「新しいタスクの実行」に explorer と入力してください
+  pt O Explorer não voltou: digite explorer em 'Executar nova tarefa'
+  zh 资源管理器未重新启动：请在「运行新任务」中输入 explorer
+  cs Průzkumník se nevrátil: zadejte explorer do „Spustit novou úlohu“
+  es El Explorador no volvió a iniciarse: escriba explorer en «Ejecutar nueva tarea»
+  de Explorer wurde nicht wieder gestartet: explorer unter „Neuen Task ausführen“ eingeben
+  fr L’Explorateur n’a pas redémarré : saisissez explorer dans « Exécuter une nouvelle tâche »
+  tr Gezgin yeniden başlamadı: 'Yeni görev çalıştır' alanına explorer yazın
+  tw 檔案總管未重新啟動：請在「執行新工作」中輸入 explorer
+  ko 탐색기가 다시 시작되지 않았습니다. '새 작업 실행'에 explorer를 입력하세요
+  uk Провідник не запустився знову: введіть explorer у «Запустити нове завдання»
+  ar لم يعد Explorer: أدخل explorer في «تشغيل مهمة جديدة»
+  pl Eksplorator nie uruchomił się ponownie: wpisz explorer w „Uruchom nowe zadanie”
+
+Export to CSV
+  ru Экспорт в CSV
+  ja CSV にエクスポート
+  pt Exportar para CSV
+  zh 导出为 CSV
+  cs Exportovat do CSV
+  es Exportar a CSV
+  de Als CSV exportieren
+  fr Exporter au format CSV
+  tr CSV'ye aktar
+  tw 匯出為 CSV
+  ko CSV로 내보내기
+  uk Експорт у CSV
+  ar تصدير إلى CSV
+  pl Eksportuj do CSV
+
+Faster NTFS
+  ru Быстрее NTFS
+  ja 高速 NTFS
+  pt NTFS mais rápido
+  zh 加速 NTFS
+  cs Rychlejší NTFS
+  es NTFS más rápido
+  de Schnelleres NTFS
+  fr NTFS plus rapide
+  tr Daha hızlı NTFS
+  tw 加速 NTFS
+  ko 더 빠른 NTFS
+  uk Швидша NTFS
+  ar NTFS أسرع
+  pl Szybszy NTFS
+
+File path unavailable (system or protected process)
+  ru Путь к файлу недоступен (системный или защищённый процесс)
+  ja ファイルのパスを取得できません (システムまたは保護されたプロセス)
+  pt Caminho do arquivo indisponível (processo do sistema ou protegido)
+  zh 无法获取文件路径（系统进程或受保护进程）
+  cs Cesta k souboru není dostupná (systémový nebo chráněný proces)
+  es Ruta del archivo no disponible (proceso del sistema o protegido)
+  de Dateipfad nicht verfügbar (System- oder geschützter Prozess)
+  fr Chemin du fichier indisponible (processus système ou protégé)
+  tr Dosya yolu yok (sistem veya korumalı işlem)
+  tw 無法取得檔案路徑（系統或受保護的處理程序）
+  ko 파일 경로를 알 수 없습니다(시스템 또는 보호된 프로세스)
+  uk Шлях до файлу недоступний (системний або захищений процес)
+  ar مسار الملف غير متاح (عملية نظام أو محمية)
+  pl Ścieżka pliku niedostępna (proces systemowy lub chroniony)
+
+Form factor:
+  ru Форм-фактор:
+  ja フォーム ファクター:
+  pt Formato:
+  zh 外形规格：
+  cs Provedení:
+  es Factor de forma:
+  de Formfaktor:
+  fr Format :
+  tr Biçim faktörü:
+  tw 外型規格：
+  ko 폼 팩터:
+  uk Формфактор:
+  ar عامل الشكل:
+  pl Typ obudowy:
+
+Formatted:
+  ru Форматированный объём:
+  ja フォーマット済み:
+  pt Formatada:
+  zh 已格式化：
+  cs Naformátováno:
+  es Formateado:
+  de Formatiert:
+  fr Formaté :
+  tr Biçimlendirilmiş:
+  tw 已格式化：
+  ko 포맷됨:
+  uk Відформатований обсяг:
+  ar بعد التهيئة:
+  pl Sformatowano:
+
+Free {0}
+  ru Свободно {0}
+  ja 空き {0}
+  pt Livre {0}
+  zh 可用 {0}
+  cs Volné {0}
+  es Libre {0}
+  de Frei {0}
+  fr Libre {0}
+  tr Boş {0}
+  tw 可用 {0}
+  ko 여유 {0}
+  uk Вільно {0}
+  ar الحر {0}
+  pl Wolne {0}
+
+free {0}, cache {1}
+  ru свободно {0}, кэш {1}
+  ja 空き {0}、キャッシュ {1}
+  pt livre {0}, cache {1}
+  zh 可用 {0}，缓存 {1}
+  cs volné {0}, mezipaměť {1}
+  es libre {0}, caché {1}
+  de frei {0}, Cache {1}
+  fr libre {0}, cache {1}
+  tr boş {0}, önbellek {1}
+  tw 可用 {0}，快取 {1}
+  ko 여유 {0}, 캐시 {1}
+  uk вільно {0}, кеш {1}
+  ar حر {0}، مخزن مؤقت {1}
+  pl wolne {0}, pamięć podręczna {1}
+
+Games are usually 5-10% faster, but the kernel is less protected from malicious drivers (and Credential Guard is off, if it was on). After a reboot. Has no effect when VBS is locked in UEFI.
+  ru Игры обычно на 5–10% быстрее, но защита ядра от вредоносных драйверов слабее (и Credential Guard, если он был). После перезагрузки. Не действует, если VBS закреплён в UEFI.
+  ja ゲームは通常 5～10% 速くなりますが、悪意のあるドライバーからのカーネル保護は弱くなります (Credential Guard も無効)。再起動後に有効。UEFI で VBS がロックされている場合は効果がありません。
+  pt Jogos costumam ficar 5-10% mais rápidos, mas o kernel fica menos protegido contra drivers maliciosos (e o Credential Guard é desligado, se estava ativo). Após reiniciar. Sem efeito se o VBS estiver travado na UEFI.
+  zh 游戏通常快 5-10%，但内核对恶意驱动的防护变弱（若启用了 Credential Guard 也会关闭）。重启后生效。若 VBS 在 UEFI 中锁定则无效。
+  cs Hry bývají o 5–10 % rychlejší, ale jádro je méně chráněné před škodlivými ovladači (a Credential Guard je vypnutý, pokud byl zapnutý). Po restartu. Nemá účinek, když je VBS uzamčeno v UEFI.
+  es Los juegos suelen ir un 5-10 % más rápido, pero el kernel queda menos protegido frente a controladores maliciosos (y Credential Guard se desactiva, si estaba activo). Tras reiniciar. No tiene efecto si VBS está bloqueado en la UEFI.
+  de Spiele sind meist 5–10 % schneller, aber der Kernel ist weniger gegen schädliche Treiber geschützt (und Credential Guard ist aus, falls aktiviert). Nach einem Neustart. Ohne Wirkung, wenn VBS in UEFI gesperrt ist.
+  fr Les jeux sont généralement 5 à 10 % plus rapides, mais le noyau est moins protégé contre les pilotes malveillants (et Credential Guard est désactivé s’il était actif). Prend effet après redémarrage. Sans effet si VBS est verrouillé dans l’UEFI.
+  tr Oyunlar genelde %5-10 hızlanır; fakat çekirdek kötü amaçlı sürücülere karşı daha az korunur (açıksa Credential Guard da kapanır). Yeniden başlatınca uygulanır. VBS UEFI'de kilitliyse etkisi yoktur.
+  tw 遊戲效能通常可提升 5–10%，但核心對惡意驅動程式的防護會降低（若原本有開啟 Credential Guard 也會一併關閉）。重新啟動後生效。若 UEFI 中已鎖定 VBS 則無效。
+  ko 게임이 보통 5~10% 빨라지지만 커널이 악성 드라이버로부터 덜 보호됩니다(Credential Guard가 켜져 있었다면 꺼집니다). 다시 시작한 뒤 적용됩니다. VBS가 UEFI에서 잠겨 있으면 효과가 없습니다.
+  uk Ігри зазвичай на 5–10% швидші, але захист ядра від шкідливих драйверів слабший (і Credential Guard вимкнено, якщо він був увімкнений). Після перезавантаження. Не діє, якщо VBS закріплено в UEFI.
+  ar عادة ما تكون الألعاب أسرع بنسبة 5-10%، لكن النواة أقل حماية من برامج التشغيل الضارة (وCredential Guard متوقف، إن كان يعمل). بعد إعادة التشغيل. ولا أثر له عندما يكون VBS مقفلًا في UEFI.
+  pl Gry działają zwykle o 5-10% szybciej, ale jądro jest słabiej chronione przed złośliwymi sterownikami (a Credential Guard zostaje wyłączony, jeśli był włączony). Po ponownym uruchomieniu. Nie działa, gdy VBS jest zablokowane w UEFI.
+
+Go to details
+  ru Перейти к подробностям
+  ja 詳細の表示
+  pt Ir para detalhes
+  zh 转到详细信息
+  cs Přejít na podrobnosti
+  es Ir a detalles
+  de Zu Details wechseln
+  fr Accéder aux détails
+  tr Ayrıntılara git
+  tw 移至詳細資料
+  ko 세부 정보로 이동
+  uk Перейти до подробиць
+  ar الانتقال إلى التفاصيل
+  pl Przejdź do szczegółów
+
+GPU
+  ru GPU
+  ja GPU
+  pt GPU
+  zh GPU
+  cs GPU
+  es GPU
+  de GPU
+  fr GPU
+  tr GPU
+  tw GPU
+  ko GPU
+  uk GPU
+  ar GPU
+  pl GPU
+
+GPU memory
+  ru Память GPU
+  ja GPU メモリ
+  pt Memória da GPU
+  zh GPU 内存
+  cs Paměť GPU
+  es Memoria de GPU
+  de GPU-Speicher
+  fr Mémoire du GPU
+  tr GPU belleği
+  tw GPU 記憶體
+  ko GPU 메모리
+  uk Пам'ять GPU
+  ar ذاكرة GPU
+  pl Pamięć GPU
+
+GPU temperature
+  ru Температура GPU
+  ja GPU 温度
+  pt Temperatura da GPU
+  zh GPU 温度
+  cs Teplota GPU
+  es Temperatura de la GPU
+  de GPU-Temperatur
+  fr Température du GPU
+  tr GPU sıcaklığı
+  tw GPU 溫度
+  ko GPU 온도
+  uk Температура GPU
+  ar درجة حرارة GPU
+  pl Temperatura GPU
+
+GPU temperature is read continuously
+  ru Температура GPU читается постоянно
+  ja GPU 温度を常時読み取ります
+  pt A temperatura da GPU é lida continuamente
+  zh 正在持续读取 GPU 温度
+  cs Teplota GPU se čte průběžně
+  es La temperatura de la GPU se lee todo el tiempo
+  de Die GPU-Temperatur wird fortlaufend gelesen
+  fr La température du GPU est lue en continu
+  tr GPU sıcaklığı sürekli okunuyor
+  tw 正在持續讀取 GPU 溫度
+  ko GPU 온도를 계속 읽습니다
+  uk Температура GPU зчитується постійно
+  ar تُقرأ حرارة GPU باستمرار
+  pl Temperatura GPU jest odczytywana stale
+
+GPU temperature is read only on the GPU page
+  ru Температура GPU читается только на странице GPU
+  ja GPU 温度は GPU ページでのみ読み取ります
+  pt A temperatura da GPU é lida só na página da GPU
+  zh 仅在 GPU 页面读取 GPU 温度
+  cs Teplota GPU se čte jen na stránce GPU
+  es La temperatura de la GPU solo se lee en la página de la GPU
+  de Die GPU-Temperatur wird nur auf der GPU-Seite gelesen
+  fr La température du GPU est lue uniquement dans la page GPU
+  tr GPU sıcaklığı yalnızca GPU sayfasında okunuyor
+  tw 僅在 GPU 頁面讀取 GPU 溫度
+  ko GPU 온도를 GPU 페이지에서만 읽습니다
+  uk Температура GPU зчитується лише на сторінці GPU
+  ar تُقرأ حرارة GPU في صفحة GPU فقط
+  pl Temperatura GPU jest odczytywana tylko na stronie GPU
+
+Graph summary view
+  ru Сводка графиков
+  ja グラフ概要ビュー
+  pt Exibição de resumo do gráfico
+  zh 图表摘要视图
+  cs Souhrnné zobrazení grafu
+  es Vista de resumen de gráficos
+  de Diagrammzusammenfassung
+  fr Vue résumée du graphique
+  tr Grafik özeti görünümü
+  tw 圖表摘要檢視
+  ko 그래프 요약 보기
+  uk Зведений перегляд графіків
+  ar عرض ملخص الرسم البياني
+  pl Podsumowanie wykresów
+
+Half of the cores only
+  ru Только половина ядер
+  ja コアの半分のみ
+  pt Apenas metade dos núcleos
+  zh 仅一半核心
+  cs Jen polovina jader
+  es Solo la mitad de los núcleos
+  de Nur die Hälfte der Kerne
+  fr La moitié des cœurs uniquement
+  tr Çekirdeklerin yalnızca yarısı
+  tw 僅使用一半核心
+  ko 코어의 절반만
+  uk Лише половина ядер
+  ar نصف الأنوية فقط
+  pl Tylko połowa rdzeni
+
+Handles
+  ru Дескрипторы
+  ja ハンドル
+  pt Identificadores
+  zh 句柄
+  cs Popisovače
+  es Identificadores
+  de Handles
+  fr Handles
+  tr Tanıtıcılar
+  tw 控制代碼
+  ko 핸들
+  uk Дескриптори
+  ar المقابض
+  pl Dojścia
+
+Hardware reserved:
+  ru Зарезервировано аппаратурой:
+  ja ハードウェア予約済み:
+  pt Reservada para hardware:
+  zh 硬件保留：
+  cs Rezervováno hardwarem:
+  es Reservada para hardware:
+  de Für Hardware reserviert:
+  fr Réservée au matériel :
+  tr Donanıma ayrılmış:
+  tw 硬體保留：
+  ko 하드웨어 예약:
+  uk Зарезервовано апаратно:
+  ar محجوز للأجهزة:
+  pl Zarezerwowane dla sprzętu:
+
+Hide this GPU
+  ru Скрыть этот GPU
+  ja この GPU を非表示にする
+  pt Ocultar esta GPU
+  zh 隐藏此 GPU
+  cs Skrýt toto GPU
+  es Ocultar esta GPU
+  de Diese GPU ausblenden
+  fr Masquer ce GPU
+  tr Bu GPU'yu gizle
+  tw 隱藏此 GPU
+  ko 이 GPU 숨기기
+  uk Приховати цей GPU
+  ar إخفاء هذا GPU
+  pl Ukryj ten GPU
+
+Hide virtual GPUs
+  ru Скрывать виртуальные GPU
+  ja 仮想 GPU を非表示にする
+  pt Ocultar GPUs virtuais
+  zh 隐藏虚拟 GPU
+  cs Skrýt virtuální GPU
+  es Ocultar GPUs virtuales
+  de Virtuelle GPUs ausblenden
+  fr Masquer les GPU virtuels
+  tr Sanal GPU'ları gizle
+  tw 隱藏虛擬 GPU
+  ko 가상 GPU 숨기기
+  uk Приховувати віртуальні GPU
+  ar إخفاء وحدات GPU الافتراضية
+  pl Ukryj wirtualne GPU
+
+High
+  ru Высокая
+  ja 高
+  pt Alta
+  zh 高
+  cs Vysoká
+  es Alta
+  de Hoch
+  fr Élevée
+  tr Yüksek
+  tw 高
+  ko 높음
+  uk Висока
+  ar عالية
+  pl Wysoki
+
+I/O KB/s
+  ru Ввод-вывод КБ/с
+  ja I/O KB/秒
+  pt E/S KB/s
+  zh I/O KB/s
+  cs V/V kB/s
+  es E/S KB/s
+  de E/A KB/s
+  fr E/S Ko/s
+  tr G/Ç KB/sn
+  tw I/O KB/s
+  ko I/O KB/s
+  uk Ввід-вивід КБ/с
+  ar I/O KB/s
+  pl We/wy KB/s
+
+In use (compressed)
+  ru Используется (сжато)
+  ja 使用中 (圧縮)
+  pt Em uso (comprimida)
+  zh 使用中（已压缩）
+  cs Používá se (komprimováno)
+  es En uso (comprimida)
+  de In Verwendung (komprimiert)
+  fr Utilisée (compressée)
+  tr Kullanımda (sıkıştırılmış)
+  tw 使用中（已壓縮）
+  ko 사용 중(압축됨)
+  uk Використовується (стиснуто)
+  ar قيد الاستخدام (مضغوط)
+  pl W użyciu (skompresowane)
+
+In use {0}
+  ru Используется {0}
+  ja 使用中 {0}
+  pt Em uso {0}
+  zh 使用中 {0}
+  cs Používá se {0}
+  es En uso {0}
+  de In Verwendung {0}
+  fr Utilisée {0}
+  tr Kullanımda {0}
+  tw 使用中 {0}
+  ko 사용 중 {0}
+  uk Використовується {0}
+  ar قيد الاستخدام {0}
+  pl W użyciu {0}
+
+Keep Task Manager running in the tray when you close the window?\n\nIn the tray it keeps collecting history and applying rules. You can change this later in Settings or in the tray icon's menu.
+  ru Оставить диспетчер задач работать в трее при закрытии окна?\n\nВ трее он продолжает собирать историю и применять правила. Изменить это можно в настройках или в меню значка в трее.
+  ja ウィンドウを閉じたときにタスク マネージャーをトレイで動作させたままにしますか?\n\nトレイでは履歴の収集とルールの適用を続けます。この設定は後で [設定] またはトレイ アイコンのメニューで変更できます。
+  pt Manter o Gerenciador de Tarefas em execução na bandeja ao fechar a janela?\n\nNa bandeja ele continua coletando o histórico e aplicando as regras. Você pode mudar isso depois em Configurações ou no menu do ícone da bandeja.
+  zh 关闭窗口时让任务管理器继续在托盘中运行吗？\n\n在托盘中它会继续收集历史记录并执行规则。以后可以在设置或托盘图标的菜单中更改。
+  cs Nechat Správce úloh po zavření okna běžet v oznamovací oblasti?\n\nV oznamovací oblasti dál sbírá historii a uplatňuje pravidla. Později to lze změnit v Nastavení nebo v nabídce ikony.
+  es ¿Mantener el Administrador de tareas en la bandeja al cerrar la ventana?\n\nEn la bandeja sigue guardando el historial y aplicando las reglas. Puedes cambiarlo después en Configuración o en el menú del icono de la bandeja.
+  de Task-Manager im Infobereich weiterlaufen lassen, wenn Sie das Fenster schließen?\n\nIm Infobereich sammelt er weiter den Verlauf und wendet Regeln an. Sie können das später in den Einstellungen oder im Menü des Symbols im Infobereich ändern.
+  fr Garder le Gestionnaire des tâches actif dans la zone de notification après la fermeture de la fenêtre ?\n\nDans la zone de notification, il continue à collecter l’historique et à appliquer les règles. Vous pourrez modifier ce choix plus tard dans Paramètres ou dans le menu de l’icône de notification.
+  tr Pencereyi kapattığında Görev Yöneticisi tepside çalışmaya devam etsin mi?\n\nTepside geçmiş toplamayı ve kuralları uygulamayı sürdürür. Bunu sonra Ayarlar'dan veya tepsi simgesinin menüsünden değiştirebilirsin.
+  tw 關閉視窗時，讓工作管理員繼續在系統匣中執行嗎？\n\n在系統匣中它會持續收集歷程記錄並套用規則。您之後可於「設定」或系統匣圖示的右鍵選單中變更此選項。
+  ko 창을 닫아도 작업 관리자를 트레이에서 계속 실행할까요?\n\n트레이에서 기록을 계속 모으고 규칙을 적용합니다. 나중에 설정이나 트레이 아이콘 메뉴에서 바꿀 수 있습니다.
+  uk Залишити Диспетчер завдань працювати в треї після закриття вікна?\n\nУ треї він продовжує збирати історію та застосовувати правила. Змінити це можна в параметрах або в меню значка в треї.
+  ar هل تبقي إدارة المهام تعمل في علبة النظام عند إغلاق النافذة؟\n\nفي علبة النظام تواصل جمع السجل وتطبيق القواعد. يمكنك تغيير هذا لاحقًا في الإعدادات أو في قائمة أيقونة علبة النظام.
+  pl Czy po zamknięciu okna Menedżer zadań ma dalej działać w zasobniku?\n\nW zasobniku nadal zbiera historię i stosuje reguły. Możesz to później zmienić w Ustawieniach lub w menu ikony w zasobniku.
+
+L1 cache:
+  ru Кэш L1:
+  ja L1 キャッシュ:
+  pt Cache L1:
+  zh L1 缓存：
+  cs Mezipaměť L1:
+  es Caché L1:
+  de L1-Cache:
+  fr Cache L1 :
+  tr L1 önbellek:
+  tw L1 快取：
+  ko L1 캐시:
+  uk Кеш L1:
+  ar ذاكرة L1 المؤقتة:
+  pl Pamięć podręczna L1:
+
+L2 cache:
+  ru Кэш L2:
+  ja L2 キャッシュ:
+  pt Cache L2:
+  zh L2 缓存：
+  cs Mezipaměť L2:
+  es Caché L2:
+  de L2-Cache:
+  fr Cache L2 :
+  tr L2 önbellek:
+  tw L2 快取：
+  ko L2 캐시:
+  uk Кеш L2:
+  ar ذاكرة L2 المؤقتة:
+  pl Pamięć podręczna L2:
+
+L3 cache:
+  ru Кэш L3:
+  ja L3 キャッシュ:
+  pt Cache L3:
+  zh L3 缓存：
+  cs Mezipaměť L3:
+  es Caché L3:
+  de L3-Cache:
+  fr Cache L3 :
+  tr L3 önbellek:
+  tw L3 快取：
+  ko L3 캐시:
+  uk Кеш L3:
+  ar ذاكرة L3 المؤقتة:
+  pl Pamięć podręczna L3:
+
+Less background work
+  ru Меньше фоновой работы
+  ja バックグラウンド処理を減らす
+  pt Menos trabalho em segundo plano
+  zh 减少后台活动
+  cs Méně práce na pozadí
+  es Menos trabajo en segundo plano
+  de Weniger Hintergrundarbeit
+  fr Réduire les tâches en arrière-plan
+  tr Arka planda daha az işlem
+  tw 減少背景作業
+  ko 백그라운드 작업 줄이기
+  uk Менше фонової роботи
+  ar عمل أقل في الخلفية
+  pl Mniej pracy w tle
+
+Light
+  ru Светлая
+  ja ライト
+  pt Claro
+  zh 浅色
+  cs Světlý
+  es Claro
+  de Hell
+  fr Clair
+  tr Açık
+  tw 淺色
+  ko 밝게
+  uk Світла
+  ar فاتح
+  pl Jasny
+
+Light, dark or follow the system
+  ru Светлая, тёмная или как в системе
+  ja ライト、ダーク、またはシステムに従う
+  pt Claro, escuro ou seguir o sistema
+  zh 浅色、深色或跟随系统
+  cs Světlý, tmavý nebo podle systému
+  es Claro, oscuro o según el sistema
+  de Hell, dunkel oder wie im System
+  fr Clair, sombre ou selon le système
+  tr Açık, koyu veya sistemi izle
+  tw 淺色、深色或跟隨系統
+  ko 밝게, 어둡게 또는 시스템 설정 따르기
+  uk Світла, темна або як у системі
+  ar فاتح أو داكن أو اتباع النظام
+  pl Jasny, ciemny lub zgodny z systemem
+
+Link speed:
+  ru Скорость канала:
+  ja リンク速度:
+  pt Velocidade do link:
+  zh 链接速度：
+  cs Rychlost linky:
+  es Velocidad de vínculo:
+  de Verbindungsgeschwindigkeit:
+  fr Vitesse de liaison :
+  tr Bağlantı hızı:
+  tw 連結速度：
+  ko 연결 속도:
+  uk Швидкість каналу:
+  ar سرعة الارتباط:
+  pl Szybkość łącza:
+
+Loading…
+  ru Загрузка…
+  ja 読み込み中…
+  pt Carregando…
+  zh 加载中…
+  cs Načítání…
+  es Cargando…
+  de Wird geladen…
+  fr Chargement…
+  tr Yükleniyor…
+  tw 載入中…
+  ko 불러오는 중…
+  uk Завантаження…
+  ar جارٍ التحميل…
+  pl Ładowanie…
+
+Logical processors
+  ru Логические процессоры
+  ja 論理プロセッサ
+  pt Processadores lógicos
+  zh 逻辑处理器
+  cs Logické procesory
+  es Procesadores lógicos
+  de Logische Prozessoren
+  fr Processeurs logiques
+  tr Mantıksal işlemciler
+  tw 邏輯處理器
+  ko 논리 프로세서
+  uk Логічні процесори
+  ar المعالجات المنطقية
+  pl Procesory logiczne
+
+Logical processors:
+  ru Логических процессоров:
+  ja 論理プロセッサ:
+  pt Processadores lógicos:
+  zh 逻辑处理器：
+  cs Logické procesory:
+  es Procesadores lógicos:
+  de Logische Prozessoren:
+  fr Processeurs logiques :
+  tr Mantıksal işlemciler:
+  tw 邏輯處理器：
+  ko 논리 프로세서:
+  uk Логічних процесорів:
+  ar المعالجات المنطقية:
+  pl Procesory logiczne:
+
+Low
+  ru Низкая
+  ja 低
+  pt Baixa
+  zh 低
+  cs Nízká
+  es Baja
+  de Niedrig
+  fr Faible
+  tr Düşük
+  tw 低
+  ko 낮음
+  uk Низька
+  ar منخفضة
+  pl Niski
+
+Lower priority
+  ru Понизить приоритет
+  ja 優先度を下げる
+  pt Reduzir a prioridade
+  zh 降低优先级
+  cs Snížit prioritu
+  es Bajar prioridad
+  de Priorität senken
+  fr Réduire la priorité
+  tr Önceliği düşür
+  tw 降低優先順序
+  ko 우선순위 낮추기
+  uk Знизити пріоритет
+  ar خفض الأولوية
+  pl Obniż priorytet
+
+lsass.exe was started not by wininit.exe but by the process '{0}'
+  ru lsass.exe запущен не wininit.exe, а процессом «{0}»
+  ja lsass.exe は wininit.exe ではなくプロセス '{0}' によって起動されました
+  pt O lsass.exe foi iniciado não pelo wininit.exe, mas pelo processo '{0}'
+  zh lsass.exe 不是由 wininit.exe 启动的，而是由进程「{0}」启动
+  cs lsass.exe nespustil wininit.exe, ale proces „{0}“
+  es lsass.exe no lo inició wininit.exe sino el proceso «{0}»
+  de lsass.exe wurde nicht von wininit.exe, sondern vom Prozess „{0}“ gestartet
+  fr lsass.exe a été démarré par le processus '{0}' au lieu de wininit.exe
+  tr lsass.exe, wininit.exe yerine '{0}' işlemi tarafından başlatılmış
+  tw lsass.exe 並非由 wininit.exe 啟動，而是由處理程序「{0}」啟動
+  ko lsass.exe를 wininit.exe가 아니라 '{0}' 프로세스가 시작했습니다
+  uk lsass.exe запущено не wininit.exe, а процесом «{0}»
+  ar لم يبدأ lsass.exe بواسطة wininit.exe بل بواسطة العملية «{0}»
+  pl lsass.exe został uruchomiony nie przez wininit.exe, lecz przez proces „{0}”
+
+Manufacturer:
+  ru Производитель:
+  ja 製造元:
+  pt Fabricante:
+  zh 制造商：
+  cs Výrobce:
+  es Fabricante:
+  de Hersteller:
+  fr Fabricant :
+  tr Üretici:
+  tw 製造商：
+  ko 제조업체:
+  uk Виробник:
+  ar الشركة المصنّعة:
+  pl Producent:
+
+Memory
+  ru Память
+  ja メモリ
+  pt Memória
+  zh 内存
+  cs Paměť
+  es Memoria
+  de Arbeitsspeicher
+  fr Mémoire
+  tr Bellek
+  tw 記憶體
+  ko 메모리
+  uk Пам'ять
+  ar الذاكرة
+  pl Pamięć
+
+Memory %
+  ru Память %
+  ja メモリ %
+  pt Memória %
+  zh 内存 %
+  cs Paměť %
+  es Memoria %
+  de Arbeitsspeicher %
+  fr Mémoire %
+  tr Bellek %
+  tw 記憶體 %
+  ko 메모리 %
+  uk Пам'ять %
+  ar الذاكرة %
+  pl Pamięć %
+
+Memory is {0}% used. Biggest users: {1}.
+  ru Память занята на {0}%. Больше всего у: {1}.
+  ja メモリ使用率 {0}%。使用量の多いもの: {1}。
+  pt Memória {0}% em uso. Maiores consumidores: {1}.
+  zh 内存已使用 {0}%。占用最多的进程：{1}。
+  cs Paměť je využita na {0} %. Největší uživatelé: {1}.
+  es La memoria está usada al {0}%. Los que más usan: {1}.
+  de Der Arbeitsspeicher ist zu {0} % belegt. Größte Verbraucher: {1}.
+  fr La mémoire est utilisée à {0} %. Principaux consommateurs : {1}.
+  tr Belleğin %{0} kadarı kullanımda. En büyük kullanıcılar: {1}.
+  tw 記憶體已使用 {0}%。佔用最多者：{1}。
+  ko 메모리를 {0}% 사용 중입니다. 가장 많이 쓰는 항목: {1}.
+  uk Пам'ять зайнята на {0}%. Найбільше у: {1}.
+  ar الذاكرة مستخدمة بنسبة {0}%. أكبر المستخدمين: {1}.
+  pl Zajęte jest {0}% pamięci. Najwięcej zużywają: {1}.
+
+Memory usage
+  ru Использование памяти
+  ja メモリ使用量
+  pt Uso de memória
+  zh 内存使用量
+  cs Využití paměti
+  es Uso de memoria
+  de Arbeitsspeicherauslastung
+  fr Utilisation de la mémoire
+  tr Bellek kullanımı
+  tw 記憶體使用量
+  ko 메모리 사용량
+  uk Використання пам'яті
+  ar استخدام الذاكرة
+  pl Użycie pamięci
+
+Modified {0}
+  ru Изменено {0}
+  ja 変更済み {0}
+  pt Modificada {0}
+  zh 已修改 {0}
+  cs Změněno {0}
+  es Modificada {0}
+  de Geändert {0}
+  fr Modifiée {0}
+  tr Değiştirildi {0}
+  tw 已修改 {0}
+  ko 수정됨 {0}
+  uk Змінено {0}
+  ar معدّل {0}
+  pl Zmodyfikowane {0}
+
+More
+  ru Ещё
+  ja もっと見る
+  pt Mais
+  zh 展开
+  cs Více
+  es Más
+  de Mehr
+  fr Plus
+  tr Daha fazla
+  tw 展開
+  ko 더 보기
+  uk Більше
+  ar المزيد
+  pl Więcej
+
+Name
+  ru Имя
+  ja 名前
+  pt Nome
+  zh 名称
+  cs Název
+  es Nombre
+  de Name
+  fr Nom
+  tr Ad
+  tw 名稱
+  ko 이름
+  uk Ім'я
+  ar الاسم
+  pl Nazwa
+
+Network
+  ru Сеть
+  ja ネットワーク
+  pt Rede
+  zh 网络
+  cs Síť
+  es Red
+  de Netzwerk
+  fr Réseau
+  tr Ağ
+  tw 網路
+  ko 네트워크
+  uk Мережа
+  ar الشبكة
+  pl Sieć
+
+'Network' column in Processes (ETW). Needs administrator rights
+  ru Колонка «Сеть» в процессах (ETW). Требуются права администратора
+  ja 「プロセス」の「ネットワーク」列 (ETW)。管理者権限が必要です
+  pt Coluna 'Rede' em Processos (ETW). Exige direitos de administrador
+  zh 进程中的「网络」列（ETW）。需要管理员权限
+  cs Sloupec „Síť“ v Procesech (ETW). Vyžaduje práva správce
+  es Columna «Red» en Procesos (ETW). Necesita permisos de administrador
+  de Spalte „Netzwerk“ in den Prozessen (ETW). Erfordert Administratorrechte
+  fr Colonne « Réseau » dans Processus (ETW). Nécessite les droits d’administrateur
+  tr İşlemler'deki 'Ağ' sütunu (ETW). Yönetici izni gerekiyor
+  tw 處理程序中的「網路」欄（ETW）。需要系統管理員權限
+  ko 프로세스의 '네트워크' 열(ETW). 관리자 권한이 필요합니다
+  uk Стовпець «Мережа» у процесах (ETW). Потрібні права адміністратора
+  ar عمود «الشبكة» في العمليات (ETW). يتطلب حقوق المسؤول
+  pl Kolumna „Sieć” w Procesach (ETW). Wymaga uprawnień administratora
+
+Network KB/s
+  ru Сеть КБ/с
+  ja ネットワーク KB/秒
+  pt Rede KB/s
+  zh 网络 KB/s
+  cs Síť kB/s
+  es Red KB/s
+  de Netzwerk KB/s
+  fr Réseau Ko/s
+  tr Ağ KB/sn
+  tw 網路 KB/s
+  ko 네트워크 KB/s
+  uk Мережа КБ/с
+  ar الشبكة KB/s
+  pl Sieć KB/s
+
+Network: '{0}' moves {1} MB/s - more than any other.
+  ru Сеть: «{0}» передаёт {1} МБ/с — больше всех остальных.
+  ja ネットワーク: '{0}' が {1} MB/秒を転送中 - 他のどれよりも多い。
+  pt Rede: '{0}' transfere {1} MB/s - mais que qualquer outro.
+  zh 网络：「{0}」传输 {1} MB/s——比其他任何进程都多。
+  cs Síť: „{0}“ přenáší {1} MB/s – více než kdokoli jiný.
+  es Red: «{0}» mueve {1} MB/s, más que ningún otro.
+  de Netzwerk: „{0}“ überträgt {1} MB/s - mehr als jeder andere.
+  fr Réseau : '{0}' transfère {1} Mo/s, plus que tout autre processus.
+  tr Ağ: '{0}' {1} MB/sn aktarıyor; diğerlerinden fazla.
+  tw 網路：「{0}」傳輸速度達 {1} MB/s——高於其他所有處理程序。
+  ko 네트워크: '{0}'이(가) {1}MB/s로 가장 많이 전송합니다.
+  uk Мережа: «{0}» передає {1} МБ/с — більше за всіх інших.
+  ar الشبكة: «{0}» ينقل {1} MB/s - أكثر من أي عملية أخرى.
+  pl Sieć: „{0}” przesyła {1} MB/s – więcej niż jakikolwiek inny proces.
+
+No
+  ru Нет
+  ja いいえ
+  pt Não
+  zh 否
+  cs Ne
+  es No
+  de Nein
+  fr Non
+  tr Hayır
+  tw 否
+  ko 아니요
+  uk Ні
+  ar لا
+  pl Nie
+
+No data
+  ru Нет данных
+  ja データなし
+  pt Sem dados
+  zh 无数据
+  cs Žádná data
+  es Sin datos
+  de Keine Daten
+  fr Aucune donnée
+  tr Veri yok
+  tw 無資料
+  ko 데이터 없음
+  uk Немає даних
+  ar لا توجد بيانات
+  pl Brak danych
+
+Non-paged pool
+  ru Невыгружаемый пул
+  ja 非ページ プール
+  pt Pool não paginado
+  zh 非分页池
+  cs Nestránkovaný fond
+  es Grupo no paginado
+  de Nicht ausgelagerter Pool
+  fr Pool non paginé
+  tr Sayfalanamayan havuz
+  tw 非分頁集區
+  ko 비페이징 풀
+  uk Невивантажуваний пул
+  ar تجمع غير مقسّم إلى صفحات
+  pl Pula niestronicowana
+
+Normal
+  ru Обычный
+  ja 通常
+  pt Normal
+  zh 正常
+  cs Normální
+  es Normal
+  de Normal
+  fr Normale
+  tr Normal
+  tw 標準
+  ko 기본
+  uk Звичайний
+  ar عادي
+  pl Zwykły
+
+Not responding: '{0}' ({1}). The window hangs: wait or end the task on the 'Processes' page.
+  ru Не отвечает: «{0}» ({1}). Окно зависло: подождите или снимите задачу на странице «Процессы».
+  ja 応答なし: '{0}' ({1})。ウィンドウがハングしています。待つか、「プロセス」ページでタスクを終了してください。
+  pt Sem resposta: '{0}' ({1}). A janela travou: aguarde ou finalize a tarefa na página 'Processos'.
+  zh 无响应：「{0}」（{1}）。窗口已挂起：请等待，或在「进程」页面结束该任务。
+  cs Neodpovídá: „{0}“ ({1}). Okno visí: počkejte, nebo úlohu ukončete na stránce „Procesy“.
+  es No responde: «{0}» ({1}). La ventana está colgada: espera o finaliza la tarea en la página «Procesos».
+  de Reagiert nicht: „{0}“ ({1}). Das Fenster hängt: Warten Sie oder beenden Sie den Task auf der Seite „Prozesse“.
+  fr Ne répond pas : « {0} » ({1}). La fenêtre est bloquée : patientez ou terminez la tâche dans la page « Processus ».
+  tr Yanıt vermiyor: '{0}' ({1}). Pencere takıldı; bekle veya 'İşlemler' sayfasından görevi sonlandır.
+  tw 沒有回應：「{0}」（{1}）。視窗已當掉：請稍候，或在「處理程序」頁面結束該工作。
+  ko 응답 없음: '{0}'({1}). 창이 멈췄습니다. 기다리거나 '프로세스' 페이지에서 작업을 끝내세요.
+  uk Не відповідає: «{0}» ({1}). Вікно зависло: зачекайте або зніміть завдання на сторінці «Процеси».
+  ar لا يستجيب: «{0}» ({1}). النافذة معلّقة: انتظر أو أنهِ المهمة في صفحة «العمليات».
+  pl Nie odpowiada: „{0}” ({1}). Okno się zawiesiło: poczekaj lub zakończ zadanie na stronie „Procesy”.
+
+Nothing found
+  ru Ничего не найдено
+  ja 見つかりません
+  pt Nada encontrado
+  zh 未找到任何内容
+  cs Nic nenalezeno
+  es No se encontró nada
+  de Nichts gefunden
+  fr Aucun résultat
+  tr Bir şey bulunamadı
+  tw 找不到任何項目
+  ko 검색 결과가 없습니다
+  uk Нічого не знайдено
+  ar لم يتم العثور على شيء
+  pl Nic nie znaleziono
+
+Nothing to export on this page
+  ru На этой странице нечего экспортировать
+  ja このページにはエクスポートするものがありません
+  pt Nada para exportar nesta página
+  zh 此页面没有可导出的内容
+  cs Na této stránce není co exportovat
+  es No hay nada que exportar en esta página
+  de Auf dieser Seite gibt es nichts zu exportieren
+  fr Rien à exporter sur cette page
+  tr Bu sayfada dışa aktarılacak bir şey yok
+  tw 此頁面沒有可匯出的內容
+  ko 이 페이지에는 내보낼 것이 없습니다
+  uk На цій сторінці нічого експортувати
+  ar لا شيء لتصديره في هذه الصفحة
+  pl Na tej stronie nie ma czego eksportować
+
+nothing was changed
+  ru ничего не изменено
+  ja 何も変更されませんでした
+  pt nada foi alterado
+  zh 未做任何更改
+  cs nic se nezměnilo
+  es no se ha cambiado nada
+  de nichts wurde geändert
+  fr rien n’a été modifié
+  tr hiçbir şey değiştirilmedi
+  tw 未做任何變更
+  ko 아무것도 변경되지 않았습니다
+  uk нічого не змінено
+  ar لم يتغير شيء
+  pl nic nie zmieniono
+
+Notify
+  ru Уведомить
+  ja 通知
+  pt Avisar
+  zh 通知
+  cs Upozornit
+  es Avisar
+  de Benachrichtigen
+  fr Avertir
+  tr Bildir
+  tw 通知
+  ko 알림
+  uk Сповістити
+  ar إعلام
+  pl Powiadom
+
+NTFS stops writing the last-access time on every read and creating 8.3 short names. Takes effect after a reboot.
+  ru NTFS не пишет время последнего доступа при каждом чтении и не создаёт короткие имена 8.3. Действует после перезагрузки.
+  ja NTFS は読み取りのたびに最終アクセス日時を書き込むことと、8.3 形式の短い名前の作成をやめます。再起動後に有効になります。
+  pt O NTFS para de gravar o horário do último acesso a cada leitura e de criar nomes curtos 8.3. Vale após reiniciar.
+  zh NTFS 不再在每次读取时写入最后访问时间，也不再创建 8.3 短名称。重启后生效。
+  cs NTFS přestane při každém čtení zapisovat čas posledního přístupu a vytvářet krátké názvy 8.3. Projeví se po restartu.
+  es NTFS deja de escribir la hora del último acceso en cada lectura y de crear nombres cortos 8.3. Surte efecto tras reiniciar.
+  de NTFS schreibt bei jedem Lesen nicht mehr den Zeitstempel des letzten Zugriffs und erstellt keine 8.3-Kurznamen. Wirksam nach einem Neustart.
+  fr NTFS cesse d’écrire la date de dernier accès à chaque lecture et de créer des noms courts 8.3. La modification prend effet après redémarrage.
+  tr NTFS her okumada son erişim tarihini yazmayı ve 8.3 kısa adlarını oluşturmayı bırakır. Yeniden başlatınca uygulanır.
+  tw NTFS 將停止在每次讀取時寫入最後存取時間，也不再建立 8.3 短檔名。重新啟動後生效。
+  ko NTFS가 읽을 때마다 마지막 액세스 시간을 기록하지 않고 8.3 짧은 이름을 만들지 않습니다. 다시 시작한 뒤 적용됩니다.
+  uk NTFS не записує час останнього доступу під час кожного читання і не створює короткі імена 8.3. Набуде чинності після перезавантаження.
+  ar يتوقف NTFS عن كتابة وقت آخر وصول عند كل قراءة وإنشاء أسماء قصيرة 8.3. ويسري بعد إعادة التشغيل.
+  pl NTFS przestaje zapisywać czas ostatniego dostępu przy każdym odczycie i tworzyć krótkie nazwy 8.3. Działa po ponownym uruchomieniu.
+
+NUMA nodes
+  ru Узлы NUMA
+  ja NUMA ノード
+  pt Nós NUMA
+  zh NUMA 节点
+  cs Uzly NUMA
+  es Nodos NUMA
+  de NUMA-Knoten
+  fr Nœuds NUMA
+  tr NUMA düğümleri
+  tw NUMA 節點
+  ko NUMA 노드
+  uk Вузли NUMA
+  ar عقد NUMA
+  pl Węzły NUMA
+
+Off
+  ru выключено
+  ja オフ
+  pt desligado
+  zh 关
+  cs chybí
+  es desactivado
+  de aus
+  fr désactivé
+  tr kapalı
+  tw 關閉
+  ko 없음
+  uk вимкнено
+  ar إيقاف
+  pl wyłączone
+
+OK
+  ru ОК
+  ja OK
+  pt OK
+  zh 确定
+  cs OK
+  es Aceptar
+  de OK
+  fr OK
+  tr Sorun yok
+  tw 確定
+  ko 정상
+  uk ОК
+  ar موافق
+  pl OK
+
+On
+  ru включено
+  ja オン
+  pt ligado
+  zh 开
+  cs Zapnuto
+  es activado
+  de an
+  fr activé
+  tr açık
+  tw 開啟
+  ko 켜짐
+  uk увімкнено
+  ar تشغيل
+  pl włączone
+
+One updater through winget
+  ru Один обновлятор через winget
+  ja winget による一括アップデーター
+  pt Um único atualizador via winget
+  zh 通过 winget 统一更新
+  cs Jeden aktualizátor přes winget
+  es Un solo actualizador mediante winget
+  de Ein Updater über winget
+  fr Un seul programme de mise à jour via winget
+  tr winget ile tek güncelleyici
+  tw 透過 winget 統一更新
+  ko winget으로 업데이트 하나로 통합
+  uk Один засіб оновлення через winget
+  ar محدّث واحد عبر winget
+  pl Jeden aktualizator przez winget
+
+Open file location
+  ru Открыть расположение файла
+  ja ファイルの場所を開く
+  pt Abrir local do arquivo
+  zh 打开文件所在的位置
+  cs Otevřít umístění souboru
+  es Abrir ubicación del archivo
+  de Dateispeicherort öffnen
+  fr Ouvrir l’emplacement du fichier
+  tr Dosya konumunu aç
+  tw 開啟檔案位置
+  ko 파일 위치 열기
+  uk Відкрити розташування файлу
+  ar فتح موقع الملف
+  pl Otwórz lokalizację pliku
+
+Otherwise the temperature is read only on the GPU page. Constant polling can wake a laptop's discrete GPU
+  ru Иначе температура читается только на странице GPU. Постоянный опрос может будить дискретную видеокарту ноутбука
+  ja オフの場合、温度は GPU ページでのみ読み取られます。常時ポーリングするとノート PC の外部 GPU が起動することがあります
+  pt Caso contrário, a temperatura é lida só na página da GPU. A leitura constante pode acordar a GPU dedicada de um notebook
+  zh 否则温度仅在 GPU 页面读取。持续轮询可能唤醒笔记本的独立显卡
+  cs Jinak se teplota čte jen na stránce GPU. Neustálé dotazování může probouzet samostatnou grafiku notebooku
+  es Si no, la temperatura solo se lee en la página de la GPU. Consultarla todo el tiempo puede despertar la GPU dedicada de un portátil
+  de Sonst wird die Temperatur nur auf der GPU-Seite gelesen. Ständiges Abfragen kann die dedizierte GPU eines Laptops aufwecken
+  fr Sinon, la température n’est lue que dans la page GPU. Les interrogations constantes peuvent réveiller le GPU dédié d’un ordinateur portable.
+  tr Aksi hâlde sıcaklık yalnızca GPU sayfasında okunur. Sürekli ölçüm dizüstünün harici GPU'sunu uyandırabilir
+  tw 否則僅在 GPU 頁面讀取溫度。持續輪詢可能會喚醒筆電的獨立顯示卡
+  ko 그렇지 않으면 GPU 페이지에서만 온도를 읽습니다. 계속 읽으면 노트북의 외장 GPU가 깨어날 수 있습니다
+  uk Інакше температура зчитується лише на сторінці GPU. Постійне опитування може пробуджувати дискретну відеокарту ноутбука
+  ar وإلا تُقرأ درجة الحرارة فقط في صفحة GPU. قد يؤدي الاستعلام المستمر إلى إيقاظ GPU المنفصل في الكمبيوتر المحمول
+  pl W przeciwnym razie temperatura jest odczytywana tylko na stronie GPU. Stałe odpytywanie może wybudzać dedykowany GPU laptopa
+
+Overall utilization
+  ru Общая загрузка
+  ja 全体の使用率
+  pt Utilização geral
+  zh 总体利用率
+  cs Celkové využití
+  es Uso general
+  de Gesamtauslastung
+  fr Utilisation globale
+  tr Genel kullanım
+  tw 整體使用率
+  ko 전체 사용률
+  uk Загальне завантаження
+  ar الاستخدام الإجمالي
+  pl Całkowite użycie
+
+Page file:
+  ru Файл подкачки:
+  ja ページ ファイル:
+  pt Arquivo de paginação:
+  zh 页面文件：
+  cs Stránkovací soubor:
+  es Archivo de paginación:
+  de Auslagerungsdatei:
+  fr Fichier d’échange :
+  tr Sayfalama dosyası:
+  tw 分頁檔：
+  ko 페이지 파일:
+  uk Файл підкачки:
+  ar ملف ترحيل الصفحات:
+  pl Plik stronicowania:
+
+Paged pool
+  ru Выгружаемый пул
+  ja ページ プール
+  pt Pool paginado
+  zh 分页池
+  cs Stránkovaný fond
+  es Grupo paginado
+  de Ausgelagerter Pool
+  fr Pool paginé
+  tr Sayfalanabilir havuz
+  tw 分頁集區
+  ko 페이징 풀
+  uk Вивантажуваний пул
+  ar تجمع مقسّم إلى صفحات
+  pl Pula stronicowana
+
+Paused
+  ru Приостановлено
+  ja 一時停止
+  pt Pausado
+  zh 已暂停
+  cs Pozastaveno
+  es En pausa
+  de Angehalten
+  fr Suspendu
+  tr Duraklatıldı
+  tw 已暫停
+  ko 일시 중지됨
+  uk Призупинено
+  ar متوقف مؤقتًا
+  pl Wstrzymane
+
+Performance
+  ru Производительность
+  ja パフォーマンス
+  pt Desempenho
+  zh 性能
+  cs Výkon
+  es Rendimiento
+  de Leistung
+  fr Performances
+  tr Performans
+  tw 效能
+  ko 성능
+  uk Продуктивність
+  ar الأداء
+  pl Wydajność
+
+Per-process network
+  ru Сеть по процессам
+  ja プロセスごとのネットワーク
+  pt Rede por processo
+  zh 按进程统计网络
+  cs Síť podle procesů
+  es Red por proceso
+  de Netzwerk pro Prozess
+  fr Réseau par processus
+  tr İşlem başına ağ
+  tw 個別處理程序網路流量
+  ko 프로세스별 네트워크
+  uk Мережа за процесами
+  ar الشبكة لكل عملية
+  pl Sieć według procesów
+
+Per-process network (ETW, administrator)
+  ru Сеть по процессам (ETW, администратор)
+  ja プロセスごとのネットワーク (ETW、管理者)
+  pt Rede por processo (ETW, administrador)
+  zh 按进程统计网络（ETW，管理员）
+  cs Síť podle procesů (ETW, správce)
+  es Red por proceso (ETW, administrador)
+  de Netzwerk pro Prozess (ETW, Administrator)
+  fr Réseau par processus (ETW, administrateur)
+  tr İşlem başına ağ (ETW, yönetici)
+  tw 個別處理程序網路流量（ETW，系統管理員）
+  ko 프로세스별 네트워크(ETW, 관리자)
+  uk Мережа за процесами (ETW, адміністратор)
+  ar شبكة كل عملية (ETW، المسؤول)
+  pl Sieć według procesów (ETW, administrator)
+
+Per-process network is off
+  ru Сеть по процессам выключена
+  ja プロセスごとのネットワークはオフです
+  pt A rede por processo está desligada
+  zh 按进程统计网络已关闭
+  cs Síť podle procesů je vypnuta
+  es La red por proceso está desactivada
+  de Netzwerk pro Prozess ist aus
+  fr Le réseau par processus est désactivé
+  tr İşlem başına ağ kapalı
+  tw 已關閉個別處理程序網路流量
+  ko 프로세스별 네트워크를 껐습니다
+  uk Мережа за процесами вимкнена
+  ar شبكة كل عملية متوقفة
+  pl Sieć według procesów jest wyłączona
+
+Per-process network is on ('Network' column)
+  ru Сеть по процессам включена (колонка «Сеть»)
+  ja プロセスごとのネットワークはオンです (「ネットワーク」列)
+  pt A rede por processo está ligada (coluna 'Rede')
+  zh 按进程统计网络已开启（「网络」列）
+  cs Síť podle procesů je zapnuta (sloupec „Síť“)
+  es La red por proceso está activada (columna «Red»)
+  de Netzwerk pro Prozess ist an (Spalte „Netzwerk“)
+  fr Le réseau par processus est activé (colonne « Réseau »)
+  tr İşlem başına ağ açık ('Ağ' sütunu)
+  tw 已開啟個別處理程序網路流量（「網路」欄）
+  ko 프로세스별 네트워크를 켰습니다('네트워크' 열)
+  uk Мережа за процесами увімкнена (колонка «Мережа»)
+  ar شبكة كل عملية تعمل (عمود 'الشبكة')
+  pl Sieć według procesów jest włączona (kolumna „Sieć”)
+
+Per-process network needs administrator rights - run the program as administrator
+  ru Сеть по процессам требует прав администратора — запустите программу от имени администратора
+  ja プロセスごとのネットワークには管理者権限が必要です。管理者として実行してください
+  pt A rede por processo exige direitos de administrador - execute o programa como administrador
+  zh 按进程统计网络需要管理员权限——请以管理员身份运行程序
+  cs Síť podle procesů vyžaduje práva správce – spusťte program jako správce
+  es La red por proceso necesita permisos de administrador: ejecuta el programa como administrador
+  de Netzwerk pro Prozess erfordert Administratorrechte - Programm als Administrator ausführen
+  fr Le réseau par processus nécessite les droits d’administrateur : exécutez le programme en tant qu’administrateur
+  tr İşlem başına ağ için yönetici izni gerekiyor; programı yönetici olarak aç
+  tw 個別處理程序網路流量需要系統管理員權限——請以系統管理員身分執行程式
+  ko 프로세스별 네트워크에는 관리자 권한이 필요합니다. 프로그램을 관리자 권한으로 실행하세요
+  uk Мережа за процесами потребує прав адміністратора — запустіть програму від імені адміністратора
+  ar شبكة كل عملية تحتاج صلاحيات المسؤول - شغّل البرنامج كمسؤول
+  pl Sieć według procesów wymaga uprawnień administratora – uruchom program jako administrator
+
+phlebotomy.exe is missing beside this program
+  ru рядом с этой программой нет phlebotomy.exe
+  ja このプログラムと同じ場所に phlebotomy.exe がありません
+  pt falta o phlebotomy.exe ao lado deste programa
+  zh 此程序旁边缺少 phlebotomy.exe
+  cs vedle tohoto programu chybí phlebotomy.exe
+  es falta phlebotomy.exe junto a este programa
+  de neben diesem Programm fehlt phlebotomy.exe
+  fr phlebotomy.exe est absent à côté de ce programme
+  tr bu programın yanında phlebotomy.exe yok
+  tw 此程式旁邊缺少 phlebotomy.exe
+  ko 이 프로그램 옆에 phlebotomy.exe가 없습니다
+  uk поруч із цією програмою немає phlebotomy.exe
+  ar الملف phlebotomy.exe غير موجود بجانب هذا البرنامج
+  pl obok tego programu brakuje phlebotomy.exe
+
+PID
+  ru PID
+  ja PID
+  pt PID
+  zh PID
+  cs PID
+  es PID
+  de PID
+  fr PID
+  tr PID
+  tw PID
+  ko PID
+  uk PID
+  ar PID
+  pl PID
+
+Power throttling is switched off in this Windows: only the priority was lowered
+  ru Регулирование питания отключено в этой Windows: снижен только приоритет
+  ja この Windows では電力調整がオフです。優先度だけを下げました
+  pt A limitação de energia está desativada neste Windows: só a prioridade foi reduzida
+  zh 此 Windows 已关闭电源限制：仅降低了优先级
+  cs Omezování výkonu je v těchto Windows vypnuté: snížena byla jen priorita
+  es La limitación de energía está desactivada en este Windows: solo se ha bajado la prioridad
+  de Die Energiedrosselung ist in diesem Windows abgeschaltet: Nur die Priorität wurde gesenkt
+  fr La limitation d’alimentation est désactivée dans ce Windows : seule la priorité a été abaissée
+  tr Bu Windows’ta güç kısıtlama kapalı: yalnızca öncelik düşürüldü
+  tw 此 Windows 已關閉電源節流：僅降低了優先順序
+  ko 이 Windows에서는 전원 제한이 꺼져 있어 우선순위만 낮췄습니다
+  uk Обмеження живлення вимкнено в цій Windows: знижено лише пріоритет
+  ar تقييد الطاقة متوقف في نظام Windows هذا: تم خفض الأولوية فقط
+  pl Ograniczanie zasilania jest wyłączone w tym systemie Windows: obniżono tylko priorytet
+
+Priority
+  ru Приоритет
+  ja 優先度
+  pt Prioridade
+  zh 优先级
+  cs Priorita
+  es Prioridad
+  de Priorität
+  fr Priorité
+  tr Öncelik
+  tw 優先順序
+  ko 우선순위
+  uk Пріоритет
+  ar الأولوية
+  pl Priorytet
+
+Process
+  ru Процесс
+  ja プロセス
+  pt Processo
+  zh 进程
+  cs Proces
+  es Proceso
+  de Prozess
+  fr Processus
+  tr İşlem
+  tw 處理程序
+  ko 프로세스
+  uk Процес
+  ar العملية
+  pl Proces
+
+Processes
+  ru Процессы
+  ja プロセス
+  pt Processos
+  zh 进程
+  cs Procesy
+  es Procesos
+  de Prozesse
+  fr Processus
+  tr İşlemler
+  tw 處理程序
+  ko 프로세스
+  uk Процеси
+  ar العمليات
+  pl Procesy
+
+Programs
+  ru Программы
+  ja プログラム
+  pt Programas
+  zh 程序
+  cs Programy
+  es Programas
+  de Programme
+  fr Programmes
+  tr Programlar
+  tw 程式
+  ko 프로그램
+  uk Програми
+  ar البرامج
+  pl Programy
+
+Properties
+  ru Свойства
+  ja プロパティ
+  pt Propriedades
+  zh 属性
+  cs Vlastnosti
+  es Propiedades
+  de Eigenschaften
+  fr Propriétés
+  tr Özellikler
+  tw 內容
+  ko 속성
+  uk Властивості
+  ar خصائص
+  pl Właściwości
+
+Publisher
+  ru Издатель
+  ja 発行元
+  pt Editor
+  zh 发布者
+  cs Vydavatel
+  es Editor
+  de Herausgeber
+  fr Éditeur
+  tr Yayıncı
+  tw 發行者
+  ko 게시자
+  uk Видавець
+  ar الناشر
+  pl Wydawca
+
+Pulse — CPU: {0}%
+  ru Pulse — ЦП: {0}%
+  ja Pulse — CPU: {0}%
+  pt Pulse — CPU: {0}%
+  zh Pulse — CPU：{0}%
+  cs Pulse — procesor: {0} %
+  es Pulse — CPU: {0} %
+  de Pulse — CPU: {0} %
+  fr Pulse — processeur : {0} %
+  tr Pulse — CPU: %{0}
+  tw Pulse — CPU：{0}%
+  ko Pulse — CPU: {0}%
+  uk Pulse — ЦП: {0}%
+  ar Pulse — المعالج: {0}%
+  pl Pulse — procesor: {0}%
+
+Read speed
+  ru Скорость чтения
+  ja 読み取り速度
+  pt Velocidade de leitura
+  zh 读取速度
+  cs Rychlost čtení
+  es Velocidad de lectura
+  de Lesegeschwindigkeit
+  fr Vitesse de lecture
+  tr Okuma hızı
+  tw 讀取速度
+  ko 읽기 속도
+  uk Швидкість читання
+  ar سرعة القراءة
+  pl Szybkość odczytu
+
+Receive
+  ru Получение
+  ja 受信
+  pt Receber
+  zh 接收
+  cs Příjem
+  es Recibir
+  de Empfangen
+  fr Reçus
+  tr Al
+  tw 接收
+  ko 받기
+  uk Отримання
+  ar تلقّي
+  pl Odbieranie
+
+Refresh now
+  ru Обновить сейчас
+  ja 今すぐ更新
+  pt Atualizar agora
+  zh 立即刷新
+  cs Aktualizovat
+  es Actualizar ahora
+  de Jetzt aktualisieren
+  fr Actualiser maintenant
+  tr Şimdi yenile
+  tw 立即重新整理
+  ko 지금 새로 고침
+  uk Оновити зараз
+  ar التحديث الآن
+  pl Odśwież teraz
+
+Registry, all users
+  ru Реестр, все пользователи
+  ja レジストリ (全ユーザー)
+  pt Registro, todos os usuários
+  zh 注册表，所有用户
+  cs Registr, všichni uživatelé
+  es Registro, todos los usuarios
+  de Registrierung, alle Benutzer
+  fr Registre, tous les utilisateurs
+  tr Kayıt defteri, tüm kullanıcılar
+  tw 登錄檔，所有使用者
+  ko 레지스트리, 모든 사용자
+  uk Реєстр, усі користувачі
+  ar السجل، جميع المستخدمين
+  pl Rejestr, wszyscy użytkownicy
+
+Registry, all users (32-bit)
+  ru Реестр, все пользователи (32-бит)
+  ja レジストリ (全ユーザー、32 ビット)
+  pt Registro, todos os usuários (32 bits)
+  zh 注册表，所有用户（32 位）
+  cs Registr, všichni uživatelé (32bitový)
+  es Registro, todos los usuarios (32 bits)
+  de Registrierung, alle Benutzer (32 Bit)
+  fr Registre, tous les utilisateurs (32 bits)
+  tr Kayıt defteri, tüm kullanıcılar (32 bit)
+  tw 登錄檔，所有使用者（32 位元）
+  ko 레지스트리, 모든 사용자(32비트)
+  uk Реєстр, усі користувачі (32-біт)
+  ar السجل، جميع المستخدمين (32-bit)
+  pl Rejestr, wszyscy użytkownicy (32-bit)
+
+Registry, current user
+  ru Реестр, текущий пользователь
+  ja レジストリ (現在のユーザー)
+  pt Registro, usuário atual
+  zh 注册表，当前用户
+  cs Registr, aktuální uživatel
+  es Registro, usuario actual
+  de Registrierung, aktueller Benutzer
+  fr Registre, utilisateur actuel
+  tr Kayıt defteri, mevcut kullanıcı
+  tw 登錄檔，目前使用者
+  ko 레지스트리, 현재 사용자
+  uk Реєстр, поточний користувач
+  ar السجل، المستخدم الحالي
+  pl Rejestr, bieżący użytkownik
+
+Reset columns
+  ru Вернуть колонки по умолчанию
+  ja 列を既定に戻す
+  pt Restaurar colunas
+  zh 恢复默认列
+  cs Obnovit sloupce
+  es Restablecer columnas
+  de Spalten zurücksetzen
+  fr Réinitialiser les colonnes
+  tr Sütunları sıfırla
+  tw 重設欄位
+  ko 열 초기화
+  uk Скинути стовпці
+  ar إعادة تعيين الأعمدة
+  pl Przywróć domyślne kolumny
+
+Restart
+  ru Перезапустить
+  ja 再起動
+  pt Reiniciar
+  zh 重新启动
+  cs Restartovat
+  es Reiniciar
+  de Neu starten
+  fr Redémarrer
+  tr Yeniden başlat
+  tw 重新啟動
+  ko 다시 시작
+  uk Перезапустити
+  ar إعادة التشغيل
+  pl Uruchom ponownie
+
+Restart as administrator
+  ru Перезапустить от имени администратора
+  ja 管理者として再起動
+  pt Reiniciar como administrador
+  zh 以管理员身份重启
+  cs Restartovat jako správce
+  es Reiniciar como administrador
+  de Als Administrator neu starten
+  fr Redémarrer en tant qu’administrateur
+  tr Yönetici olarak yeniden başlat
+  tw 以系統管理員身分重新啟動
+  ko 관리자 권한으로 다시 시작
+  uk Перезапустити від імені адміністратора
+  ar إعادة التشغيل كمسؤول
+  pl Uruchom ponownie jako administrator
+
+Restarting Explorer…
+  ru Проводник перезапускается…
+  ja エクスプローラーを再起動しています…
+  pt Reiniciando o Explorer…
+  zh 正在重新启动资源管理器…
+  cs Restartuje se Průzkumník…
+  es Reiniciando el Explorador…
+  de Explorer wird neu gestartet …
+  fr Redémarrage de l’Explorateur…
+  tr Gezgin yeniden başlatılıyor…
+  tw 正在重新啟動檔案總管…
+  ko 탐색기를 다시 시작하는 중…
+  uk Провідник перезапускається…
+  ar جارٍ إعادة تشغيل Explorer…
+  pl Ponowne uruchamianie Eksploratora…
+
+Resume
+  ru Возобновить
+  ja 再開
+  pt Retomar
+  zh 继续
+  cs Obnovit
+  es Reanudar
+  de Fortsetzen
+  fr Reprendre
+  tr Devam ettir
+  tw 繼續
+  ko 다시 시작
+  uk Продовжити
+  ar استئناف
+  pl Wznów
+
+Resuming
+  ru Возобновление
+  ja 再開中
+  pt Retomando
+  zh 正在继续
+  cs Obnovení
+  es Reanudando
+  de Fortsetzen
+  fr Reprise en cours
+  tr Devam ettiriliyor
+  tw 正在繼續
+  ko 다시 시작
+  uk Продовження
+  ar جارٍ الاستئناف
+  pl Wznawianie
+
+Rule added: '{0}' - CPU > 25% for over 60 s
+  ru Правило добавлено: «{0}» — ЦП > 25% дольше 60 с
+  ja ルールを追加しました: '{0}' - CPU が 60 秒を超えて 25% 超
+  pt Regra adicionada: '{0}' - CPU > 25% por mais de 60 s
+  zh 已添加规则：「{0}」——CPU 超过 25% 持续 60 秒以上
+  cs Pravidlo přidáno: „{0}“ – procesor > 25 % po více než 60 s
+  es Regla añadida: «{0}»: CPU > 25% durante más de 60 s
+  de Regel hinzugefügt: „{0}“ - CPU > 25 % länger als 60 s
+  fr Règle ajoutée : « {0} » — processeur > 25 % pendant plus de 60 s
+  tr Kural eklendi: '{0}' - CPU 60 saniyeden uzun süre %25'i aştı
+  tw 已新增規則：「{0}」——CPU > 25% 持續超過 60 秒
+  ko 규칙을 추가했습니다: '{0}' - CPU > 25%가 60초 넘게 지속
+  uk Правило додано: «{0}» — ЦП > 25% довше 60 с
+  ar أُضيفت القاعدة: '{0}' - CPU > 25% لأكثر من 60 s
+  pl Dodano regułę: „{0}” – CPU > 25% przez ponad 60 s
+
+Rule: '{0}' (PID {1}) used CPU > {2}% - priority lowered
+  ru Правило: «{0}» (PID {1}) грузил ЦП > {2}% — приоритет понижен
+  ja ルール: '{0}' (PID {1}) が CPU {2}% 超を使用 - 優先度を下げました
+  pt Regra: '{0}' (PID {1}) usou CPU > {2}% - prioridade reduzida
+  zh 规则：「{0}」（PID {1}）CPU 占用超过 {2}%——已降低优先级
+  cs Pravidlo: „{0}“ (PID {1}) používal procesor > {2} % – priorita snížena
+  es Regla: «{0}» (PID {1}) usó CPU > {2}%; prioridad reducida
+  de Regel: „{0}“ (PID {1}) hat CPU > {2} % genutzt - Priorität gesenkt
+  fr Règle : la priorité de '{0}' (PID {1}) a été réduite après une utilisation du processeur > {2} %
+  tr Kural: '{0}' (PID {1}) CPU'yu %{2} kullandı; önceliği düşürüldü
+  tw 規則：「{0}」（PID {1}）的 CPU 使用率超過 {2}%——已降低優先順序
+  ko 규칙: '{0}'(PID {1})이(가) CPU > {2}%를 사용하여 우선순위를 낮췄습니다
+  uk Правило: «{0}» (PID {1}) навантажував ЦП > {2}% — пріоритет знижено
+  ar القاعدة: «{0}» (PID {1}) استخدم CPU > {2}% - خُفضت الأولوية
+  pl Reguła: „{0}” (PID {1}) zużywał CPU > {2}% – obniżono priorytet
+
+Rule: lower priority when CPU > 25% for over 60 s
+  ru Правило: понижать приоритет при ЦП > 25% дольше 60 с
+  ja ルール: CPU が 60 秒を超えて 25% を超えたら優先度を下げる
+  pt Regra: reduzir a prioridade quando a CPU > 25% por mais de 60 s
+  zh 规则：CPU 超过 25% 持续 60 秒以上时降低优先级
+  cs Pravidlo: snížit prioritu, když je procesor > 25 % déle než 60 s
+  es Regla: bajar la prioridad si la CPU supera el 25% durante más de 60 s
+  de Regel: Priorität senken, wenn CPU > 25 % länger als 60 s
+  fr Règle : réduire la priorité si le processeur dépasse 25 % pendant plus de 60 s
+  tr Kural: CPU 60 saniyeden uzun süre %25'i aşarsa önceliği düşür
+  tw 規則：當 CPU > 25% 持續超過 60 秒時降低優先順序
+  ko 규칙: CPU > 25%가 60초 넘게 지속되면 우선순위 낮추기
+  uk Правило: знижувати пріоритет, якщо ЦП > 25% довше 60 с
+  ar قاعدة: خفض الأولوية عند CPU > 25% لأكثر من 60 s
+  pl Reguła: obniż priorytet, gdy CPU > 25% przez ponad 60 s
+
+Rule: notify when CPU > 25% for over 60 s
+  ru Правило: уведомлять при ЦП > 25% дольше 60 с
+  ja ルール: CPU が 60 秒を超えて 25% を超えたら通知する
+  pt Regra: avisar quando a CPU > 25% por mais de 60 s
+  zh 规则：CPU 超过 25% 持续 60 秒以上时通知
+  cs Pravidlo: upozornit, když je procesor > 25 % déle než 60 s
+  es Regla: avisar si la CPU supera el 25% durante más de 60 s
+  de Regel: benachrichtigen, wenn CPU > 25 % länger als 60 s
+  fr Règle : avertir si le processeur dépasse 25 % pendant plus de 60 s
+  tr Kural: CPU 60 saniyeden uzun süre %25'i aşarsa bildir
+  tw 規則：當 CPU > 25% 持續超過 60 秒時通知
+  ko 규칙: CPU > 25%가 60초 넘게 지속되면 알리기
+  uk Правило: сповіщати, якщо ЦП > 25% довше 60 с
+  ar قاعدة: الإشعار عند CPU > 25% لأكثر من 60 s
+  pl Reguła: powiadom, gdy CPU > 25% przez ponad 60 s
+
+Rules
+  ru Правила
+  ja ルール
+  pt Regras
+  zh 规则
+  cs Pravidla
+  es Reglas
+  de Regeln
+  fr Règles
+  tr Kurallar
+  tw 規則
+  ko 규칙
+  uk Правила
+  ar القواعد
+  pl Reguły
+
+Run new task
+  ru Запустить новую задачу
+  ja 新しいタスクの実行
+  pt Executar nova tarefa
+  zh 运行新任务
+  cs Spustit novou úlohu
+  es Ejecutar nueva tarea
+  de Neuen Task ausführen
+  fr Exécuter une nouvelle tâche
+  tr Yeni görev çalıştır
+  tw 執行新工作
+  ko 새 작업 실행
+  uk Запустити нове завдання
+  ar تشغيل مهمة جديدة
+  pl Uruchom nowe zadanie
+
+Running
+  ru Выполняется
+  ja 実行中
+  pt Em execução
+  zh 正在运行
+  cs Spuštěno
+  es En ejecución
+  de Wird ausgeführt
+  fr En cours d’exécution
+  tr Çalışıyor
+  tw 執行中
+  ko 실행 중
+  uk Виконується
+  ar قيد التشغيل
+  pl Uruchomione
+
+Running as administrator was cancelled
+  ru Запуск от имени администратора отменён
+  ja 管理者としての実行がキャンセルされました
+  pt A execução como administrador foi cancelada
+  zh 已取消以管理员身份运行
+  cs Spuštění jako správce bylo zrušeno
+  es Se canceló la ejecución como administrador
+  de Das Ausführen als Administrator wurde abgebrochen
+  fr Le lancement en tant qu’administrateur a été annulé
+  tr Yönetici olarak çalıştırma iptal edildi
+  tw 已取消以系統管理員身分執行
+  ko 관리자 권한 실행이 취소되었습니다
+  uk Запуск від імені адміністратора скасовано
+  ar أُلغي التشغيل كمسؤول
+  pl Anulowano uruchamianie jako administrator
+
+Running…
+  ru Выполняется…
+  ja 実行中…
+  pt Executando…
+  zh 正在运行…
+  cs Probíhá…
+  es En ejecución…
+  de Wird ausgeführt …
+  fr En cours d’exécution…
+  tr Çalışıyor…
+  tw 執行中…
+  ko 실행 중…
+  uk Виконується…
+  ar جارٍ التشغيل…
+  pl W toku…
+
+S: {0} R: {1}
+  ru О: {0} П: {1}
+  ja 送: {0} 受: {1}
+  pt E: {0} R: {1}
+  zh 发送：{0} 接收：{1}
+  cs O: {0} P: {1}
+  es Env.: {0} Rec.: {1}
+  de S: {0} E: {1}
+  fr E : {0} R : {1}
+  tr G: {0} A: {1}
+  tw 傳送：{0} 接收：{1}
+  ko 보냄: {0} 받음: {1}
+  uk В: {0} О: {1}
+  ar S: {0} R: {1}
+  pl W: {0} O: {1}
+
+Saved: {0}
+  ru Сохранено: {0}
+  ja 保存しました: {0}
+  pt Salvo: {0}
+  zh 已保存：{0}
+  cs Uloženo: {0}
+  es Guardado: {0}
+  de Gespeichert: {0}
+  fr Enregistré : {0}
+  tr Kaydedildi: {0}
+  tw 已儲存：{0}
+  ko 저장했습니다: {0}
+  uk Збережено: {0}
+  ar حُفظ: {0}
+  pl Zapisano: {0}
+
+Search
+  ru Поиск
+  ja 検索
+  pt Pesquisar
+  zh 搜索
+  cs Hledat
+  es Buscar
+  de Suchen
+  fr Rechercher
+  tr Ara
+  tw 搜尋
+  ko 검색
+  uk Пошук
+  ar البحث
+  pl Szukaj
+
+Select a row in the list first
+  ru Сначала выберите строку в списке
+  ja 先にリストで行を選択してください
+  pt Selecione primeiro uma linha na lista
+  zh 请先在列表中选择一行
+  cs Nejprve vyberte řádek v seznamu
+  es Primero selecciona una fila de la lista
+  de Wählen Sie zuerst eine Zeile in der Liste aus
+  fr Sélectionnez d’abord une ligne dans la liste
+  tr Önce listeden bir satır seçin
+  tw 請先在清單中選取一列
+  ko 먼저 목록에서 행을 선택하세요
+  uk Спочатку виберіть рядок у списку
+  ar حدّد صفًا في القائمة أولًا
+  pl Najpierw zaznacz wiersz na liście
+
+Send
+  ru Отправка
+  ja 送信
+  pt Enviar
+  zh 发送
+  cs Odesílání
+  es Enviar
+  de Senden
+  fr Envoyés
+  tr Gönder
+  tw 傳送
+  ko 보내기
+  uk Надсилання
+  ar إرسال
+  pl Wysyłanie
+
+Service {0}: access denied - run as administrator
+  ru Служба {0}: отказано в доступе — запустите от администратора
+  ja サービス {0}: アクセスが拒否されました。管理者として実行してください
+  pt Serviço {0}: acesso negado - execute como administrador
+  zh 服务 {0}：拒绝访问——请以管理员身份运行
+  cs Služba {0}: přístup odepřen – spusťte jako správce
+  es Servicio {0}: acceso denegado; ejecuta como administrador
+  de Dienst {0}: Zugriff verweigert - als Administrator ausführen
+  fr Service {0} : accès refusé — exécutez en tant qu’administrateur
+  tr Hizmet {0}: erişim reddedildi; yönetici olarak aç
+  tw 服務 {0}：存取被拒——請以系統管理員身分執行
+  ko 서비스 {0}: 액세스가 거부되었습니다. 관리자 권한으로 실행하세요
+  uk Служба {0}: відмовлено в доступі — запустіть від імені адміністратора
+  ar الخدمة {0}: رُفض الوصول - شغّله كمسؤول
+  pl Usługa {0}: odmowa dostępu – uruchom jako administrator
+
+Service {0}: command sent
+  ru Служба {0}: команда отправлена
+  ja サービス {0}: コマンドを送信しました
+  pt Serviço {0}: comando enviado
+  zh 服务 {0}：命令已发送
+  cs Služba {0}: příkaz odeslán
+  es Servicio {0}: orden enviada
+  de Dienst {0}: Befehl gesendet
+  fr Service {0} : commande envoyée
+  tr Hizmet {0}: komut gönderildi
+  tw 服務 {0}：已傳送命令
+  ko 서비스 {0}: 명령을 보냈습니다
+  uk Служба {0}: команду надіслано
+  ar الخدمة {0}: أُرسل الأمر
+  pl Usługa {0}: wysłano polecenie
+
+Service {0}: Win32 error {1}
+  ru Служба {0}: ошибка Win32 {1}
+  ja サービス {0}: Win32 エラー {1}
+  pt Serviço {0}: erro Win32 {1}
+  zh 服务 {0}：Win32 错误 {1}
+  cs Služba {0}: chyba Win32 {1}
+  es Servicio {0}: error de Win32 {1}
+  de Dienst {0}: Win32-Fehler {1}
+  fr Service {0} : erreur Win32 {1}
+  tr Hizmet {0}: Win32 hatası {1}
+  tw 服務 {0}：Win32 錯誤 {1}
+  ko 서비스 {0}: Win32 오류 {1}
+  uk Служба {0}: помилка Win32 {1}
+  ar الخدمة {0}: خطأ Win32 {1}
+  pl Usługa {0}: błąd Win32 {1}
+
+Service host
+  ru Узел службы
+  ja サービス ホスト
+  pt Host de serviço
+  zh 服务主机
+  cs Hostitel služeb
+  es Host de servicio
+  de Diensthost
+  fr Hôte de service
+  tr Hizmet ana bilgisayarı
+  tw 服務主機
+  ko 서비스 호스트
+  uk Вузол служби
+  ar مضيف الخدمة
+  pl Host usługi
+
+Service host: {0}
+  ru Узел службы: {0}
+  ja サービス ホスト: {0}
+  pt Host de serviço: {0}
+  zh 服务主机：{0}
+  cs Hostitel služeb: {0}
+  es Host de servicio: {0}
+  de Diensthost: {0}
+  fr Hôte de service : {0}
+  tr Hizmet ana bilgisayarı: {0}
+  tw 服務主機：{0}
+  ko 서비스 호스트: {0}
+  uk Вузол служби: {0}
+  ar مضيف الخدمة: {0}
+  pl Host usługi: {0}
+
+Services
+  ru Службы
+  ja サービス
+  pt Serviços
+  zh 服务
+  cs Služby
+  es Servicios
+  de Dienste
+  fr Services
+  tr Hizmetler
+  tw 服務
+  ko 서비스
+  uk Служби
+  ar الخدمات
+  pl Usługi
+
+Settings
+  ru Параметры
+  ja 設定
+  pt Configurações
+  zh 设置
+  cs Nastavení
+  es Configuración
+  de Einstellungen
+  fr Paramètres
+  tr Ayarlar
+  tw 設定
+  ko 설정
+  uk Параметри
+  ar الإعدادات
+  pl Ustawienia
+
+Shared GPU memory
+  ru Общая память GPU
+  ja 共有 GPU メモリ
+  pt Memória compartilhada da GPU
+  zh 共享 GPU 内存
+  cs Sdílená paměť GPU
+  es Memoria de GPU compartida
+  de Gemeinsam genutzter GPU-Speicher
+  fr Mémoire partagée du GPU
+  tr Paylaşılan GPU belleği
+  tw 共用 GPU 記憶體
+  ko 공유 GPU 메모리
+  uk Спільна пам'ять GPU
+  ar ذاكرة GPU المشتركة
+  pl Współużytkowana pamięć GPU
+
+Shared GPU memory usage
+  ru Использование общей памяти GPU
+  ja 共有 GPU メモリ使用量
+  pt Uso de memória compartilhada da GPU
+  zh 共享 GPU 内存使用量
+  cs Využití sdílené paměti GPU
+  es Uso de memoria de GPU compartida
+  de Auslastung des gemeinsam genutzten GPU-Speichers
+  fr Utilisation de la mémoire partagée du GPU
+  tr Paylaşılan GPU belleği kullanımı
+  tw 共用 GPU 記憶體使用量
+  ko 공유 GPU 메모리 사용량
+  uk Використання спільної пам'яті GPU
+  ar استخدام ذاكرة GPU المشتركة
+  pl Użycie współużytkowanej pamięci GPU
+
+Show hidden GPUs
+  ru Показать скрытые GPU
+  ja 非表示の GPU を表示する
+  pt Mostrar GPUs ocultas
+  zh 显示已隐藏的 GPU
+  cs Zobrazit skrytá GPU
+  es Mostrar GPUs ocultas
+  de Ausgeblendete GPUs anzeigen
+  fr Afficher les GPU masqués
+  tr Gizli GPU'ları göster
+  tw 顯示已隱藏的 GPU
+  ko 숨겨진 GPU 표시
+  uk Показати приховані GPU
+  ar إظهار وحدات GPU المخفية
+  pl Pokaż ukryte GPU
+
+Show kernel times
+  ru Показать время ядра
+  ja カーネル時間を表示
+  pt Mostrar tempos de kernel
+  zh 显示内核时间
+  cs Zobrazit časy jádra
+  es Mostrar tiempos de kernel
+  de Kernelzeiten anzeigen
+  fr Afficher les temps du noyau
+  tr Çekirdek sürelerini göster
+  tw 顯示核心時間
+  ko 커널 시간 표시
+  uk Показувати час ядра
+  ar إظهار أوقات النواة
+  pl Pokaż czasy jądra
+
+Show window
+  ru Показать окно
+  ja ウィンドウを表示
+  pt Mostrar janela
+  zh 显示窗口
+  cs Zobrazit okno
+  es Mostrar ventana
+  de Fenster anzeigen
+  fr Afficher la fenêtre
+  tr Pencereyi göster
+  tw 顯示視窗
+  ko 창 표시
+  uk Показати вікно
+  ar إظهار النافذة
+  pl Pokaż okno
+
+Slots used:
+  ru Использовано слотов:
+  ja 使用中のスロット:
+  pt Slots usados:
+  zh 已用插槽：
+  cs Použité sloty:
+  es Ranuras usadas:
+  de Verwendete Steckplätze:
+  fr Emplacements utilisés :
+  tr Kullanılan yuvalar:
+  tw 已使用插槽：
+  ko 사용된 슬롯:
+  uk Використано слотів:
+  ar الفتحات المستخدمة:
+  pl Użyte gniazda:
+
+Slows boot by
+  ru Замедляет загрузку
+  ja 起動を遅らせる時間
+  pt Atrasa a inicialização em
+  zh 拖慢启动
+  cs Zpomaluje spuštění o
+  es Retrasa el arranque
+  de Verlangsamt den Start um
+  fr Ralentit le démarrage de
+  tr Açılış gecikmesi
+  tw 拖慢開機
+  ko 부팅 지연
+  uk Сповільнює завантаження на
+  ar يبطئ الإقلاع بمقدار
+  pl Spowalnia start o
+
+Sockets:
+  ru Сокетов:
+  ja ソケット:
+  pt Soquetes:
+  zh 插槽：
+  cs Sokety:
+  es Sockets:
+  de Sockel:
+  fr Sockets :
+  tr Yuva sayısı:
+  tw 通訊端：
+  ko 소켓:
+  uk Сокетів:
+  ar المقابس:
+  pl Gniazda:
+
+Source: {0}.{1}
+  ru Источник: {0}.{1}
+  ja ソース: {0}.{1}
+  pt Fonte: {0}.{1}
+  zh 来源：{0}.{1}
+  cs Zdroj: {0}.{1}
+  es Origen: {0}.{1}
+  de Quelle: {0}.{1}
+  fr Source : {0}.{1}
+  tr Kaynak: {0}.{1}
+  tw 來源：{0}.{1}
+  ko 출처: {0}.{1}
+  uk Джерело: {0}.{1}
+  ar المصدر: {0}.{1}
+  pl Źródło: {0}.{1}
+
+Speed
+  ru Скорость
+  ja 速度
+  pt Velocidade
+  zh 速度
+  cs Rychlost
+  es Velocidad
+  de Geschwindigkeit
+  fr Vitesse
+  tr Hız
+  tw 速度
+  ko 속도
+  uk Швидкість
+  ar السرعة
+  pl Szybkość
+
+Speed:
+  ru Скорость:
+  ja 速度:
+  pt Velocidade:
+  zh 速度：
+  cs Rychlost:
+  es Velocidad:
+  de Geschwindigkeit:
+  fr Vitesse :
+  tr Hız:
+  tw 速度：
+  ko 속도:
+  uk Швидкість:
+  ar السرعة:
+  pl Szybkość:
+
+Standby {0}
+  ru В режиме ожидания {0}
+  ja スタンバイ {0}
+  pt Em espera {0}
+  zh 备用 {0}
+  cs Pohotovostní {0}
+  es En espera {0}
+  de Standby {0}
+  fr En attente {0}
+  tr Beklemede {0}
+  tw 待命 {0}
+  ko 대기 {0}
+  uk В очікуванні {0}
+  ar الاستعداد {0}
+  pl Rezerwowa {0}
+
+Start
+  ru Пуск
+  ja 開始
+  pt Iniciar
+  zh 开始菜单
+  cs Spustit
+  es Iniciar
+  de Start
+  fr Démarrer
+  tr Başlat
+  tw 開始
+  ko 시작
+  uk Пуск
+  ar ابدأ
+  pl Start
+
+Start service
+  ru Запустить службу
+  ja サービスを開始
+  pt Iniciar serviço
+  zh 启动服务
+  cs Spustit službu
+  es Iniciar servicio
+  de Dienst starten
+  fr Démarrer le service
+  tr Hizmeti başlat
+  tw 啟動服務
+  ko 서비스 시작
+  uk Запустити службу
+  ar بدء الخدمة
+  pl Uruchom usługę
+
+Start with Windows
+  ru Запускать при входе в Windows
+  ja Windows と同時に起動
+  pt Iniciar com o Windows
+  zh 随 Windows 启动
+  cs Spouštět s Windows
+  es Iniciar con Windows
+  de Mit Windows starten
+  fr Démarrer avec Windows
+  tr Windows ile başlat
+  tw 隨 Windows 啟動
+  ko Windows와 함께 시작
+  uk Запускати під час входу в Windows
+  ar البدء مع Windows
+  pl Uruchamiaj z Windows
+
+Started from {0}: {1} - permanent programs usually live in Program Files or AppData\\Local\\Programs
+  ru Запущен из {0}: {1} — постоянные программы обычно стоят в Program Files или AppData\\Local\\Programs
+  ja {0}から起動されました: {1} - 常駐するプログラムは通常 Program Files または AppData\\Local\\Programs にあります
+  pt Iniciado de {0}: {1} - programas permanentes costumam ficar em Program Files ou AppData\\Local\\Programs
+  zh 从{0}启动：{1}——常驻程序通常位于 Program Files 或 AppData\\Local\\Programs
+  cs Spuštěno odsud: {0}: {1} – trvalé programy obvykle bývají v Program Files nebo AppData\\Local\\Programs
+  es Iniciado desde {0}: {1}; los programas permanentes suelen estar en Program Files o AppData\\Local\\Programs
+  de Gestartet aus {0}: {1} - dauerhaft installierte Programme liegen meist in Program Files oder AppData\\Local\\Programs
+  fr Lancé depuis {0} : {1} — les programmes installés se trouvent généralement dans Program Files ou AppData\\Local\\Programs
+  tr {0} konumundan başladı: {1} - kalıcı programlar genellikle Program Files veya AppData\\Local\\Programs altında bulunur
+  tw 從{0}啟動：{1}——常駐程式通常位於 Program Files 或 AppData\\Local\\Programs
+  ko {0}에서 시작됨: {1} - 계속 쓰는 프로그램은 보통 Program Files나 AppData\\Local\\Programs에 있습니다
+  uk Запущено з {0}: {1} — постійні програми зазвичай містяться в Program Files або AppData\\Local\\Programs
+  ar بدأ من {0}: {1} - تعيش البرامج الدائمة عادةً في Program Files أو AppData\\Local\\Programs
+  pl Uruchomiono z {0}: {1} – stałe programy zwykle znajdują się w Program Files lub AppData\\Local\\Programs
+
+Startup
+  ru Автозагрузка
+  ja スタートアップ
+  pt Inicialização
+  zh 启动项
+  cs Po spuštění
+  es Inicio
+  de Autostart
+  fr Démarrage
+  tr Başlangıç
+  tw 開機啟動
+  ko 시작 앱
+  uk Автозавантаження
+  ar بدء التشغيل
+  pl Autostart
+
+Startup folder (all users)
+  ru Папка автозагрузки (все)
+  ja スタートアップ フォルダー (全ユーザー)
+  pt Pasta Inicializar (todos os usuários)
+  zh 启动文件夹（所有用户）
+  cs Složka Po spuštění (všichni uživatelé)
+  es Carpeta Inicio (todos los usuarios)
+  de Autostart-Ordner (alle)
+  fr Dossier de démarrage (tous les utilisateurs)
+  tr Başlangıç klasörü (tüm kullanıcılar)
+  tw 啟動資料夾（所有使用者）
+  ko 시작프로그램 폴더(모든 사용자)
+  uk Тека автозавантаження (усі)
+  ar مجلد بدء التشغيل (جميع المستخدمين)
+  pl Folder autostartu (wszyscy użytkownicy)
+
+Startup folder (user)
+  ru Папка автозагрузки (пользователь)
+  ja スタートアップ フォルダー (ユーザー)
+  pt Pasta Inicializar (usuário)
+  zh 启动文件夹（当前用户）
+  cs Složka Po spuštění (uživatel)
+  es Carpeta Inicio (usuario)
+  de Autostart-Ordner (Benutzer)
+  fr Dossier de démarrage (utilisateur)
+  tr Başlangıç klasörü (kullanıcı)
+  tw 啟動資料夾（目前使用者）
+  ko 시작프로그램 폴더(사용자)
+  uk Тека автозавантаження (користувач)
+  ar مجلد بدء التشغيل (المستخدم)
+  pl Folder autostartu (użytkownik)
+
+Status
+  ru Состояние
+  ja 状態
+  pt Status
+  zh 状态
+  cs Stav
+  es Estado
+  de Status
+  fr État
+  tr Durum
+  tw 狀態
+  ko 상태
+  uk Стан
+  ar الحالة
+  pl Stan
+
+Stop
+  ru Остановить
+  ja 停止
+  pt Parar
+  zh 停止
+  cs Zastavit
+  es Detener
+  de Beenden
+  fr Arrêter
+  tr Durdur
+  tw 停止
+  ko 중지
+  uk Зупинити
+  ar إيقاف
+  pl Zatrzymaj
+
+Stop service
+  ru Остановить службу
+  ja サービスを停止
+  pt Parar serviço
+  zh 停止服务
+  cs Zastavit službu
+  es Detener servicio
+  de Dienst beenden
+  fr Arrêter le service
+  tr Hizmeti durdur
+  tw 停止服務
+  ko 서비스 중지
+  uk Зупинити службу
+  ar إيقاف الخدمة
+  pl Zatrzymaj usługę
+
+Stopped
+  ru Остановлена
+  ja 停止
+  pt Parado
+  zh 已停止
+  cs Zastaveno
+  es Detenido
+  de Beendet
+  fr Arrêté
+  tr Durmuş
+  tw 已停止
+  ko 중지됨
+  uk Зупинено
+  ar متوقف
+  pl Zatrzymane
+
+Store apps stay out of the background (closed ones send no notifications), Windows does not share updates with other PCs over your connection, startup apps start without the ~10 s delay. Defender's scheduled scans run at low priority.
+  ru Приложения Store не работают в фоне (закрытые не присылают уведомлений), Windows не раздаёт обновления другим компьютерам через ваш интернет, программы автозагрузки стартуют без задержки ~10 с. Плановые проверки Defender идут с низким приоритетом.
+  ja ストア アプリをバックグラウンドで実行せず (閉じたアプリは通知を送りません)、Windows は回線経由で他の PC と更新を共有せず、スタートアップ アプリは約 10 秒の遅延なしで起動します。Defender の定期スキャンは低い優先度で実行されます。
+  pt Apps da Store ficam fora do segundo plano (os fechados não enviam notificações), o Windows não compartilha atualizações com outros PCs pela sua conexão e os apps de inicialização abrem sem o atraso de ~10 s. As verificações agendadas do Defender rodam com baixa prioridade.
+  zh 商店应用不在后台运行（已关闭的应用不发送通知），Windows 不通过你的网络向其他电脑分享更新，启动应用不再延迟约 10 秒。Defender 计划扫描以低优先级运行。
+  cs Aplikace ze Storu nezůstávají na pozadí (zavřené neposílají oznámení), Windows nesdílí aktualizace s jinými počítači přes vaše připojení, aplikace po spuštění startují bez zpoždění ~10 s. Naplánované kontroly Defenderu běží s nízkou prioritou.
+  es Las apps de la Store no quedan en segundo plano (las cerradas no envían notificaciones), Windows no comparte actualizaciones con otros PC a través de tu conexión y las apps de inicio arrancan sin la espera de ~10 s. Los análisis programados de Defender se ejecutan con prioridad baja.
+  de Store-Apps laufen nicht im Hintergrund (geschlossene senden keine Benachrichtigungen), Windows gibt Updates nicht über Ihre Verbindung an andere PCs weiter, Autostart-Apps starten ohne die Verzögerung von ca. 10 s. Geplante Defender-Scans laufen mit niedriger Priorität.
+  fr Les applications du Store restent hors arrière-plan (les applications fermées n’envoient plus de notifications), Windows ne partage pas les mises à jour avec d’autres PC via votre connexion et les applications de démarrage se lancent sans délai d’environ 10 s. Les analyses planifiées de Defender s’exécutent en priorité basse.
+  tr Store uygulamaları arka planda çalışmaz (kapalıyken bildirim göndermez), Windows bağlantını başka bilgisayarlara güncelleme dağıtmak için kullanmaz, başlangıç uygulamaları yaklaşık 10 saniye beklemeden açılır. Defender'ın zamanlanmış taramaları düşük öncelikle çalışır.
+  tw Microsoft Store 應用程式不在背景執行（關閉後不傳送通知）、Windows 不透過您的網路向其他電腦分享更新，且開機啟動應用程式不再延遲約 10 秒。Defender 排程掃描以低優先順序執行。
+  ko 스토어 앱이 백그라운드에 남지 않고(닫은 앱은 알림을 보내지 않음), Windows가 내 연결로 다른 PC와 업데이트를 공유하지 않으며, 시작 앱이 약 10초 지연 없이 시작됩니다. Defender 예약 검사는 낮은 우선순위로 실행됩니다.
+  uk Програми Store не працюють у фоні (закриті не надсилають сповіщень), Windows не роздає оновлення іншим комп'ютерам через ваш інтернет, програми автозавантаження стартують без затримки ~10 с. Планові перевірки Defender йдуть з низьким пріоритетом.
+  ar تبقى تطبيقات المتجر خارج الخلفية (المغلقة لا ترسل إشعارات)، ولا يشارك Windows التحديثات مع أجهزة كمبيوتر أخرى عبر اتصالك، وتبدأ تطبيقات بدء التشغيل دون تأخير ~10 s. وتعمل فحوص Defender المجدولة بأولوية منخفضة.
+  pl Aplikacje ze Sklepu nie działają w tle (zamknięte nie wysyłają powiadomień), Windows nie udostępnia aktualizacji innym komputerom przez Twoje łącze, aplikacje autostartu uruchamiają się bez ok. 10 s opóźnienia. Zaplanowane skanowania Defendera działają z niskim priorytetem.
+
+Straight to the tray, no window
+  ru Сразу в трей, без окна
+  ja ウィンドウを表示せず、直接トレイへ
+  pt Direto na bandeja, sem janela
+  zh 直接进托盘，不显示窗口
+  cs Rovnou do oznamovací oblasti, bez okna
+  es Directo a la bandeja, sin ventana
+  de Direkt in den Infobereich, ohne Fenster
+  fr Directement dans la zone de notification, sans fenêtre
+  tr Doğrudan tepsiye, pencere açma
+  tw 直接進入系統匣，不顯示視窗
+  ko 창 없이 바로 트레이로
+  uk Одразу в трей, без вікна
+  ar مباشرة إلى علبة النظام، دون نافذة
+  pl Od razu do zasobnika, bez okna
+
+Suspend
+  ru Приостановить
+  ja 中断
+  pt Suspender
+  zh 挂起
+  cs Pozastavit
+  es Suspender
+  de Anhalten
+  fr Suspendre
+  tr Askıya al
+  tw 暫停
+  ko 일시 중단
+  uk Призупинити
+  ar تعليق
+  pl Wstrzymaj
+
+Suspended
+  ru Приостановлен
+  ja 中断中
+  pt Suspenso
+  zh 已挂起
+  cs Pozastaveno
+  es Suspendido
+  de Angehalten
+  fr Suspendu
+  tr Askıya alınmış
+  tw 已暫停
+  ko 일시 중단됨
+  uk Призупинено
+  ar معلّق
+  pl Wstrzymany
+
+Suspending
+  ru Приостановка
+  ja 中断中
+  pt Suspendendo
+  zh 正在挂起
+  cs Pozastavení
+  es Suspendiendo
+  de Anhalten
+  fr Suspension en cours
+  tr Askıya alınıyor
+  tw 正在暫停
+  ko 일시 중단
+  uk Призупинення
+  ar جارٍ التعليق
+  pl Wstrzymywanie
+
+Suspicious
+  ru Подозрительное
+  ja 不審
+  pt Suspeito
+  zh 可疑
+  cs Podezřelé
+  es Sospechoso
+  de Verdächtig
+  fr Suspect
+  tr Şüpheli
+  tw 可疑
+  ko 의심
+  uk Підозріле
+  ar مشبوه
+  pl Podejrzane
+
+Suspicious processes (high severity): {0}. Hover the label in the 'Suspicious' column to see the reason.
+  ru Подозрительные процессы (высокая степень): {0}. Наведите курсор на метку в колонке «Подозрительное» — там причина.
+  ja 不審なプロセス (重要度: 高): {0}。「不審」列のラベルにカーソルを合わせると理由が表示されます。
+  pt Processos suspeitos (gravidade alta): {0}. Passe o mouse sobre o rótulo na coluna 'Suspeito' para ver o motivo.
+  zh 可疑进程（高严重性）：{0}。将鼠标悬停在「可疑」列的标记上可查看原因。
+  cs Podezřelé procesy (vysoká závažnost): {0}. Důvod uvidíte po najetí na štítek ve sloupci „Podezřelé“.
+  es Procesos sospechosos (gravedad alta): {0}. Pasa el puntero por la etiqueta de la columna «Sospechoso» para ver el motivo.
+  de Verdächtige Prozesse (hoher Schweregrad): {0}. Zeigen Sie in der Spalte „Verdächtig“ auf die Markierung, um den Grund zu sehen.
+  fr Processus suspects (gravité élevée) : {0}. Survolez l’étiquette dans la colonne « Suspect » pour voir la raison.
+  tr Şüpheli işlemler (yüksek önem): {0}. Nedeni görmek için 'Şüpheli' sütunundaki etiketin üzerine gel.
+  tw 可疑處理程序（高風險）：{0}。將滑鼠游標停在「可疑」欄的標籤上可檢視原因。
+  ko 의심스러운 프로세스(심각도 높음): {0}. '의심' 열의 표시 위에 마우스를 올리면 이유를 볼 수 있습니다.
+  uk Підозрілі процеси (високий ступінь): {0}. Наведіть курсор на мітку в колонці «Підозріле» — там причина.
+  ar عمليات مشبوهة (خطورة عالية): {0}. مرّر المؤشر فوق التسمية في عمود «مشبوه» لمعرفة السبب.
+  pl Podejrzane procesy (wysoki poziom): {0}. Najedź na etykietę w kolumnie „Podejrzane”, aby zobaczyć powód.
+
+svchost.exe was started not by services.exe but by the process '{0}'
+  ru svchost.exe запущен не службой services.exe, а процессом «{0}»
+  ja svchost.exe は services.exe ではなくプロセス '{0}' によって起動されました
+  pt O svchost.exe foi iniciado não pelo services.exe, mas pelo processo '{0}'
+  zh svchost.exe 不是由 services.exe 启动的，而是由进程「{0}」启动
+  cs svchost.exe nespustil services.exe, ale proces „{0}“
+  es svchost.exe no lo inició services.exe sino el proceso «{0}»
+  de svchost.exe wurde nicht von services.exe, sondern vom Prozess „{0}“ gestartet
+  fr svchost.exe a été démarré par le processus '{0}' au lieu de services.exe
+  tr svchost.exe, services.exe yerine '{0}' işlemi tarafından başlatılmış
+  tw svchost.exe 並非由 services.exe 啟動，而是由處理程序「{0}」啟動
+  ko svchost.exe를 services.exe가 아니라 '{0}' 프로세스가 시작했습니다
+  uk svchost.exe запущено не службою services.exe, а процесом «{0}»
+  ar لم يبدأ svchost.exe بواسطة services.exe بل بواسطة العملية «{0}»
+  pl svchost.exe został uruchomiony nie przez services.exe, lecz przez proces „{0}”
+
+System
+  ru Системная
+  ja システム
+  pt Sistema
+  zh 系统
+  cs Systém
+  es Sistema
+  de System
+  fr Système
+  tr Sistem
+  tw 系統
+  ko 시스템
+  uk Системна
+  ar النظام
+  pl Systemowy
+
+System disk:
+  ru Системный диск:
+  ja システム ディスク:
+  pt Disco do sistema:
+  zh 系统盘：
+  cs Systémový disk:
+  es Disco del sistema:
+  de Systemdatenträger:
+  fr Disque système :
+  tr Sistem diski:
+  tw 系統磁碟：
+  ko 시스템 디스크:
+  uk Системний диск:
+  ar قرص النظام:
+  pl Dysk systemowy:
+
+The busiest svchost (PID {0}) hosts services: {1}.
+  ru Самый занятый svchost (PID {0}) держит службы: {1}.
+  ja 最も負荷の高い svchost (PID {0}) のサービス: {1}。
+  pt O svchost mais ocupado (PID {0}) hospeda os serviços: {1}.
+  zh 最繁忙的 svchost（PID {0}）承载了这些服务：{1}。
+  cs Nejvytíženější svchost (PID {0}) hostí služby: {1}.
+  es El svchost más ocupado (PID {0}) aloja los servicios: {1}.
+  de Der aktivste svchost (PID {0}) hostet die Dienste: {1}.
+  fr Le svchost le plus actif (PID {0}) héberge les services : {1}.
+  tr En yoğun svchost (PID {0}) şu hizmetleri barındırıyor: {1}.
+  tw 最忙碌的 svchost（PID {0}）承載的服務：{1}。
+  ko 가장 바쁜 svchost(PID {0})가 호스트하는 서비스: {1}.
+  uk Найбільш завантажений svchost (PID {0}) утримує служби: {1}.
+  ar يستضيف svchost الأكثر انشغالًا (PID {0}) الخدمات: {1}.
+  pl Najbardziej obciążony svchost (PID {0}) obsługuje usługi: {1}.
+
+The disk responds slowly: {0} ms per request at {1}% busy (an SSD normally takes a few ms). On an HDD apps and games load slowly; on an SSD check its health and free space.
+  ru Диск отвечает медленно: {0} мс на запрос при загрузке {1}% (у SSD норма — единицы мс). Если это HDD, программы и игры с него будут грузиться долго; если SSD — проверьте его здоровье и свободное место.
+  ja ディスクの応答が遅い: 使用率 {1}% で 1 要求あたり {0} ms (SSD は通常数 ms)。HDD ではアプリやゲームの読み込みが遅くなります。SSD では健康状態と空き容量を確認してください。
+  pt O disco responde devagar: {0} ms por solicitação com {1}% de uso (um SSD normalmente leva poucos ms). Em um HDD, apps e jogos carregam devagar; em um SSD, verifique a saúde e o espaço livre.
+  zh 磁盘响应缓慢：忙碌 {1}% 时每次请求 {0} ms（SSD 通常只需几毫秒）。在 HDD 上应用和游戏加载会变慢；在 SSD 上请检查其健康状态和可用空间。
+  cs Disk odpovídá pomalu: {0} ms na požadavek při vytížení {1} % (SSD obvykle potřebuje pár ms). Na HDD se aplikace a hry načítají pomalu; u SSD zkontrolujte stav a volné místo.
+  es El disco responde lento: {0} ms por solicitud con un {1}% de ocupación (un SSD suele tardar unos pocos ms). En un HDD las apps y los juegos cargan lento; en un SSD revisa su estado y el espacio libre.
+  de Der Datenträger reagiert langsam: {0} ms pro Anforderung bei {1} % Auslastung (eine SSD braucht normalerweise wenige ms). Auf einer HDD laden Apps und Spiele langsam; bei einer SSD prüfen Sie deren Zustand und freien Speicher.
+  fr Le disque répond lentement : {0} ms par requête avec {1} % d’activité (un SSD met normalement quelques ms). Sur un HDD, les applications et les jeux se chargent lentement ; sur un SSD, vérifiez son état et l’espace libre.
+  tr Disk her isteğe {0} ms'de yanıt veriyor ve %{1} meşgul (SSD normalde birkaç ms sürer). HDD'de uygulamalar/oyunlar yavaş açılır; SSD'de sağlık ve boş alanı kontrol et.
+  tw 磁碟回應緩慢，平均回應時間為 {0} ms，忙碌度為 {1}%（SSD 正常僅需數毫秒）。若為 HDD，應用程式與遊戲載入會較慢；若為 SSD，請檢查其健康狀況與可用空間。
+  ko 디스크 응답이 느립니다: {1}% 사용 중 요청당 {0}ms(SSD는 보통 몇 ms). HDD에서는 앱과 게임이 느리게 로드됩니다. SSD라면 상태와 여유 공간을 확인하세요.
+  uk Диск відповідає повільно: {0} мс на запит за навантаження {1}% (для SSD норма — кілька мс). Якщо це HDD, програми й ігри з нього завантажуватимуться довго; якщо SSD — перевірте його стан і вільне місце.
+  ar يستجيب القرص ببطء: {0} ms لكل طلب عند انشغال {1}% (يستغرق SSD عادةً بضع ms). على HDD تُحمّل التطبيقات والألعاب ببطء؛ وعلى SSD تحقق من صحته ومساحته الحرة.
+  pl Dysk odpowiada powoli: {0} ms na żądanie przy obciążeniu {1}% (SSD zwykle potrzebuje kilku ms). Na HDD aplikacje i gry wczytują się powoli; w przypadku SSD sprawdź jego kondycję i wolne miejsce.
+
+the Downloads folder
+  ru папки «Загрузки»
+  ja ダウンロード フォルダー
+  pt a pasta Downloads
+  zh 下载文件夹
+  cs složka Stažené soubory
+  es la carpeta Descargas
+  de dem Ordner „Downloads“
+  fr le dossier Téléchargements
+  tr İndirilenler klasörü
+  tw 下載資料夾
+  ko 다운로드 폴더
+  uk теки «Завантаження»
+  ar مجلد التنزيلات
+  pl folderu Pobrane
+
+The file has no digital signature (publisher not verified) - normal for home-made and portable programs
+  ru Файл не имеет цифровой подписи (издатель не подтверждён) — для самописных и портативных программ это нормально
+  ja ファイルにデジタル署名がありません (発行元が未確認) - 自作やポータブル プログラムでは普通のことです
+  pt O arquivo não tem assinatura digital (editor não verificado) - normal para programas caseiros e portáteis
+  zh 该文件没有数字签名（发布者未验证）——自制和便携程序属于正常情况
+  cs Soubor nemá digitální podpis (vydavatel není ověřen) – běžné u domácích a přenosných programů
+  es El archivo no tiene firma digital (editor sin verificar); es normal en programas caseros y portables
+  de Die Datei hat keine digitale Signatur (Herausgeber nicht überprüft) - normal für selbstgeschriebene und portable Programme
+  fr Le fichier ne possède pas de signature numérique (éditeur non vérifié) — situation normale pour les programmes faits maison et portables
+  tr Dosyanın dijital imzası yok (yayıncı doğrulanmamış); kişisel ve taşınabilir programlarda normal olabilir
+  tw 檔案沒有數位簽章（未驗證發行者）——自製或可攜式程式屬於正常情況
+  ko 파일에 디지털 서명이 없습니다(게시자 확인 안 됨) - 직접 만든 프로그램이나 휴대용 프로그램에서는 흔합니다
+  uk Файл не має цифрового підпису (видавця не підтверджено) — для самописних і портативних програм це нормально
+  ar لا يحتوي الملف على توقيع رقمي (لم يتم التحقق من الناشر) - أمر طبيعي للبرامج المصنوعة منزليًا والمحمولة
+  pl Plik nie ma podpisu cyfrowego (wydawca niezweryfikowany) – to normalne w programach domowych i przenośnych
+
+The file is unsigned and runs from a temporary or user folder
+  ru Файл не подписан, а запущен из временной или пользовательской папки
+  ja ファイルは署名されておらず、一時フォルダーまたはユーザー フォルダーから実行されています
+  pt O arquivo não é assinado e é executado de uma pasta temporária ou de usuário
+  zh 该文件未签名，且从临时文件夹或用户文件夹运行
+  cs Soubor není podepsaný a běží z dočasné nebo uživatelské složky
+  es El archivo no está firmado y se ejecuta desde una carpeta temporal o de usuario
+  de Die Datei ist nicht signiert und wird aus einem temporären oder Benutzerordner ausgeführt
+  fr Le fichier n’est pas signé et s’exécute depuis un dossier temporaire ou utilisateur
+  tr Dosya imzasız ve geçici ya da kullanıcı klasöründen çalışıyor
+  tw 檔案未經簽署，且從暫存資料夾或使用者資料夾執行
+  ko 파일에 서명이 없고 임시 폴더나 사용자 폴더에서 실행됩니다
+  uk Файл не підписаний і запущений із тимчасової або користувацької теки
+  ar الملف غير موقّع ويعمل من مجلد مؤقت أو مجلد مستخدم
+  pl Plik jest niepodpisany i działa z folderu tymczasowego lub folderu użytkownika
+
+The file's digital signature is invalid or not trusted
+  ru Цифровая подпись файла недействительна или не вызывает доверия
+  ja ファイルのデジタル署名が無効、または信頼されていません
+  pt A assinatura digital do arquivo é inválida ou não é confiável
+  zh 该文件的数字签名无效或不受信任
+  cs Digitální podpis souboru je neplatný nebo nedůvěryhodný
+  es La firma digital del archivo no es válida o no es de confianza
+  de Die digitale Signatur der Datei ist ungültig oder nicht vertrauenswürdig
+  fr La signature numérique du fichier est invalide ou non approuvée
+  tr Dosyanın dijital imzası geçersiz veya güvenilir değil
+  tw 檔案的數位簽章無效或不受信任
+  ko 파일의 디지털 서명이 잘못되었거나 신뢰할 수 없습니다
+  uk Цифровий підпис файлу недійсний або не викликає довіри
+  ar التوقيع الرقمي للملف غير صالح أو غير موثوق
+  pl Podpis cyfrowy pliku jest nieprawidłowy lub niezaufany
+
+The name matches the system process '{0}' but the file is not in the Windows folder: {1}
+  ru Имя совпадает с системным процессом «{0}», но файл лежит не в папке Windows: {1}
+  ja 名前がシステム プロセス '{0}' と一致しますが、ファイルが Windows フォルダーにありません: {1}
+  pt O nome coincide com o do processo do sistema '{0}', mas o arquivo não está na pasta do Windows: {1}
+  zh 名称与系统进程「{0}」相同，但文件不在 Windows 文件夹中：{1}
+  cs Název odpovídá systémovému procesu „{0}“, ale soubor není ve složce Windows: {1}
+  es El nombre coincide con el proceso del sistema «{0}», pero el archivo no está en la carpeta de Windows: {1}
+  de Der Name entspricht dem Systemprozess „{0}“, aber die Datei liegt nicht im Windows-Ordner: {1}
+  fr Le nom correspond au processus système '{0}', mais le fichier ne se trouve pas dans le dossier Windows : {1}
+  tr Adı '{0}' sistem işlemiyle aynı ama dosya Windows klasöründe değil: {1}
+  tw 名稱與系統處理程序「{0}」相同，但檔案不在 Windows 資料夾中：{1}
+  ko 이름이 시스템 프로세스 '{0}'과(와) 같지만 파일이 Windows 폴더에 없습니다: {1}
+  uk Ім'я збігається із системним процесом «{0}», але файл лежить не в теці Windows: {1}
+  ar يطابق الاسم عملية النظام «{0}» لكن الملف ليس في مجلد Windows: {1}
+  pl Nazwa jest taka jak procesu systemowego „{0}”, ale plik nie znajduje się w folderze Windows: {1}
+
+The process file is gone from disk - it was deleted after launch (malware does this, and sometimes installers)
+  ru Файла процесса нет на диске — его удалили после запуска (так ведёт себя вредоносный код, а иногда и установщики)
+  ja プロセスのファイルがディスクから消えています - 起動後に削除されました (マルウェアが行う手口で、インストーラーでも起こることがあります)
+  pt O arquivo do processo sumiu do disco - foi excluído após a execução (malware faz isso, e às vezes instaladores também)
+  zh 该进程文件已从磁盘上消失——它在启动后被删除了（恶意软件常这样做，安装程序有时也会）
+  cs Soubor procesu na disku chybí – po spuštění byl odstraněn (dělá to malware a někdy i instalátory)
+  es El archivo del proceso ya no está en el disco: se eliminó después de iniciarse (lo hace el malware y, a veces, los instaladores)
+  de Die Prozessdatei ist nicht mehr auf dem Datenträger - sie wurde nach dem Start gelöscht (Schadsoftware tut das, manchmal auch Installationsprogramme)
+  fr Le fichier du processus a disparu du disque : il a été supprimé après le lancement (c’est le cas de certains logiciels malveillants et parfois des installeurs)
+  tr İşlem dosyası diskten kaybolmuş; açıldıktan sonra silinmiş (zararlı yazılımlar ve bazen kurucular bunu yapar)
+  tw 該處理程序檔案已從磁碟消失——它在啟動後遭到刪除（惡意軟體常這樣做，安裝程式有時也會）
+  ko 프로세스 파일이 디스크에 없습니다 - 시작된 뒤 삭제되었습니다(악성 코드가 이렇게 하며, 설치 프로그램도 가끔 그렇습니다)
+  uk Файла процесу немає на диску — його видалили після запуску (так поводиться шкідливий код, а інколи й інсталятори)
+  ar اختفى ملف العملية من القرص - حُذف بعد التشغيل (تفعل البرامج الضارة ذلك، وأحيانًا برامج التثبيت)
+  pl Pliku procesu nie ma już na dysku – usunięto go po uruchomieniu (tak robi złośliwe oprogramowanie, a czasem instalatory)
+
+The program keeps collecting history and applying rules; bring the window back from the tray icon
+  ru Программа продолжит собирать историю и применять правила; вернуть окно можно через значок в трее
+  ja プログラムは履歴の収集とルールの適用を続けます。ウィンドウはトレイ アイコンから戻せます
+  pt O programa continua coletando o histórico e aplicando as regras; traga a janela de volta pelo ícone na bandeja
+  zh 程序会持续收集历史记录并应用规则；可通过托盘图标将窗口调回来
+  cs Program dál sbírá historii a uplatňuje pravidla; okno vrátíte ikonou v oznamovací oblasti
+  es El programa sigue recopilando el historial y aplicando las reglas; vuelve a abrir la ventana desde el icono de la bandeja
+  de Das Programm sammelt weiter den Verlauf und wendet Regeln an; das Fenster holen Sie über das Symbol im Infobereich zurück
+  fr Le programme continue à collecter l’historique et à appliquer les règles ; affichez de nouveau la fenêtre depuis l’icône de la zone de notification
+  tr Program geçmiş toplamaya ve kuralları uygulamaya devam eder; tepsi simgesinden pencereyi geri getir
+  tw 程式會持續收集歷程記錄並套用規則；可從系統匣圖示重新喚出視窗
+  ko 프로그램이 기록을 계속 모으고 규칙을 적용합니다. 트레이 아이콘으로 창을 다시 열 수 있습니다
+  uk Програма й далі збиратиме історію та застосовуватиме правила; повернути вікно можна через значок у треї
+  ar يواصل البرنامج جمع السجل وتطبيق القواعد؛ أعد النافذة من أيقونة علبة النظام
+  pl Program nadal zbiera historię i stosuje reguły; okno przywrócisz ikoną w zasobniku
+
+The program will start with Windows (straight to the tray)
+  ru Программа будет запускаться при входе в Windows (сразу в трей)
+  ja プログラムは Windows と同時に起動します (トレイに直接)
+  pt O programa vai iniciar com o Windows (direto na bandeja)
+  zh 程序将随 Windows 启动（直接进托盘）
+  cs Program se bude spouštět s Windows (rovnou do oznamovací oblasti)
+  es El programa se iniciará con Windows (directo a la bandeja)
+  de Das Programm startet mit Windows (direkt im Infobereich)
+  fr Le programme démarrera avec Windows (directement dans la zone de notification)
+  tr Program Windows ile başlayacak (doğrudan tepsiye)
+  tw 程式將隨 Windows 啟動（直接進入系統匣）
+  ko 프로그램이 Windows와 함께 시작됩니다(바로 트레이로)
+  uk Програма запускатиметься під час входу у Windows (одразу в трей)
+  ar سيبدأ البرنامج مع Windows (مباشرة إلى علبة النظام)
+  pl Program będzie uruchamiał się z Windows (od razu w zasobniku)
+
+the Recycle Bin
+  ru корзины
+  ja ごみ箱
+  pt a Lixeira
+  zh 回收站
+  cs Koš
+  es la Papelera de reciclaje
+  de dem Papierkorb
+  fr la Corbeille
+  tr Geri Dönüşüm Kutusu
+  tw 資源回收筒
+  ko 휴지통
+  uk Кошика
+  ar سلة المحذوفات
+  pl Kosza
+
+the shared Public folder
+  ru общей папки Public
+  ja 共有の「パブリック」フォルダー
+  pt a pasta Público compartilhada
+  zh 共享的公用文件夹
+  cs sdílená složka Veřejné
+  es la carpeta pública compartida
+  de dem gemeinsamen Ordner „Public“
+  fr le dossier public partagé
+  tr paylaşılan Ortak klasörü
+  tw 共用的公用資料夾
+  ko 공용 폴더
+  uk спільної теки Public
+  ar مجلد Public المشترك
+  pl udostępnionego folderu Publiczne
+
+Theme
+  ru Тема
+  ja テーマ
+  pt Tema
+  zh 主题
+  cs Motiv
+  es Tema
+  de Design
+  fr Thème
+  tr Tema
+  tw 佈景主題
+  ko 테마
+  uk Тема
+  ar السمة
+  pl Motyw
+
+This rule already exists ('Rules' page)
+  ru Такое правило уже есть (страница «Правила»)
+  ja このルールはすでに存在します (「ルール」ページ)
+  pt Esta regra já existe (página 'Regras')
+  zh 该规则已存在（「规则」页面）
+  cs Toto pravidlo už existuje (stránka „Pravidla“)
+  es Esta regla ya existe (página «Reglas»)
+  de Diese Regel gibt es bereits (Seite „Regeln“)
+  fr Cette règle existe déjà (page « Règles »)
+  tr Bu kural zaten var ('Kurallar' sayfası)
+  tw 此規則已存在（「規則」頁面）
+  ko 이 규칙은 이미 있습니다('규칙' 페이지)
+  uk Таке правило вже існує (сторінка «Правила»)
+  ar هذه القاعدة موجودة بالفعل (صفحة 'القواعد')
+  pl Taka reguła już istnieje (strona „Reguły”)
+
+Threads
+  ru Потоки
+  ja スレッド
+  pt Threads
+  zh 线程
+  cs Vlákna
+  es Subprocesos
+  de Threads
+  fr Threads
+  tr İş parçacıkları
+  tw 執行緒
+  ko 스레드
+  uk Потоки
+  ar مؤشرات الترابط
+  pl Wątki
+
+Throughput
+  ru Пропускная способность
+  ja スループット
+  pt Taxa de transferência
+  zh 吞吐量
+  cs Propustnost
+  es Rendimiento
+  de Durchsatz
+  fr Débit
+  tr Verim
+  tw 輸送量
+  ko 처리량
+  uk Пропускна здатність
+  ar الإنتاجية
+  pl Przepływność
+
+Time
+  ru Время
+  ja 時刻
+  pt Hora
+  zh 时间
+  cs Čas
+  es Hora
+  de Zeit
+  fr Durée
+  tr Süre
+  tw 時間
+  ko 시간
+  uk Час
+  ar الوقت
+  pl Czas
+
+Times triggered
+  ru Сработало, раз
+  ja 発動回数
+  pt Vezes acionada
+  zh 触发次数
+  cs Počet použití
+  es Veces activada
+  de Ausgelöst (Anzahl)
+  fr Nombre de déclenchements
+  tr Tetiklenme sayısı
+  tw 觸發次數
+  ko 실행 횟수
+  uk Спрацювало, разів
+  ar مرات التفعيل
+  pl Liczba wyzwoleń
+
+Top consumer
+  ru Основной потребитель
+  ja 最大の使用元
+  pt Maior consumidor
+  zh 占用最多
+  cs Největší spotřebitel
+  es Mayor consumidor
+  de Größter Verbraucher
+  fr Plus gros consommateur
+  tr En çok kullanan
+  tw 耗用最多
+  ko 최다 사용
+  uk Основний споживач
+  ar أكبر مستهلك
+  pl Największe użycie
+
+Transfer rate
+  ru Скорость передачи данных
+  ja 転送速度
+  pt Taxa de transferência
+  zh 传输速率
+  cs Přenosová rychlost
+  es Velocidad de transferencia
+  de Übertragungsrate
+  fr Débit de transfert
+  tr Aktarım hızı
+  tw 傳輸速率
+  ko 전송 속도
+  uk Швидкість передавання даних
+  ar معدل النقل
+  pl Szybkość transferu
+
+Turn off VBS and memory integrity
+  ru Выключить VBS и целостность памяти
+  ja VBS とメモリ整合性をオフ
+  pt Desligar VBS e integridade de memória
+  zh 关闭 VBS 和内存完整性
+  cs Vypnout VBS a integritu paměti
+  es Desactivar VBS e integridad de memoria
+  de VBS und Speicherintegrität ausschalten
+  fr Désactiver VBS et l’intégrité de la mémoire
+  tr VBS ve bellek bütünlüğünü kapat
+  tw 關閉 VBS 與記憶體完整性
+  ko VBS 및 메모리 무결성 끄기
+  uk Вимкнути VBS і цілісність пам'яті
+  ar إيقاف VBS وسلامة الذاكرة
+  pl Wyłącz VBS i integralność pamięci
+
+Type:
+  ru Тип:
+  ja 種類:
+  pt Tipo:
+  zh 类型：
+  cs Typ:
+  es Tipo:
+  de Typ:
+  fr Type :
+  tr Tür:
+  tw 類型：
+  ko 종류:
+  uk Тип:
+  ar النوع:
+  pl Typ:
+
+Up time
+  ru Время работы
+  ja 稼働時間
+  pt Tempo de atividade
+  zh 运行时间
+  cs Doba provozu
+  es Tiempo activo
+  de Betriebszeit
+  fr Durée de fonctionnement
+  tr Çalışma süresi
+  tw 運作時間
+  ko 작동 시간
+  uk Час роботи
+  ar مدة التشغيل
+  pl Czas pracy
+
+Update speed
+  ru Частота обновления
+  ja 更新頻度
+  pt Velocidade de atualização
+  zh 更新速度
+  cs Rychlost aktualizace
+  es Velocidad de actualización
+  de Aktualisierungsgeschwindigkeit
+  fr Vitesse de mise à jour
+  tr Güncelleme hızı
+  tw 更新速度
+  ko 업데이트 속도
+  uk Частота оновлення
+  ar سرعة التحديث
+  pl Szybkość aktualizacji
+
+User
+  ru Пользователь
+  ja ユーザー
+  pt Usuário
+  zh 用户
+  cs Uživatel
+  es Usuario
+  de Benutzer
+  fr Utilisateur
+  tr Kullanıcı
+  tw 使用者
+  ko 사용자
+  uk Користувач
+  ar المستخدم
+  pl Użytkownik
+
+Users
+  ru Пользователи
+  ja ユーザー
+  pt Usuários
+  zh 用户
+  cs Uživatelé
+  es Usuarios
+  de Benutzer
+  fr Utilisateurs
+  tr Kullanıcılar
+  tw 使用者
+  ko 사용자
+  uk Користувачі
+  ar المستخدمون
+  pl Użytkownicy
+
+Utilization
+  ru Использование
+  ja 使用率
+  pt Utilização
+  zh 利用率
+  cs Využití
+  es Uso
+  de Auslastung
+  fr Utilisation
+  tr Kullanım
+  tw 使用率
+  ko 사용률
+  uk Використання
+  ar الاستخدام
+  pl Użycie
+
+Video decode
+  ru Видеодекодирование
+  ja ビデオ デコード
+  pt Decodificação de vídeo
+  zh 视频解码
+  cs Dekódování videa
+  es Decodificación de video
+  de Videodecodierung
+  fr Décodage vidéo
+  tr Video çözme
+  tw 視訊解碼
+  ko 비디오 디코드
+  uk Декодування відео
+  ar فك ترميز الفيديو
+  pl Dekodowanie wideo
+
+Video encode
+  ru Видеокодирование
+  ja ビデオ エンコード
+  pt Codificação de vídeo
+  zh 视频编码
+  cs Kódování videa
+  es Codificación de video
+  de Videocodierung
+  fr Encodage vidéo
+  tr Video kodlama
+  tw 視訊編碼
+  ko 비디오 인코드
+  uk Кодування відео
+  ar ترميز الفيديو
+  pl Kodowanie wideo
+
+View
+  ru Вид
+  ja 表示
+  pt Exibir
+  zh 查看
+  cs Zobrazení
+  es Ver
+  de Ansicht
+  fr Affichage
+  tr Görünüm
+  tw 檢視
+  ko 보기
+  uk Вигляд
+  ar عرض
+  pl Widok
+
+Virtualization:
+  ru Виртуализация:
+  ja 仮想化:
+  pt Virtualização:
+  zh 虚拟化：
+  cs Virtualizace:
+  es Virtualización:
+  de Virtualisierung:
+  fr Virtualisation :
+  tr Sanallaştırma:
+  tw 虛擬化：
+  ko 가상화:
+  uk Віртуалізація:
+  ar المحاكاة الافتراضية:
+  pl Wirtualizacja:
+
+Virtualization-based security and memory integrity turn off after a reboot: a malicious driver gets into the kernel more easily. Turn on?
+  ru Безопасность на основе виртуализации и целостность памяти выключатся после перезагрузки: вредоносному драйверу будет проще попасть в ядро. Включить?
+  ja 再起動後に仮想化ベースのセキュリティとメモリ整合性がオフになり、悪意のあるドライバーがカーネルに入り込みやすくなります。有効にしますか?
+  pt A segurança baseada em virtualização e a integridade de memória serão desligadas após reiniciar: um driver malicioso entra no kernel com mais facilidade. Ativar?
+  zh 重启后将关闭基于虚拟化的安全性和内存完整性：恶意驱动更容易进入内核。要开启吗？
+  cs Zabezpečení založené na virtualizaci a integrita paměti se po restartu vypnou: škodlivý ovladač se do jádra dostane snáze. Zapnout?
+  es La seguridad basada en virtualización y la integridad de memoria se desactivan tras reiniciar: un controlador malicioso entra en el kernel con más facilidad. ¿Activar?
+  de Die virtualisierungsbasierte Sicherheit und die Speicherintegrität werden nach einem Neustart ausgeschaltet: Ein schädlicher Treiber gelangt leichter in den Kernel. Einschalten?
+  fr La sécurité basée sur la virtualisation et l’intégrité de la mémoire seront désactivées après un redémarrage : un pilote malveillant pourra plus facilement accéder au noyau. Activer ?
+  tr Sanallaştırma tabanlı güvenlik ve bellek bütünlüğü yeniden başlatınca kapanır; kötü amaçlı sürücülerin çekirdeğe erişmesi kolaylaşır. Etkinleştirilsin mi?
+  tw 重新啟動後將關閉虛擬化型安全性與記憶體完整性：惡意驅動程式將更容易進入核心。確定要開啟嗎？
+  ko 다시 시작하면 가상화 기반 보안과 메모리 무결성이 꺼집니다. 악성 드라이버가 커널에 더 쉽게 들어올 수 있습니다. 켤까요?
+  uk Безпека на основі віртуалізації та цілісність пам'яті вимкнуться після перезавантаження: шкідливому драйверу буде простіше потрапити в ядро. Увімкнути?
+  ar ينطفئ الأمان المستند إلى المحاكاة الافتراضية وسلامة الذاكرة بعد إعادة التشغيل: فيدخل برنامج تشغيل ضار إلى النواة بسهولة أكبر. التشغيل؟
+  pl Zabezpieczenia oparte na wirtualizacji i integralność pamięci wyłączą się po ponownym uruchomieniu: złośliwy sterownik łatwiej dostanie się do jądra. Włączyć?
+
+What's slow
+  ru Что тормозит
+  ja 遅い原因
+  pt O que está lento
+  zh 什么在变慢
+  cs Co zpomaluje
+  es Qué va lento
+  de Was bremst
+  fr Ce qui ralentit
+  tr Ne yavaşlatıyor?
+  tw 變慢原因
+  ko 느린 원인
+  uk Що гальмує
+  ar ما البطيء
+  pl Co spowalnia
+
+When several processes end at once, or a process tree
+  ru Когда завершается несколько процессов сразу или дерево процессов
+  ja 複数のプロセスまたはプロセス ツリーをまとめて終了するとき
+  pt Quando vários processos são finalizados de uma vez, ou uma árvore de processos
+  zh 同时结束多个进程或结束进程树时
+  cs Když se ukončuje více procesů najednou nebo strom procesů
+  es Cuando se finalizan varios procesos a la vez o un árbol de procesos
+  de Wenn mehrere Prozesse auf einmal oder eine Prozessstruktur beendet werden
+  fr Quand plusieurs processus ou une arborescence sont terminés d’un coup
+  tr Birden fazla işlem birden veya bir işlem ağacı sonlandırılırken
+  tw 同時結束多個處理程序或處理程序樹狀目錄時
+  ko 여러 프로세스나 프로세스 트리를 한꺼번에 끝낼 때
+  uk Коли завершується кілька процесів одразу або дерево процесів
+  ar عند إنهاء عدة عمليات دفعة واحدة، أو شجرة عمليات
+  pl Gdy kończy się kilka procesów naraz lub drzewo procesów
+
+While the process is running
+  ru Пока процесс запущен
+  ja プロセスの実行中
+  pt Enquanto o processo estiver em execução
+  zh 进程运行时
+  cs Dokud proces běží
+  es Mientras se ejecuta el proceso
+  de Solange der Prozess läuft
+  fr Pendant l’exécution du processus
+  tr İşlem çalışırken
+  tw 處理程序執行時
+  ko 프로세스 실행 중
+  uk Поки процес запущено
+  ar أثناء تشغيل العملية
+  pl Dopóki proces działa
+
+Why flagged:
+  ru Почему помечено:
+  ja フラグが付いた理由:
+  pt Por que foi sinalizado:
+  zh 标记原因：
+  cs Proč je označen:
+  es Por qué se marcó:
+  de Grund der Markierung:
+  fr Pourquoi signalé :
+  tr İşaretlenme nedeni:
+  tw 標記原因：
+  ko 표시된 이유:
+  uk Чому позначено:
+  ar سبب وضع العلامة:
+  pl Powód oznaczenia:
+
+Write speed
+  ru Скорость записи
+  ja 書き込み速度
+  pt Velocidade de gravação
+  zh 写入速度
+  cs Rychlost zápisu
+  es Velocidad de escritura
+  de Schreibgeschwindigkeit
+  fr Vitesse d’écriture
+  tr Yazma hızı
+  tw 寫入速度
+  ko 쓰기 속도
+  uk Швидкість запису
+  ar سرعة الكتابة
+  pl Szybkość zapisu
+
+Yes
+  ru да
+  ja はい
+  pt sim
+  zh 是
+  cs Ano
+  es Sí
+  de Ja
+  fr Oui
+  tr Evet
+  tw 是
+  ko 예
+  uk так
+  ar نعم
+  pl tak

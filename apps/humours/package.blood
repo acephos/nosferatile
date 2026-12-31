@@ -1,0 +1,43 @@
+/// `humours`: native Windows Settings replacement with live Core Audio, Night Light gamma, Power Plans, Display, Network, Apps, and About.
+Package {
+    name: "humours"
+    version: "0.1.0"
+    entry: "humours.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+        Dep { name: "hemogram", source: .Path { path: "../../lib/hemogram" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "SetWindowTheme",
+        "TranslateMessage",
+        "GetComputerNameW",
+        "GetSystemPowerStatus",
+        "EnumDisplayDevicesW",
+        "EnumDisplaySettingsW",
+        "GetLogicalDrives",
+        "GetDiskFreeSpaceExW",
+        "RegOpenKeyExW",
+        "RegEnumKeyExW",
+        "RegCloseKey",
+        "hum_get_volume",
+        "hum_set_volume",
+        "hum_set_nightlight",
+        "hum_get_power_plan",
+        "hum_set_power_plan",
+        "nf_proc",
+    ], common: Link { c_sources: ["ctl.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "iphlpapi", "ntdll", "ole32", "powrprof", "shell32"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:dwmapi.dll",
+            "-Wl,/DELAYLOAD:uxtheme.dll",
+            "-Wl,/DELAYLOAD:advapi32.dll",
+            "-Wl,/DELAYLOAD:iphlpapi.dll",
+            "-Wl,/DELAYLOAD:ole32.dll",
+            "-Wl,/DELAYLOAD:powrprof.dll",
+            "-Wl,/DELAYLOAD:shell32.dll",
+        ],
+    } }
+}

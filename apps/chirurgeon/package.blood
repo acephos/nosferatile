@@ -1,0 +1,53 @@
+/// `chirurgeon`: full Windows accessories suite (calc, notepad, regedit, events, devices, disks, notify) in one binary.
+Package {
+    name: "chirurgeon"
+    version: "0.1.0"
+    entry: "chirurgeon.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "SetWindowTheme",
+        "TranslateMessage",
+        "GetLogicalDrives",
+        "GetDiskFreeSpaceExW",
+        "RegOpenKeyExW",
+        "RegEnumKeyExW",
+        "RegEnumValueW",
+        "RegCloseKey",
+        "SetupDiGetClassDevsW",
+        "SetupDiEnumDeviceInfo",
+        "SetupDiGetDeviceRegistryPropertyW",
+        "SetupDiDestroyDeviceInfoList",
+        "OpenEventLogW",
+        "GetNumberOfEventLogRecords",
+        "ReadEventLogW",
+        "CloseEventLog",
+        "MoveWindow",
+        "GetWindowTextW",
+        "SetWindowTextW",
+        "GetWindowTextLengthW",
+        "SetFocus",
+        "GetOpenFileNameW",
+        "GetSaveFileNameW",
+        "chir_math1",
+        "chir_math2",
+        "chir_f64_class",
+        "chir_parse_f64",
+        "chir_fmt_f64",
+        "chir_copy_wtext",
+        "nf_proc",
+    ], common: Link { c_sources: ["calc_math.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "setupapi", "comdlg32"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:dwmapi.dll",
+            "-Wl,/DELAYLOAD:uxtheme.dll",
+            "-Wl,/DELAYLOAD:advapi32.dll",
+            "-Wl,/DELAYLOAD:setupapi.dll",
+            "-Wl,/DELAYLOAD:comdlg32.dll",
+        ],
+    } }
+}

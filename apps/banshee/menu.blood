@@ -1,0 +1,444 @@
+/// Themed right-click popup settings menu with submenus and full keyboard navigation.
+namespace banshee
+
+pub const MENU_EDGE: i32 = 5
+pub const MENU_ROW_H: i32 = 28
+pub const MENU_LINE_H: i32 = 9
+pub const MENU_DOT: i32 = 6
+pub const MENU_TEXT_X: i32 = 27
+pub const MENU_AFTER: i32 = 21
+pub const MENU_ARROW: i32 = 16
+pub const MENU_FONT: i32 = 12
+pub const MENU_OVER: i32 = 3
+
+pub const MENU_MAX_ROWS: u64 = 24
+pub const MENU_ROW_STRIDE: u64 = 160 // text[0..128] UTF-16, tlen@128, act@132, on@136, dim@140, off@144, sub@148
+
+pub const ACT_NONE: u32 = 0
+pub const ACT_BAR: u32 = 1
+pub const ACT_GLASS: u32 = 2
+pub const ACT_COLOR: u32 = 3
+pub const ACT_PREVIEW: u32 = 4
+pub const ACT_COMPACT: u32 = 5
+pub const ACT_OTHERS: u32 = 6
+pub const ACT_KEYS: u32 = 7
+pub const ACT_HIDE_10: u32 = 8
+pub const ACT_HIDE_30: u32 = 9
+pub const ACT_HIDE_60: u32 = 10
+pub const ACT_HIDE_0: u32 = 11
+pub const ACT_ON_ALL: u32 = 12
+pub const ACT_ON_PRIMARY: u32 = 13
+pub const ACT_ON_OTHERS: u32 = 14
+pub const ACT_RESET: u32 = 15
+pub const ACT_QUIT: u32 = 16
+
+pub const SUB_NONE: u32 = 0
+pub const SUB_HIDE: u32 = 1
+pub const SUB_ON: u32 = 2
+
+pub fn menu_row_high(is_sep: bool) -> i32 { if is_sep { MENU_LINE_H } else { MENU_ROW_H } }
+
+@overflow(wrap)
+pub fn menu_push_vein(mut rows: marrow.Vein, mut cnt: u64, tv: marrow.Vein, act: u32, on: bool, dim: bool, off: bool, sub: u32) needs { marrow.Win, std.Unsafe } {
+    if cnt >= MENU_MAX_ROWS { return }
+    let base = rows.grow(MENU_ROW_STRIDE)
+    let n = std.num.min(tv.len, 126)
+    for i in 0..n { rows.put8(base + i, tv.get8(i)) }
+    rows.put32(base + 128, n.to_u32())
+    rows.put32(base + 132, act)
+    rows.put32(base + 136, if on { 1 } else { 0 })
+    rows.put32(base + 140, if dim { 1 } else { 0 })
+    rows.put32(base + 144, if off { 1 } else { 0 })
+    rows.put32(base + 148, sub)
+    cnt += 1
+}
+
+@overflow(wrap)
+pub fn menu_push_sep(mut rows: marrow.Vein, mut cnt: u64) needs { marrow.Win, std.Unsafe } {
+    if cnt >= MENU_MAX_ROWS { return }
+    let base = rows.grow(MENU_ROW_STRIDE)
+    rows.put32(base + 128, 0); rows.put32(base + 132, ACT_NONE)
+    rows.put32(base + 136, 0); rows.put32(base + 140, 0)
+    rows.put32(base + 144, 0); rows.put32(base + 148, SUB_NONE)
+    cnt += 1
+}
+
+/// Populates root right-click menu rows reflecting `set`.
+@overflow(wrap)
+pub fn menu_build_root(words: litany.Litany, set: Settings, mut rows: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    rows.len = 0
+    let cnt: u64 = 0
+    let tv = marrow.Vein.open(128)
+    tv.len = 0; words.tell(mut tv, "Style: match the bar"); menu_push_vein(mut rows, mut cnt, tv, ACT_BAR, !set.glass, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Style: Glass"); menu_push_vein(mut rows, mut cnt, tv, ACT_GLASS, set.glass, false, false, SUB_NONE)
+    menu_push_sep(mut rows, mut cnt)
+    tv.len = 0; words.tell(mut tv, "Use album color"); menu_push_vein(mut rows, mut cnt, tv, ACT_COLOR, set.cover_color, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Preview on hover"); menu_push_vein(mut rows, mut cnt, tv, ACT_PREVIEW, set.preview, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Compact mode"); menu_push_vein(mut rows, mut cnt, tv, ACT_COMPACT, set.compact, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Other players"); menu_push_vein(mut rows, mut cnt, tv, ACT_OTHERS, set.others, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Keyboard shortcuts"); menu_push_vein(mut rows, mut cnt, tv, ACT_KEYS, set.hotkeys, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Hide when idle for"); menu_push_vein(mut rows, mut cnt, tv, ACT_NONE, false, false, false, SUB_HIDE)
+    tv.len = 0; words.tell(mut tv, "Show on"); menu_push_vein(mut rows, mut cnt, tv, ACT_NONE, false, false, false, SUB_ON)
+    menu_push_sep(mut rows, mut cnt)
+    tv.len = 0; words.tell(mut tv, "Reset position"); menu_push_vein(mut rows, mut cnt, tv, ACT_RESET, false, false, false, SUB_NONE)
+    tv.len = 0; words.tell(mut tv, "Close widget"); menu_push_vein(mut rows, mut cnt, tv, ACT_QUIT, false, false, false, SUB_NONE)
+    menu_push_sep(mut rows, mut cnt)
+    tv.len = 0; tv.write("Banshee 0.1.0"); menu_push_vein(mut rows, mut cnt, tv, ACT_NONE, false, true, true, SUB_NONE)
+    tv.close()
+    cnt
+}
+
+/// Populates submenu rows for `SUB_HIDE` or `SUB_ON`.
+@overflow(wrap)
+pub fn menu_build_sub(words: litany.Litany, sub: u32, set: Settings, mut rows: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    rows.len = 0
+    let cnt: u64 = 0
+    let tv = marrow.Vein.open(128)
+    if sub == SUB_HIDE {
+        tv.len = 0; words.tell(mut tv, "10 seconds"); menu_push_vein(mut rows, mut cnt, tv, ACT_HIDE_10, set.hide_after == 10, false, false, SUB_NONE)
+        tv.len = 0; words.tell(mut tv, "30 seconds"); menu_push_vein(mut rows, mut cnt, tv, ACT_HIDE_30, set.hide_after == 30, false, false, SUB_NONE)
+        tv.len = 0; words.tell(mut tv, "1 minute"); menu_push_vein(mut rows, mut cnt, tv, ACT_HIDE_60, set.hide_after == 60, false, false, SUB_NONE)
+        tv.len = 0; words.tell(mut tv, "Never"); menu_push_vein(mut rows, mut cnt, tv, ACT_HIDE_0, set.hide_after == 0, false, false, SUB_NONE)
+    } else if sub == SUB_ON {
+        tv.len = 0; words.tell(mut tv, "All monitors"); menu_push_vein(mut rows, mut cnt, tv, ACT_ON_ALL, set.place == WHERE_ALL, false, false, SUB_NONE)
+        tv.len = 0; words.tell(mut tv, "Primary only"); menu_push_vein(mut rows, mut cnt, tv, ACT_ON_PRIMARY, set.place == WHERE_PRIMARY, false, false, SUB_NONE)
+        tv.len = 0; words.tell(mut tv, "Others only"); menu_push_vein(mut rows, mut cnt, tv, ACT_ON_OTHERS, set.place == WHERE_OTHERS, false, false, SUB_NONE)
+    }
+    tv.close()
+    cnt
+}
+
+@overflow(wrap)
+pub fn menu_row_enabled(rows: marrow.Vein, i: u64) -> bool needs { std.Unsafe } {
+    let base = i * MENU_ROW_STRIDE
+    rows.get32(base + 128) != 0 && rows.get32(base + 144) == 0
+}
+
+@overflow(wrap)
+pub fn menu_row_at(rows: marrow.Vein, cnt: u64, ly: i32) -> u64 needs { std.Unsafe } {
+    let top = MENU_EDGE
+    for i in 0..cnt {
+        let base = i * MENU_ROW_STRIDE
+        let sep = rows.get32(base + 128) == 0
+        let h = menu_row_high(sep)
+        if ly >= top && ly < top + h {
+            return if !sep && rows.get32(base + 144) == 0 { i } else { std.u64.MAX }
+        }
+        top += h
+    }
+    std.u64.MAX
+}
+
+@overflow(wrap)
+pub fn menu_step_rows(rows: marrow.Vein, cnt: u64, from: u64, down: bool) -> u64 needs { std.Unsafe } {
+    if cnt == 0 { return std.u64.MAX }
+    let first = if from == std.u64.MAX { if down { cnt - 1 } else { 0 } } else { from }
+    for k in 1..cnt + 1 {
+        let i = if down { (first + k) % cnt } else { (first + cnt - (k % cnt)) % cnt }
+        if menu_row_enabled(rows, i) { return i }
+    }
+    std.u64.MAX
+}
+
+/// Applies menu action `act` to in-memory `Settings` (pure, testable without filesystem writes).
+pub fn menu_apply_action_mem(act: u32, owner: u64, mut set: Settings) {
+    if act == ACT_BAR { set.glass = false }
+    else if act == ACT_GLASS { set.glass = true }
+    else if act == ACT_COLOR { set.cover_color = !set.cover_color }
+    else if act == ACT_PREVIEW { set.preview = !set.preview }
+    else if act == ACT_COMPACT { set.compact = !set.compact }
+    else if act == ACT_OTHERS { set.others = !set.others }
+    else if act == ACT_KEYS { set.hotkeys = !set.hotkeys }
+    else if act == ACT_HIDE_10 { set.hide_after = 10 }
+    else if act == ACT_HIDE_30 { set.hide_after = 30 }
+    else if act == ACT_HIDE_60 { set.hide_after = 60 }
+    else if act == ACT_HIDE_0 { set.hide_after = 0 }
+    else if act == ACT_ON_ALL { set.place = WHERE_ALL }
+    else if act == ACT_ON_PRIMARY { set.place = WHERE_PRIMARY }
+    else if act == ACT_ON_OTHERS { set.place = WHERE_OTHERS }
+    else if act == ACT_RESET { set.set_offset_mem(owner, false, 0) }
+}
+
+/// Persists the setting changed by `act` to `%LOCALAPPDATA%\WinRust\spotify-widget\settings.ini`.
+@overflow(wrap)
+pub fn menu_persist_action(act: u32, owner: u64, set: Settings) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if act == ACT_BAR { settings_save_key("estilo", true, "padrao") }
+    else if act == ACT_GLASS { settings_save_key("estilo", true, "glass") }
+    else if act == ACT_COLOR { settings_save_key("cor", true, if set.cover_color { "capa" } else { "barra" }) }
+    else if act == ACT_PREVIEW { settings_save_key("previa", true, if set.preview { "sim" } else { "nao" }) }
+    else if act == ACT_COMPACT { settings_save_key("compacto", true, if set.compact { "sim" } else { "nao" }) }
+    else if act == ACT_OTHERS { settings_save_key("outros", true, if set.others { "sim" } else { "nao" }) }
+    else if act == ACT_KEYS { settings_save_key("atalhos", true, if set.hotkeys { "sim" } else { "nao" }) }
+    else if act == ACT_HIDE_10 { settings_save_key("sumir", true, "10") }
+    else if act == ACT_HIDE_30 { settings_save_key("sumir", true, "30") }
+    else if act == ACT_HIDE_60 { settings_save_key("sumir", true, "60") }
+    else if act == ACT_HIDE_0 { settings_save_key("sumir", true, "0") }
+    else if act == ACT_ON_ALL { settings_save_key("monitores", true, "todos") }
+    else if act == ACT_ON_PRIMARY { settings_save_key("monitores", true, "principal") }
+    else if act == ACT_ON_OTHERS { settings_save_key("monitores", true, "outros") }
+    else if act == ACT_RESET { settings_save_offset(owner, false, 0) }
+}
+
+@derive(Copy)
+pub struct MenuPane {
+    pub hwnd: u64
+    pub rows: marrow.Vein
+    pub cnt: u64
+    pub x: i32
+    pub y: i32
+    pub w: i32
+    pub h: i32
+    pub hot: u64
+    pub open_row: u64
+    pub canvas: Canvas
+}
+
+@derive(Copy)
+pub struct Menu {
+    pub root: MenuPane
+    pub sub: MenuPane
+    pub owner: u64
+    pub scale: f64
+    pub armed: bool
+}
+
+@overflow(wrap)
+priv fn MenuPane.new(hwnd: u64) -> MenuPane needs { marrow.Win } {
+    MenuPane {
+        hwnd, rows: marrow.Vein.open(MENU_MAX_ROWS * MENU_ROW_STRIDE),
+        cnt: 0, x: 0, y: 0, w: 0, h: 0,
+        hot: std.u64.MAX, open_row: std.u64.MAX, canvas: Canvas.none(),
+    }
+}
+
+@overflow(wrap)
+pub fn Menu.new(root_hwnd: u64, sub_hwnd: u64) -> Menu needs { marrow.Win } {
+    Menu {
+        root: MenuPane.new(root_hwnd),
+        sub: MenuPane.new(sub_hwnd),
+        owner: std.u64.MAX,
+        scale: 1.0,
+        armed: false,
+    }
+}
+
+pub fn Menu.is_open(m: Menu) -> bool { m.owner != std.u64.MAX }
+
+@overflow(wrap)
+priv fn mpx(scale: f64, dip: i32) -> i32 { (dip.to_f64() * scale + 0.5).to_i32() }
+
+@overflow(wrap)
+priv fn MenuPane.measure_and_draw(mut p: MenuPane, scale: f64, flesh: visage.Flesh, accent: u32, draw_now: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    let face = marrow.Vein.open(128); flesh.write_voice(mut face)
+    let sign = marrow.Vein.open(128); visage.write_sign_face(mut sign)
+    let font_px = mpx(scale, MENU_FONT)
+    let row_px = mpx(scale, MENU_ROW_H)
+    let max_tw: i32 = 0
+    let has_sub = false
+    let log_h = 2 * MENU_EDGE
+    for i in 0..p.cnt {
+        let base = i * MENU_ROW_STRIDE
+        let tlen = p.rows.get32(base + 128).to_u64()
+        if tlen == 0 { log_h += MENU_LINE_H; continue }
+        log_h += MENU_ROW_H
+        if p.rows.get32(base + 148) != SUB_NONE { has_sub = true }
+        let tv = p.rows.window(base, tlen)
+        let tw = measure_line_w(tv, face, font_px, 400)
+        if tw > max_tw { max_tw = tw }
+    }
+    let more = if has_sub { MENU_ARROW } else { 0 }
+    p.w = max_tw + mpx(scale, MENU_TEXT_X + MENU_AFTER + more)
+    p.h = mpx(scale, log_h)
+
+    if draw_now && p.w > 0 && p.h > 0 {
+        if p.canvas.w != p.w || p.canvas.h != p.h || p.canvas.bits == 0 {
+            p.canvas.drop()
+            p.canvas = Canvas.new(p.w, p.h)
+        }
+        if p.canvas.bits != 0 {
+            let all = Area { x: 0, y: 0, w: p.w, h: p.h }
+            p.canvas.clear()
+            p.canvas.round(all, 0.0, flesh.back, 1.0)
+            p.canvas.round_border(all, 0.0, std.num.max(1.0 * scale, 1.0), flesh.line, 1.0, all)
+            let av = marrow.Vein.open(8); av.ink(0xE76C)
+            let arrow_m = Mask.line(av, sign, mpx(scale, 9), 400, row_px, row_px, false)
+            av.close()
+            let top = MENU_EDGE
+            for i in 0..p.cnt {
+                let base = i * MENU_ROW_STRIDE
+                let tlen = p.rows.get32(base + 128).to_u64()
+                let y = mpx(scale, top)
+                if tlen == 0 {
+                    top += MENU_LINE_H
+                    let ex = mpx(scale, MENU_EDGE + 4)
+                    p.canvas.round(Area { x: ex, y: y + mpx(scale, MENU_LINE_H / 2), w: p.w - 2 * ex, h: 1 }, 0.0, flesh.line, 1.0)
+                    continue
+                }
+                top += MENU_ROW_H
+                if p.hot == i || p.open_row == i {
+                    let ex = mpx(scale, MENU_EDGE)
+                    p.canvas.round(Area { x: ex, y, w: p.w - 2 * ex, h: row_px }, 0.0, flesh.hover, 1.0)
+                }
+                if p.rows.get32(base + 136) != 0 {
+                    let d = mpx(scale, MENU_DOT)
+                    p.canvas.round(Area { x: mpx(scale, 13), y: y + (row_px - d) / 2, w: d, h: d }, d.to_f64() * 0.5, accent, 1.0)
+                }
+                let tv = p.rows.window(base, tlen)
+                let tm = Mask.line(tv, face, font_px, 400, mpx(scale, 500), row_px, false)
+                let alpha = if p.rows.get32(base + 144) != 0 { 0.45 } else if p.rows.get32(base + 140) != 0 { 0.7 } else { 1.0 }
+                p.canvas.put_plain(tm, mpx(scale, MENU_TEXT_X).to_f64(), y.to_f64(), flesh.text, alpha)
+                tm.drop()
+                if p.rows.get32(base + 148) != SUB_NONE {
+                    p.canvas.put_plain(arrow_m, (p.w - mpx(scale, MENU_EDGE + 10) - arrow_m.w).to_f64(), y.to_f64(), flesh.quiet, 1.0)
+                }
+            }
+            arrow_m.drop()
+            if p.hwnd != 0 { p.canvas.show(p.hwnd, p.x, p.y, 1.0) }
+        }
+    }
+    face.close(); sign.close()
+}
+
+@overflow(wrap)
+pub fn Menu.hide_sub(mut m: Menu) needs { visage.Gui, visage.Brushes } {
+    if m.sub.hwnd != 0 { let _ = visage.Gui.show(m.sub.hwnd, 0) }
+    m.sub.canvas.drop()
+    m.sub.hot = std.u64.MAX
+    m.sub.cnt = 0
+    m.root.open_row = std.u64.MAX
+}
+
+@overflow(wrap)
+pub fn Menu.close(mut m: Menu) needs { visage.Gui, visage.Brushes } {
+    if m.owner == std.u64.MAX { return }
+    m.owner = std.u64.MAX
+    m.armed = false
+    m.hide_sub()
+    if m.root.hwnd != 0 { let _ = visage.Gui.show(m.root.hwnd, 0) }
+    m.root.canvas.drop()
+    m.root.hot = std.u64.MAX
+}
+
+@overflow(wrap)
+pub fn Menu.open(mut m: Menu, owner: u64, words: litany.Litany, set: Settings, flesh: visage.Flesh, accent: u32, pill: Area, scale: f64, top: bool, screen: Area) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    m.hide_sub()
+    m.owner = owner
+    m.scale = scale
+    m.armed = false
+    m.root.hot = std.u64.MAX
+    m.root.cnt = menu_build_root(words, set, mut m.root.rows)
+    m.root.measure_and_draw(scale, flesh, accent, false)
+    let raw_x = pill.x
+    let raw_y = if top { pill.y + pill.h } else { pill.y - m.root.h }
+    let max_x = std.num.max(screen.x + screen.w - m.root.w, screen.x)
+    let max_y = std.num.max(screen.y + screen.h - m.root.h, screen.y)
+    m.root.x = std.num.max(screen.x, std.num.min(raw_x, max_x))
+    m.root.y = std.num.max(screen.y, std.num.min(raw_y, max_y))
+    m.root.measure_and_draw(scale, flesh, accent, true)
+    let _ = visage.Gui.set_pos(m.root.hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0053)
+    let _ = BarApi.set_fg(m.root.hwnd)
+}
+
+@overflow(wrap)
+pub fn Menu.open_sub(mut m: Menu, row_idx: u64, words: litany.Litany, set: Settings, flesh: visage.Flesh, accent: u32, screen: Area) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    if m.root.open_row == row_idx { return }
+    m.hide_sub()
+    if row_idx >= m.root.cnt { return }
+    let sub_kind = m.root.rows.get32(row_idx * MENU_ROW_STRIDE + 148)
+    if sub_kind == SUB_NONE { return }
+    m.root.open_row = row_idx
+    m.sub.cnt = menu_build_sub(words, sub_kind, set, mut m.sub.rows)
+    m.sub.measure_and_draw(m.scale, flesh, accent, false)
+    let over = mpx(m.scale, MENU_OVER)
+    let sx = m.root.x + m.root.w - over
+    if sx + m.sub.w > screen.x + screen.w { sx = m.root.x - m.sub.w + over }
+    let y_off: i32 = 0
+    for j in 0..row_idx {
+        let sep = m.root.rows.get32(j * MENU_ROW_STRIDE + 128) == 0
+        y_off += menu_row_high(sep)
+    }
+    let sy = std.num.min(m.root.y + mpx(m.scale, y_off), screen.y + screen.h - m.sub.h)
+    m.sub.x = std.num.max(screen.x, sx)
+    m.sub.y = std.num.max(screen.y, sy)
+    m.sub.measure_and_draw(m.scale, flesh, accent, true)
+    let _ = visage.Gui.set_pos(m.sub.hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0053)
+}
+
+@overflow(wrap)
+pub fn Menu.set_hot(mut m: Menu, is_sub: bool, idx: u64, words: litany.Litany, set: Settings, flesh: visage.Flesh, accent: u32, screen: Area) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    if is_sub {
+        if m.sub.hot == idx { return }
+        m.sub.hot = idx
+        m.sub.measure_and_draw(m.scale, flesh, accent, true)
+    } else {
+        if m.root.hot == idx { return }
+        m.root.hot = idx
+        if idx != std.u64.MAX { m.open_sub(idx, words, set, flesh, accent, screen) }
+        else { m.hide_sub() }
+        m.root.measure_and_draw(m.scale, flesh, accent, true)
+    }
+}
+
+@overflow(wrap)
+pub fn Menu.on_move(mut m: Menu, is_sub: bool, py: i32, words: litany.Litany, set: Settings, flesh: visage.Flesh, accent: u32, screen: Area) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    if m.scale <= 0.0 { return }
+    let ly = (py.to_f64() / m.scale).to_i32()
+    let idx = if is_sub { menu_row_at(m.sub.rows, m.sub.cnt, ly) } else { menu_row_at(m.root.rows, m.root.cnt, ly) }
+    m.set_hot(is_sub, idx, words, set, flesh, accent, screen)
+}
+
+@overflow(wrap)
+pub fn Menu.on_click(mut m: Menu, is_sub: bool, py: i32) -> u32 needs { std.Unsafe } {
+    if !m.armed || m.scale <= 0.0 { return ACT_NONE }
+    m.armed = false
+    let ly = (py.to_f64() / m.scale).to_i32()
+    if is_sub {
+        let i = menu_row_at(m.sub.rows, m.sub.cnt, ly)
+        if i == std.u64.MAX { ACT_NONE } else { m.sub.rows.get32(i * MENU_ROW_STRIDE + 132) }
+    } else {
+        let i = menu_row_at(m.root.rows, m.root.cnt, ly)
+        if i == std.u64.MAX { ACT_NONE } else { m.root.rows.get32(i * MENU_ROW_STRIDE + 132) }
+    }
+}
+
+/// Handles keyboard navigation (`Up`/`Down`/`Right`/`Left`/`Enter`/`Space`/`Esc`). Sets `close_out = true` on Esc.
+@overflow(wrap)
+pub fn Menu.on_key(mut m: Menu, vk: u64, words: litany.Litany, set: Settings, flesh: visage.Flesh, accent: u32, screen: Area, mut close_out: bool) -> u32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    close_out = false
+    if vk == 27 { close_out = true; return ACT_NONE } // VK_ESCAPE
+    let in_sub = m.sub.hot != std.u64.MAX
+    if vk == 38 || vk == 40 { // VK_UP / VK_DOWN
+        let down = vk == 40
+        if in_sub {
+            let nxt = menu_step_rows(m.sub.rows, m.sub.cnt, m.sub.hot, down)
+            m.set_hot(true, nxt, words, set, flesh, accent, screen)
+        } else {
+            let nxt = menu_step_rows(m.root.rows, m.root.cnt, m.root.hot, down)
+            m.set_hot(false, nxt, words, set, flesh, accent, screen)
+        }
+        return ACT_NONE
+    }
+    if vk == 39 && !in_sub && m.root.open_row != std.u64.MAX && m.sub.cnt > 0 { // VK_RIGHT
+        let nxt = menu_step_rows(m.sub.rows, m.sub.cnt, std.u64.MAX, true)
+        m.set_hot(true, nxt, words, set, flesh, accent, screen)
+        return ACT_NONE
+    }
+    if vk == 37 && in_sub { // VK_LEFT
+        m.set_hot(true, std.u64.MAX, words, set, flesh, accent, screen)
+        return ACT_NONE
+    }
+    if vk == 13 || vk == 32 { // VK_RETURN / VK_SPACE
+        if in_sub {
+            return m.sub.rows.get32(m.sub.hot * MENU_ROW_STRIDE + 132)
+        }
+        if m.root.hot != std.u64.MAX {
+            let act = m.root.rows.get32(m.root.hot * MENU_ROW_STRIDE + 132)
+            if act != ACT_NONE { return act }
+            if m.root.open_row != std.u64.MAX && m.sub.cnt > 0 {
+                let nxt = menu_step_rows(m.sub.rows, m.sub.cnt, std.u64.MAX, true)
+                m.set_hot(true, nxt, words, set, flesh, accent, screen)
+            }
+        }
+    }
+    ACT_NONE
+}

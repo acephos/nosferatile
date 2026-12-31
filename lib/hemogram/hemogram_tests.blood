@@ -1,0 +1,205 @@
+namespace hemogram
+
+/// Adds a made-up process to what the kernel would have said.
+priv fn stage(mut c: Census, pid: u64, born: u64, time: u64, moved: u64, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if c.raw.len > 0 { c.raw.put32(c.raw.len - 320, 320) }
+    let at = c.raw.grow(320)
+    let r = c.raw.window(at, 320)
+    r.put64(RAW_PID, pid)
+    r.put64(RAW_BORN, born)
+    r.put64(RAW_USER, time)
+    r.put64(RAW_READ, moved)
+    r.put32(RAW_THREADS, 2)
+    r.put16(RAW_NAME_LEN, name.len.to_u16())
+    r.put64(RAW_NAME, name.base)
+}
+
+priv fn clear(mut c: Census) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < c.raw.len {
+        c.raw.put64(i, 0)
+        i += 8
+    }
+    c.raw.len = 0
+}
+
+test "loads, rates and ended or new processes are told apart" {
+    provide { std.Unsafe, marrow.Win } {
+        let a = marrow.Vein.open(64)
+        a.write("bat.exe")
+        let b = marrow.Vein.open(64)
+        b.write("wolf.exe")
+        let c = Census.new()
+        stage(mut c, 0, 0, 900, 0, marrow.Vein.over(0, 0))
+        stage(mut c, 4, 1, 100, 0, a)
+        stage(mut c, 8, 2, 100, 0, a)
+        stage(mut c, 12, 3, 100, 5000, b)
+        c.read_raw(0, 1000)
+        assert c.count() == 4 && c.threads == 8
+        assert marrow.is(c.name(c.cell(1)), "bat.exe") && marrow.is(c.name(c.cell(3)), "wolf.exe")
+        assert c.cell(1).get32(NAME) == c.cell(2).get32(NAME)
+        assert c.cell(3).get64(FLOW) == 0 && c.cell(3).get32(FRESH) == 1
+        c.cell(3).put64(TAG, 77)
+        // 4 has ended, 8 is another process with the same number, 16 is new.
+        clear(mut c)
+        stage(mut c, 0, 0, 90_000, 0, marrow.Vein.over(0, 0))
+        stage(mut c, 12, 3, 2_600, 9000, b)
+        stage(mut c, 8, 9, 50, 0, b)
+        stage(mut c, 16, 10, 50, 600, a)
+        c.read_raw(10_000, 2000)
+        assert c.count() == 4
+        assert c.cell(0).get32(LOAD) == 0
+        let wolf = c.cell(1)
+        assert wolf.get64(TAG) == 77 && wolf.get32(FRESH) == 0 && wolf.get64(FLOW) == 2000
+        assert wolf.get32(LOAD) == 25_000
+        // One part in eight of it, after 2 of 15 seconds.
+        assert wolf.get32(CALM) > 3_000 && wolf.get32(CALM) < 3_180
+        assert c.cell(2).get32(FRESH) == 1 && c.cell(2).get32(LOAD) == 0 && c.cell(2).get64(TAG) == 0
+        assert marrow.is(c.name(c.cell(3)), "bat.exe") && c.cell(3).get64(FLOW) == 300
+        // Tick 3: reuses tick 1's buffer (which had FRESH=1, TAG=77, etc.) — verify no stale values leak.
+        clear(mut c)
+        stage(mut c, 0, 0, 100_000, 0, marrow.Vein.over(0, 0))
+        stage(mut c, 12, 3, 3_600, 9000, b)
+        stage(mut c, 20, 11, 50, 0, a)
+        stage(mut c, 24, 12, 50, 0, a)
+        c.read_raw(10_000, 1000)
+        assert c.count() == 4
+        assert c.cell(1).get32(FRESH) == 0 && c.cell(1).get64(TAG) == 77 && c.cell(1).get32(LOAD) == 10_000
+        assert c.cell(2).get32(FRESH) == 1 && c.cell(2).get32(LOAD) == 0 && c.cell(2).get32(CALM) == 0 && c.cell(2).get64(TAG) == 0 && c.cell(2).get64(FLOW) == 0
+        // Compact reclaims dead names and preserves live names + adjacent deduplication.
+        let before_names = c.names.len
+        c.compact()
+        assert c.names.len < before_names
+        assert marrow.is(c.name(c.cell(1)), "wolf.exe")
+        assert marrow.is(c.name(c.cell(2)), "bat.exe")
+        assert c.cell(2).get32(NAME) == c.cell(3).get32(NAME)
+        c.close()
+    }
+}
+
+test "the real list has the parts it must have" {
+    provide { std.Unsafe, marrow.Win, Kernel } {
+        let c = Census.new()
+        assert c.take(1000)
+        assert c.count() > 20 && c.cores_count > 0 && c.threads.to_u64() > c.count()
+        assert c.cell(0).get32(PID) == 0 && c.cell(1).get32(PID) == 4 && marrow.is(c.name(c.cell(1)), "System")
+        assert c.take(1000)
+        assert c.cell(1).get32(FRESH) == 0 && c.load <= 100_000 && c.kernel <= c.load
+        c.close()
+    }
+}
+
+test "memory, disks, network, and graphics readers return live system telemetry" {
+    provide { std.Unsafe, marrow.Win, Kernel, MemApi, DiskApi, NetApi, PerfApi } {
+        // Memory
+        let m = Memory.new()
+        assert m.take()
+        assert m.phys_total > 0 && m.phys_used <= m.phys_total && m.commit_limit > 0
+        assert m.processes > 10 && m.threads > m.processes && m.uptime_secs > 0
+        assert m.standby > 0 || m.free_zero > 0
+        m.close()
+
+        // Disks
+        let d = Disks.new()
+        assert d.take(500)
+        assert d.count >= 1
+        assert d.take(500)
+        assert d.active <= 100_000
+        let has_c = false
+        for i in 0..d.count {
+            if (d.row(i).get32(DISK_LETTERS) & (1u32 << 2)) != 0 { has_c = true }
+        }
+        assert has_c
+        d.close()
+
+        // Network
+        let n = Network.new()
+        assert n.take(500)
+        assert n.take(500)
+        assert n.util <= 100_000
+        n.close()
+
+        // Graphics + PerfLib V2 parsers
+        let sample_name = marrow.Vein.open(256)
+        sample_name.write("pid_10456_luid_0x00000001_0x0000EF61_phys_0_eng_0_engtype_3D")
+        let lo: u32 = 0
+        let hi: u32 = 0
+        assert parse_luid_w(sample_name, mut lo, mut hi)
+        assert lo == 0xEF61 && hi == 1
+        assert parse_pid_w(sample_name) == 10456
+        sample_name.close()
+
+        let g = Graphics.new()
+        assert g.take()
+        assert g.take()
+        assert g.adapter_count >= 1
+        assert g.gpu_total <= 100_000
+        g.close()
+    }
+}
+
+test "process_path, process_cmdline, and process_user read live process metadata" {
+    provide { std.Unsafe, marrow.Win, Kernel, ProcApi } {
+        let c = Census.new()
+        assert c.take(100)
+        // Find a live process with pid > 4 that has a readable path and user (e.g. our own test runner or explorer)
+        let map = DriveMap.new()
+        let out = marrow.Vein.open(4096)
+        let scratch = marrow.Vein.open(16_384)
+        let paths: u64 = 0
+        let cmds: u64 = 0
+        let users: u64 = 0
+        for i in 0..c.count() {
+            let pid = c.cell(i).get32(PID)
+            if pid <= 4 { continue }
+            if process_path(map, pid, mut out) && out.len > 6 && out.get16(2) == 58 { paths += 1 }
+            if process_cmdline(pid, mut out, mut scratch) && out.len > 0 { cmds += 1 }
+            if process_user(pid, mut out, mut scratch) && out.len > 0 { users += 1 }
+            if paths >= 3 && cmds >= 3 && users >= 3 { break }
+        }
+        assert paths >= 3 && cmds >= 3 && users >= 3
+        map.close()
+        out.close()
+        scratch.close()
+        c.close()
+    }
+}
+
+test "network bytes are counted once, and only until they were read" {
+    provide { std.Unsafe, marrow.Win, ExtraApi } {
+        let a = marrow.Vein.open(64)
+        a.write("bat.exe")
+        let c = Census.new()
+        for i in 1..400u64 { stage(mut c, i * 4, i, 0, 0, a) }
+        c.read_raw(0, 1000)
+        // Sent and received over both kinds of TCP and UDP. The other kinds are the same bytes again.
+        for kind in [10u32, 11, 26, 27, 12, 13, 14, 18, 34, 42, 59, 200] { ExtraApi.etw_note(kind, 8, 100) }
+        ExtraApi.etw_note(10, 0, 100)
+        for i in 1..400u32 { ExtraApi.etw_note(11, i * 4, 1000 + i) }
+        share_net(c, 500)
+        assert c.cell(0).get64(NET) == 2002 && c.cell(1).get64(NET) == (400 + 1002) * 2 && c.cell(398).get64(NET) == 2798
+        share_net(c, 500)
+        assert c.cell(1).get64(NET) == 0
+        c.close(); a.close()
+    }
+}
+
+test "a process with all its threads held is seen as such" {
+    provide { std.Unsafe, marrow.Win } {
+        let a = marrow.Vein.open(64)
+        a.write("bat.exe")
+        let c = Census.new()
+        // The threads follow the process: two of them here.
+        stage(mut c, 4, 1, 0, 0, a)
+        let _ = c.raw.grow(96)
+        c.raw.put32(RAW_PRIORITY, 6)
+        for i in 0..2u64 { c.raw.put32(RAW + i * THREAD + THREAD_STATE, 5); c.raw.put32(RAW + i * THREAD + THREAD_WAITS, 5) }
+        c.read_raw(0, 1000)
+        assert c.cell(0).get32(STILL) == 1 && c.cell(0).get32(PRIORITY) == 6
+        // One that waits for something else is enough.
+        c.raw.put32(RAW + THREAD + THREAD_WAITS, 6)
+        c.read_raw(0, 1000)
+        assert c.cell(0).get32(STILL) == 0
+        c.close(); a.close()
+    }
+}

@@ -1,0 +1,228 @@
+namespace heart
+
+test "dry_run, command splitter, .lnk LinkInfo parser, and desktop policy" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, ShellApi, Errands } {
+        let out = marrow.Vein.open(4_194_304)
+        dry_run(mut out)
+        assert out.len > 40
+
+        // Quoted and unquoted command splitting (mirrors rs-shell tests)
+        let cmd = marrow.Vein.open(256); let exe = marrow.Vein.open(256); let args = marrow.Vein.open(256)
+        cmd.write("\"C:\\Program Files\\App\\app.exe\" --flag=\"a b\"")
+        assert split_exe_command(cmd, mut exe, mut args)
+        assert marrow.is(exe, "C:\\Program Files\\App\\app.exe")
+        assert marrow.is(args, "--flag=\"a b\"")
+
+        cmd.len = 0; cmd.write("C:\\Program Files\\Realtek\\Audio\\HDA\\RAVCpl64.exe -s")
+        assert split_exe_command(cmd, mut exe, mut args)
+        assert marrow.is(exe, "C:\\Program Files\\Realtek\\Audio\\HDA\\RAVCpl64.exe")
+        assert marrow.is(args, "-s")
+
+        cmd.len = 0; cmd.write("script.bat")
+        assert !split_exe_command(cmd, mut exe, mut args)
+
+        // Binary .lnk LinkInfo parser test (exact WinRust test vector)
+        let lnk = marrow.Vein.open(256)
+        let _ = lnk.grow(76)
+        for i in 0..76u64 { lnk.put8(i, 0) }
+        lnk.put32(0, 76); lnk.put32(4, 0x0002_1401); lnk.put32(12, 0x0000_00C0); lnk.put32(0x14, 2)
+        let base_s: str = "C:\\Program Files\\FxSound"
+        let suf_s: str = "FxSound.exe"
+        let hdr_sz: u32 = 28
+        let suf_off: u32 = hdr_sz + base_s.len().to_u32() + 1
+        let info_sz: u32 = suf_off + suf_s.len().to_u32() + 1
+        let p = lnk.grow(28)
+        lnk.put32(p, info_sz); lnk.put32(p + 4, hdr_sz); lnk.put32(p + 8, 1)
+        lnk.put32(p + 12, 0); lnk.put32(p + 16, hdr_sz); lnk.put32(p + 20, 0); lnk.put32(p + 24, suf_off)
+        litany.scrawl(mut lnk, base_s); let z1 = lnk.grow(1); lnk.put8(z1, 0)
+        litany.scrawl(mut lnk, suf_s); let z2 = lnk.grow(1); lnk.put8(z2, 0)
+        let target = marrow.Vein.open(256)
+        assert parse_lnk_target(lnk, mut target)
+        assert marrow.is(target, "C:\\Program Files\\FxSound\\FxSound.exe")
+
+        // Desktop policy
+        assert !desktop_policy_custom(true, true)
+        assert desktop_policy_custom(true, false)
+
+        out.close(); cmd.close(); exe.close(); args.close(); lnk.close(); target.close()
+    }
+}
+
+priv extern service Lab {
+    fn forget(root: u64, sub: Option<marrow.Addr>) -> i32 = "RegDeleteTreeW"
+    fn set_env(name: Option<marrow.Addr>, what: Option<marrow.Addr>) -> i32 = "SetEnvironmentVariableW"
+}
+
+priv fn wide(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(16_384)
+    v.write(s)
+    v
+}
+
+/// `place`, a backslash, and `s`.
+priv fn below(place: marrow.Vein, s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(16_384)
+    v.append(place)
+    v.ink(92)
+    v.write(s)
+    v
+}
+
+/// A command that leaves an empty file called `s` in `place`.
+priv fn leaves(place: marrow.Vein, s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = wide("cmd /d /c type nul>\"")
+    v.append(below(place, s))
+    v.ink(34)
+    v
+}
+
+priv fn put(root: u64, sub: str, name: str, what: marrow.Vein) needs { marrow.Win, std.Unsafe, ShellApi } {
+    assert ShellApi.reg_set(root, wide(sub).sealed(), wide(name).sealed(), 1, what.sealed(), what.len.to_u32() + 2) == 0
+}
+
+priv fn turn_off(root: u64, sub: str, name: str) needs { marrow.Win, std.Unsafe, ShellApi } {
+    let v = marrow.Vein.open(16)
+    let _ = v.grow(12)
+    v.put8(0, 3)
+    assert ShellApi.reg_set(root, wide(sub).sealed(), wide(name).sealed(), 3, marrow.addr(v.base), 12) == 0
+}
+
+priv fn stands(root: u64, sub: str, name: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let len: u32 = 0
+    marrow.Win.reg_text(root, wide(sub).sealed(), wide(name).sealed(), 0xFFFF, .None, .None, mut len) == 0
+}
+
+/// Waits up to five seconds for a file, and takes it away.
+priv fn comes(place: marrow.Vein, s: str) -> bool needs { marrow.Win, std.Unsafe, ShellApi } {
+    let path = below(place, s)
+    let tries: u32 = 0
+    while !is_file(path) && tries < 250 { ShellApi.sleep(20); tries += 1 }
+    let there = is_file(path)
+    // Whoever made it may still hold it for a moment.
+    while is_file(path) && marrow.Win.remove_file(path.sealed()) == 0 && tries < 500 { ShellApi.sleep(20); tries += 1 }
+    there
+}
+
+priv fn write_file(path: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(1024)
+    litany.scrawl(mut v, s)
+    assert litany.inscribe(path, v) == 0
+}
+
+priv fn takes(cmd: str, kind: u32, exe: str, args: str) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    let e = marrow.Vein.open(131_072)
+    let a = marrow.Vein.open(131_072)
+    parse(wide(cmd), mut e, mut a) == kind && marrow.is(e, exe) && marrow.is(a, args)
+}
+
+test "commands are taken apart as the shell does" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, ShellApi, Errands, Lab } {
+        let _ = Lab.set_env(wide("ZZHEART").sealed(), wide("C:\\No Such").sealed())
+        assert takes("  \"%ZZHEART%\\a b.exe\" -x \"%ZZHEART%\"  ", PROGRAM, "C:\\No Such\\a b.exe", "-x \"C:\\No Such\"")
+        assert takes("%ZZHEART%\\a b.exe -s", PROGRAM, "C:\\No Such\\a b.exe", "-s")
+        assert takes("%zznothing%\\a.exe", PROGRAM, "%zznothing%\\a.exe", "")
+        assert takes("\"C:\\No Such\\run it.cmd\" one %ZZHEART%", BATCH, "C:\\No Such\\run it.cmd", "one %ZZHEART%")
+        assert takes("ms-settings:display", SHELL, "ms-settings:display", "")
+        assert takes("\"C:\\No Such\\a.lnk\"", SHELL, "C:\\No Such\\a.lnk", "")
+        // What a program is told may end in ".exe" as well.
+        assert takes("zznothing C:\\x.exe", SHELL, "zznothing", "C:\\x.exe")
+        assert takes("zznothing.exe -s", SHELL, "zznothing.exe", "-s")
+        assert takes("   ", NOTHING, "", "")
+        let e = marrow.Vein.open(131_072)
+        let a = marrow.Vein.open(131_072)
+        assert parse(wide("PowerShell -File C:\\x.exe"), mut e, mut a) == PROGRAM
+        assert is_file(e) && marrow.ends(e, "\\powershell.exe") && marrow.is(a, "-File C:\\x.exe")
+    }
+}
+
+test "what belongs to a sign-in starts once, and nothing else does" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, ShellApi, Errands, Lab } {
+        // A registry and folders of our own.
+        let _ = Lab.forget(HKCU, wide("Software\\zz-nosferatile-heart").sealed())
+        let l = Lair { user: 0, machine: 0, hushed: true }
+        let fresh: u32 = 0
+        assert Errands.key_make(HKCU, wide("Software\\zz-nosferatile-heart\\user").sealed(), 0, 0, 0, 0xF003F, 0, mut l.user, mut fresh) == 0
+        assert Errands.key_make(HKCU, wide("Software\\zz-nosferatile-heart\\machine").sealed(), 0, 0, 0, 0xF003F, 0, mut l.machine, mut fresh) == 0
+        let place = litany.whereabouts("TEMP")
+        place.write("\\zz nosferatile heart")
+        let _ = marrow.Win.make_folder(place.sealed(), .None)
+        let menu = marrow.Vein.open(16_384)
+        menu.append(place)
+        menu.write("\\Microsoft"); let _ = marrow.Win.make_folder(menu.sealed(), .None)
+        menu.write("\\Windows"); let _ = marrow.Win.make_folder(menu.sealed(), .None)
+        menu.write("\\Start Menu"); let _ = marrow.Win.make_folder(menu.sealed(), .None)
+        menu.write("\\Programs"); let _ = marrow.Win.make_folder(menu.sealed(), .None)
+        menu.write("\\Startup"); let _ = marrow.Win.make_folder(menu.sealed(), .None)
+        assert Lab.set_env(wide("APPDATA").sealed(), place.sealed()) != 0
+        assert Lab.set_env(wide("ProgramData").sealed(), below(place, "none").sealed()) != 0
+
+        let run: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+        let run32: str = "Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run"
+        let once: str = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"
+        put(l.machine, run, "a", leaves(place, "a"))
+        put(l.machine, run, "off", leaves(place, "off"))
+        turn_off(l.machine, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", "OFF")
+        put(l.machine, run32, "again", leaves(place, "A"))
+        put(l.machine, run32, "off32", leaves(place, "off32"))
+        turn_off(l.machine, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32", "off32")
+        let long = marrow.Vein.open(131_072)
+        for i in 0..40_000u64 { long.ink(97) }
+        assert ShellApi.reg_set(l.user, wide(run).sealed(), wide("1 long").sealed(), 1, long.sealed(), 80_002) == 0
+        put(l.user, run, "gone", below(place, "gone.exe -x"))
+        put(l.user, run, "ours", wide("C:\\No Such\\heart.exe"))
+        write_file(below(place, "b c.bat"), "@type nul>\"%~dp0%~1\"\r\n")
+        let b = marrow.Vein.open(16_384)
+        b.ink(34); b.append(below(place, "b c.bat")); b.write("\" \"b d\"")
+        put(l.user, run, "b", b)
+        write_file(below(menu, "e.cmd"), "@type nul>\"%APPDATA%\\e\"\r\n")
+        write_file(below(menu, "off.cmd"), "@type nul>\"%APPDATA%\\folder off\"\r\n")
+        write_file(below(menu, "desktop.ini"), "")
+        turn_off(l.user, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder", "off.cmd")
+        put(l.user, once, "f", leaves(place, "f"))
+        put(l.user, once, "gone", below(place, "gone.exe"))
+        put(l.user, once, "!g", leaves(place, "g"))
+        put(l.user, once, "*!gone", below(place, "gone.exe"))
+        put(l.user, once, "h", leaves(place, "h"))
+
+        let out = marrow.Vein.open(4_194_304)
+        foretell(l, mut out)
+        assert marrow.holds(out, "run keys: to be started")
+        assert marrow.holds(out, "hklm-run: a = ") && marrow.holds(out, "hklm-run [disabled]: off = ")
+        assert marrow.holds(out, "hklm-run32 [twice]: again") && marrow.holds(out, "hklm-run32 [disabled]: off32")
+        assert marrow.holds(out, "hkcu-run [missing]: gone") && marrow.holds(out, "hkcu-run [ours]: ours")
+        assert marrow.holds(out, "startup-folder: e.cmd") && marrow.holds(out, "startup-folder [disabled]: off.cmd")
+        assert !marrow.holds(out, "desktop.ini")
+
+        assert wake(l) == 6
+        assert comes(place, "a") && comes(place, "b d") && comes(place, "e")
+        assert comes(place, "f") && comes(place, "g") && comes(place, "h")
+        assert !stands(l.user, once, "f") && !stands(l.user, once, "gone") && !stands(l.user, once, "!g") && !stands(l.user, once, "h")
+        // This one asked to stay until it has started.
+        assert stands(l.user, once, "*!gone")
+        assert wake(l) == 0
+        out.len = 0
+        foretell(l, mut out)
+        assert marrow.holds(out, "run keys: already started")
+
+        // In safe mode only what is marked for it.
+        put(l.user, once, "i", leaves(place, "i"))
+        put(l.user, once, "*j", leaves(place, "j"))
+        assert run_once(l, true) == 1
+        assert comes(place, "j") && stands(l.user, once, "i")
+        ShellApi.sleep(300)
+        assert !is_file(below(place, "off")) && !is_file(below(place, "off32")) && !is_file(below(place, "folder off")) && !is_file(below(place, "a")) && !is_file(below(place, "i"))
+
+        assert marrow.Win.remove_file(below(place, "b c.bat").sealed()) != 0
+        assert marrow.Win.remove_file(below(menu, "e.cmd").sealed()) != 0
+        assert marrow.Win.remove_file(below(menu, "off.cmd").sealed()) != 0
+        assert marrow.Win.remove_file(below(menu, "desktop.ini").sealed()) != 0
+        while menu.len >= place.len {
+            assert marrow.Win.remove_folder(menu.sealed()) != 0
+            while menu.len > 2 && menu.get16(menu.len - 2) != 92 { menu.len -= 2 }
+            menu.len -= 2
+        }
+        let _ = ShellApi.reg_close(l.user)
+        let _ = ShellApi.reg_close(l.machine)
+        assert Lab.forget(HKCU, wide("Software\\zz-nosferatile-heart").sealed()) == 0
+    }
+}

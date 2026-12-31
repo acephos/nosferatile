@@ -1,0 +1,104 @@
+/// What is odd about a process. These are hints on where to look, not a virus scanner: normal programs may do any of it.
+namespace pulse
+
+/// Risk levels: 0=none, 1=low, 2=medium, 3=high.
+pub const RISK_NONE: u32 = 0
+pub const RISK_LOW: u32 = 1
+pub const RISK_MED: u32 = 2
+pub const RISK_HIGH: u32 = 3
+
+/// Has the name of a part of Windows, but isn't in its folder.
+pub const WHY_FAKE: u32 = 1
+/// Its file is gone.
+pub const WHY_GONE: u32 = 2
+/// Started by another than those who start it.
+pub const WHY_SVCHOST: u32 = 4
+pub const WHY_LSASS: u32 = 8
+/// Runs from a folder programs don't stay in.
+pub const WHY_TEMP: u32 = 16
+pub const WHY_DOWNLOADS: u32 = 32
+pub const WHY_BIN: u32 = 64
+pub const WHY_PUBLIC: u32 = 128
+/// Its signature is broken; it has none and runs from such a folder; it just has none.
+pub const WHY_BROKEN: u32 = 256
+pub const WHY_LOOSE: u32 = 512
+pub const WHY_UNSIGNED: u32 = 1024
+pub const WHYS: u32 = 11
+
+/// How bad the worst of them is.
+@overflow(wrap)
+pub fn grade(why: u32) -> u32 { if (why & 0xF) != 0 { RISK_HIGH } else if (why & 0x3F0) != 0 { RISK_MED } else if why != 0 { RISK_LOW } else { RISK_NONE } }
+
+/// What is known of a file's signature. `SIG_ASKED`: not yet.
+pub const SIG_ASKED: u32 = 0
+pub const SIG_UNKNOWN: u32 = 1
+pub const SIG_GOOD: u32 = 2
+pub const SIG_MICROSOFT: u32 = 3
+pub const SIG_NONE: u32 = 4
+pub const SIG_BROKEN: u32 = 5
+
+@overflow(wrap)
+priv fn is_system_name(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    marrow.one_of(name, "svchost.exe|lsass.exe|csrss.exe|winlogon.exe|services.exe|smss.exe|wininit.exe|spoolsv.exe|taskhostw.exe|dwm.exe|explorer.exe|conhost.exe")
+}
+
+@overflow(wrap)
+priv fn starts_ci(hay: marrow.Vein, prefix: marrow.Vein) -> bool needs { std.Unsafe } {
+    prefix.len > 0 && prefix.len <= hay.len && same_ci(hay.window(0, prefix.len), prefix)
+}
+
+/// Whether the file is one of Windows' own. `windir` ends with a backslash.
+@overflow(wrap)
+pub fn in_windows(exe: marrow.Vein, windir: marrow.Vein) -> bool needs { std.Unsafe } { starts_ci(exe, windir) }
+
+/// The files of a Store app are signed together, as a package, and many carry no signature of their own. Only Windows can
+/// write to this folder.
+@overflow(wrap)
+priv fn in_store(exe: marrow.Vein, windir: marrow.Vein) -> bool needs { std.Unsafe } {
+    exe.len > 4 && windir.len > 4 && same_ci(exe.window(0, 4), windir.window(0, 4)) && marrow.starts(exe.window(4, exe.len - 4), "\\program files\\windowsapps\\")
+}
+
+/// Everything odd about a process, from its name, the one that started it, its file and what is known of that.
+@overflow(wrap)
+pub fn suspect(name: marrow.Vein, parent: marrow.Vein, exe: marrow.Vein, windir: marrow.Vein, gone: bool, sig: u32, own: bool) -> u32 needs { std.Unsafe } {
+    let why: u32 = 0
+    if exe.len > 0 {
+        let inside = in_windows(exe, windir)
+        if !inside && is_system_name(name) { why |= WHY_FAKE }
+        if gone { why |= WHY_GONE }
+        // Microsoft's own tools are often run right from there, or unpack themselves there.
+        let risky: u32 = 0
+        if sig != SIG_MICROSOFT {
+            if marrow.holds(exe, "\\temp\\") { risky = WHY_TEMP } else if marrow.holds(exe, "\\downloads\\") { risky = WHY_DOWNLOADS }
+        }
+        if risky == 0 { if marrow.holds(exe, "\\$$recycle.bin\\") { risky = WHY_BIN } else if marrow.holds(exe, "\\users\\public\\") { risky = WHY_PUBLIC } }
+        why |= risky
+        if !inside {
+            if sig == SIG_BROKEN { why |= WHY_BROKEN }
+            else if sig == SIG_NONE && !in_store(exe, windir) && !(own && risky == 0) { why |= if risky != 0 { WHY_LOOSE } else { WHY_UNSIGNED } }
+        }
+    }
+    if parent.len > 0 {
+        if marrow.one_of(name, "svchost.exe") && !marrow.one_of(parent, "services.exe") { why |= WHY_SVCHOST }
+        if marrow.one_of(name, "lsass.exe") && !marrow.one_of(parent, "wininit.exe") { why |= WHY_LSASS }
+    }
+    why
+}
+
+/// Tells one of the reasons. `about` is the file or the parent it is about.
+@overflow(wrap)
+pub fn write_why(l: litany.Litany, why: u32, name: marrow.Vein, about: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if why == WHY_FAKE { l.chant(mut out, "The name matches the system process '{0}' but the file is not in the Windows folder: {1}", name, about) }
+    else if why == WHY_GONE { l.tell(mut out, "The process file is gone from disk - it was deleted after launch (malware does this, and sometimes installers)") }
+    else if why == WHY_SVCHOST { l.chant(mut out, "svchost.exe was started not by services.exe but by the process '{0}'", about, about) }
+    else if why == WHY_LSASS { l.chant(mut out, "lsass.exe was started not by wininit.exe but by the process '{0}'", about, about) }
+    else if why == WHY_BROKEN { l.tell(mut out, "The file's digital signature is invalid or not trusted") }
+    else if why == WHY_LOOSE { l.tell(mut out, "The file is unsigned and runs from a temporary or user folder") }
+    else if why == WHY_UNSIGNED { l.tell(mut out, "The file has no digital signature (publisher not verified) - normal for home-made and portable programs") }
+    else {
+        let place = marrow.Vein.open(4096)
+        if why == WHY_TEMP { l.tell(mut place, "a temporary folder") } else if why == WHY_DOWNLOADS { l.tell(mut place, "the Downloads folder") } else if why == WHY_BIN { l.tell(mut place, "the Recycle Bin") } else { l.tell(mut place, "the shared Public folder") }
+        l.chant(mut out, "Started from {0}: {1} - permanent programs usually live in Program Files or AppData\\Local\\Programs", place, about)
+        place.close()
+    }
+}

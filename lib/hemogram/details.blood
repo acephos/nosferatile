@@ -1,0 +1,154 @@
+/// On-demand process metadata: image path (class 88, no `OpenProcess`), command line (class 60), and user account.
+namespace hemogram
+
+pub extern service ProcApi {
+    fn open(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess"
+    fn query_proc(proc: u64, class: u32, into: Option<marrow.Addr>, len: u32, mut need: u32) -> i32 = "NtQueryInformationProcess"
+    fn dos_device(name: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "QueryDosDeviceW"
+    fn lookup_sid(sys: Option<marrow.Addr>, sid: Option<marrow.Addr>, name: Option<marrow.Addr>, mut name_len: u32, dom: Option<marrow.Addr>, mut dom_len: u32, mut use_kind: u32) -> i32 = "LookupAccountSidW"
+}
+
+/// Maps DOS drive letters (A..Z) to NT device paths (`\Device\HarddiskVolume3`), so `NtQuerySystemInformation(88)` paths
+/// become normal `C:\...` paths without calling `OpenProcess`.
+@derive(Copy)
+pub struct DriveMap {
+    /// 26 entries of 16 bytes: `(offset: u32, byte_len: u32, pad: u64)`.
+    priv entries: marrow.Vein
+    priv text: marrow.Vein
+    priv scratch: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn DriveMap.new() -> DriveMap needs { marrow.Win, std.Unsafe, ProcApi } {
+    let entries = marrow.Vein.open(4096)
+    let _ = entries.grow(26 * 16)
+    let text = marrow.Vein.open(16_384)
+    let scratch = marrow.Vein.open(4096)
+    let _ = scratch.grow(1024)
+    let m = DriveMap { entries, text, scratch }
+    m.refresh()
+    m
+}
+
+@overflow(wrap)
+pub fn DriveMap.close(m: DriveMap) needs { marrow.Win } {
+    for v in [m.entries, m.text, m.scratch] { v.close() }
+}
+
+@overflow(wrap)
+pub fn DriveMap.refresh(mut m: DriveMap) needs { marrow.Win, std.Unsafe, ProcApi } {
+    m.text.len = 0
+    let dev = m.scratch.window(0, 16)
+    let out = m.scratch.window(64, 512)
+    for i in 0..26u64 {
+        m.entries.put32(i * 16, 0)
+        m.entries.put32(i * 16 + 4, 0)
+        dev.put16(0, (65 + i).to_u16())
+        dev.put16(2, 58) // ':'
+        dev.put16(4, 0)
+        let n = ProcApi.dos_device(marrow.addr(dev.base), marrow.addr(out.base), 256)
+        if n > 0 {
+            let blen: u64 = 0
+            while blen + 2 <= n.to_u64() * 2 && out.get16(blen) != 0 { blen += 2 }
+            if blen > 0 {
+                let off = m.text.len.to_u32()
+                m.text.append(out.window(0, blen))
+                m.entries.put32(i * 16, off)
+                m.entries.put32(i * 16 + 4, blen.to_u32())
+            }
+        }
+    }
+}
+
+/// Queries the executable path of `pid` using `NtQuerySystemInformation(88)` (works even on protected processes)
+/// and converts `\Device\...` to `X:\...` using `map`. Appends UTF-16 result to `out` (clears `out` first).
+@overflow(wrap)
+pub fn process_path(map: DriveMap, pid: u32, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Kernel } {
+    out.len = 0
+    if pid <= 4 { return false }
+    // SYSTEM_PROCESS_ID_INFORMATION (24 bytes): pid @0, UNICODE_STRING (len u16 @8, max u16 @10, buf u64 @16)
+    let buf = map.scratch
+    let path_off: u64 = 128
+    let path_max: u32 = 800
+    buf.put64(0, pid.to_u64())
+    buf.put16(8, 0)
+    buf.put16(10, path_max.to_u16())
+    buf.put64(16, buf.base + path_off)
+    let need: u32 = 0
+    if Kernel.ask(88, marrow.addr(buf.base), 24, mut need) < 0 { return false }
+    let blen = buf.get16(8).to_u64()
+    if blen == 0 || blen > path_max.to_u64() { return false }
+    let nt = buf.window(path_off, blen)
+    for i in 0..26u64 {
+        let dlen = map.entries.get32(i * 16 + 4).to_u64()
+        if dlen == 0 || dlen > blen { continue }
+        let doff = map.entries.get32(i * 16).to_u64()
+        if marrow.same(nt.window(0, dlen), map.text.window(doff, dlen)) && (dlen == blen || nt.get16(dlen) == 92) {
+            out.ink((65 + i).to_u16())
+            out.ink(58) // ':'
+            if blen > dlen { out.append(nt.window(dlen, blen - dlen)) }
+            return true
+        }
+    }
+    out.append(nt)
+    true
+}
+
+/// Queries the command line of `pid` via `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `NtQueryInformationProcess(60)`.
+/// Writes UTF-16 result into `out` (clears `out` first).
+@overflow(wrap)
+pub fn process_cmdline(pid: u32, mut out: marrow.Vein, mut scratch: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, ProcApi } {
+    out.len = 0
+    if pid <= 4 { return false }
+    let h = ProcApi.open(0x1000, 0, pid)
+    if h == 0 { return false }
+    if scratch.len < 4096 { let _ = scratch.grow(4096 - scratch.len) }
+    let need: u32 = 0
+    let st = ProcApi.query_proc(h, 60, marrow.addr(scratch.base), scratch.len.to_u32(), mut need)
+    if (st == -1_073_741_820 || st == -1_073_741_789) && need > 0 && need <= 131_072 {
+        let want = need.to_u64() + 64
+        if want > scratch.len { let _ = scratch.grow(want - scratch.len) }
+        st = ProcApi.query_proc(h, 60, marrow.addr(scratch.base), scratch.len.to_u32(), mut need)
+    }
+    let _ = marrow.Win.close(h)
+    if st < 0 { return false }
+    // UNICODE_STRING at scratch[0]: Length @0, MaximumLength @2, Buffer @8
+    let blen = scratch.get16(0).to_u64()
+    let ptr = scratch.get64(8)
+    if blen == 0 || ptr == 0 { return false }
+    out.append(marrow.Vein.over(ptr, blen))
+    true
+}
+
+/// Queries the user account name of `pid` via `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `OpenProcessToken` + `LookupAccountSidW`.
+/// Writes UTF-16 user name into `out` (clears `out` first).
+@overflow(wrap)
+pub fn process_user(pid: u32, mut out: marrow.Vein, mut scratch: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, ProcApi } {
+    out.len = 0
+    if pid <= 4 { return false }
+    let h = ProcApi.open(0x1000, 0, pid)
+    if h == 0 { return false }
+    let tok: u64 = 0
+    if marrow.Win.open_token(h, 8, mut tok) == 0 || tok == 0 {
+        let _ = marrow.Win.close(h)
+        return false
+    }
+    let _ = marrow.Win.close(h)
+    if scratch.len < 2048 { let _ = scratch.grow(2048 - scratch.len) }
+    let got: u32 = 0
+    // TokenUser == 1 -> TOKEN_USER { SID_AND_ATTRIBUTES { Sid: Ptr @0, Attributes: u32 @8 } }
+    let ok = marrow.Win.token_facts(tok, 1, marrow.addr(scratch.base), 512, mut got) != 0
+    let _ = marrow.Win.close(tok)
+    if !ok { return false }
+    let sid = scratch.get64(0)
+    if sid == 0 { return false }
+    let nlen: u32 = 256
+    let dlen: u32 = 256
+    let kind: u32 = 0
+    if ProcApi.lookup_sid(.None, marrow.addr(sid), marrow.addr(scratch.base + 512), mut nlen, marrow.addr(scratch.base + 1024), mut dlen, mut kind) == 0 {
+        return false
+    }
+    if nlen == 0 { return false }
+    out.append(scratch.window(512, nlen.to_u64() * 2))
+    true
+}

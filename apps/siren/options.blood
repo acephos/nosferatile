@@ -1,0 +1,269 @@
+/// All 11 user-facing options, value choices, custom-number insertion, and label formatters shared by menu and settings window.
+namespace siren
+
+pub const OPT_SHOW: u32 = 0
+pub const OPT_SIDE: u32 = 1
+pub const OPT_MONITORS: u32 = 2
+pub const OPT_SIZE: u32 = 3
+pub const OPT_WIDTH: u32 = 4
+pub const OPT_LINES: u32 = 5
+pub const OPT_OFFSET: u32 = 6
+pub const OPT_HIDE: u32 = 7
+pub const OPT_HIDE_NO_LYRICS: u32 = 8
+pub const OPT_CARD: u32 = 9
+pub const OPT_CLICK: u32 = 10
+pub const OPT_COUNT: u32 = 11
+
+pub const PICK_MAX: u64 = 16
+pub const PICK_STRIDE: u64 = 160 // name[0..96] UTF-16 + nlen @96 + word[100..148] ASCII + wlen @148 + on @152
+
+pub fn opt_key(id: u32) -> str {
+    if id == OPT_SHOW { "show" }
+    else if id == OPT_SIDE { "side" }
+    else if id == OPT_MONITORS { "monitors" }
+    else if id == OPT_SIZE { "size" }
+    else if id == OPT_WIDTH { "width" }
+    else if id == OPT_LINES { "lines" }
+    else if id == OPT_OFFSET { "offset" }
+    else if id == OPT_HIDE { "hide" }
+    else if id == OPT_HIDE_NO_LYRICS { "hide_no_lyrics" }
+    else if id == OPT_CARD { "card" }
+    else { "click" }
+}
+
+pub fn opt_is_switch(id: u32) -> bool {
+    id == OPT_SHOW || id == OPT_HIDE_NO_LYRICS || id == OPT_CARD
+}
+
+pub fn opt_in_menu(id: u32) -> bool {
+    id == OPT_MONITORS || id == OPT_HIDE || id == OPT_HIDE_NO_LYRICS || id == OPT_CARD || id == OPT_CLICK
+}
+
+pub fn opt_switch_on(id: u32, s: Settings) -> bool {
+    if id == OPT_SHOW { s.show }
+    else if id == OPT_HIDE_NO_LYRICS { s.hide_no_lyrics }
+    else if id == OPT_CARD { s.card }
+    else { false }
+}
+
+@overflow(wrap)
+pub fn opt_name_into(words: litany.Litany, id: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if id == OPT_SHOW { words.tell(mut out, "Show lyrics") }
+    else if id == OPT_SIDE { words.tell(mut out, "Place on the bar") }
+    else if id == OPT_MONITORS { words.tell(mut out, "Show on") }
+    else if id == OPT_SIZE { words.tell(mut out, "Size") }
+    else if id == OPT_WIDTH { words.tell(mut out, "Width") }
+    else if id == OPT_LINES { words.tell(mut out, "Lines") }
+    else if id == OPT_OFFSET { words.tell(mut out, "Timing") }
+    else if id == OPT_HIDE { words.tell(mut out, "Hide after a pause of") }
+    else if id == OPT_HIDE_NO_LYRICS { words.tell(mut out, "Hide when there are no lyrics") }
+    else if id == OPT_CARD { words.tell(mut out, "Preview on hover") }
+    else { words.tell(mut out, "Left click") }
+}
+
+/// Appends decimal signed i64 as UTF-16.
+@overflow(wrap)
+pub fn write_i64_w(mut out: marrow.Vein, v: i64) needs { marrow.Win, std.Unsafe } {
+    if v < 0 { out.ink(45); out.write_u64((0 - v).to_u64()) } else { out.write_u64(v.to_u64()) }
+}
+
+/// Appends decimal signed i64 as ASCII bytes.
+@overflow(wrap)
+pub fn scrawl_i64(mut out: marrow.Vein, v: i64) needs { marrow.Win, std.Unsafe } {
+    let tmp = marrow.Vein.open(64)
+    write_i64_w(mut tmp, v)
+    let i: u64 = 0
+    while i < tmp.len {
+        let p = out.grow(1); out.put8(p, tmp.get16(i).to_u8())
+        i += 2
+    }
+    tmp.close()
+}
+
+/// Formats milliseconds offset as decimal seconds without trailing zeros (e.g., `250` -> `"0.25"`, `1500` -> `"1.5"`, `1000` -> `"1"`).
+@overflow(wrap)
+pub fn write_secs_abs(mut out: marrow.Vein, abs_ms: u64) needs { marrow.Win, std.Unsafe } {
+    let whole = abs_ms / 1000
+    let frac = abs_ms % 1000
+    out.write_u64(whole)
+    if frac > 0 {
+        out.ink(46) // '.'
+        let d1 = frac / 100
+        let d2 = (frac / 10) % 10
+        let d3 = frac % 10
+        out.ink((48 + d1).to_u16())
+        if d2 != 0 || d3 != 0 { out.ink((48 + d2).to_u16()) }
+        if d3 != 0 { out.ink((48 + d3).to_u16()) }
+    }
+}
+
+/// Formats a pause duration (`0` -> `"Never"`, `60` -> `"1 minute"`, else `"{0} seconds"`).
+@overflow(wrap)
+pub fn format_pause(words: litany.Litany, secs: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if secs == 0 { words.tell(mut out, "Never") }
+    else if secs == 60 { words.tell(mut out, "1 minute") }
+    else {
+        let num = marrow.Vein.open(32); num.write_u64(secs)
+        let none = marrow.Vein.over(0, 0)
+        words.chant(mut out, "{0} seconds", num, none)
+        num.close()
+    }
+}
+
+/// Formats a timing shift (`0` -> `"As timed"`, `>0` -> `"{0} s earlier"`, `<0` -> `"{0} s later"`).
+@overflow(wrap)
+pub fn format_shift(words: litany.Litany, ms: i64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if ms == 0 { words.tell(mut out, "As timed") }
+    else {
+        let num = marrow.Vein.open(32)
+        let none = marrow.Vein.over(0, 0)
+        if ms > 0 {
+            write_secs_abs(mut num, ms.to_u64())
+            words.chant(mut out, "{0} s earlier", num, none)
+        } else {
+            write_secs_abs(mut num, (0 - ms).to_u64())
+            words.chant(mut out, "{0} s later", num, none)
+        }
+        num.close()
+    }
+}
+
+/// Appends one pick record into `buf` (returns new count).
+@overflow(wrap)
+priv fn push_pick(mut buf: marrow.Vein, mut cnt: u64, name_w: marrow.Vein, word_a: marrow.Vein, on: bool) needs { marrow.Win, std.Unsafe } {
+    if cnt >= PICK_MAX { return }
+    let base = buf.grow(PICK_STRIDE)
+    let nbytes = std.num.min(name_w.len, 94)
+    for i in 0..nbytes { buf.put8(base + i, name_w.get8(i)) }
+    buf.put32(base + 96, nbytes.to_u32())
+    let wbytes = std.num.min(word_a.len, 46)
+    for i in 0..wbytes { buf.put8(base + 100 + i, word_a.get8(i)) }
+    buf.put32(base + 148, wbytes.to_u32())
+    buf.put32(base + 152, if on { 1 } else { 0 })
+    cnt += 1
+}
+
+@overflow(wrap)
+priv fn push_pick_word(mut buf: marrow.Vein, mut cnt: u64, name_w: marrow.Vein, word: str, on: bool) needs { marrow.Win, std.Unsafe } {
+    let wa = marrow.Vein.open(64); litany.scrawl(mut wa, word)
+    push_pick(mut buf, mut cnt, name_w, wa, on)
+    wa.close()
+}
+
+@overflow(wrap)
+pub fn pick_name(buf: marrow.Vein, idx: u64) -> marrow.Vein needs { std.Unsafe } {
+    let base = idx * PICK_STRIDE
+    buf.window(base, buf.get32(base + 96).to_u64())
+}
+
+@overflow(wrap)
+pub fn pick_word(buf: marrow.Vein, idx: u64) -> marrow.Vein needs { std.Unsafe } {
+    let base = idx * PICK_STRIDE
+    buf.window(base + 100, buf.get32(base + 148).to_u64())
+}
+
+@overflow(wrap)
+pub fn pick_on(buf: marrow.Vein, idx: u64) -> bool needs { std.Unsafe } {
+    buf.get32(idx * PICK_STRIDE + 152) != 0
+}
+
+/// Inserts `val` into sorted `vals` (array of i64) if absent.
+@overflow(wrap)
+priv fn insert_sorted_i64(mut vals: marrow.Vein, mut n: u64, val: i64) needs { marrow.Win, std.Unsafe } {
+    for i in 0..n {
+        if vals.get64(i * 8).to_i64() == val { return }
+    }
+    let p = vals.grow(8); vals.put64(p, val.to_u64())
+    n += 1
+    let i = n - 1
+    while i > 0 && vals.get64((i - 1) * 8).to_i64() > val {
+        vals.put64(i * 8, vals.get64((i - 1) * 8))
+        i -= 1
+    }
+    vals.put64(i * 8, val.to_u64())
+}
+
+/// Populates `out_picks` for option `id` under `s` and returns the number of picks (0 for switches).
+@overflow(wrap)
+pub fn opt_picks(words: litany.Litany, id: u32, s: Settings, mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let cnt: u64 = 0
+    let tv = marrow.Vein.open(128)
+    if id == OPT_SIDE {
+        tv.len = 0; words.tell(mut tv, "At the left end"); push_pick_word(mut out, mut cnt, tv, "left", s.left)
+        tv.len = 0; words.tell(mut tv, "Beside the tray"); push_pick_word(mut out, mut cnt, tv, "right", !s.left)
+    } else if id == OPT_MONITORS {
+        tv.len = 0; words.tell(mut tv, "All monitors"); push_pick_word(mut out, mut cnt, tv, "all", s.monitors == MON_ALL)
+        tv.len = 0; words.tell(mut tv, "Primary monitor only"); push_pick_word(mut out, mut cnt, tv, "primary", s.monitors == MON_PRIMARY)
+        tv.len = 0; words.tell(mut tv, "Other monitors only"); push_pick_word(mut out, mut cnt, tv, "others", s.monitors == MON_OTHERS)
+    } else if id == OPT_LINES {
+        tv.len = 0; words.tell(mut tv, "Only the current one"); push_pick_word(mut out, mut cnt, tv, "1", s.one)
+        tv.len = 0; words.tell(mut tv, "Current and next"); push_pick_word(mut out, mut cnt, tv, "2", !s.one)
+    } else if id == OPT_CLICK {
+        tv.len = 0; words.tell(mut tv, "Does nothing"); push_pick_word(mut out, mut cnt, tv, "nothing", s.click == CLICK_NOTHING)
+        tv.len = 0; words.tell(mut tv, "Opens Spotify"); push_pick_word(mut out, mut cnt, tv, "spotify", s.click == CLICK_SPOTIFY)
+        tv.len = 0; words.tell(mut tv, "Pauses and plays"); push_pick_word(mut out, mut cnt, tv, "pause", s.click == CLICK_PAUSE)
+    } else if id == OPT_SIZE {
+        let vals = marrow.Vein.open(128); let n: u64 = 0
+        insert_sorted_i64(mut vals, mut n, 80); insert_sorted_i64(mut vals, mut n, 90)
+        insert_sorted_i64(mut vals, mut n, 100); insert_sorted_i64(mut vals, mut n, 110)
+        insert_sorted_i64(mut vals, mut n, 120); insert_sorted_i64(mut vals, mut n, 130)
+        insert_sorted_i64(mut vals, mut n, s.size.to_i64())
+        let wa = marrow.Vein.open(32)
+        for i in 0..n {
+            let v = vals.get64(i * 8).to_i64()
+            tv.len = 0; write_i64_w(mut tv, v); tv.write(" %")
+            wa.len = 0; scrawl_i64(mut wa, v)
+            push_pick(mut out, mut cnt, tv, wa, v == s.size.to_i64())
+        }
+        wa.close(); vals.close()
+    } else if id == OPT_WIDTH {
+        let vals = marrow.Vein.open(128); let n: u64 = 0
+        insert_sorted_i64(mut vals, mut n, 200); insert_sorted_i64(mut vals, mut n, 240)
+        insert_sorted_i64(mut vals, mut n, 300); insert_sorted_i64(mut vals, mut n, 360)
+        insert_sorted_i64(mut vals, mut n, 420); insert_sorted_i64(mut vals, mut n, 500)
+        insert_sorted_i64(mut vals, mut n, 600); insert_sorted_i64(mut vals, mut n, s.width.to_i64())
+        let wa = marrow.Vein.open(32)
+        for i in 0..n {
+            let v = vals.get64(i * 8).to_i64()
+            tv.len = 0; write_i64_w(mut tv, v); tv.write(" px")
+            wa.len = 0; scrawl_i64(mut wa, v)
+            push_pick(mut out, mut cnt, tv, wa, v == s.width.to_i64())
+        }
+        wa.close(); vals.close()
+    } else if id == OPT_OFFSET {
+        let vals = marrow.Vein.open(128); let n: u64 = 0
+        insert_sorted_i64(mut vals, mut n, -2000); insert_sorted_i64(mut vals, mut n, -1000)
+        insert_sorted_i64(mut vals, mut n, -500); insert_sorted_i64(mut vals, mut n, -250)
+        insert_sorted_i64(mut vals, mut n, 0); insert_sorted_i64(mut vals, mut n, 250)
+        insert_sorted_i64(mut vals, mut n, 500); insert_sorted_i64(mut vals, mut n, 1000)
+        insert_sorted_i64(mut vals, mut n, 2000); insert_sorted_i64(mut vals, mut n, s.offset)
+        let wa = marrow.Vein.open(32)
+        for i in 0..n {
+            let v = vals.get64(i * 8).to_i64()
+            format_shift(words, v, mut tv)
+            wa.len = 0; scrawl_i64(mut wa, v)
+            push_pick(mut out, mut cnt, tv, wa, v == s.offset)
+        }
+        wa.close(); vals.close()
+    } else if id == OPT_HIDE {
+        let vals = marrow.Vein.open(128); let n: u64 = 0
+        insert_sorted_i64(mut vals, mut n, 0); insert_sorted_i64(mut vals, mut n, 10)
+        insert_sorted_i64(mut vals, mut n, 30); insert_sorted_i64(mut vals, mut n, 60)
+        insert_sorted_i64(mut vals, mut n, s.hide.to_i64())
+        let wa = marrow.Vein.open(32)
+        for k in 0..n {
+            let idx = (k + 1) % n
+            let v = vals.get64(idx * 8)
+            format_pause(words, v, mut tv)
+            wa.len = 0; scrawl_i64(mut wa, v.to_i64())
+            push_pick(mut out, mut cnt, tv, wa, v == s.hide)
+        }
+        wa.close(); vals.close()
+    }
+    tv.close()
+    cnt
+}

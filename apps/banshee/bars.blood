@@ -1,0 +1,345 @@
+/// Up-to-4-monitor bar discovery, Oxid dock detection, fullscreen detection, and free-room pixel scanning.
+namespace banshee
+
+pub const MAX_BARS: u64 = 4
+
+pub const WHERE_ALL: u32 = 0
+pub const WHERE_PRIMARY: u32 = 1
+pub const WHERE_OTHERS: u32 = 2
+
+pub const WS_CAPTION: u32 = 0x00C0_0000
+pub const WS_MAXIMIZE: u32 = 0x0100_0000
+pub const WS_THICKFRAME: u32 = 0x0004_0000
+
+/// Whether monitor `index` (`0` = primary, `1..3` = others) should display the widget.
+pub fn place_allows(mode: u32, index: u64, others_count: u64) -> bool {
+    if mode == WHERE_PRIMARY { index == 0 }
+    else if mode == WHERE_OTHERS { index > 0 || others_count == 0 }
+    else { true }
+}
+
+/// Fullscreen window style rule matching `view-bar-spotify/src/bars.rs::fullscreen_style`:
+/// maximized apps with a caption or sizing border are NOT fullscreen; borderless fullscreen video/games are.
+pub fn fullscreen_style(style: u32) -> bool {
+    let has_cap = (style & WS_CAPTION) == WS_CAPTION
+    let has_max_thick = (style & (WS_MAXIMIZE | WS_THICKFRAME)) == (WS_MAXIMIZE | WS_THICKFRAME)
+    !has_cap && !has_max_thick
+}
+
+@derive(Copy)
+pub struct BarInfo {
+    pub index: u64
+    pub hwnd: u64
+    pub area: Area
+    pub tray: i32
+    pub scale: f64
+    pub top: bool
+    pub usable: bool
+    pub oxid: bool
+}
+
+pub fn BarInfo.empty() -> BarInfo {
+    BarInfo { index: 0, hwnd: 0, area: Area.zero(), tray: 0, scale: 1.0, top: false, usable: false, oxid: false }
+}
+
+@overflow(wrap)
+pub fn win_area(h: u64, mut out: Area) -> bool needs { marrow.Win, std.Unsafe, BarApi } {
+    if h == 0 { return false }
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    let ok = BarApi.win_rect(h, marrow.addr(rc.base)) != 0
+    if ok {
+        let l = rc.get32(0).to_i32(); let t = rc.get32(4).to_i32()
+        let r = rc.get32(8).to_i32(); let b = rc.get32(12).to_i32()
+        out = Area { x: l, y: t, w: r - l, h: b - t }
+    }
+    rc.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn monitor_rect(mon: u64, mut out: Area) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let mi = marrow.Vein.open(64); let _ = mi.grow(40)
+    mi.put32(0, 40)
+    if visage.Gui.monitor_facts(mon, marrow.addr(mi.base)) != 0 {
+        let l = mi.get32(4).to_i32(); let t = mi.get32(8).to_i32()
+        let r = mi.get32(12).to_i32(); let b = mi.get32(16).to_i32()
+        out = Area { x: l, y: t, w: r - l, h: b - t }
+    }
+    mi.close()
+}
+
+@overflow(wrap)
+pub fn has_winrust_bar() -> bool needs { marrow.Win, std.Unsafe, BarApi } {
+    let cls = marrow.Vein.open(32); cls.write("topbar")
+    let h = BarApi.find_win(cls.sealed(), .None)
+    cls.close()
+    h != 0
+}
+
+/// Lists up to 3 secondary bar HWNDs (`topbar_second` or `Shell_SecondaryTrayWnd`), sorted left-to-right.
+@overflow(wrap)
+pub fn find_other_bars(mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, BarApi } {
+    out.len = 0
+    let cls = marrow.Vein.open(64)
+    if has_winrust_bar() { cls.write("topbar_second") } else { cls.write("Shell_SecondaryTrayWnd") }
+    let xs = marrow.Vein.open(64); let ys = marrow.Vein.open(64)
+    let n: u64 = 0
+    let h = BarApi.find_ex(0, 0, cls.sealed(), .None)
+    while h != 0 && n < MAX_BARS - 1 {
+        let a = Area.zero()
+        if win_area(h, mut a) {
+            let p = out.grow(8); out.put64(p, h)
+            let px = xs.grow(4); xs.put32(px, a.x.to_u32())
+            let py = ys.grow(4); ys.put32(py, a.y.to_u32())
+            n += 1
+        }
+        h = BarApi.find_ex(0, h, cls.sealed(), .None)
+    }
+    cls.close()
+    let i: u64 = 1
+    while i < n {
+        let kh = out.get64(i * 8)
+        let kx = xs.get32(i * 4).to_i32()
+        let ky = ys.get32(i * 4).to_i32()
+        let j = i
+        while j > 0 {
+            let px = xs.get32((j - 1) * 4).to_i32()
+            let py = ys.get32((j - 1) * 4).to_i32()
+            if px > kx || (px == kx && py > ky) {
+                out.put64(j * 8, out.get64((j - 1) * 8))
+                xs.put32(j * 4, px.to_u32()); ys.put32(j * 4, py.to_u32())
+                j -= 1
+            } else { break }
+        }
+        out.put64(j * 8, kh); xs.put32(j * 4, kx.to_u32()); ys.put32(j * 4, ky.to_u32())
+        i += 1
+    }
+    xs.close(); ys.close()
+    n
+}
+
+@overflow(wrap)
+priv fn is_shell_class(h: u64) -> bool needs { marrow.Win, std.Unsafe, BarApi } {
+    let buf = marrow.Vein.open(256); let _ = buf.grow(256)
+    let n = BarApi.class_name(h, marrow.addr(buf.base), 127)
+    let is_sh = false
+    if n > 0 {
+        let v = buf.window(0, n.to_u64() * 2)
+        is_sh = marrow.one_of(v, "Progman") || marrow.one_of(v, "WorkerW")
+            || marrow.one_of(v, "Shell_TrayWnd") || marrow.one_of(v, "Shell_SecondaryTrayWnd")
+            || marrow.one_of(v, "topbar") || marrow.one_of(v, "topbar_second")
+    }
+    buf.close()
+    is_sh
+}
+
+@overflow(wrap)
+priv fn has_fullscreen_on(mon: u64, m: Area) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+    let fg = BarApi.get_fg()
+    if fg == 0 { return false }
+    if visage.Gui.monitor(fg, 2) != mon { return false }
+    let r = Area.zero()
+    if !win_area(fg, mut r) { return false }
+    if r.x > m.x || r.y > m.y || r.x + r.w < m.x + m.w || r.y + r.h < m.y + m.h { return false }
+    if is_shell_class(fg) { return false }
+    let st = visage.Gui.get_long(fg, -16).to_u32()
+    fullscreen_style(st)
+}
+
+/// Inspects bar `index` (`0` = primary, `1..3` = secondary). Returns false if no bar exists (unless `demo` for index 0).
+@overflow(wrap)
+pub fn get_bar(index: u64, own_hwnd: u64, demo: bool, mut out: BarInfo) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+    let c_shell = marrow.Vein.open(64); c_shell.write("Shell_TrayWnd")
+    let c_top = marrow.Vein.open(32); c_top.write("topbar")
+    let shell = BarApi.find_win(c_shell.sealed(), .None)
+    let topbar = BarApi.find_win(c_top.sealed(), .None)
+    c_shell.close(); c_top.close()
+
+    let hwnd: u64 = 0
+    if index == 0 {
+        hwnd = if topbar != 0 { topbar } else { shell }
+    } else {
+        let others = marrow.Vein.open(64)
+        let cnt = find_other_bars(mut others)
+        if index - 1 < cnt { hwnd = others.get64((index - 1) * 8) }
+        others.close()
+    }
+    if hwnd == 0 {
+        if demo && index == 0 {
+            let mon = visage.Gui.monitor(own_hwnd, 2)
+            let m = Area.zero()
+            monitor_rect(mon, mut m)
+            if m.w <= 0 { m = Area { x: 0, y: 0, w: 1920, h: 1080 } }
+            let dpi = visage.Gui.dpi(own_hwnd).to_i32()
+            if dpi < 96 { dpi = 96 }
+            let sc = dpi.to_f64() / 96.0
+            let bh = (48.0 * sc + 0.5).to_i32()
+            let r = Area { x: m.x, y: m.y + m.h - bh, w: m.w, h: bh }
+            out = BarInfo { index: 0, hwnd: 0, area: r, tray: m.x + m.w - (260.0 * sc).to_i32(), scale: sc, top: false, usable: true, oxid: false }
+            return true
+        }
+        return false
+    }
+    let r = Area.zero()
+    if !win_area(hwnd, mut r) { return false }
+    let dpi = visage.Gui.dpi(hwnd).to_i32()
+    if dpi < 96 { dpi = 96 }
+    let sc = dpi.to_f64() / 96.0
+    let tray = r.x + r.w - (330.0 * sc).to_i32()
+    if shell != 0 {
+        let c_tn = marrow.Vein.open(64); c_tn.write("TrayNotifyWnd")
+        let tn = BarApi.find_ex(shell, 0, c_tn.sealed(), .None)
+        c_tn.close()
+        let ta = Area.zero()
+        if tn != 0 && win_area(tn, mut ta) && ta.x > r.x && ta.x < r.x + r.w { tray = ta.x }
+    }
+    let mon = visage.Gui.monitor(hwnd, 2)
+    let m = Area.zero()
+    monitor_rect(mon, mut m)
+    let inside = r.y >= m.y - 2 && (r.y + r.h) <= (m.y + m.h + 2)
+    let usable = BarApi.is_visible(hwnd) != 0 && inside && r.w > r.h && !has_fullscreen_on(mon, m)
+    let oxid = topbar != 0 && m.w > 0 && r.w < m.w * 9 / 10
+    let is_top = (r.y + r.y + r.h) < (m.y + m.y + m.h)
+    out = BarInfo { index, hwnd, area: r, tray, scale: sc, top: is_top, usable, oxid }
+    true
+}
+
+/// Keeps `hwnd` above `bar` only if `bar` moved ahead of `hwnd` (avoids covering Start/context menus).
+@overflow(wrap)
+pub fn keep_above_bar(hwnd: u64, bar: u64) needs { visage.Gui, BarApi } {
+    if bar == 0 { return }
+    let w = BarApi.get_window(hwnd, 3) // GW_HWNDPREV
+    while w != 0 {
+        if w == bar {
+            let _ = visage.Gui.set_pos(hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0013)
+            return
+        }
+        w = BarApi.get_window(w, 3)
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn tone(p: u32) -> i32 {
+    (((p & 255) * 29 + ((p >> 8) & 255) * 150 + ((p >> 16) & 255) * 77) >> 8).to_i32()
+}
+
+/// Classifies each column `0..w` of a `w x h` BGRA bar capture as occupied (`1`) or free (`0`).
+/// Ignores background gradients, skips `[skip_l, skip_r)`, and drops isolated noise narrower than `h / 8`.
+@overflow(wrap)
+pub fn bars_used(bits: u64, w: i32, h: i32, skip_l: i32, skip_r: i32, mut out_used: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out_used.len = 0
+    if bits == 0 || w <= 0 || h <= 6 { return }
+    let _ = out_used.grow(w.to_u64())
+    for i in 0..w.to_u64() { out_used.put8(i, 0) }
+    let inset = h / 6
+    let nr = h - 2 * inset
+    if nr <= 0 { return }
+    let px = marrow.Vein.over(bits, (w * h).to_u64() * 4)
+    let back = marrow.Vein.open(nr.to_u64() * 4); let _ = back.grow(nr.to_u64() * 4)
+    let hist = marrow.Vein.open(1024); let _ = hist.grow(1024)
+    for r in 0..nr {
+        for b in 0..256u64 { hist.put32(b * 4, 0) }
+        let y = inset + r
+        for x in 0..w {
+            let t = std.num.max(0, std.num.min(tone(px.get32(((y * w + x).to_u64()) * 4)), 255)).to_u64()
+            hist.put32(t * 4, hist.get32(t * 4) + 1)
+        }
+        let half = w / 2
+        let sum = 0; let med = 0
+        for b in 0..256u64 {
+            sum += hist.get32(b * 4).to_i32()
+            if sum > half { med = b.to_i32(); break }
+        }
+        back.put32(r.to_u64() * 4, med.to_u32())
+    }
+    hist.close()
+
+    let thresh = h / 12
+    for x in 0..w {
+        if x >= skip_l && x < skip_r { continue }
+        let lo: i32 = 255; let hi: i32 = 0; let far: i32 = 0
+        for r in 0..nr {
+            let y = inset + r
+            let v = tone(px.get32(((y * w + x).to_u64()) * 4))
+            if v < lo { lo = v }
+            if v > hi { hi = v }
+            let m = back.get32(r.to_u64() * 4).to_i32()
+            let d = if v > m { v - m } else { m - v }
+            if d > 30 { far += 1 }
+        }
+        if hi - lo > 30 && far > thresh { out_used.put8(x.to_u64(), 1) }
+    }
+    back.close()
+
+    // Filter out thin isolated noise groups (< h / 8 columns)
+    let min_run = h / 8
+    let x = 0
+    while x < w {
+        if out_used.get8(x.to_u64()) != 0 {
+            let last = x; let n: i32 = 0; let i = x
+            while i < w && i - last <= 10 {
+                if out_used.get8(i.to_u64()) != 0 { last = i; n += 1 }
+                i += 1
+            }
+            if n < min_run {
+                for k in x..last + 1 { out_used.put8(k.to_u64(), 0) }
+            }
+            x = last
+        }
+        x += 1
+    }
+}
+
+/// Scans `bar` to find `(group_x, icons_end_x)`, masking out own pill `[skip_l, skip_r)` and `rusty-lyrics` windows.
+@overflow(wrap)
+pub fn bars_scan(bar: BarInfo, skip_l: i32, skip_r: i32, anchor_is_vis: bool, vis_right: i32, offset_px: i32, mut group_out: i32, mut icons_end_out: i32) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, BarApi } {
+    if bar.hwnd == 0 || bar.area.w <= 0 || bar.area.h <= 6 { return false }
+    let cap = Canvas.of_screen(bar.area)
+    if cap.bits == 0 { return false }
+    let used = marrow.Vein.open(bar.area.w.to_u64())
+    bars_used(cap.bits, bar.area.w, bar.area.h, skip_l - bar.area.x, skip_r - bar.area.x, mut used)
+    cap.drop()
+
+    // Ignore `rusty-lyrics` (`siren`) strip on the same bar so we don't shrink away from it.
+    let c_rl = marrow.Vein.open(32); c_rl.write("rusty-lyrics")
+    let t_rl = marrow.Vein.open(32); t_rl.write("Rusty lyrics")
+    let h = BarApi.find_ex(0, 0, c_rl.sealed(), t_rl.sealed())
+    while h != 0 {
+        let la = Area.zero()
+        if BarApi.is_visible(h) != 0 && win_area(h, mut la) && la.y < bar.area.y + bar.area.h && la.y + la.h > bar.area.y {
+            let x0 = std.num.max(la.x, bar.area.x) - bar.area.x
+            let x1 = std.num.min(la.x + la.w, bar.area.x + bar.area.w) - bar.area.x
+            for k in x0..std.num.max(x1, x0) { used.put8(k.to_u64(), 0) }
+        }
+        h = BarApi.find_ex(0, h, c_rl.sealed(), t_rl.sealed())
+    }
+    c_rl.close(); t_rl.close()
+
+    let grp = bar.tray
+    if bar.index > 0 {
+        let lim = (40.0 * bar.scale).to_i32()
+        let gap = 0
+        grp = bar.area.x + bar.area.w
+        let x = bar.area.w - 1
+        while x >= 0 {
+            if gap > lim { break }
+            if used.get8(x.to_u64()) != 0 { grp = bar.area.x + x; gap = 0 } else { gap += 1 }
+            x -= 1
+        }
+        if grp < bar.area.x + bar.area.w { grp -= (6.0 * bar.scale).to_i32() }
+    }
+    let anchor = if anchor_is_vis { vis_right } else { grp - offset_px }
+    let lim_x = if skip_l < skip_r { std.num.min(anchor, skip_l) } else { anchor }
+    let from = std.num.min(lim_x - bar.area.x - 1, bar.area.w - 1)
+    let end = bar.area.x
+    let x = from
+    while x >= 0 {
+        if used.get8(x.to_u64()) != 0 { end = bar.area.x + x + 1; break }
+        x -= 1
+    }
+    used.close()
+    group_out = grp
+    icons_end_out = end
+    true
+}

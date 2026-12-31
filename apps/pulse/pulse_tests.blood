@@ -1,0 +1,449 @@
+namespace pulse
+
+// Three programs of our own stand in for whatever somebody wants to end: copies of ping under a name nothing else has.
+priv const PREY: str = "zz-nosferatile-prey.exe"
+priv const NEST: str = "zz-nosferatile-nest.exe"
+
+test "settings come back as they were, also the lines that mean nothing here" {
+    provide { std.Unsafe, marrow.Win } {
+        let src = marrow.Vein.open(4096)
+        litany.scrawl(mut src, "view=5\npsort=3\ndesc=0\nx=-20\ny=80\nw=1200\nh=800\nto_tray=1\ntheme=1\nspeed=0\nkerneltimes=1\naskend=0\nboosted=kept\nrule=chrome.exe|50.5|10|lower|3\nrule=game.exe|0|0|priority:128|1|1\n")
+        let s = Settings.defaults()
+        parse_settings(src, mut s)
+        for turn in 0..2u32 {
+            assert s.view == 5 && s.sort == 3 && !s.desc
+            assert s.pos_x == -20 && s.pos_y == 80 && s.size_w == 1200 && s.size_h == 800
+            assert s.to_tray && s.theme == 1 && s.speed == SPEED_HIGH && s.kernel_times && !s.ask_end
+            assert s.interval_ms() == 500 && s.rule_count == 2
+            assert marrow.is(s.rule_name(0), "chrome.exe") && marrow.is(s.rule_name(1), "game.exe")
+            assert s.rules.get32(RULE_CPU) == 50_500 && s.rules.get32(RULE_SECS) == 10 && s.rules.get32(RULE_ACT) == ACT_LOWER && s.rules.get32(RULE_HITS) == 3
+            assert s.rules.get32(RULE_ROW + RULE_ACT) == ACT_PRIORITY && s.rules.get32(RULE_ROW + RULE_PRIO) == 128
+            assert litany.reads(s.rest.window(0, 13), "boosted=kept\n")
+            if turn == 1 { break }
+            let out = marrow.Vein.open(65_536)
+            render_settings(s, mut out)
+            s.close()
+            s = Settings.defaults()
+            parse_settings(out, mut s)
+            out.close()
+        }
+        src.close(); s.close()
+    }
+}
+
+test "columns move, hide and come back, and the first stays" {
+    provide { std.Unsafe, marrow.Win } {
+        let s = Settings.defaults()
+        assert s.order(PAGE_DETAILS, 0) == 255 && s.shown(PAGE_DETAILS, 3) == 3 && s.shown(PAGE_DETAILS, 8) == 255
+        s.move_col(PAGE_DETAILS, 5, 1)
+        assert s.order(PAGE_DETAILS, 0) == 0 && s.order(PAGE_DETAILS, 1) == 5 && s.order(PAGE_DETAILS, 2) == 1 && s.order(PAGE_DETAILS, 5) == 4 && s.order(PAGE_DETAILS, 6) == 6
+        s.move_col(PAGE_DETAILS, 5, 4)
+        for i in 0..8u64 { assert s.order(PAGE_DETAILS, i) == [0u32, 1, 2, 3, 4, 5, 6, 7][i] || i == 4 || i == 5 }
+        assert s.place_of(PAGE_DETAILS, 5) == 5
+        // Nothing gets in front of the names, and they can't be hidden.
+        s.move_col(PAGE_DETAILS, 7, 0)
+        s.toggle_col(PAGE_DETAILS, 0)
+        assert s.order(PAGE_DETAILS, 0) == 0 && s.order(PAGE_DETAILS, 1) == 7
+        s.toggle_col(PAGE_DETAILS, 2)
+        s.set_width(PAGE_DETAILS, 1, 222)
+        let out = marrow.Vein.open(65_536)
+        render_settings(s, mut out)
+        let t = Settings.defaults()
+        parse_settings(out, mut t)
+        for i in 0..COLS { assert t.order(PAGE_DETAILS, i) == s.order(PAGE_DETAILS, i) }
+        assert (t.order(PAGE_DETAILS, t.place_of(PAGE_DETAILS, 2)) & 0x80) != 0 && t.width(PAGE_DETAILS, 1) == 222 && t.order(PAGE_PROCS, 0) == 255
+        t.reset_cols(PAGE_DETAILS)
+        assert t.order(PAGE_DETAILS, 0) == 255 && t.width(PAGE_DETAILS, 1) == 0
+        s.close(); t.close(); out.close()
+    }
+}
+
+test "a program has one rule for its priority, and adapters hide by name" {
+    provide { std.Unsafe, marrow.Win } {
+        let s = Settings.defaults()
+        let a = marrow.Vein.open(256); a.write("Game.exe")
+        let b = marrow.Vein.open(256); b.write("game.EXE")
+        assert s.keep_priority(a, 0x8000) && s.keep_priority(b, 0x40) && s.rule_count == 1 && s.rules.get32(RULE_PRIO) == 0x40
+        assert s.watch_load(a, ACT_LOWER) && !s.watch_load(b, ACT_LOWER) && s.watch_load(b, ACT_NOTIFY) && s.rule_count == 3
+        assert s.rules.get32(RULE_ROW + RULE_CPU) == 25_000 && s.rules.get32(RULE_ROW + RULE_SECS) == 60
+        s.drop_rule(1); s.drop_rule(9)
+        assert s.rule_count == 2 && s.rules.get32(RULE_ROW + RULE_ACT) == ACT_NOTIFY
+        // A name that the file could not hold.
+        b.len = 0; b.write("a|b.exe")
+        assert !s.keep_priority(b, 0x40) && !s.watch_load(b, ACT_LOWER)
+
+        litany.scrawl(mut s.rest, "other=1\n")
+        assert !s.any_hidden()
+        a.len = 0; a.write("Radeon Graphics"); s.hide_gpu(a); s.hide_gpu(a)
+        b.len = 0; b.write("GeForce")
+        assert s.any_hidden() && s.gpu_hidden(a) && !s.gpu_hidden(b)
+        s.show_gpus()
+        assert !s.any_hidden() && !s.gpu_hidden(a) && s.rest.len == 8
+        s.close(); a.close(); b.close()
+    }
+}
+
+test "numbers read as they do in the language" {
+    provide { std.Unsafe, marrow.Win, litany.Choir } {
+        let o = Voice.mute()
+        let v = marrow.Vein.open(4096)
+        o.pct(0, mut v); assert marrow.is(v, "0%")
+        v.len = 0; o.pct(12_340, mut v); assert marrow.is(v, "12.3%")
+        v.len = 0; o.whole_pct(12_500, mut v); assert marrow.is(v, "13%")
+        v.len = 0; o.mem(73 * 1_048_576 + 104_858, mut v); assert marrow.is(v, "73.1 MB")
+        v.len = 0; o.mem(3_746 * 1_048_576, mut v); assert marrow.is(v, "3,746 MB")
+        v.len = 0; o.mem(1_002_003 * 1_048_576, mut v); assert marrow.is(v, "1,002,003 MB")
+        v.len = 0; o.gb(1_610_612_736, mut v); assert marrow.is(v, "1.5 GB")
+        v.len = 0; o.rate(0, mut v); assert marrow.is(v, "0 MB/s")
+        v.len = 0; o.rate(12_582_912, mut v); assert marrow.is(v, "12.0 MB/s")
+        v.len = 0; o.net(125_000, mut v); assert marrow.is(v, "1.0 Mbps")
+        v.len = 0; write_uptime(90_065, mut v); assert marrow.is(v, "1:01:01:05")
+        v.len = 0; write_drives((1u32 << 2) | (1u32 << 3), mut v); assert marrow.is(v, "C: D:")
+        // German has a comma, and Japanese hasn't.
+        let de = Voice.of(7); let ja = Voice.of(2)
+        assert de.comma && !ja.comma
+        v.len = 0; de.pct(12_340, mut v); assert marrow.is(v, "12,3%")
+        for x in [o, de, ja] { x.close() }
+        v.close()
+    }
+}
+
+test "a mark for every reason, and none for what is as it should be" {
+    provide { std.Unsafe, marrow.Win } {
+        let win = marrow.Vein.open(128); win.write("C:\\Windows\\")
+        let name = marrow.Vein.open(128); let up = marrow.Vein.open(128); let exe = marrow.Vein.open(256)
+        name.write("svchost.exe"); up.write("services.exe"); exe.write("C:\\Windows\\System32\\svchost.exe")
+        assert suspect(name, up, exe, win, false, SIG_ASKED, false) == 0
+        up.len = 0; up.write("cmd.exe")
+        assert suspect(name, up, exe, win, false, SIG_ASKED, false) == WHY_SVCHOST
+        exe.len = 0; exe.write("C:\\Users\\bob\\svchost.exe")
+        assert suspect(name, up, exe, win, true, SIG_ASKED, false) == WHY_SVCHOST | WHY_FAKE | WHY_GONE
+        name.len = 0; name.write("tool.exe")
+        assert suspect(name, up, exe, win, false, SIG_NONE, false) == WHY_UNSIGNED && suspect(name, up, exe, win, false, SIG_NONE, true) == 0
+        assert suspect(name, up, exe, win, false, SIG_BROKEN, false) == WHY_BROKEN && suspect(name, up, exe, win, false, SIG_GOOD, false) == 0
+        exe.len = 0; exe.write("C:\\Users\\bob\\Downloads\\tool.exe")
+        assert suspect(name, up, exe, win, false, SIG_NONE, false) == WHY_DOWNLOADS | WHY_LOOSE && suspect(name, up, exe, win, false, SIG_MICROSOFT, false) == 0
+        exe.len = 0; exe.write("D:\\$$Recycle.Bin\\x\\tool.exe")
+        assert suspect(name, up, exe, win, false, SIG_GOOD, false) == WHY_BIN
+        assert grade(0) == RISK_NONE && grade(WHY_UNSIGNED) == RISK_LOW && grade(WHY_BIN) == RISK_MED && grade(WHY_BIN | WHY_GONE) == RISK_HIGH
+        for x in [win, name, up, exe] { x.close() }
+    }
+}
+
+test "curves keep their last points, and each device its own" {
+    provide { std.Unsafe, marrow.Win } {
+        let s = Series.new()
+        for i in 0..70u32 {
+            s.begin()
+            s.put(SER_CPU, i * 1000)
+            let ch = s.of(DEV_DISK, 7, true)
+            s.put(ch, i)
+            if i >= 65 { s.put(s.of(DEV_DISK, 3, true), 5) }
+        }
+        assert s.count == HIST_LEN && s.at(SER_CPU, 0) == 10_000 && s.at(SER_CPU, HIST_LEN - 1) == 69_000 && s.at(SER_CPU, HIST_LEN) == 0 && s.peak(SER_CPU) == 69_000
+        let a = s.of(DEV_DISK, 7, false); let b = s.of(DEV_DISK, 3, false)
+        assert a != b && s.at(a, 59) == 69 && s.at(b, 59) == 5 && s.at(b, 54) == 0
+        assert s.of(DEV_NIC, 7, false) == SER_NONE && s.of(DEV_GPU, 7, false) == SER_NONE
+        s.close()
+    }
+}
+
+test "the history keeps a line a minute" {
+    provide { std.Unsafe, marrow.Win, ClockApi } {
+        let d = Diary.new()
+        let src = marrow.Vein.open(4096)
+        litany.scrawl(mut src, "2026-12-31 10:00;12;40;5;6;chrome.exe (9%)\r\nbroken;line\n2026-12-31 10:01;13;41;7;8;odd;name.exe (3%)\n")
+        assert tail(src, 1) == src.len - 45 && tail(src, 99) == 0
+        d.read(src)
+        assert d.count() == 2 && litany.reads(d.cell(0, 1), "12") && litany.reads(d.cell(0, 5), "chrome.exe (9%)")
+        assert litany.reads(d.cell(1, 5), "odd;name.exe (3%)") && litany.reads(d.cell(1, 0), "2026-12-31 10:01")
+        // Half a minute with much and half with nothing.
+        assert !d.note(30_000, 50_000, 40_000, 2_048_000, 1024) && d.note(30_000, 0, 40_000, 0, 1024)
+        let top = marrow.Vein.open(256); top.write("x.exe")
+        src.len = 0
+        d.write_minute(top, 25_400, mut src)
+        assert litany.reads(src.window(16, src.len - 16), ";25;40;1000;1;x.exe (25%)")
+        assert !d.note(1000, 0, 0, 0, 0)
+        d.close(); src.close(); top.close()
+    }
+}
+
+test "the memory modules are read from the firmware's table" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(4096)
+        let _ = v.grow(400)
+        for i in 0..50u64 { v.put64(i * 8, 0) }
+        // Two places, the second one empty.
+        v.put8(0, 17); v.put8(1, 0x22)
+        v.put16(0x0C, 16_384); v.put8(0x0E, 13); v.put8(0x12, 0x1A); v.put16(0x15, 3200); v.put8(0x17, 2); v.put16(0x20, 2933)
+        let at: u64 = 0x22
+        for k in 0..21u64 { let c = "DIMM 0| Good_Maker ||".byte(k); v.put8(at, if c == 124 { 0 } else { c }); at += 1 }
+        v.put8(at, 17); v.put8(at + 1, 0x22); at += 0x24
+        v.put8(at, 127); v.put8(at + 1, 4)
+        let f = Facts.new()
+        f.learn_memory(v.window(0, at + 6))
+        assert f.get(F_SLOTS) == 2 && f.get(F_USED) == 1 && f.get(F_MB) == 16_384 && f.get(F_SPEED) == 2933
+        assert marrow.is(f.said(f.rows, F_MAKER), "Good Maker")
+        let out = marrow.Vein.open(256)
+        write_ram(f.get(F_KIND), mut out); assert marrow.is(out, "DDR4")
+        out.len = 0; write_form(f.get(F_FORM), mut out); assert marrow.is(out, "SODIMM")
+        f.close(); v.close(); out.close()
+    }
+}
+
+test "small things: words, halves, rows of light and commands" {
+    provide { std.Unsafe, marrow.Win, ActApi } {
+        let v = marrow.Vein.open(140_000)
+        v.write("one two  "); shorten(mut v, true); assert marrow.is(v, "one ")
+        shorten(mut v, false); assert marrow.is(v, "one")
+        v.len = 0; shorten(mut v, false); shorten(mut v, true); assert v.len == 0
+        v.ink(97); v.ink(0xD83E); v.ink(0xDE78); shorten(mut v, false); assert marrow.is(v, "a")
+        assert half_of(0xFFF) == 0x3F && half_of(1) == 1 && half_of(0b111) != 0
+        assert lit_rows(14, 0) == 0 && lit_rows(14, 1) == 1 && lit_rows(14, 50) == 7 && lit_rows(14, 100) == 14
+
+        let cmd = marrow.Vein.open(4096)
+        v.len = 0; cmd.write("\"C:\\a b\\c.exe\" --x"); exe_of(cmd, mut v); assert marrow.is(v, "C:\\a b\\c.exe")
+        v.len = 0; cmd.len = 0; cmd.write("C:\\a b\\c.exe -x y.exe"); exe_of(cmd, mut v); assert marrow.is(v, "C:\\a b\\c.exe")
+        v.len = 0; cmd.len = 0; cmd.write("%SystemRoot%\\x.exe"); exe_of(cmd, mut v); assert marrow.ends(v, "\\x.exe") && v.get16(2) == 58
+        v.len = 0; cmd.len = 0; exe_of(cmd, mut v); assert v.len == 0
+        v.close(); cmd.close()
+    }
+}
+
+test "the lists group, open, sort and search what runs" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, hemogram.Kernel, hemogram.PerfApi, SvcApi, visage.Gui } {
+        let s = Vial.new(16)
+        assert s.census.take(100) && s.svcs.take() && s.svcs.count > 20
+        let v = View.new(s, Settings.defaults(), Voice.mute())
+        v.page = PAGE_PROCS; v.sort_col = 3; v.sort_desc = true
+        v.build()
+        // Without windows everything is in the background, under one heading.
+        assert v.count > 5 && v.count < s.census.count() && v.row(0).get32(ROW_FLAGS) == RF_HEADING
+        for i in 2..v.count { assert v.row(i - 1).get64(ROW_MEM) + 104_858 >= v.row(i).get64(ROW_MEM) }
+        let groups = v.count
+        let at: u64 = 0
+        for i in 1..v.count { if at == 0 && v.row(i).get32(ROW_COUNT) > 1 { at = i } }
+        assert at != 0 && v.row(at).get32(ROW_FLAGS) == RF_EXPANDABLE
+        let n = v.row(at).get32(ROW_COUNT).to_u64()
+        v.exp.toggle(v.row(at).get32(ROW_HASH))
+        v.build()
+        assert v.count == groups + n
+        // All of a group are behind its row, and one behind each row in it.
+        let bag = marrow.Vein.open(65_536)
+        for i in 1..v.count { if v.row(i).get32(ROW_COUNT).to_u64() == n && (v.row(i).get32(ROW_FLAGS) & RF_EXPANDED) != 0 { at = i } }
+        v.quarry(v.row(at), mut bag); assert bag.len == n * QUARRY
+        bag.len = 0; v.quarry(v.row(at + 1), mut bag); assert bag.len == QUARRY
+        bag.len = 0; v.quarry(v.row(0), mut bag); assert bag.len == 0
+
+        v.page = PAGE_DETAILS; v.sort_usually()
+        v.build(); assert v.count + 1 == s.census.count() || v.count == s.census.count()
+        v.query.write(" SvcHost "); v.build()
+        assert v.count >= 1 && v.count < s.census.count()
+        for i in 0..v.count { assert contains_ci(s.census.name(s.census.cell(v.row(i).get32(ROW_IDX).to_u64())), v.query.window(2, 14)) }
+        v.query.len = 0
+        v.page = PAGE_SERVICES; v.sort_usually(); v.build(); assert v.count == s.svcs.count
+
+        // Tables for spreadsheets: a mark, the titles, and every text in quotes.
+        v.page = PAGE_RULES; v.sort_usually()
+        let name = marrow.Vein.open(64); name.write("a\"b.exe")
+        assert v.cfg.watch_load(name, ACT_NOTIFY)
+        v.build(); assert v.count == 1
+        let out = marrow.Vein.open(65_536)
+        write_all(v, mut out)
+        assert out.get16(0) == 0xFEFF && marrow.is(out.window(2, out.len - 2), "\"Process\";\"Condition\";\"Action\";\"Times triggered\"\r\n\"a\"\"b.exe\";\"CPU > 25% for over 60 s\";\"Notify\";\"0\"")
+        v.cfg.close(); v.voice.close(); v.close(); s.close(); bag.close(); name.close(); out.close()
+    }
+}
+
+@overflow(wrap)
+priv fn write_all(v: View, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } { Pulse.new(0, 0, 0, 0, v).write_table(mut out) }
+
+test "the hint says why a process is marked" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, hemogram.Kernel, hemogram.PerfApi, visage.Gui } {
+        let s = Vial.new(16)
+        assert s.census.take(100)
+        let me: u64 = 0
+        for i in 0..s.census.count() { if marrow.one_of(s.census.name(s.census.cell(i)), "winlogon.exe") { me = i } }
+        assert me != 0
+        s.census.cell(me).put64(hemogram.TAG, (WHY_GONE | WHY_UNSIGNED).to_u64() << 40)
+        let v = View.new(s, Settings.defaults(), Voice.mute())
+        v.query.write("winlogon"); v.build()
+        assert v.count == 2
+        let p = Pulse.new(0, 0, 0, 0, v)
+        let out = marrow.Vein.open(65_536)
+        p.write_hint(v.row(1), 7, mut out)
+        assert marrow.starts(out, "why flagged:\n") && marrow.holds(out, " the process file is gone from disk") && marrow.holds(out, " the file has no digital signature") && marrow.holds(out, " [pid ")
+        out.len = 0; p.write_hint(v.row(1), 2, mut out); assert out.len == 0
+        // The label is found by what it says.
+        v.query.len = 0; v.query.write("high"); v.build(); assert v.count == 2
+        v.cfg.close(); v.voice.close(); v.close(); s.close(); out.close()
+    }
+}
+
+test "the selection stays with its process when the list is sorted anew" {
+    provide { std.Unsafe, marrow.Win } {
+        let rows = marrow.Vein.open(4096)
+        let _ = rows.grow(ROW_SIZE * 4)
+        lay(rows, 0, 7, 100, 0, 0)
+        lay(rows, 1, 9, 200, 0, 0)
+        lay(rows, 2, 9, 200, 1, 5000)
+        lay(rows, 3, 9, 300, 1, 6000)
+        let group = mark_of(rows.window(ROW_SIZE, ROW_SIZE))
+        let child = mark_of(rows.window(ROW_SIZE * 3, ROW_SIZE))
+        assert find_mark(rows, 4, PAGE_PROCS, group) == 1 && find_mark(rows, 4, PAGE_PROCS, child) == 3
+
+        // Other places now, and another process leads the group.
+        lay(rows, 0, 9, 300, 0, 0)
+        lay(rows, 1, 9, 300, 1, 6000)
+        lay(rows, 2, 9, 200, 1, 5000)
+        lay(rows, 3, 7, 100, 0, 0)
+        assert find_mark(rows, 4, PAGE_PROCS, group) == 0 && find_mark(rows, 4, PAGE_PROCS, child) == 1
+
+        // It has ended, and Windows gave its number to one of the same name.
+        lay(rows, 1, 9, 300, 1, 7000)
+        assert find_mark(rows, 4, PAGE_PROCS, child) == -1 && find_mark(rows, 4, PAGE_DETAILS, child) == -1
+        rows.close()
+    }
+}
+
+@overflow(wrap)
+priv fn lay(rows: marrow.Vein, at: u64, hash: u32, pid: u32, depth: u32, born: u64) needs { std.Unsafe } {
+    let r = rows.window(at * ROW_SIZE, ROW_SIZE)
+    for i in 0..ROW_SIZE / 8 { r.put64(i * 8, 0) }
+    r.put32(ROW_HASH, hash); r.put32(ROW_PID, pid); r.put32(ROW_DEPTH, depth); r.put64(ROW_BORN, born)
+}
+
+test "only the processes that were meant are touched, and none Windows needs" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, hemogram.Kernel, hemogram.PerfApi, hemogram.ProcApi, SvcApi, ActApi } {
+        let prey = decoy("PING.EXE", PREY)
+        let nest = decoy("cmd.exe", NEST)
+        let line = marrow.Vein.open(4096)
+        line.write("\""); line.append(prey); line.write("\" -n 60 127.0.0.1")
+        for _ in 0..3u32 { assert marrow.launch(line, 0x0800_0000, 0) == 0 }
+
+        let s = Vial.new(16)
+        assert s.census.take(100)
+        let v = View.new(s, Settings.defaults(), Voice.mute())
+        v.query.write(PREY)
+        v.build()
+        assert v.count == 2 && v.row(1).get32(ROW_COUNT) == 3
+        let bag = marrow.Vein.open(65_536)
+        v.quarry(v.row(1), mut bag)
+        assert bag.len == QUARRY * 3 && spare_vital(s.census, false, mut bag) == 0 && bag.len == QUARRY * 3
+        let pid = bag.get32(0); let born = bag.get64(8)
+
+        // The same number, but another start: that is somebody else now, so it lives on.
+        assert end_process(pid, born + 1) && s.census.take(100) && living(s.census, PREY) == 3
+        assert !suspend_process(pid, born + 1, true) && !set_process_priority(pid, born + 1, 0x4000) && !set_process_cores(pid, born + 1, true)
+
+        // Priority and processors, there and back.
+        let class: u32 = 0; let cores: u32 = 0
+        assert set_process_priority(pid, born, 0x4000) && set_process_cores(pid, born, true)
+        process_manners(pid, born, mut class, mut cores); assert class == 0x4000 && cores == 2
+        assert set_process_cores(pid, born, false)
+        // The efficiency mode gives back the priority it found.
+        let past = marrow.Vein.open(4096)
+        assert set_efficiency(pid, born, true, mut past) != 0 && was_spared(past, pid, born)
+        process_manners(pid, born, mut class, mut cores); assert class == 0x40 && cores == 1
+        assert set_efficiency(pid, born, false, mut past) != 0 && !was_spared(past, pid, born)
+        process_manners(pid, born, mut class, mut cores); assert class == 0x4000
+
+        // A rule keeps a priority, and another one lowers it after a while.
+        let w = Watch.new(); let news = marrow.Vein.open(65_536)
+        let name = marrow.Vein.open(256); name.write(PREY)
+        assert v.cfg.keep_priority(name, 0x8000) && s.census.take(100)
+        w.enforce(v.cfg, s.census, 1000, v.voice, mut news)
+        process_manners(pid, born, mut class, mut cores); assert class == 0x8000 && news.len == 0 && v.cfg.rules.get32(RULE_HITS) == 3
+        v.cfg.drop_rule(0)
+        assert v.cfg.watch_load(name, ACT_LOWER) && s.census.take(100)
+        let at = find_process(s.census, pid, born)
+        s.census.cell(at).put32(hemogram.LOAD, 90_000)
+        w.enforce(v.cfg, s.census, 59_000, v.voice, mut news)
+        process_manners(pid, born, mut class, mut cores); assert class == 0x8000 && news.len == 0
+        w.enforce(v.cfg, s.census, 1000, v.voice, mut news)
+        process_manners(pid, born, mut class, mut cores); assert class == 0x4000 && marrow.starts(news, "rule: 'zz-nosferatile-prey.exe' (pid ") && v.cfg.rules.get32(RULE_HITS) == 1
+        // A pause in between starts the time anew.
+        w.forget(); v.cfg.drop_rule(0); assert v.cfg.watch_load(name, ACT_NOTIFY); news.len = 0
+        w.enforce(v.cfg, s.census, 59_000, v.voice, mut news)
+        s.census.cell(at).put32(hemogram.LOAD, 0); w.enforce(v.cfg, s.census, 1000, v.voice, mut news)
+        s.census.cell(at).put32(hemogram.LOAD, 90_000); w.enforce(v.cfg, s.census, 1000, v.voice, mut news)
+        assert news.len == 0
+
+        // One line of the details stands for one process. One that is held already isn't held again.
+        v.page = PAGE_DETAILS; v.sort_usually(); v.build(); assert v.count == 3
+        let two = marrow.Vein.open(4096)
+        v.quarry(v.row(1), mut two); assert two.len == QUARRY
+        assert suspend_process(two.get32(0), two.get64(8), true)
+        assert s.census.take(100) && spare_vital(s.census, true, mut two) == 0 && two.len == 0
+        v.quarry(v.row(1), mut two)
+        assert suspend_process(two.get32(0), two.get64(8), false) && end_process(two.get32(0), two.get64(8))
+        let _ = marrow.launch(line, 0x0800_0000, 1500)
+        assert s.census.take(100) && living(s.census, PREY) == 3
+
+        // The whole group. The one that has gone already counts as ended.
+        for i in 0..3u64 { assert end_process(bag.get32(i * QUARRY), bag.get64(i * QUARRY + 8)) }
+
+        // With what it started: the shell, and the prey under it, but not the prey beside it.
+        line.len = 0; line.write("\""); line.append(nest); line.write("\" /c \""); line.append(prey); line.write("\" -n 60 127.0.0.1")
+        let _ = marrow.launch(line, 0x0800_0000, 1000)
+        assert s.census.take(100) && living(s.census, NEST) == 1 && living(s.census, PREY) == 2
+        bag.len = 0
+        for i in 0..s.census.count() { let x = s.census.cell(i); if marrow.one_of(s.census.name(x), NEST) { let to = bag.grow(QUARRY); bag.put32(to, x.get32(hemogram.PID)); bag.put64(to + 8, x.get64(hemogram.BORN)) } }
+        with_children(s.census, mut bag)
+        let below: u32 = 0
+        for i in 0..bag.len / QUARRY { let x = s.census.name(s.census.cell(find_process(s.census, bag.get32(i * QUARRY), bag.get64(i * QUARRY + 8)))); if marrow.one_of(x, PREY) { below += 1 } else { assert marrow.one_of(x, NEST) || marrow.one_of(x, "conhost.exe") } }
+        assert below == 1
+
+        // Nothing that Windows needs stays in the bag, or gets past the last door. Nothing is ended here: the start is wrong.
+        v.page = PAGE_PROCS; v.query.len = 0; v.query.write("csrss.exe"); v.build(); two.len = 0
+        v.quarry(v.row(1), mut two)
+        let some = (two.len / QUARRY).to_u32()
+        assert some >= 1 && spare_vital(s.census, false, mut two) == some && two.len == 0
+        assert !end_process(4, 0) && !end_process(0, 0)
+        for x in ["LSASS.exe", "SYSTEM", "winlogon.exe"] { name.len = 0; name.write(x); assert is_vital_name(name) }
+        name.len = 0; name.write("notepad.exe"); assert !is_vital_name(name)
+
+        for i in 0..s.census.count() { let x = s.census.cell(i); if marrow.one_of(s.census.name(x), PREY) || marrow.one_of(s.census.name(x), NEST) { let _ = end_process(x.get32(hemogram.PID), x.get64(hemogram.BORN)) } }
+        let pause = marrow.Win.create_event(.None, 1, 0, .None)
+        for file in [prey, nest] {
+            let tries: u32 = 0
+            while marrow.Win.remove_file(file.sealed()) == 0 && tries < 200 { tries += 1; let _ = marrow.Win.wait_for(pause, 20) }
+            assert tries < 200
+        }
+        assert marrow.Win.close(pause) != 0
+        v.cfg.close(); v.voice.close(); v.close(); s.close()
+        for x in [bag, two, past, w.rows, news, name, prey, nest, line] { x.close() }
+    }
+}
+
+/// A copy of one of Windows' programs under a name of our own, in the temporary folder.
+@overflow(wrap)
+priv fn decoy(what: str, name: str) -> marrow.Vein needs { std.Unsafe, marrow.Win, litany.Choir } {
+    let from = marrow.Vein.open(1024)
+    from.len = marrow.Win.windows_folder(marrow.addr(from.base + from.grow(520)), 260).to_u64() * 2
+    from.write("\\System32\\"); from.write(what)
+    let to = litany.whereabouts("TEMP"); to.write("\\"); to.write(name)
+    let v = litany.read_whole(from)
+    assert v.base != 0 && litany.inscribe(to, v) == 0
+    litany.furl(v); from.close()
+    to
+}
+
+@overflow(wrap)
+priv fn living(c: hemogram.Census, name: str) -> u32 needs { std.Unsafe } {
+    let n: u32 = 0
+    for i in 0..c.count() { if marrow.one_of(c.name(c.cell(i)), name) { n += 1 } }
+    n
+}
+
+test "it starts with Windows only when asked, and services that aren't there say so" {
+    provide { std.Unsafe, marrow.Win, visage.Gui, ActApi, SvcApi } {
+        // A key of our own, that nothing starts from.
+        let key = "Software\\Nosferatile\\Pulse"
+        assert !starts_with_windows(key) && start_with_windows(key, true) && starts_with_windows(key)
+        assert start_with_windows(key, false) && !starts_with_windows(key) && start_with_windows(key, false)
+        let name = marrow.Vein.open(256); name.write("zz-nosferatile-nothing")
+        for what in 0..3u32 { assert control_service_w(name, what) == 1060 }
+        name.close()
+    }
+}

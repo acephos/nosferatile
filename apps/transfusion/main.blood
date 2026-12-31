@@ -1,0 +1,363 @@
+/// `transfusion`: signed HTTPS artifact downloader (`--dev-download <run_id> <artifact_id>`), GCM token helper, and SHA-256 verifier (`--sha256`, `--verify`).
+namespace transfusion
+
+pub extern service HttpApi {
+    fn open(agent: Option<marrow.Addr>, access: u32, proxy: Option<marrow.Addr>, bypass: Option<marrow.Addr>, flags: u32) -> u64 = "WinHttpOpen"
+    fn connect(ses: u64, host: Option<marrow.Addr>, port: u16, zero: u32) -> u64 = "WinHttpConnect"
+    fn req(con: u64, verb: Option<marrow.Addr>, path: Option<marrow.Addr>, ver: Option<marrow.Addr>, ref_: Option<marrow.Addr>, accept: Option<marrow.Addr>, flags: u32) -> u64 = "WinHttpOpenRequest"
+    fn add_hdrs(req: u64, hdrs: Option<marrow.Addr>, hlen: u32, mods: u32) -> i32 = "WinHttpAddRequestHeaders"
+    fn send(req: u64, hdrs: Option<marrow.Addr>, hlen: u32, body: Option<marrow.Addr>, blen: u32, total: u32, ctx: u64) -> i32 = "WinHttpSendRequest"
+    fn recv(req: u64, res: u64) -> i32 = "WinHttpReceiveResponse"
+    fn query_hdrs(req: u64, level: u32, name: Option<marrow.Addr>, buf: Option<marrow.Addr>, mut len: u32, mut idx: u32) -> i32 = "WinHttpQueryHeaders"
+    fn read(req: u64, buf: Option<marrow.Addr>, len: u32, mut got: u32) -> i32 = "WinHttpReadData"
+    fn close(h: u64) -> i32 = "WinHttpCloseHandle"
+    fn move_ex(src: Option<marrow.Addr>, dst: Option<marrow.Addr>, flags: u32) -> i32 = "MoveFileExW"
+    fn create_pipe(mut r: u64, mut w: u64, sec: Option<marrow.Addr>, sz: u32) -> i32 = "CreatePipe"
+    fn set_hinfo(h: u64, mask: u32, flags: u32) -> i32 = "SetHandleInformation"
+    fn read_file(h: u64, buf: Option<marrow.Addr>, len: u32, mut got: u32, ov: Option<marrow.Addr>) -> i32 = "ReadFile"
+}
+
+priv const BAD_HANDLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+@overflow(wrap)
+priv fn hex_char(n: u8) -> u16 { if n < 10 { (48 + n).to_u16() } else { (87 + n).to_u16() } }
+
+/// Writes 32-byte SHA-256 digest `raw` as 64 lowercase hex UTF-16 chars into `out`.
+@overflow(wrap)
+pub fn hex_digest(raw: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for i in 0..std.num.min(raw.len, 32) {
+        let b = raw.get8(i)
+        out.ink(hex_char(b >> 4))
+        out.ink(hex_char(b & 15))
+    }
+}
+
+/// Computes SHA-256 hex digest of file `path` using `lib/signet` (bcrypt).
+@overflow(wrap)
+pub fn sha256_file(path: marrow.Vein, mut hex_out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, signet.Wax } {
+    hex_out.len = 0
+    let p = marrow.Vein.open(4096)
+    p.append(path)
+    let data = litany.read_whole(p)
+    p.close()
+    if data.base == 0 { return false }
+    let dig = marrow.Vein.open(64)
+    let ok = signet.digest(data, false, mut dig)
+    litany.furl(data)
+    if ok { hex_digest(dig, mut hex_out) }
+    dig.close()
+    ok
+}
+
+/// Parses strictly positive decimal u64 from UTF-16 word (returns 0 on invalid/zero).
+@overflow(wrap)
+pub fn parse_pos_u64(w: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n = w.len / 2
+    if n == 0 || n > 20 { return 0 }
+    let acc: u64 = 0
+    for i in 0..n {
+        let c = w.get16(i * 2)
+        if c < 48 || c > 57 { return 0 }
+        acc = acc * 10 + (c - 48).to_u64()
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn append_clean_ascii(mut out: marrow.Vein, s: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    for i in 0..s.len {
+        let c = s.get8(i)
+        let p = out.grow(1)
+        out.put8(p, if c == 10 || c == 13 { 32 } else { c })
+    }
+}
+
+@overflow(wrap)
+priv fn append_u64_ascii(mut out: marrow.Vein, v: u64) needs { marrow.Win, std.Unsafe } {
+    let tmp = marrow.Vein.open(32); tmp.write_u64(v)
+    for i in 0..tmp.len / 2 { let p = out.grow(1); out.put8(p, tmp.get16(i * 2).to_u8()) }
+    tmp.close()
+}
+
+/// Formats full 7-field `last-download-status.txt` compatible with `winrust-dev-dl`, sanitizing `\r`/`\n` to spaces.
+@overflow(wrap)
+pub fn format_status_full(done: bool, ok: bool, run_id: u64, artifact_id: u64, zip: marrow.Vein, commit: marrow.Vein, err: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    litany.scrawl(mut out, "done="); let a = out.grow(1); out.put8(a, if done { 49 } else { 48 }); let b = out.grow(1); out.put8(b, 10)
+    litany.scrawl(mut out, "ok="); let c = out.grow(1); out.put8(c, if ok { 49 } else { 48 }); let d = out.grow(1); out.put8(d, 10)
+    litany.scrawl(mut out, "run_id="); append_u64_ascii(mut out, run_id); let e = out.grow(1); out.put8(e, 10)
+    litany.scrawl(mut out, "artifact_id="); append_u64_ascii(mut out, artifact_id); let f = out.grow(1); out.put8(f, 10)
+    litany.scrawl(mut out, "zip="); append_clean_ascii(mut out, zip); let g = out.grow(1); out.put8(g, 10)
+    litany.scrawl(mut out, "commit="); append_clean_ascii(mut out, commit); let h = out.grow(1); out.put8(h, 10)
+    litany.scrawl(mut out, "error="); append_clean_ascii(mut out, err); let j = out.grow(1); out.put8(j, 10)
+}
+
+@overflow(wrap)
+pub fn format_status(done: bool, ok: bool, run_id: u64, artifact_id: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let empty = marrow.Vein.open(8)
+    format_status_full(done, ok, run_id, artifact_id, empty, empty, empty, mut out)
+    empty.close()
+}
+
+/// Atomically writes `bytes` to `path` via `.tmp` + `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`.
+@overflow(wrap)
+pub fn write_atomic(path: marrow.Vein, bytes: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, HttpApi } {
+    let tmp = marrow.Vein.open(1024); tmp.append(path); tmp.write(".tmp")
+    let h = marrow.Win.create_file(tmp.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+    if h == 0 || h == BAD_HANDLE { tmp.close(); return false }
+    let wrote: u32 = 0
+    let ok = marrow.Win.write_file(marrow.addr(h), marrow.addr(bytes.base), bytes.len.to_u32(), mut wrote, .None) != 0 && wrote.to_u64() == bytes.len
+    let _ = marrow.Win.close(h)
+    if ok {
+        let dst = marrow.Vein.open(1024); dst.append(path)
+        ok = HttpApi.move_ex(tmp.sealed(), dst.sealed(), 1) != 0
+        dst.close()
+    }
+    tmp.close()
+    ok
+}
+
+/// Requests a GitHub token from the user's unelevated `git credential fill` (GCM).
+@overflow(wrap)
+pub fn request_git_token(mut tok_out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, HttpApi } {
+    tok_out.len = 0
+    let sa = marrow.Vein.open(32); let _ = sa.grow(24)
+    sa.put32(0, 24); sa.put64(8, 0); sa.put32(16, 1) // bInheritHandle = TRUE
+    let in_r: u64 = 0; let in_w: u64 = 0; let out_r: u64 = 0; let out_w: u64 = 0
+    if HttpApi.create_pipe(mut in_r, mut in_w, marrow.addr(sa.base), 0) == 0 { sa.close(); return false }
+    if HttpApi.create_pipe(mut out_r, mut out_w, marrow.addr(sa.base), 0) == 0 {
+        let _ = marrow.Win.close(in_r); let _ = marrow.Win.close(in_w); sa.close(); return false
+    }
+    let _ = HttpApi.set_hinfo(in_w, 1, 0)
+    let _ = HttpApi.set_hinfo(out_r, 1, 0)
+    let si = marrow.Vein.open(128); let _ = si.grow(104)
+    si.put32(0, 104); si.put32(60, 0x100) // STARTF_USESTDHANDLES
+    si.put64(80, in_r); si.put64(88, out_w); si.put64(96, out_w)
+    let pi = marrow.Vein.open(64); let _ = pi.grow(24)
+    let cmd = marrow.Vein.open(128); cmd.write("git.exe credential fill")
+    let launched = marrow.Win.create_process(.None, cmd.sealed(), .None, .None, 1, 0x0800_0000, .None, .None, marrow.addr(si.base), marrow.addr(pi.base)) != 0
+    let _ = marrow.Win.close(in_r); let _ = marrow.Win.close(out_w)
+    if launched {
+        let req = marrow.Vein.open(64); litany.scrawl(mut req, "protocol=https\nhost=github.com\n\n")
+        let nw: u32 = 0
+        let _ = marrow.Win.write_file(marrow.addr(in_w), marrow.addr(req.base), req.len.to_u32(), mut nw, .None)
+        req.close()
+        let _ = marrow.Win.close(in_w)
+        let resp = marrow.Vein.open(4096); let chunk = marrow.Vein.open(1024); let _ = chunk.grow(512)
+        loop {
+            let got: u32 = 0
+            if HttpApi.read_file(out_r, marrow.addr(chunk.base), 512, mut got, .None) == 0 || got == 0 { break }
+            let d = resp.grow(got.to_u64())
+            for i in 0..got.to_u64() { resp.put8(d + i, chunk.get8(i)) }
+        }
+        let _ = marrow.Win.wait_for(pi.get64(0), 15_000)
+        let _ = marrow.Win.close(pi.get64(8)); let _ = marrow.Win.close(pi.get64(0))
+        // Extract `password=<token>`
+        let at: u64 = 0
+        while at < resp.len {
+            let ln = litany.trim(litany.piece(resp, mut at, 10, 10))
+            if ln.len > 9 && litany.reads(ln.window(0, 9), "password=") {
+                let p = tok_out.grow(ln.len - 9)
+                for k in 9..ln.len { tok_out.put8(p + k - 9, ln.get8(k)) }
+                break
+            }
+        }
+        resp.close(); chunk.close()
+    } else {
+        let _ = marrow.Win.close(in_w)
+    }
+    let _ = marrow.Win.close(out_r)
+    sa.close(); si.close(); pi.close(); cmd.close()
+    tok_out.len > 0
+}
+
+/// Downloads an HTTPS path from `host` (port 443, `WINHTTP_FLAG_SECURE` enforced) with optional Bearer token, returning HTTP status code (0 on transport failure).
+@overflow(wrap)
+pub fn https_get_auth(host_w: marrow.Vein, path_w: marrow.Vein, token: marrow.Vein, mut out: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, HttpApi } {
+    out.len = 0
+    let ag = marrow.Vein.open(64); ag.write("Nosferatile-Transfusion/0.2")
+    let ses = HttpApi.open(ag.sealed(), 0, .None, .None, 0)
+    ag.close()
+    if ses == 0 { return 0 }
+    let hv = marrow.Vein.open(256); hv.append(host_w)
+    let con = HttpApi.connect(ses, hv.sealed(), 443, 0)
+    hv.close()
+    if con == 0 { let _ = HttpApi.close(ses); return 0 }
+    let verb = marrow.Vein.open(16); verb.write("GET")
+    let pv = marrow.Vein.open(1024); pv.append(path_w)
+    let rq = HttpApi.req(con, verb.sealed(), pv.sealed(), .None, .None, .None, 0x0080_0000)
+    verb.close(); pv.close()
+    if rq == 0 { let _ = HttpApi.close(con); let _ = HttpApi.close(ses); return 0 }
+    let hdr = marrow.Vein.open(512)
+    hdr.write("Accept: application/vnd.github+json\r\n")
+    if token.len > 0 {
+        hdr.write("Authorization: Bearer ")
+        for i in 0..token.len { hdr.ink(token.get8(i).to_u16()) }
+        hdr.write("\r\n")
+    }
+    let _ = HttpApi.add_hdrs(rq, hdr.sealed(), (hdr.len / 2).to_u32(), 0x2000_0000)
+    hdr.close()
+    let status: u32 = 0
+    if HttpApi.send(rq, .None, 0, .None, 0, 0, 0) != 0 && HttpApi.recv(rq, 0) != 0 {
+        let sb = marrow.Vein.open(16); let _ = sb.grow(8); let sl: u32 = 4; let si: u32 = 0
+        // WINHTTP_QUERY_STATUS_CODE (19) | WINHTTP_QUERY_FLAG_NUMBER (0x2000_0000)
+        if HttpApi.query_hdrs(rq, 0x2000_0013, .None, marrow.addr(sb.base), mut sl, mut si) != 0 {
+            status = sb.get32(0)
+        }
+        sb.close()
+        let chunk = marrow.Vein.open(32_768); let _ = chunk.grow(16_384)
+        loop {
+            let got: u32 = 0
+            if HttpApi.read(rq, marrow.addr(chunk.base), 16_384, mut got) == 0 || got == 0 { break }
+            let dst = out.grow(got.to_u64())
+            for i in 0..got.to_u64() { out.put8(dst + i, chunk.get8(i)) }
+            if out.len > 134_217_728 { break }
+        }
+        chunk.close()
+    }
+    let _ = HttpApi.close(rq)
+    let _ = HttpApi.close(con)
+    let _ = HttpApi.close(ses)
+    status
+}
+
+/// Extracts a JSON string value for key `"key":"value"` from `json` into `out`.
+@overflow(wrap)
+pub fn json_str_field(json: marrow.Vein, key: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let pat = marrow.Vein.open(128)
+    let q1 = pat.grow(1); pat.put8(q1, 34)
+    litany.scrawl(mut pat, key)
+    litany.scrawl(mut pat, "\":")
+    let found = false
+    if json.len >= pat.len + 2 {
+        let lim = json.len - pat.len
+        for i in 0..lim {
+            let eq = true
+            for k in 0..pat.len { if json.get8(i + k) != pat.get8(k) { eq = false; break } }
+            if eq {
+                let p = i + pat.len
+                while p < json.len && (json.get8(p) == 32 || json.get8(p) == 9) { p += 1 }
+                if p < json.len && json.get8(p) == 34 {
+                    p += 1
+                    while p < json.len && json.get8(p) != 34 {
+                        let c = json.get8(p)
+                        if c == 92 && p + 1 < json.len { p += 1 }
+                        let d = out.grow(1); out.put8(d, json.get8(p))
+                        p += 1
+                    }
+                    found = true
+                    break
+                }
+            }
+        }
+    }
+    pat.close()
+    found
+}
+
+@overflow(wrap)
+priv fn write_dev_status(dir: marrow.Vein, done: bool, ok: bool, run_id: u64, artifact_id: u64, zip: marrow.Vein, commit: marrow.Vein, err_msg: str) needs { marrow.Win, std.Unsafe, HttpApi } {
+    let sp = marrow.Vein.open(1024); sp.append(dir); sp.write("\\last-download-status.txt")
+    let ev = marrow.Vein.open(256); if err_msg.len() > 0 { litany.scrawl(mut ev, err_msg) }
+    let body = marrow.Vein.open(1024)
+    format_status_full(done, ok, run_id, artifact_id, zip, commit, ev, mut body)
+    let _ = write_atomic(sp, body)
+    sp.close(); ev.close(); body.close()
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, litany.Choir, signet.Wax, HttpApi } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let cmd = marrow.next_word(line, mut at)
+        let a1 = marrow.next_word(line, mut at)
+        let a2 = marrow.next_word(line, mut at)
+        let extra = marrow.next_word(line, mut at)
+        let out = marrow.Vein.open(4096)
+
+        if marrow.one_of(cmd, "--dev-download") {
+            let run_id = parse_pos_u64(a1)
+            let art_id = parse_pos_u64(a2)
+            if run_id == 0 || art_id == 0 || extra.len > 0 { return 2 }
+            let dir = litany.whereabouts("LOCALAPPDATA")
+            dir.write("\\WinRust"); let _ = marrow.Win.make_folder(dir.sealed(), .None)
+            dir.write("\\dev-downloads"); let _ = marrow.Win.make_folder(dir.sealed(), .None)
+            let empty = marrow.Vein.open(8)
+            write_dev_status(dir, false, false, run_id, art_id, empty, empty, "")
+
+            let tok = marrow.Vein.open(256)
+            if !request_git_token(mut tok) {
+                write_dev_status(dir, true, false, run_id, art_id, empty, empty, "GitHub authentication required (sign in with Git Credential Manager)")
+                tok.close(); empty.close(); dir.close()
+                return 1
+            }
+            let host = marrow.Vein.open(64); host.write("api.github.com")
+            let apath = marrow.Vein.open(256)
+            apath.write("/repos/acephos/nosferatile/actions/artifacts/"); apath.write_u64(art_id); apath.write("/zip")
+            let zip_data = marrow.Vein.open(1_048_576)
+            let code = https_get_auth(host, apath, tok, mut zip_data)
+            if code < 200 || code >= 300 || zip_data.len == 0 {
+                write_dev_status(dir, true, false, run_id, art_id, empty, empty, "Failed to download dev artifact over HTTPS")
+                zip_data.close(); host.close(); apath.close(); tok.close(); empty.close(); dir.close()
+                return 1
+            }
+            let zpath = marrow.Vein.open(1024); zpath.append(dir); zpath.write("\\dev-"); zpath.write_u64(run_id); zpath.write("-"); zpath.write_u64(art_id); zpath.write(".zip")
+            let ok_w = write_atomic(zpath, zip_data)
+            let dig = marrow.Vein.open(64); let _ = signet.digest(zip_data, false, mut dig)
+            let hex_w = marrow.Vein.open(256); hex_digest(dig, mut hex_w)
+            let z_asc = marrow.Vein.open(1024)
+            for i in 0..zpath.len / 2 { let p = z_asc.grow(1); z_asc.put8(p, zpath.get16(i * 2).to_u8()) }
+            let c_asc = marrow.Vein.open(128)
+            for i in 0..hex_w.len / 2 { let p = c_asc.grow(1); c_asc.put8(p, hex_w.get16(i * 2).to_u8()) }
+            if ok_w {
+                let mpath = marrow.Vein.open(1024); mpath.append(dir); mpath.write("\\last-download.txt")
+                let mbody = marrow.Vein.open(1024)
+                append_clean_ascii(mut mbody, z_asc); let nl1 = mbody.grow(1); mbody.put8(nl1, 10)
+                append_clean_ascii(mut mbody, c_asc); let nl2 = mbody.grow(1); mbody.put8(nl2, 10)
+                append_u64_ascii(mut mbody, run_id); let nl3 = mbody.grow(1); mbody.put8(nl3, 10)
+                append_u64_ascii(mut mbody, art_id); let nl4 = mbody.grow(1); mbody.put8(nl4, 10)
+                let _ = write_atomic(mpath, mbody)
+                mpath.close(); mbody.close()
+                write_dev_status(dir, true, true, run_id, art_id, z_asc, c_asc, "")
+            } else {
+                write_dev_status(dir, true, false, run_id, art_id, empty, empty, "Failed to write downloaded archive")
+            }
+            zpath.close(); z_asc.close(); c_asc.close(); dig.close(); hex_w.close()
+            zip_data.close(); host.close(); apath.close(); tok.close(); empty.close(); dir.close()
+            return if ok_w { 0 } else { 1 }
+        }
+
+        if marrow.one_of(cmd, "--sha256") && a1.len > 0 {
+            let hex = marrow.Vein.open(256)
+            if !sha256_file(a1, mut hex) {
+                out.write("error: cannot hash file\n"); out.spill(-12); hex.close(); return 1
+            }
+            out.append(hex); out.write("  "); out.append(a1); out.ink(10)
+            out.spill(-11); hex.close(); return 0
+        }
+        if marrow.one_of(cmd, "--verify") && a1.len > 0 && a2.len > 0 {
+            let hex = marrow.Vein.open(256)
+            if !sha256_file(a1, mut hex) {
+                out.write("error: cannot read file\n"); out.spill(-12); hex.close(); return 1
+            }
+            let eq = hex.len == a2.len
+            if eq {
+                for i in 0..hex.len / 2 {
+                    let ca = hex.get16(i * 2)
+                    let cb = a2.get16(i * 2)
+                    let lb = if cb >= 65 && cb <= 90 { cb + 32 } else { cb }
+                    if ca != lb { eq = false; break }
+                }
+            }
+            hex.close()
+            if eq { out.write("ok: SHA-256 verified\n"); out.spill(-11); return 0 }
+            out.write("MISMATCH: SHA-256 verification failed\n"); out.spill(-12); return 1
+        }
+        out.write("usage: transfusion --dev-download <run_id> <artifact_id> | --sha256 <file> | --verify <file> <sha256>\n")
+        out.spill(-12)
+        2
+    }
+}

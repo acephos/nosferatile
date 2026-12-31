@@ -1,0 +1,14 @@
+namespace diadem
+
+test "diadem enumerates live windows and telemetry safely without injection" {
+    provide { std.Unsafe, marrow.Win, hemogram.Kernel, hemogram.MemApi, BarApi } {
+        let hwnds = marrow.Vein.open(512); let _ = hwnds.grow(MAX_WINS * 8)
+        let titles = marrow.Vein.open(4096); let _ = titles.grow(MAX_WINS * 128)
+        let lens = marrow.Vein.open(256); let _ = lens.grow(MAX_WINS * 4)
+        let n = BarApi.enum_wins(0, marrow.addr(hwnds.base), marrow.addr(titles.base), marrow.addr(lens.base), MAX_WINS.to_u32())
+        assert n <= MAX_WINS.to_u32()
+        let c = hemogram.Census.new(); assert c.take(100); c.close()
+        let m = hemogram.Memory.new(); assert m.take(); m.close()
+        hwnds.close(); titles.close(); lens.close()
+    }
+}

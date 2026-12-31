@@ -1,0 +1,281 @@
+/// What the machine is made of. It doesn't change, so each part is asked once, when somebody first looks at it.
+namespace pulse
+
+pub extern service HardApi {
+    fn processors(into: Option<marrow.Addr>, mut len: u32) -> i32 = "GetLogicalProcessorInformation"
+    fn firmware(kind: u32, id: u32, into: Option<marrow.Addr>, len: u32) -> u32 = "GetSystemFirmwareTable"
+    fn feature(what: u32) -> i32 = "IsProcessorFeaturePresent"
+    fn room(path: Option<marrow.Addr>, mine: Option<marrow.Addr>, mut all: u64, free: Option<marrow.Addr>) -> i32 = "GetDiskFreeSpaceExW"
+}
+
+pub const F_ASKED: u64 = 0
+pub const F_MHZ: u64 = 4
+pub const F_SOCKETS: u64 = 8
+pub const F_CORES: u64 = 12
+/// The caches in KB, the three after each other.
+pub const F_CACHE: u64 = 16
+pub const F_VIRTUAL: u64 = 28
+/// The memory: millions of transfers a second, places for it and how many are used, its shape and kind as the firmware counts
+/// them, and MB.
+pub const F_SPEED: u64 = 32
+pub const F_SLOTS: u64 = 36
+pub const F_USED: u64 = 40
+pub const F_FORM: u64 = 44
+pub const F_KIND: u64 = 48
+pub const F_MB: u64 = 52
+/// Texts: where they are and how long.
+pub const F_CPU: u64 = 56
+pub const F_MAKER: u64 = 64
+
+/// One disk (64 bytes), by its number.
+priv const F_DISKS: u64 = 256
+priv const F_DISK: u64 = 64
+priv const F_DISK_MOST: u64 = 32
+pub const D_KNOWN: u64 = 0
+/// How it is connected, as Windows counts them, and 1 without moving parts, 2 with.
+pub const D_BUS: u64 = 4
+pub const D_KIND: u64 = 8
+/// Whether Windows puts memory there.
+pub const D_PAGED: u64 = 12
+pub const D_SIZE: u64 = 16
+pub const D_ROOM: u64 = 24
+pub const D_MODEL: u64 = 32
+
+/// One graphics adapter (64 bytes).
+priv const F_GPUS: u64 = 2304
+priv const F_GPU: u64 = 64
+priv const F_GPU_MOST: u64 = 16
+pub const G_LO: u64 = 0
+pub const G_HI: u64 = 4
+pub const G_VRAM: u64 = 8
+pub const G_NAME: u64 = 16
+pub const G_VERSION: u64 = 24
+pub const G_DATE: u64 = 32
+/// Whether it only pretends to be one, for a picture sent elsewhere.
+pub const G_FAKE: u64 = 40
+pub const G_KNOWN: u64 = 44
+
+@derive(Copy)
+pub struct Facts {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Facts.new() -> Facts needs { marrow.Win } { Facts { rows: roomy(4096), text: marrow.Vein.open(262_144) } }
+
+@overflow(wrap)
+pub fn Facts.close(f: Facts) needs { marrow.Win } { f.rows.close(); f.text.close() }
+
+@overflow(wrap)
+pub fn Facts.get(f: Facts, at: u64) -> u32 needs { std.Unsafe } { f.rows.get32(at) }
+
+/// A text of the row `x`.
+@overflow(wrap)
+pub fn Facts.said(f: Facts, x: marrow.Vein, at: u64) -> marrow.Vein needs { std.Unsafe } { f.text.window(x.get32(at).to_u64(), x.get32(at + 4).to_u64()) }
+
+@overflow(wrap)
+pub fn Facts.disk(f: Facts, number: u32) -> marrow.Vein { f.rows.window(F_DISKS + (number.to_u64() % F_DISK_MOST) * F_DISK, F_DISK) }
+
+/// What is known of a graphics adapter, or an empty row.
+@overflow(wrap)
+pub fn Facts.gpu(f: Facts, lo: u32, hi: u32) -> marrow.Vein needs { std.Unsafe } {
+    for i in 0..F_GPU_MOST {
+        let x = f.rows.window(F_GPUS + i * F_GPU, F_GPU)
+        if x.get32(G_KNOWN) != 0 && x.get32(G_LO) == lo && x.get32(G_HI) == hi { return x }
+    }
+    f.rows.window(F_GPUS + F_GPU_MOST * F_GPU, F_GPU)
+}
+
+/// Asks about everything that isn't known yet.
+@overflow(wrap)
+pub fn Facts.learn(mut f: Facts, disks: hemogram.Disks, gpu: hemogram.Graphics) needs { marrow.Win, std.Unsafe, hemogram.ExtraApi, HardApi } {
+    if f.get(F_ASKED) == 0 { f.learn_machine(); f.rows.put32(F_ASKED, 1) }
+    for i in 0..disks.count {
+        let r = disks.row(i)
+        if f.disk(r.get32(hemogram.DISK_NUM)).get32(D_KNOWN) == 0 { f.learn_disk(r.get32(hemogram.DISK_NUM), r.get32(hemogram.DISK_LETTERS)) }
+    }
+    for i in 0..gpu.adapter_count {
+        let g = gpu.adapter(i)
+        if f.gpu(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI)).get32(G_KNOWN) == 0 { f.learn_gpu(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI)) }
+    }
+}
+
+/// Reads a text from the registry, for the whole machine.
+@overflow(wrap)
+priv fn Facts.read(mut f: Facts, path: marrow.Vein, name: str, x: marrow.Vein, at: u64) needs { marrow.Win, std.Unsafe } {
+    let nm = marrow.Vein.open(256); nm.write(name)
+    let v = roomy(1024)
+    let len: u32 = 1024
+    if marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, path.sealed(), nm.sealed(), 2, .None, marrow.addr(v.base), mut len) == 0 && len > 2 {
+        let end = len.to_u64() - 2
+        while end > 0 && v.get16(end - 2) <= 32 { end -= 2 }
+        x.put32(at, f.text.len.to_u32())
+        x.put32(at + 4, end.to_u32())
+        f.text.append(v.window(0, end))
+    }
+    nm.close(); v.close()
+}
+
+@overflow(wrap)
+priv fn Facts.learn_machine(mut f: Facts) needs { marrow.Win, std.Unsafe, HardApi } {
+    let x = f.rows
+    let path = marrow.Vein.open(512); path.write("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0")
+    f.read(path, "ProcessorNameString", x, F_CPU)
+    let nm = marrow.Vein.open(64); nm.write("~MHz")
+    let four: u32 = 4
+    let _ = marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, path.sealed(), nm.sealed(), 0x10, .None, marrow.addr(x.base + F_MHZ), mut four)
+    nm.close(); path.close()
+    x.put32(F_VIRTUAL, if HardApi.feature(21) != 0 { 1 } else { 0 })
+    let v = roomy(131_072)
+    let len: u32 = 131_072
+    if HardApi.processors(marrow.addr(v.base), mut len) != 0 {
+        for i in 0..len.to_u64() / 32 {
+            let e = v.window(i * 32, 32)
+            let what = e.get32(8)
+            if what == 0 { x.put32(F_CORES, x.get32(F_CORES) + 1) }
+            else if what == 3 { x.put32(F_SOCKETS, x.get32(F_SOCKETS) + 1) }
+            else if what == 2 {
+                let level = e.get8(16).to_u64()
+                if level >= 1 && level <= 3 { let at = F_CACHE + (level - 1) * 4; x.put32(at, x.get32(at) + e.get32(20) / 1024) }
+            }
+        }
+    }
+    // The table the firmware keeps: one entry for each place a memory module fits into.
+    let got = HardApi.firmware(0x5253_4D42, 0, marrow.addr(v.base), 131_072).to_u64()
+    if got > 8 && got <= 131_072 { f.learn_memory(v.window(8, got - 8)) }
+    v.close()
+}
+
+@overflow(wrap)
+pub fn Facts.learn_memory(mut f: Facts, v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let x = f.rows
+    let at: u64 = 0
+    while at + 4 <= v.len {
+        let kind = v.get8(at)
+        let len = v.get8(at + 1).to_u64()
+        if len < 4 || kind == 127 { return }
+        // Its texts follow, each with a zero, and one more at the end.
+        let texts = at + len
+        let next = texts
+        while next + 1 < v.len && v.get16(next) != 0 { next += 1 }
+        next += 2
+        if kind == 17 && len >= 0x17 && texts <= v.len {
+            x.put32(F_SLOTS, x.get32(F_SLOTS) + 1)
+            let e = v.window(at, len)
+            let mb = e.get16(0x0C).to_u32()
+            if mb == 0x7FFF && len >= 0x20 { mb = e.get32(0x1C) } else if mb == 0xFFFF { mb = 0 } else if (mb & 0x8000) != 0 { mb = (mb & 0x7FFF) / 1024 }
+            if mb != 0 {
+                x.put32(F_USED, x.get32(F_USED) + 1)
+                x.put32(F_MB, x.get32(F_MB) + mb)
+                x.put32(F_FORM, e.get8(0x0E).to_u32())
+                x.put32(F_KIND, e.get8(0x12).to_u32())
+                let speed = if len >= 0x22 && e.get16(0x20) != 0 { e.get16(0x20).to_u32() } else { e.get16(0x15).to_u32() }
+                x.put32(F_SPEED, speed)
+                // The maker's name is the text with this number.
+                let want = if len > 0x17 { e.get8(0x17).to_u64() } else { 0 }
+                let from = texts
+                for _ in 1..std.num.max(want, 1) { while from < next && v.get8(from) != 0 { from += 1 }; from += 1 }
+                if want != 0 && x.get32(F_MAKER + 4) == 0 && from < next { f.keep_bytes(v, from, next, x, F_MAKER) }
+            }
+        }
+        at = next
+    }
+}
+
+/// Keeps a text of single bytes that ends with a zero, without the blanks around it.
+@overflow(wrap)
+priv fn Facts.keep_bytes(mut f: Facts, v: marrow.Vein, start: u64, most: u64, x: marrow.Vein, at: u64) needs { marrow.Win, std.Unsafe } {
+    let from = start
+    let end = start
+    while end < most && v.get8(end) != 0 { end += 1 }
+    while from < end && v.get8(from) <= 32 { from += 1 }
+    while end > from && v.get8(end - 1) <= 32 { end -= 1 }
+    x.put32(at, f.text.len.to_u32())
+    x.put32(at + 4, ((end - from) * 2).to_u32())
+    while from < end { let c = v.get8(from); f.text.ink(if c < 32 || c > 126 || c == 95 { 32 } else { c.to_u16() }); from += 1 }
+}
+
+@overflow(wrap)
+priv fn Facts.learn_disk(mut f: Facts, number: u32, letters: u32) needs { marrow.Win, std.Unsafe, HardApi } {
+    let x = f.disk(number)
+    x.put32(D_KNOWN, 1)
+    let p = marrow.Vein.open(256)
+    p.write("\\\\.\\PhysicalDrive")
+    p.write_u64(number.to_u64())
+    // Only to ask, which anybody may.
+    let h = marrow.Win.create_file(p.sealed(), 0, 3, .None, 3, 0, 0)
+    if h != std.u64.MAX {
+        let ask = roomy(16)
+        let v = roomy(4096)
+        let got: u32 = 0
+        if marrow.Win.device_io(h, 0x002D_1400, marrow.addr(ask.base), 12, marrow.addr(v.base), 4096, mut got, .None) != 0 && got >= 32 {
+            x.put32(D_BUS, v.get32(28))
+            let name = v.get32(16).to_u64()
+            if name != 0 && name < got.to_u64() { f.keep_bytes(v, name, got.to_u64(), x, D_MODEL) }
+        }
+        ask.put32(0, 7)
+        if marrow.Win.device_io(h, 0x002D_1400, marrow.addr(ask.base), 12, marrow.addr(v.base), 64, mut got, .None) != 0 && got >= 9 { x.put32(D_KIND, if v.get8(8) == 0 { 1 } else { 2 }) }
+        if marrow.Win.device_io(h, 0x0007_00A0, .None, 0, marrow.addr(v.base), 4096, mut got, .None) != 0 && got >= 32 { x.put64(D_SIZE, v.get64(24)) }
+        ask.close(); v.close()
+        let _ = marrow.Win.close(h)
+    }
+    for i in 0..26u32 {
+        if (letters >> i & 1) == 0 { continue }
+        p.len = 0
+        p.ink((65 + i).to_u16())
+        p.write(":\\")
+        let all: u64 = 0
+        if HardApi.room(p.sealed(), .None, mut all, .None) != 0 { x.put64(D_ROOM, x.get64(D_ROOM) + all) }
+        p.write("pagefile.sys")
+        // It is always in use, so Windows may say that instead.
+        if marrow.Win.attributes(p.sealed()) != 0xFFFF_FFFF || marrow.Win.last_error() == 32 { x.put32(D_PAGED, 1) }
+    }
+    p.close()
+}
+
+@overflow(wrap)
+priv fn Facts.learn_gpu(mut f: Facts, lo: u32, hi: u32) needs { marrow.Win, std.Unsafe, hemogram.ExtraApi } {
+    for i in 0..F_GPU_MOST {
+        let x = f.rows.window(F_GPUS + i * F_GPU, F_GPU)
+        if x.get32(G_KNOWN) != 0 { continue }
+        x.put32(G_KNOWN, 1); x.put32(G_LO, lo); x.put32(G_HI, hi)
+        let name = marrow.Vein.open(4096)
+        x.put64(G_VRAM, hemogram.gpu_adapter_info(lo, hi, mut name))
+        x.put32(G_NAME, f.text.len.to_u32()); x.put32(G_NAME + 4, name.len.to_u32())
+        f.text.append(name)
+        x.put32(G_FAKE, if marrow.holds(name, "virtual") || marrow.holds(name, "remote display") || marrow.holds(name, "indirect") || marrow.holds(name, "basic render") { 1 } else { 0 })
+        if name.len > 0 {
+            let path = marrow.Vein.open(512)
+            for k in 0..20u64 {
+                path.len = 0
+                path.write("SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\00")
+                path.ink((48 + k / 10).to_u16()); path.ink((48 + k % 10).to_u16())
+                f.read(path, "DriverDesc", x, G_VERSION)
+                if x.get32(G_VERSION + 4) == 0 { continue }
+                let same = same_ci(f.said(x, G_VERSION), name)
+                x.put32(G_VERSION + 4, 0)
+                if same { f.read(path, "DriverVersion", x, G_VERSION); f.read(path, "DriverDate", x, G_DATE); break }
+            }
+            path.close()
+        }
+        name.close()
+        return
+    }
+}
+
+/// How a disk is connected.
+@overflow(wrap)
+pub fn write_bus(bus: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if bus == 17 { out.write("NVMe") } else if bus == 11 { out.write("SATA") } else if bus == 7 { out.write("USB") } else if bus == 8 { out.write("RAID") } else if bus == 3 { out.write("ATA") } else if bus == 10 { out.write("SAS") } else if bus == 12 || bus == 13 { out.write("SD") } else if bus == 9 { out.write("iSCSI") } else if bus == 1 { out.write("SCSI") }
+}
+
+@overflow(wrap)
+pub fn write_ram(kind: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if kind == 0x18 { out.write("DDR3") } else if kind == 0x1A { out.write("DDR4") } else if kind == 0x22 { out.write("DDR5") } else if kind == 0x1D { out.write("LPDDR3") } else if kind == 0x1E { out.write("LPDDR4") } else if kind == 0x23 { out.write("LPDDR5") }
+}
+
+@overflow(wrap)
+pub fn write_form(form: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if form == 9 { out.write("DIMM") } else if form == 13 { out.write("SODIMM") } else if form == 11 { out.write("Row of chips") } else { out.ink(0x2014) }
+}

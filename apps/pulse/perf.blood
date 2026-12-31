@@ -1,0 +1,506 @@
+/// The Performance page: every device with its curves and what is known of it.
+namespace pulse
+
+pub const DEV_W: i32 = 212
+priv const DEV_H: i32 = 58
+
+/// Bits a second, from what comes in bytes.
+@overflow(wrap)
+pub fn Voice.bits(v: Voice, bps: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let n = bps * 8
+    let a = marrow.Vein.open(256)
+    if n >= 1_000_000_000 { v.tenths(mut a, (n + 50_000_000) / 100_000_000); v.words.chant(mut out, "{0} Gbps", a, a) }
+    else if n >= 1_000_000 { v.tenths(mut a, (n + 50_000) / 100_000); v.words.chant(mut out, "{0} Mbps", a, a) }
+    else { a.write_u64((n + 500) / 1000); v.words.chant(mut out, "{0} Kbps", a, a) }
+    a.close()
+}
+
+@overflow(wrap)
+priv fn Pulse.write_device(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kind = x.get32(DEV_KIND)
+    let i = x.get32(DEV_IDX).to_u64()
+    let o = p.v.voice
+    if kind == DEV_CPU { o.tell(mut out, "CPU") }
+    else if kind == DEV_MEM { o.tell(mut out, "Memory") }
+    else if kind == DEV_NIC { out.append(p.v.s.net.name(p.v.s.net.row(i))) }
+    else if kind == DEV_GPU { out.write("GPU "); out.write_u64(i) }
+    else {
+        let r = p.v.s.disks.row(i)
+        let a = marrow.Vein.open(256)
+        let b = marrow.Vein.open(256)
+        a.write_u64(r.get32(hemogram.DISK_NUM).to_u64())
+        write_drives(r.get32(hemogram.DISK_LETTERS), mut b)
+        if b.len == 0 { b.ink(0x2014) }
+        o.words.chant(mut out, "Disk {0} ({1})", a, b)
+        a.close(); b.close()
+    }
+}
+
+/// What the device is, more exactly.
+@overflow(wrap)
+priv fn Pulse.write_model(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kind = x.get32(DEV_KIND)
+    let i = x.get32(DEV_IDX).to_u64()
+    let s = p.v.s
+    if kind == DEV_CPU { out.append(s.facts.said(s.facts.rows, F_CPU)) }
+    else if kind == DEV_MEM { p.v.voice.gb(s.mem.phys_total, mut out); if s.facts.get(F_KIND) != 0 { out.ink(32); write_ram(s.facts.get(F_KIND), mut out) } }
+    else if kind == DEV_DISK { out.append(s.facts.said(s.facts.disk(s.disks.row(i).get32(hemogram.DISK_NUM)), D_MODEL)) }
+    else if kind == DEV_NIC { write_link_kind(s.net.row(i).get32(hemogram.NIC_TYPE), mut out) }
+    else { let g = s.gpu.adapter(i); out.append(s.facts.said(s.facts.gpu(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI)), G_NAME)) }
+}
+
+@overflow(wrap)
+priv fn write_link_kind(kind: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if kind == 6 { out.write("Ethernet") } else if kind == 71 { out.write("Wi-Fi") } else if kind == 243 || kind == 244 { out.write("Mobile") } else if kind == 131 || kind == 23 { out.write("VPN") } else { out.ink(0x2014) }
+}
+
+/// How fast the processor runs now, in hundredths of a GHz.
+@overflow(wrap)
+priv fn Pulse.write_clock(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let mhz = p.v.s.facts.get(F_MHZ).to_u64() * p.v.s.gpu.cpu_perf.to_u64() / 100_000
+    p.write_ghz(if p.v.s.gpu.cpu_perf == 0 { p.v.s.facts.get(F_MHZ).to_u64() } else { mhz }, mut out)
+}
+
+@overflow(wrap)
+priv fn Pulse.write_ghz(p: Pulse, mhz: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let a = marrow.Vein.open(64)
+    a.write_u64(mhz / 1000)
+    a.ink(if p.v.voice.comma { 44 } else { 46 })
+    a.ink((48 + mhz / 100 % 10).to_u16())
+    a.ink((48 + mhz / 10 % 10).to_u16())
+    p.v.voice.words.chant(mut out, "{0} GHz", a, a)
+    a.close()
+}
+
+/// What the list says under a device's name.
+@overflow(wrap)
+priv fn Pulse.write_brief(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kind = x.get32(DEV_KIND)
+    let i = x.get32(DEV_IDX).to_u64()
+    let s = p.v.s
+    let o = p.v.voice
+    if kind == DEV_CPU { o.whole_pct(s.census.load, mut out); if s.facts.get(F_MHZ) != 0 { out.write("  "); p.write_clock(mut out) } }
+    else if kind == DEV_MEM {
+        o.tenths(mut out, (s.mem.phys_used / 1024 * 10 + 524_288) / 1_048_576)
+        out.ink(47)
+        o.gb(s.mem.phys_total, mut out)
+        out.write(" ("); o.whole_pct(s.mem.used_pct, mut out); out.ink(41)
+    } else if kind == DEV_DISK {
+        o.whole_pct(s.disks.row(i).get32(hemogram.DISK_ACTIVE), mut out)
+        let kind = s.facts.disk(s.disks.row(i).get32(hemogram.DISK_NUM)).get32(D_KIND)
+        if kind != 0 { out.write("  "); if kind == 1 { out.write("SSD") } else { out.write("HDD") } }
+    }
+    else if kind == DEV_NIC {
+        let r = s.net.row(i)
+        let a = marrow.Vein.open(256)
+        let b = marrow.Vein.open(256)
+        o.bits(r.get64(hemogram.NIC_TX_BPS), mut a)
+        o.bits(r.get64(hemogram.NIC_RX_BPS), mut b)
+        o.words.chant(mut out, "S: {0} R: {1}", a, b)
+        a.close(); b.close()
+    } else {
+        let g = s.gpu.adapter(i)
+        o.whole_pct(g.get32(hemogram.GPU_TOTAL), mut out)
+        if g.get32(hemogram.GPU_TEMP) != 0 { out.write("  ("); write_warmth(g.get32(hemogram.GPU_TEMP), mut out); out.ink(41) }
+    }
+}
+
+/// Tenths of a degree.
+@overflow(wrap)
+priv fn write_warmth(t: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { out.write_u64(((t + 5) / 10).to_u64()); out.ink(0xA0); out.ink(0xB0); out.ink(67) }
+
+/// Everything known of a device, a line for each: what it is, a tab, and how much. What changes comes first, and after an
+/// empty line what stays.
+@overflow(wrap)
+priv fn Pulse.write_known(p: Pulse, x: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kind = x.get32(DEV_KIND)
+    let i = x.get32(DEV_IDX).to_u64()
+    let s = p.v.s
+    let f = s.facts
+    let o = p.v.voice
+    if kind == DEV_CPU {
+        o.tell(mut out, "Utilization"); out.ink(9); o.whole_pct(s.census.load, mut out); out.ink(10)
+        if f.get(F_MHZ) != 0 { o.tell(mut out, "Speed"); out.ink(9); p.write_clock(mut out); out.ink(10) }
+        o.tell(mut out, "Processes"); out.ink(9); out.write_u64(s.census.count()); out.ink(10)
+        o.tell(mut out, "Threads"); out.ink(9); out.write_u64(s.census.threads.to_u64()); out.ink(10)
+        o.tell(mut out, "Handles"); out.ink(9); out.write_u64(s.census.handles.to_u64()); out.ink(10)
+        o.tell(mut out, "Up time"); out.ink(9); write_uptime(s.mem.uptime_secs, mut out); out.write("\n\n")
+        if f.get(F_MHZ) != 0 { o.tell(mut out, "Base speed:"); out.ink(9); p.write_ghz(f.get(F_MHZ).to_u64(), mut out); out.ink(10) }
+        o.tell(mut out, "Sockets:"); out.ink(9); out.write_u64(f.get(F_SOCKETS).to_u64()); out.ink(10)
+        o.tell(mut out, "Cores:"); out.ink(9); out.write_u64(f.get(F_CORES).to_u64()); out.ink(10)
+        o.tell(mut out, "Logical processors:"); out.ink(9); out.write_u64(s.census.cores_count); out.ink(10)
+        o.tell(mut out, "Virtualization:"); out.ink(9); if f.get(F_VIRTUAL) != 0 { o.tell(mut out, "Enabled") } else { o.tell(mut out, "Disabled") }; out.ink(10)
+        for k in 0..3u64 {
+            let kb = f.get(F_CACHE + k * 4).to_u64()
+            if kb == 0 { continue }
+            if k == 0 { o.tell(mut out, "L1 cache:") } else if k == 1 { o.tell(mut out, "L2 cache:") } else { o.tell(mut out, "L3 cache:") }
+            out.ink(9)
+            if kb >= 1024 { o.mem(kb * 1024, mut out) } else { o.tell_n(mut out, "{0} KB", kb) }
+            out.ink(10)
+        }
+    } else if kind == DEV_MEM {
+        o.tell(mut out, "In use (compressed)"); out.ink(9); o.gb(s.mem.phys_used, mut out)
+        for k in 0..s.census.count() {
+            let c = s.census.cell(k)
+            if marrow.one_of(s.census.name(c), "memory compression") { out.write(" ("); o.mem(c.get64(hemogram.MEMORY), mut out); out.ink(41); break }
+        }
+        out.ink(10)
+        o.tell(mut out, "Available"); out.ink(9); o.gb(s.mem.phys_avail, mut out); out.ink(10)
+        o.tell(mut out, "Committed"); out.ink(9); o.tenths(mut out, (s.mem.commit_total / 1024 * 10 + 524_288) / 1_048_576); out.ink(47); o.gb(s.mem.commit_limit, mut out); out.ink(10)
+        o.tell(mut out, "Cached"); out.ink(9); o.gb(s.mem.standby + s.mem.modified, mut out); out.ink(10)
+        o.tell(mut out, "Paged pool"); out.ink(9); o.mem(s.mem.paged, mut out); out.ink(10)
+        o.tell(mut out, "Non-paged pool"); out.ink(9); o.mem(s.mem.nonpaged, mut out); out.write("\n\n")
+        if f.get(F_SLOTS) != 0 {
+            if f.get(F_SPEED) != 0 { o.tell(mut out, "Speed:"); out.ink(9); o.tell_n(mut out, "{0} MT/s", f.get(F_SPEED).to_u64()); out.ink(10) }
+            o.tell(mut out, "Slots used:"); out.ink(9); o.tell_nn(mut out, "{0} of {1}", f.get(F_USED).to_u64(), f.get(F_SLOTS).to_u64()); out.ink(10)
+            o.tell(mut out, "Form factor:"); out.ink(9); write_form(f.get(F_FORM), mut out); out.ink(10)
+            let whole = f.get(F_MB).to_u64() << 20
+            if whole > s.mem.phys_total { o.tell(mut out, "Hardware reserved:"); out.ink(9); o.mem(whole - s.mem.phys_total, mut out); out.ink(10) }
+            o.tell(mut out, "Type:"); out.ink(9); write_ram(f.get(F_KIND), mut out); out.ink(10)
+            if f.rows.get32(F_MAKER + 4) != 0 { o.tell(mut out, "Manufacturer:"); out.ink(9); out.append(f.said(f.rows, F_MAKER)); out.ink(10) }
+        }
+    } else if kind == DEV_DISK {
+        let r = s.disks.row(i)
+        let d = f.disk(r.get32(hemogram.DISK_NUM))
+        o.tell(mut out, "Active time"); out.ink(9); o.whole_pct(r.get32(hemogram.DISK_ACTIVE), mut out); out.ink(10)
+        let a = marrow.Vein.open(64)
+        o.tenths(mut a, ((r.get32(hemogram.DISK_LAT_US) + 50) / 100).to_u64())
+        o.tell(mut out, "Average response time"); out.ink(9); o.words.chant(mut out, "{0} ms", a, a); out.ink(10)
+        a.close()
+        o.tell(mut out, "Read speed"); out.ink(9); o.rate(r.get64(hemogram.DISK_READ_BPS), mut out); out.ink(10)
+        o.tell(mut out, "Write speed"); out.ink(9); o.rate(r.get64(hemogram.DISK_WRITE_BPS), mut out); out.write("\n\n")
+        if d.get64(D_SIZE) != 0 { o.tell(mut out, "Capacity:"); out.ink(9); o.gb(d.get64(D_SIZE), mut out); out.ink(10) }
+        if d.get64(D_ROOM) != 0 { o.tell(mut out, "Formatted:"); out.ink(9); o.gb(d.get64(D_ROOM), mut out); out.ink(10) }
+        let home = roomy(1024)
+        let _ = marrow.Win.windows_folder(marrow.addr(home.base), 260)
+        let own = (r.get32(hemogram.DISK_LETTERS) >> ((home.get16(0) & 0xDF) - 65).to_u32() & 1) != 0
+        home.close()
+        o.tell(mut out, "System disk:"); out.ink(9); if own { o.tell(mut out, "Yes") } else { o.tell(mut out, "No") }; out.ink(10)
+        o.tell(mut out, "Page file:"); out.ink(9); if d.get32(D_PAGED) != 0 { o.tell(mut out, "Yes") } else { o.tell(mut out, "No") }; out.ink(10)
+        o.tell(mut out, "Type:"); out.ink(9); if d.get32(D_KIND) == 1 { out.write("SSD ") } else if d.get32(D_KIND) == 2 { out.write("HDD ") }; write_bus(d.get32(D_BUS), mut out); out.ink(10)
+    } else if kind == DEV_NIC {
+        let r = s.net.row(i)
+        o.tell(mut out, "Send"); out.ink(9); o.bits(r.get64(hemogram.NIC_TX_BPS), mut out); out.ink(10)
+        o.tell(mut out, "Receive"); out.ink(9); o.bits(r.get64(hemogram.NIC_RX_BPS), mut out); out.write("\n\n")
+        o.tell(mut out, "Adapter name:"); out.ink(9); out.append(s.net.name(r)); out.ink(10)
+        o.tell(mut out, "Connection type:"); out.ink(9); write_link_kind(r.get32(hemogram.NIC_TYPE), mut out); out.ink(10)
+        o.tell(mut out, "Link speed:"); out.ink(9); o.bits(r.get64(hemogram.NIC_SPEED) / 8, mut out); out.ink(10)
+    } else {
+        let g = s.gpu.adapter(i)
+        let k = f.gpu(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI))
+        o.tell(mut out, "Utilization"); out.ink(9); o.whole_pct(g.get32(hemogram.GPU_TOTAL), mut out); out.ink(10)
+        o.tell(mut out, "Shared GPU memory"); out.ink(9); o.gb(g.get64(hemogram.GPU_SHR), mut out); out.ink(10)
+        o.tell(mut out, "GPU memory"); out.ink(9); o.gb(g.get64(hemogram.GPU_DED) + g.get64(hemogram.GPU_SHR), mut out); out.ink(10)
+        if g.get32(hemogram.GPU_TEMP) != 0 { o.tell(mut out, "GPU temperature"); out.ink(9); write_warmth(g.get32(hemogram.GPU_TEMP), mut out); out.ink(10) }
+        out.ink(10)
+        if k.get64(G_VRAM) != 0 { o.tell(mut out, "Dedicated GPU memory:"); out.ink(9); o.gb(g.get64(hemogram.GPU_DED), mut out); out.write(" / "); o.gb(k.get64(G_VRAM), mut out); out.ink(10) }
+        if k.get32(G_VERSION + 4) != 0 { o.tell(mut out, "Driver version:"); out.ink(9); out.append(f.said(k, G_VERSION)); out.ink(10) }
+        if k.get32(G_DATE + 4) != 0 { o.tell(mut out, "Driver date:"); out.ink(9); out.append(f.said(k, G_DATE)); out.ink(10) }
+    }
+}
+
+/// The chosen device as text, to copy.
+@overflow(wrap)
+pub fn Pulse.write_chosen(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i = p.device_at()
+    if i == std.u64.MAX { return }
+    let x = p.devs.window(i * DEV, DEV)
+    p.write_device(x, mut out)
+    out.ink(9)
+    p.write_model(x, mut out)
+    out.ink(10)
+    let v = marrow.Vein.open(65_536)
+    p.write_known(x, mut v)
+    let at: u64 = 0
+    while at < v.len {
+        let c = v.get16(at)
+        // Without the colons, and without the empty line.
+        if !(c == 58 && v.get16(at + 2) == 9) && !(c == 10 && v.get16(at - 2) == 10) { out.ink(c) }
+        at += 2
+    }
+    v.close()
+}
+
+/// What a curve is at a point between its beginning and now, in 64ths of a count.
+@overflow(wrap)
+priv fn Pulse.curve(p: Pulse, ch: u64, pos: u64) -> u64 needs { std.Unsafe } {
+    let i = pos / 64
+    let part = pos % 64
+    let a = p.series.at(ch, i).to_u64()
+    if part == 0 || i + 1 >= p.series.count { return a }
+    (a * (64 - part) + p.series.at(ch, i + 1).to_u64() * part) / 64
+}
+
+/// Draws one curve, or two, up to `top`.
+@overflow(wrap)
+priv fn Pulse.chart(p: Pulse, r: Rect, ch: u64, ch2: u64, top: u32, grid: bool) needs { std.Unsafe } {
+    let f = p.flesh
+    let card = f.card()
+    p.framed(r, if grid { 6 } else { 3 }, f.line, card)
+    let x0 = r.x + 1
+    let w = r.r - r.x - 2
+    let h = r.d - r.y - 2
+    let foot = r.d - 1
+    if w < 4 || h < 4 { return }
+    if grid {
+        let faint = visage.mix(card, f.line, 55)
+        for g in 1..4i32 { p.veil.block(x0, r.y + 1 + h * g / 4, r.r - 1, r.y + 2 + h * g / 4, faint) }
+        for g in 1..6i32 { p.veil.block(x0 + w * g / 6, r.y + 1, x0 + w * g / 6 + 1, foot, faint) }
+    }
+    let n = p.series.count
+    if n == 0 { return }
+    let ceiling = std.num.max(top, 1).to_u64()
+    let missing = (HIST_LEN - n) * 64
+    let thick = std.num.max(p.px(1), 1) + if grid && p.dpi > 120 { 1 } else { 0 }
+    for which in 0..2u32 {
+        let c = if which == 0 { ch } else { ch2 }
+        if c == SER_NONE { continue }
+        let line = if which == 0 { f.accent } else { visage.mix(f.accent, f.text, 60) }
+        let under = visage.mix(card, line, if which == 0 { 16 } else { 28 })
+        let was: i32 = -1
+        for px in 0..w {
+            let pos = px.to_u64() * (HIST_LEN - 1) * 64 / (w - 1).to_u64()
+            if pos < missing { continue }
+            let y = foot - 1 - (std.num.min(p.curve(c, pos - missing), ceiling) * (h - 2).to_u64() / ceiling).to_i32()
+            if was < 0 { was = y }
+            // The second lies over the first: only its line, unless it is a part of it.
+            if which == 0 || ch == SER_CPU { p.veil.block(x0 + px, y, x0 + px + 1, foot, under) }
+            p.veil.block(x0 + px, std.num.min(y, was), x0 + px + 1, std.num.min(std.num.max(y, was) + thick, foot), line)
+            was = y
+        }
+    }
+}
+
+/// A curve with its name above and how long it goes back below.
+// Tells: graph 0
+@overflow(wrap)
+priv fn Pulse.graph(p: Pulse, r: Rect, ch: u64, ch2: u64, top: u32, most: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    p.text(INK_SMALL, f.quiet, Rect { x: r.x, y: r.y, r: r.r, d: r.y + p.px(20) }, RIGHT, most)
+    p.label(INK_SMALL, f.quiet, Rect { x: r.x, y: r.y, r: r.r - p.px(80), d: r.y + p.px(20) }, LEFT, s)
+    p.chart(Rect { x: r.x, y: r.y + p.px(20), r: r.r, d: r.d }, ch, ch2, top, true)
+}
+
+/// The next round number above the peak.
+@overflow(wrap)
+priv fn ceiling_of(peak: u32, least: u32) -> u32 {
+    let top = least
+    while top < peak && top < 1_000_000_000 { top *= 2 }
+    top
+}
+
+@overflow(wrap)
+priv fn Pulse.draw_devices(p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let x = p.nav + p.px(8)
+    let r = p.nav + p.px(DEV_W)
+    let v = p.scratch
+    for i in 0..p.devs.len / DEV {
+        let y = p.top_h() + i.to_i32() * p.px(DEV_H) - p.side
+        let b = Rect { x, y, r, d: y + p.px(DEV_H - 4) }
+        if b.d <= p.top_h() || y >= p.h { continue }
+        let x = p.devs.window(i * DEV, DEV)
+        let kind = x.get32(DEV_KIND)
+        if i == p.device_at() { p.fill(b, 8, f.active) } else if p.hot == HIT_DEVICE && p.hot_arg == i.to_u32() { p.fill(b, 8, f.hover) }
+        let ch = if kind == DEV_CPU { SER_CPU } else if kind == DEV_MEM { SER_MEM } else { p.series.of(kind, x.get64(DEV_KEY), false) }
+        let ch2 = if kind == DEV_NIC && ch != SER_NONE { ch + 1 } else { SER_NONE }
+        if kind == DEV_GPU && ch != SER_NONE { ch += 6 }
+        let top: u32 = if kind == DEV_NIC { ceiling_of(std.num.max(p.series.peak(ch), p.series.peak(ch2)), 125) } else { 100_000 }
+        p.chart(Rect { x: b.x + p.px(8), y: b.y + p.px(9), r: b.x + p.px(64), d: b.d - p.px(9) }, ch, ch2, top, false)
+        v.len = 0
+        p.write_device(x, mut v)
+        p.text(INK_BODY, f.text, Rect { x: b.x + p.px(74), y: b.y + p.px(6), r: b.r - p.px(4), d: b.y + p.px(28) }, LEFT, v)
+        v.len = 0
+        p.write_brief(x, mut v)
+        p.text(INK_SMALL, f.quiet, Rect { x: b.x + p.px(74), y: b.y + p.px(27), r: b.r - p.px(4), d: b.y + p.px(47) }, LEFT, v)
+        p.touch(Rect { x: b.x, y: std.num.max(b.y, p.top_h()), r: b.r, d: b.d }, HIT_DEVICE, i.to_u32())
+    }
+}
+
+/// How far the list of devices can be scrolled.
+@overflow(wrap)
+pub fn Pulse.most_side(p: Pulse) -> i32 { std.num.max((p.devs.len / DEV).to_i32() * p.px(DEV_H) - (p.h - p.top_h()), 0) }
+
+/// Draws the page and returns how high it is.
+@overflow(wrap)
+pub fn Pulse.draw_perf(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let sum = p.v.cfg.summary
+    if !sum { p.draw_devices() }
+    let at = p.device_at()
+    if at == std.u64.MAX { return 0 }
+    let x = p.devs.window(at * DEV, DEV)
+    let kind = x.get32(DEV_KIND)
+    let left = p.nav + if sum { p.px(16) } else { p.px(DEV_W + 18) }
+    let right = p.w - p.px(18)
+    let wide = std.num.max(right - left, p.px(120))
+    let top = p.top_h() - p.scroll
+    let y = top
+    let v = marrow.Vein.open(65_536)
+    p.write_model(x, mut v)
+    p.text(INK_BODY, f.quiet, Rect { x: left + wide / 3, y, r: right, d: y + p.px(32) }, RIGHT, v)
+    v.len = 0
+    p.write_device(x, mut v)
+    p.text(INK_TITLE, f.text, Rect { x: left, y, r: left + wide / 2, d: y + p.px(32) }, LEFT, v)
+    y += p.px(36)
+    let whole = Rect { x: left, y, r: right, d: y }
+    let room = p.h - p.top_h()
+    let high = if sum { room - p.px(56) } else { std.num.max(room - p.px(330), p.px(170)) }
+    let ch = p.series.of(kind, x.get64(DEV_KEY), false)
+    let hundred = marrow.Vein.open(256)
+    p.v.voice.whole_pct(100_000, mut hundred)
+    if kind == DEV_CPU {
+        whole.d = y + high
+        let n = std.num.min(p.v.s.census.cores_count, 64).to_i32()
+        if p.v.cfg.cpu_graph == 1 && n > 1 {
+            p.label(INK_SMALL, f.quiet, Rect { x: left, y, r: right, d: y + p.px(20) }, LEFT, "% utilization")
+            p.text(INK_SMALL, f.quiet, Rect { x: left, y, r: right, d: y + p.px(20) }, RIGHT, hundred)
+            let across: i32 = 1
+            while across * across < n { across += 1 }
+            // Four beside each other rather than three and a rest.
+            while across < n && n % across != 0 { across += 1 }
+            let down = (n + across - 1) / across
+            let gap = p.px(4)
+            let w = (wide - gap * (across - 1)) / across
+            let h = (high - p.px(20) - gap * (down - 1)) / down
+            for i in 0..n {
+                let gx = left + i % across * (w + gap)
+                let gy = y + p.px(20) + i / across * (h + gap)
+                p.chart(Rect { x: gx, y: gy, r: gx + w, d: gy + h }, SER_CORES + i.to_u64(), SER_NONE, 100_000, false)
+            }
+        } else { p.graph(whole, SER_CPU, if p.v.cfg.kernel_times { SER_KERNEL } else { SER_NONE }, 100_000, hundred, "% utilization") }
+    } else if kind == DEV_MEM {
+        whole.d = y + high
+        v.len = 0
+        p.v.voice.gb(p.v.s.mem.phys_total, mut v)
+        p.graph(whole, SER_MEM, SER_NONE, 100_000, v, "Memory usage")
+    } else if ch == SER_NONE { whole.d = y }
+    else if kind == DEV_DISK {
+        let half = (high - p.px(10)) * 6 / 10
+        whole.d = y + half
+        p.graph(whole, ch, SER_NONE, 100_000, hundred, "Active time")
+        whole.y = whole.d + p.px(8)
+        whole.d = y + high
+        let most = ceiling_of(std.num.max(p.series.peak(ch + 1), p.series.peak(ch + 2)), 1024)
+        v.len = 0
+        p.v.voice.rate(most.to_u64() << 10, mut v)
+        p.graph(whole, ch + 1, ch + 2, most, v, "Transfer rate")
+    } else if kind == DEV_NIC {
+        whole.d = y + high
+        let most = ceiling_of(std.num.max(p.series.peak(ch), p.series.peak(ch + 1)), 125)
+        v.len = 0
+        p.v.voice.bits(most.to_u64() << 10, mut v)
+        p.graph(whole, ch, ch + 1, most, v, "Throughput")
+    } else {
+        let gap = p.px(10)
+        let half = (wide - gap) / 2
+        let h = (std.num.max(high, p.px(300)) - gap) * 28 / 100
+        for i in 0..4i32 {
+            let g = Rect { x: left + i % 2 * (half + gap), y: y + i / 2 * (h + p.px(6)), r: left + i % 2 * (half + gap) + half, d: y + i / 2 * (h + p.px(6)) + h }
+            let c = ch + i.to_u64()
+            if i == 0 { p.graph(g, c, SER_NONE, 100_000, hundred, "3D") } else if i == 1 { p.graph(g, c, SER_NONE, 100_000, hundred, "Copy") } else if i == 2 { p.graph(g, c, SER_NONE, 100_000, hundred, "Video encode") } else { p.graph(g, c, SER_NONE, 100_000, hundred, "Video decode") }
+        }
+        let g = p.v.s.gpu.adapter(x.get32(DEV_IDX).to_u64())
+        let vram = (p.v.s.facts.gpu(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI)).get64(G_VRAM) >> 20).to_u32()
+        for i in 0..2i32 {
+            let from = y + 2 * (h + p.px(6)) + i * (h * 8 / 10 + p.px(6))
+            whole.y = from
+            whole.d = from + h * 8 / 10
+            // Windows lends graphics adapters up to half of the memory.
+            let most = if i == 0 && vram > 0 { vram } else { std.num.max((p.v.s.mem.phys_total >> 21).to_u32(), 1) }
+            v.len = 0
+            p.v.voice.gb(most.to_u64() << 20, mut v)
+            if i == 0 { p.graph(whole, ch + 4, SER_NONE, most, v, "Dedicated GPU memory usage") } else { p.graph(whole, ch + 5, SER_NONE, most, v, "Shared GPU memory usage") }
+        }
+    }
+    p.touch(Rect { x: left, y: std.num.max(y, p.top_h()), r: right, d: whole.d }, HIT_GRAPH, 0)
+    y = whole.d
+    // How far back it goes.
+    let secs = p.v.cfg.interval_ms().to_u64() * HIST_LEN / 1000
+    if secs > 0 && whole.d > whole.y {
+        v.len = 0
+        if secs < 120 { p.v.voice.tell_n(mut v, "{0} seconds", secs) } else { p.v.voice.tell_n(mut v, "{0} minutes", secs / 60) }
+        p.text(INK_SMALL, f.quiet, Rect { x: left, y, r: right, d: y + p.px(18) }, LEFT, v)
+        v.len = 0
+        v.ink(48)
+        p.text(INK_SMALL, f.quiet, Rect { x: left, y, r: right, d: y + p.px(18) }, RIGHT, v)
+    }
+    y += p.px(24)
+    if !sum {
+        if kind == DEV_MEM { y = p.draw_shares(left, y, wide) }
+        v.len = 0
+        p.write_known(x, mut v)
+        y = p.draw_known(v, left, y, wide)
+    }
+    v.close(); hundred.close()
+    y - top + p.px(12)
+}
+
+/// What the memory is taken up by, as one bar.
+@overflow(wrap)
+priv fn Pulse.draw_shares(p: Pulse, x: i32, y: i32, w: i32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let m = p.v.s.mem
+    if m.phys_total == 0 { return y }
+    let v = p.scratch
+    let b = Rect { x, y, r: x + w, d: y + p.px(16) }
+    p.framed(b, 0, f.line, f.card())
+    let shares = [std.num.max(m.phys_total - m.modified - m.standby - m.free_zero, 0), m.modified, m.standby]
+    let tints = [70u32, 45, 20]
+    let from = x + 1
+    for i in 0..3u64 {
+        let long = (shares[i] / 1024 * (w - 2).to_u64() / (m.phys_total / 1024)).to_i32()
+        p.veil.block(from, b.y + 1, std.num.min(from + long, b.r - 1), b.d - 1, visage.mix(f.card(), f.accent, tints[i]))
+        from += long
+    }
+    v.len = 0
+    let a = marrow.Vein.open(256)
+    let o = p.v.voice
+    for i in 0..4u32 {
+        a.len = 0
+        o.gb(if i == 0 { shares[0] } else if i == 1 { m.modified } else if i == 2 { m.standby } else { m.free_zero }, mut a)
+        if i > 0 { v.write("   ") }
+        if i == 0 { o.words.chant(mut v, "In use {0}", a, a) } else if i == 1 { o.words.chant(mut v, "Modified {0}", a, a) } else if i == 2 { o.words.chant(mut v, "Standby {0}", a, a) } else { o.words.chant(mut v, "Free {0}", a, a) }
+    }
+    a.close()
+    p.text(INK_SMALL, f.quiet, Rect { x, y: b.d, r: x + w, d: b.d + p.px(22) }, LEFT, v)
+    b.d + p.px(30)
+}
+
+/// Lays out the lines of `write_known`: large ones beside each other, and small ones in two columns.
+@overflow(wrap)
+priv fn Pulse.draw_known(p: Pulse, v: marrow.Vein, x: i32, y: i32, w: i32) -> i32 needs { std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let at: u64 = 0
+    let large = true
+    let cx = x
+    let cy = y
+    let n: i32 = 0
+    let across = std.num.max(w / p.px(250), 1)
+    while at < v.len {
+        let end = at
+        let tab = at
+        while v.get16(end) != 10 { if v.get16(end) == 9 { tab = end }; end += 2 }
+        if end == at { large = false; if cx > x { cy += p.px(50) }; at = end + 2; continue }
+        let what = v.window(at, tab - at)
+        let much = v.window(tab + 2, end - tab - 2)
+        if large {
+            let long = std.num.max(std.num.max(p.extent(INK_BIG, much, 10_000, 0x20).r, p.extent(INK_SMALL, what, 10_000, 0x20).r) + p.px(22), p.px(104))
+            if cx > x && cx + long - p.px(22) > x + w { cx = x; cy += p.px(50) }
+            p.text(INK_SMALL, f.quiet, Rect { x: cx, y: cy, r: cx + long, d: cy + p.px(18) }, LEFT, what)
+            p.text(INK_BIG, f.text, Rect { x: cx, y: cy + p.px(17), r: cx + long, d: cy + p.px(43) }, LEFT, much)
+            cx += long
+        } else {
+            let each = w / across
+            let bx = x + n % across * each
+            let by = cy + n / across * p.px(22)
+            let mid = bx + each * 48 / 100
+            p.text(INK_SMALL, f.quiet, Rect { x: bx, y: by, r: mid, d: by + p.px(22) }, LEFT, what)
+            p.text(INK_SMALL, f.text, Rect { x: mid + p.px(4), y: by, r: bx + each - p.px(8), d: by + p.px(22) }, LEFT, much)
+            n += 1
+        }
+        at = end + 2
+    }
+    if large && cx > x { cy += p.px(50) }
+    cy + (n + across - 1) / across * p.px(22)
+}

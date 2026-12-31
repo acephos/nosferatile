@@ -1,0 +1,482 @@
+/// What the window knows, how it gets the numbers from the one who counts, and where everything is.
+namespace pulse
+
+pub const TIMER_TICK: u64 = 1
+pub const TIMER_TOAST: u64 = 2
+pub const TIMER_TIP: u64 = 3
+
+/// What can be pointed at: each has a place, a number, and for rows what the row stands for. 56 bytes.
+pub const HIT: u64 = 56
+pub const HIT_NONE: u32 = 0
+pub const HIT_PAGE: u32 = 1
+pub const HIT_SEARCH: u32 = 2
+pub const HIT_CLEAR: u32 = 3
+pub const HIT_HEAD: u32 = 4
+/// The right edge of a column's head: draws it wider.
+pub const HIT_EDGE: u32 = 5
+pub const HIT_ROW: u32 = 6
+/// The arrow that opens a group.
+pub const HIT_OPEN: u32 = 7
+pub const HIT_DEVICE: u32 = 8
+pub const HIT_DO: u32 = 9
+pub const HIT_BAR: u32 = 10
+pub const HIT_GRAPH: u32 = 11
+/// Lies over everything else while a question is open.
+pub const HIT_SHADE: u32 = 12
+
+/// Something on the Performance page (24 bytes): kind, number among its kind, and what it is known by.
+pub const DEV: u64 = 24
+pub const DEV_KIND: u64 = 0
+pub const DEV_IDX: u64 = 4
+pub const DEV_KEY: u64 = 8
+
+/// One shown column (16 bytes): which, from, to, and how it stands.
+pub const SEAT: u64 = 16
+
+/// The head and as many rows as are drawn piece by piece. On a higher window the others are drawn anew each time.
+pub const DRAWN: u64 = 200
+
+priv const GRIPS: str = "taskmgr.search Ctrl+F taskmgr.end_task Delete taskmgr.refresh F5 *taskmgr.toggle Ctrl+Alt+T"
+pub const GRIP_SEARCH: u64 = 0
+pub const GRIP_END: u64 = 4
+pub const GRIP_REFRESH: u64 = 8
+pub const GRIP_TOGGLE: u64 = 12
+
+/// What the next deed is meant for, kept from the moment somebody chose it: the list may change while a menu is open.
+@derive(Copy)
+pub struct Aim {
+    pub page: u32
+    /// Whether anything is meant at all.
+    pub any: bool
+    /// The processes, see `QUARRY`.
+    pub bag: marrow.Vein
+    /// The name of the program, service or entry, the path of its file, and what it is called.
+    pub name: marrow.Vein
+    pub path: marrow.Vein
+    pub label: marrow.Vein
+    pub pid: u32
+    pub born: u64
+    /// Of a service: 4 runs. Of something that starts with Windows: whether it may, and where it is from.
+    pub state: u32
+    pub scope: u32
+    /// A rule's number.
+    pub idx: u64
+    /// Whether it is one of a group, or a group, and an open one.
+    pub depth: u32
+    pub flags: u32
+    pub hash: u32
+}
+
+@derive(Copy)
+pub struct Pulse {
+    pub home: u64
+    pub mail: u64
+    pub window: u64
+    pub dpi: i32
+    pub w: i32
+    pub h: i32
+    pub flesh: visage.Flesh
+    pub fonts: marrow.Vein
+    pub veil: visage.Veil
+    pub rect: marrow.Vein
+    pub scratch: marrow.Vein
+    /// See `HIT`. The first eight bytes say how many there are.
+    pub hits: marrow.Vein
+    pub cols: marrow.Vein
+    pub devs: marrow.Vein
+    pub grips: marrow.Vein
+    pub v: View
+    pub series: Series
+    pub aim: Aim
+    /// How wide the names of the pages are.
+    pub nav: i32
+    pub scroll: i32
+    pub slide: i32
+    /// The same for the list of devices.
+    pub side: i32
+    /// How high the page is that isn't a table.
+    pub tall: i32
+    /// The chosen row, or -1, and what it stands for.
+    pub sel: i32
+    pub mark: Mark
+    pub typing: bool
+    /// "Run new task" is open, and what is written there.
+    pub asking: bool
+    pub typed: marrow.Vein
+    /// What the pointer is on, and where it is.
+    pub hot: u32
+    pub hot_arg: u32
+    pub mx: i32
+    pub my: i32
+    /// Whether the hint about it is shown.
+    pub tip: bool
+    /// What is held with the mouse, from where, and how it was.
+    pub grip: u32
+    pub grip_arg: u32
+    pub grip_from: i32
+    pub grip_was: i32
+    pub gathering: bool
+    /// The picture is older than what it should show.
+    pub stale: bool
+    /// All of it, not only the numbers.
+    pub whole: bool
+    /// What each cell shows, as a hash, 0 for nothing yet; see `draw_table`. And what the rest of the picture depends on.
+    pub drawn: marrow.Vein
+    pub drawn_as: u64
+    pub turn: u64
+    pub seen: u64
+    pub startup_at: u64
+    pub startup_due: bool
+    pub forget: bool
+    pub anew: bool
+    pub dev_kind: u32
+    pub dev_key: u64
+    pub admin: bool
+    pub hidden: bool
+    /// Which groups on the Speed page are on, and which work is under way, 0 for none.
+    pub speed: u32
+    pub busy: u32
+    pub job: u64
+    pub toast: marrow.Vein
+    /// What was before the efficiency mode, see `set_efficiency`.
+    pub past: marrow.Vein
+    pub looks_msg: u32
+    pub bar_msg: u32
+    pub show_msg: u32
+    pub keys_msg: u32
+    pub autostart: bool
+    /// The process that is Windows' desktop, and the mark of its name.
+    pub shell: u32
+    pub shell_hash: u32
+    /// The window goes once this message is done.
+    pub leaving: bool
+    /// How to show the window the first time, if it hasn't been.
+    pub first: i32
+    pub dressing: bool
+    /// Only part of the last action worked.
+    pub halfway: bool
+}
+
+@overflow(wrap)
+pub fn Aim.new() -> Aim needs { marrow.Win } {
+    Aim { page: 0, any: false, bag: marrow.Vein.open(1_048_576), name: marrow.Vein.open(70_000), path: marrow.Vein.open(70_000), label: marrow.Vein.open(70_000), pid: 0, born: 0, state: 0, scope: 0, idx: 0, depth: 0, flags: 0, hash: 0 }
+}
+
+@overflow(wrap)
+pub fn Pulse.new(window: u64, home: u64, mail: u64, job: u64, v: View) -> Pulse needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    Pulse {
+        home, mail, window, dpi: if window != 0 { visage.Gui.dpi(window).to_i32() } else { 96 }, w: 0, h: 0,
+        flesh: visage.Flesh.bare(), fonts: roomy(256), veil: visage.Veil.none(), rect: roomy(4096), scratch: marrow.Vein.open(262_144),
+        hits: roomy(262_144), cols: roomy(COLS * SEAT), devs: marrow.Vein.open(65_536), grips: read_keys(), v, series: Series.new(), aim: Aim.new(),
+        nav: 0, scroll: 0, slide: 0, side: 0, tall: 0, sel: -1, mark: Mark { hash: 0, pid: 0, depth: 0, born: 0 },
+        typing: false, asking: false, typed: marrow.Vein.open(65_536), hot: HIT_NONE, hot_arg: 0, mx: 0, my: 0, tip: false,
+        grip: HIT_NONE, grip_arg: 0, grip_from: 0, grip_was: 0, gathering: false, stale: true, whole: true, drawn: roomy(DRAWN * (COLS + 1) * 8), drawn_as: 0, turn: 0, seen: 0, startup_at: 0,
+        startup_due: v.page == PAGE_STARTUP, forget: false, anew: false, dev_kind: DEV_CPU, dev_key: 0, admin: false, hidden: false,
+        speed: 0, busy: 0, job, toast: marrow.Vein.open(65_536), past: marrow.Vein.open(65_536),
+        looks_msg: 0, bar_msg: 0, show_msg: 0, keys_msg: 0, autostart: false, shell: 0, shell_hash: 0, leaving: false, first: 0, dressing: false, halfway: false,
+    }
+}
+
+@overflow(wrap)
+pub fn read_keys() -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } { visage.grips(GRIPS) }
+
+@overflow(wrap)
+pub fn Pulse.save(p: Pulse) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Pulse>(p.home).write(p) }
+
+/// Takes back what `save` gave away. In between, Windows may have called the window again.
+@overflow(wrap)
+pub fn Pulse.wake(mut p: Pulse) needs { std.Unsafe } { p = std.ffi.MutPtr.from_raw<Pulse>(p.home).read() }
+
+@overflow(wrap)
+pub fn Pulse.spoil(mut p: Pulse) needs { visage.Gui } { p.whole = true; p.renew() }
+
+/// The numbers are others, and nothing else.
+@overflow(wrap)
+pub fn Pulse.renew(mut p: Pulse) needs { visage.Gui } { p.stale = true; let _ = visage.Gui.spoil(p.window, .None, 0) }
+
+@overflow(wrap)
+pub fn Pulse.arm(p: Pulse) needs { visage.Gui } {
+    // The second count follows soon: only two together say how much anything does.
+    let ms = if p.seen == 1 { 300 } else if p.hidden { 4900 } else { p.v.cfg.interval_ms() }
+    if ms > 0 { let _ = visage.Gui.timer(p.window, TIMER_TICK, ms, 0) } else { let _ = visage.Gui.no_timer(p.window, TIMER_TICK) }
+}
+
+/// Has everything counted. From here until `absorb` nobody touches `v.s`.
+@overflow(wrap)
+pub fn Pulse.request(mut p: Pulse) needs { std.Unsafe, ActApi } {
+    if p.gathering { return }
+    let ptr = std.ffi.MutPtr.from_raw<Mailbox>(p.mail)
+    let m = ptr.read()
+    p.turn += 1
+    m.turn = p.turn
+    m.cfg = p.v.cfg
+    m.page = p.v.page
+    m.device = p.dev_kind
+    m.hidden = p.hidden
+    m.forget = p.forget
+    m.anew = p.anew
+    m.startup = p.v.page == PAGE_STARTUP && (p.startup_due || p.turn - p.startup_at >= 10)
+    if m.startup { p.startup_at = p.turn; p.startup_due = false }
+    p.forget = false
+    p.anew = false
+    m.s = p.v.s
+    ptr.write(m)
+    p.gathering = true
+    let _ = ActApi.signal(m.wake)
+}
+
+/// Takes over what was counted.
+@overflow(wrap)
+pub fn Pulse.absorb(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let m = std.ffi.MutPtr.from_raw<Mailbox>(p.mail).read()
+    p.gathering = false
+    p.seen += 1
+    p.v.s = m.s
+    // These two pages show no numbers. A picture that is due already still has to come.
+    let still = !p.stale && p.seen > 3 && (p.v.page == PAGE_SETTINGS || (p.v.page == PAGE_SPEED && p.speed == m.speed))
+    p.speed = m.speed
+    if m.ms > 0 { p.series.note(p.v.s) }
+    if m.news.len > 0 { p.say(m.news) }
+    if p.seen <= 2 { p.arm() }
+    p.list_devices()
+    if !p.hidden { p.rebuild(); if !still { p.renew() } }
+}
+
+/// Waits until nobody counts. False: it takes too long, so whatever was wanted had better not happen.
+@overflow(wrap)
+pub fn Pulse.settle(mut p: Pulse) -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if !p.gathering { return true }
+    if marrow.Win.wait_for(std.ffi.MutPtr.from_raw<Mailbox>(p.mail).read().done, 3000) != 0 { return false }
+    p.absorb()
+    true
+}
+
+/// Shows a line at the bottom for a while.
+@overflow(wrap)
+pub fn Pulse.say(mut p: Pulse, text: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    p.toast.len = 0
+    p.toast.append(text.window(0, std.num.min(text.len, 4000)))
+    let _ = visage.Gui.timer(p.window, TIMER_TOAST, 4000, 0)
+    p.spoil()
+}
+
+// Tells: say_t 0
+@overflow(wrap)
+pub fn Pulse.say_t(mut p: Pulse, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.open(8192)
+    p.v.voice.tell(mut v, s)
+    p.say(v)
+    v.close()
+}
+
+/// The same with something in the holes.
+// Tells: say_with 0
+@overflow(wrap)
+pub fn Pulse.say_with(mut p: Pulse, s: str, a: marrow.Vein, b: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.open(140_000)
+    p.v.voice.words.chant(mut v, s, a, b)
+    p.say(v)
+    v.close()
+}
+
+/// Works out the rows again. The chosen one stays chosen as long as it is there.
+@overflow(wrap)
+pub fn Pulse.rebuild(mut p: Pulse) needs { marrow.Win, std.Unsafe } {
+    p.v.build()
+    if p.sel >= 0 { p.sel = find_mark(p.v.rows, p.v.count, p.v.page, p.mark) }
+    p.bound()
+}
+
+@overflow(wrap)
+pub fn Pulse.px(p: Pulse, logical: i32) -> i32 { (logical * p.dpi + 48) / 96 }
+
+@overflow(wrap)
+pub fn Pulse.top_h(p: Pulse) -> i32 { p.px(52) }
+
+@overflow(wrap)
+pub fn Pulse.row_h(p: Pulse) -> i32 { p.px(28) }
+
+@overflow(wrap)
+pub fn Pulse.head_h(p: Pulse) -> i32 { p.px(44) }
+
+@overflow(wrap)
+pub fn Pulse.is_table(p: Pulse) -> bool { columns(p.v.page) > 0 }
+
+/// Where the page itself begins. Tables have a row of buttons above them.
+@overflow(wrap)
+pub fn Pulse.body_y(p: Pulse) -> i32 { p.top_h() + if p.is_table() { p.px(42) } else { 0 } }
+
+/// How much of the page there is room for.
+@overflow(wrap)
+pub fn Pulse.room(p: Pulse) -> i32 { std.num.max(p.h - p.body_y() - if p.is_table() { p.head_h() } else { 0 }, 1) }
+
+@overflow(wrap)
+pub fn Pulse.most_scroll(p: Pulse) -> i32 { std.num.max(if p.is_table() { p.v.count.to_i32() * p.row_h() + p.px(4) } else { p.tall } - p.room(), 0) }
+
+/// How far a page of tables can be moved sideways, once its columns are laid out.
+@overflow(wrap)
+pub fn Pulse.bound(mut p: Pulse) needs { std.Unsafe } {
+    p.scroll = std.num.max(std.num.min(p.scroll, p.most_scroll()), 0)
+    if p.is_table() {
+        let wide = p.lay_columns()
+        p.slide = std.num.max(std.num.min(p.slide, wide - p.width()), 0)
+        let _ = p.lay_columns()
+    }
+}
+
+/// How wide the page is.
+@overflow(wrap)
+pub fn Pulse.width(p: Pulse) -> i32 { std.num.max(p.w - p.nav, 1) }
+
+/// Finds where each shown column stands and returns how wide they are together.
+@overflow(wrap)
+pub fn Pulse.lay_columns(mut p: Pulse) -> i32 needs { std.Unsafe } {
+    let page = p.v.page
+    let total: i32 = 0
+    let n: u64 = 0
+    // Whoever takes what is left over: the column that wants it, or the first.
+    let eager: u64 = 0
+    for at in 0..COLS {
+        let c = p.v.cfg.shown(page, at)
+        if c == 255 { break }
+        if (c & 0x80) != 0 { continue }
+        let how: u8 = 0
+        let own = column(page, c, mut how)
+        let set = p.v.cfg.width(page, c)
+        let w = p.px(if set > 0 { set } else if own > 0 { own } else { 200 })
+        if own == 0 && set == 0 { eager = n }
+        let x = p.cols.window(n * SEAT, SEAT)
+        x.put32(0, c); x.put32(4, total.to_u32()); x.put32(8, w.to_u32()); x.put32(12, how.to_u32())
+        total += w
+        n += 1
+    }
+    p.cols.len = n * SEAT
+    let more = std.num.max(p.width() - total, 0)
+    total += more
+    let left = p.nav - p.slide
+    for i in 0..n {
+        let x = p.cols.window(i * SEAT, SEAT)
+        let w = x.get32(8).to_i32() + if i == eager { more } else { 0 }
+        x.put32(4, left.to_u32())
+        left += w
+        x.put32(8, left.to_u32())
+    }
+    total
+}
+
+/// Lists what the Performance page shows, without the graphics adapters nobody wants to see.
+@overflow(wrap)
+pub fn Pulse.list_devices(mut p: Pulse) needs { marrow.Win, std.Unsafe } {
+    p.devs.len = 0
+    p.add_device(DEV_CPU, 0, 0)
+    p.add_device(DEV_MEM, 0, 0)
+    let s = p.v.s
+    for i in 0..s.disks.count { p.add_device(DEV_DISK, i, s.disks.row(i).get32(hemogram.DISK_NUM).to_u64()) }
+    for i in 0..s.net.count { p.add_device(DEV_NIC, i, s.net.row(i).get64(hemogram.NIC_LUID)) }
+    for i in 0..s.gpu.adapter_count {
+        let g = s.gpu.adapter(i)
+        let f = s.facts.gpu(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI))
+        if p.v.cfg.hide_virtual_gpu && f.get32(G_FAKE) != 0 { continue }
+        if p.v.cfg.gpu_hidden(s.facts.said(f, G_NAME)) { continue }
+        p.add_device(DEV_GPU, i, g.get64(hemogram.GPU_LUID_LO))
+    }
+    // What was chosen has gone.
+    if p.seen > 1 && p.device_at() == std.u64.MAX { p.dev_kind = DEV_CPU; p.dev_key = 0 }
+}
+
+@overflow(wrap)
+priv fn Pulse.add_device(mut p: Pulse, kind: u32, idx: u64, key: u64) needs { marrow.Win, std.Unsafe } {
+    let to = p.devs.grow(DEV)
+    let x = p.devs.window(to, DEV)
+    x.put32(DEV_KIND, kind); x.put32(DEV_IDX, idx.to_u32()); x.put64(DEV_KEY, key); x.put64(16, 0)
+}
+
+/// Where in the list the chosen device is, or `u64.MAX`.
+@overflow(wrap)
+pub fn Pulse.device_at(p: Pulse) -> u64 needs { std.Unsafe } {
+    for i in 0..p.devs.len / DEV { if p.devs.get32(i * DEV) == p.dev_kind && p.devs.get64(i * DEV + DEV_KEY) == p.dev_key { return i } }
+    std.u64.MAX
+}
+
+@overflow(wrap)
+pub fn Pulse.choose_device(mut p: Pulse, i: u64) needs { std.Unsafe, visage.Gui, ActApi } {
+    if i * DEV >= p.devs.len { return }
+    p.dev_kind = p.devs.get32(i * DEV)
+    p.dev_key = p.devs.get64(i * DEV + DEV_KEY)
+    p.scroll = 0
+    p.spoil()
+    p.request()
+}
+
+/// Remembers a place on the picture. The last one on top of others counts.
+@overflow(wrap)
+pub fn Pulse.touch(p: Pulse, r: Rect, kind: u32, arg: u32) needs { std.Unsafe } {
+    let n = p.hits.get64(0)
+    if (n + 2) * HIT > p.hits.len { return }
+    let x = p.hits.window(8 + n * HIT, HIT)
+    x.put32(0, r.x.to_u32()); x.put32(4, r.y.to_u32()); x.put32(8, r.r.to_u32()); x.put32(12, r.d.to_u32())
+    x.put32(16, kind); x.put32(20, arg)
+    if kind == HIT_ROW || kind == HIT_OPEN {
+        let m = mark_of(p.v.row(arg.to_u64()))
+        x.put32(24, m.hash); x.put32(28, m.pid); x.put32(32, m.depth); x.put64(40, m.born)
+    }
+    p.hits.put64(0, n + 1)
+}
+
+/// What is at a place, or an empty vein.
+@overflow(wrap)
+pub fn Pulse.hit(p: Pulse, x: i32, y: i32) -> marrow.Vein needs { std.Unsafe } {
+    let i = p.hits.get64(0)
+    while i > 0 {
+        i -= 1
+        let v = p.hits.window(8 + i * HIT, HIT)
+        if x >= v.get32(0).to_i32() && y >= v.get32(4).to_i32() && x < v.get32(8).to_i32() && y < v.get32(12).to_i32() { return v }
+    }
+    marrow.Vein.over(0, 0)
+}
+
+@overflow(wrap)
+pub fn hit_mark(v: marrow.Vein) -> Mark needs { std.Unsafe } { Mark { hash: v.get32(24), pid: v.get32(28), depth: v.get32(32), born: v.get64(40) } }
+
+@overflow(wrap)
+pub fn Pulse.choose(mut p: Pulse, i: i32) needs { std.Unsafe } {
+    p.sel = i
+    p.mark = mark_of(p.v.row(i.to_u64()))
+}
+
+/// Chooses a row and scrolls until it is in view.
+@overflow(wrap)
+pub fn Pulse.step_to(mut p: Pulse, i: i32) needs { std.Unsafe, visage.Gui } {
+    p.choose(i)
+    let y = i * p.row_h()
+    let last = p.room() - p.row_h()
+    // The heading above it too.
+    let top = if i > 0 && (p.v.row(i.to_u64() - 1).get32(ROW_FLAGS) & RF_HEADING) != 0 { y - p.row_h() } else { y }
+    if top < p.scroll { p.scroll = top } else if y > p.scroll + last { p.scroll = std.num.max(y - last, 0) }
+    p.spoil()
+}
+
+/// Goes to another page and starts there anew.
+@overflow(wrap)
+pub fn Pulse.turn_to(mut p: Pulse, page: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ActApi, SvcApi } {
+    if page >= PAGE_COUNT || page == p.v.page { return }
+    if p.v.page == PAGE_PROCS { p.v.cfg.sort = p.v.sort_col; p.v.cfg.desc = p.v.sort_desc }
+    p.v.page = page
+    p.v.cfg.view = page
+    p.v.sort_usually()
+    if page == PAGE_PROCS { p.v.sort_col = p.v.cfg.sort; p.v.sort_desc = p.v.cfg.desc }
+    p.v.query.len = 0
+    p.v.hold = false
+    p.typing = false
+    p.scroll = 0
+    p.slide = 0
+    p.tall = 0
+    p.sel = -1
+    p.hot = HIT_NONE
+    p.startup_due = page == PAGE_STARTUP
+    if page == PAGE_SETTINGS { p.autostart = starts_with_windows(RUN_KEY) }
+    save_settings(p.v.cfg)
+    p.rebuild()
+    p.spoil()
+    p.request()
+}

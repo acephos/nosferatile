@@ -1,0 +1,1319 @@
+/// The menus, and everything that can be done with a button, a key or a menu.
+namespace vena
+
+priv const CHECKED: u32 = 8
+priv const GREY: u32 = 1
+priv const DOT: u32 = 0x200
+
+pub const DO_BACK: u32 = 1
+pub const DO_FORWARD: u32 = 2
+pub const DO_UP: u32 = 3
+pub const DO_AGAIN: u32 = 4
+pub const DO_NEW: u32 = 5
+pub const DO_CUT: u32 = 6
+pub const DO_COPY: u32 = 7
+pub const DO_PASTE: u32 = 8
+pub const DO_RENAME: u32 = 9
+pub const DO_DELETE: u32 = 10
+pub const DO_SHELL: u32 = 11
+pub const DO_SHELL_ADMIN: u32 = 12
+pub const DO_SEARCH: u32 = 13
+pub const DO_VIEW: u32 = 14
+pub const DO_PANE: u32 = 15
+pub const DO_MORE: u32 = 16
+pub const DO_NEW_TAB: u32 = 17
+pub const DO_CLOSE: u32 = 18
+pub const DO_REOPEN: u32 = 19
+pub const DO_WINDOW: u32 = 20
+pub const DO_FOLDER: u32 = 21
+pub const DO_LINK: u32 = 22
+pub const DO_SCOPE: u32 = 23
+pub const DO_END_SEARCH: u32 = 24
+pub const DO_SORT: u32 = 25
+pub const DO_MAP: u32 = 26
+pub const DO_OPEN: u32 = 27
+pub const DO_OPEN_TAB: u32 = 28
+pub const DO_ADMIN: u32 = 30
+pub const DO_EDIT: u32 = 31
+pub const DO_RUN_PS: u32 = 32
+pub const DO_OPEN_WITH: u32 = 33
+pub const DO_BACKDROP: u32 = 34
+pub const DO_WHERE: u32 = 35
+pub const DO_COPY_PATH: u32 = 36
+pub const DO_LINK_HERE: u32 = 37
+pub const DO_LINK_DESK: u32 = 38
+pub const DO_WIPE: u32 = 39
+pub const DO_UNPACK: u32 = 40
+pub const DO_PACK: u32 = 41
+pub const DO_CODE: u32 = 42
+pub const DO_PIN: u32 = 43
+pub const DO_PIN_START: u32 = 44
+pub const DO_MEASURE: u32 = 45
+pub const DO_SUM: u32 = 46
+pub const DO_FACTS: u32 = 47
+pub const DO_LONG: u32 = 48
+pub const DO_UNDO: u32 = 49
+pub const DO_REDO: u32 = 50
+pub const DO_PASTE_LINK: u32 = 51
+pub const DO_ALL: u32 = 52
+pub const DO_NONE: u32 = 53
+pub const DO_FLIP: u32 = 54
+pub const DO_PEEK: u32 = 55
+pub const DO_FULL: u32 = 56
+pub const DO_RESTORE: u32 = 57
+pub const DO_RESTORE_ALL: u32 = 58
+pub const DO_EMPTY: u32 = 59
+pub const DO_ADDRESS: u32 = 60
+pub const DO_SHARE: u32 = 61
+pub const DO_NEW_TYPE: u32 = 62
+pub const DO_MEASURE_ALL: u32 = 63
+pub const DO_TERMINAL: u32 = 64
+pub const DO_POWER: u32 = 65
+pub const DO_POWER_ADMIN: u32 = 66
+pub const DO_EDIT_TERMS: u32 = 67
+pub const DO_EDIT_GOTO: u32 = 68
+pub const DO_ADD_GOTO: u32 = 69
+pub const DO_EXPLORER: u32 = 70
+pub const DO_STOP: u32 = 71
+
+/// Sorted by a column, from there on, and grouped.
+pub const DO_BY: u32 = 100
+pub const DO_RISE: u32 = 108
+pub const DO_FALL: u32 = 109
+pub const DO_GROUP: u32 = 110
+/// Views: 256, 96, 48, 16, the list, and details.
+pub const DO_LOOK: u32 = 120
+pub const DO_LOOK_ALL: u32 = 127
+/// Turns a switch of `store.blood` by its bit.
+pub const DO_MARK: u32 = 140
+pub const DO_LABEL: u32 = 170
+pub const DO_DATE: u32 = 180
+pub const DO_START_HERE: u32 = 190
+pub const DO_START_USUAL: u32 = 191
+pub const DO_START_PICK: u32 = 192
+pub const DO_ASK_BIN: u32 = 193
+pub const DO_ICONS: u32 = 194
+
+/// With a place that isn't what is shown: a tab, a step of the address, or a line of the left pane.
+pub const DO_AIM_OPEN: u32 = 200
+pub const DO_AIM_TAB: u32 = 201
+pub const DO_AIM_WINDOW: u32 = 202
+pub const DO_AIM_PIN: u32 = 203
+pub const DO_AIM_COPY: u32 = 204
+pub const DO_AIM_FACTS: u32 = 205
+pub const DO_AIM_HIDE: u32 = 206
+pub const DO_AIM_LABEL: u32 = 220
+pub const DO_TAB_CLOSE: u32 = 210
+pub const DO_TAB_OTHERS: u32 = 211
+pub const DO_TAB_RIGHT: u32 = 212
+pub const DO_TAB_TWICE: u32 = 213
+pub const DO_TAB_OUT: u32 = 214
+
+pub const DO_TERMS: u32 = 300
+pub const DO_GOTO: u32 = 400
+pub const DO_TEMPLATE: u32 = 500
+pub const DO_GOTO_COPY: u32 = 600
+pub const DO_GOTO_MOVE: u32 = 700
+pub const DO_JUMP: u32 = 800
+pub const DO_TRAIL: u32 = 4000
+pub const DO_CARD_OK: u32 = 5000
+pub const DO_CARD_CLOSE: u32 = 5001
+pub const DO_CARD_BROWSE: u32 = 5002
+pub const DO_CARD_MODE: u32 = 5004
+
+pub const NO_CLOUD_BIT: u32 = 22
+
+/// Whether a button does anything now.
+@overflow(wrap)
+pub fn Vena.can(v: Vena, what: u32) -> bool needs { std.Unsafe, Desk } {
+    if what == DO_BACK { return v.at == AT_FOUND || v.tab_at(v.tab).last() != NO }
+    if what == DO_FORWARD { return v.at != AT_FOUND && v.tab_at(v.tab).next() != NO }
+    if what == DO_UP { return !is_place(v.path) }
+    if what == DO_NEW { return v.at == AT_FOLDER && v.code == 0 && !is_place(v.path) }
+    if what == DO_CUT || what == DO_RENAME { return v.chosen > 0 && v.at != AT_BIN && v.at != AT_PC && v.at != AT_ZIP }
+    if what == DO_COPY { return v.chosen > 0 && v.at != AT_BIN && v.at != AT_PC }
+    if what == DO_DELETE { return v.chosen > 0 && v.at != AT_PC && v.at != AT_ZIP }
+    if what == DO_PASTE { return v.at == AT_FOLDER && v.code == 0 && can_paste() }
+    if what == DO_SHELL || what == DO_SHELL_ADMIN { return v.at == AT_FOLDER && !is_place(v.path) }
+    true
+}
+
+@overflow(wrap)
+pub fn Vena.is_on(v: Vena, what: u32) -> bool { (what == DO_PANE && v.k.has(K_PANE)) || (what == DO_SEARCH && (v.at == AT_FOUND || v.box_for == BOX_SEARCH)) }
+
+// Tells: item 0
+@overflow(wrap)
+priv fn Vena.item(v: Vena, m: u64, how: u32, what: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } { v.item_with(m, how, what, s, nothing(), 0xFFFF) }
+
+/// The same with something in the hole, and the keys that do it too.
+// Tells: item_with 0
+@overflow(wrap)
+priv fn Vena.item_with(v: Vena, m: u64, how: u32, what: u32, s: str, a: marrow.Vein, grip: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = v.scratch
+    t.len = 0
+    if a.len > 0 { v.words.chant(mut t, s, a, nothing()) } else { v.words.tell(mut t, s) }
+    if grip < 22 && v.grips.get32(grip.to_u64() * 4) != 0 { t.ink(9); visage.write_grip(mut t, v.grips.get32(grip.to_u64() * 4)) }
+    let _ = visage.Gui.add_item(m, how, what.to_u64(), t.sealed())
+}
+
+/// A line whose text is somebody's own. `&` would underline a letter.
+@overflow(wrap)
+priv fn plain_item(m: u64, how: u32, what: u32, name: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = marrow.Vein.open(name.len * 2 + 64)
+    for i in 0..std.num.min(name.len / 2, 200) { t.ink(name.get16(i * 2)); if name.get16(i * 2) == 38 { t.ink(38) } }
+    let _ = visage.Gui.add_item(m, how, what.to_u64(), t.sealed())
+    t.close()
+}
+
+// Tells: under 0
+@overflow(wrap)
+priv fn Vena.under(v: Vena, m: u64, sub: u64, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = v.scratch
+    t.len = 0
+    v.words.tell(mut t, s)
+    let _ = visage.Gui.add_item(m, 0x10, sub, t.sealed())
+}
+
+@overflow(wrap)
+priv fn part(m: u64) needs { visage.Gui } { let _ = visage.Gui.add_item(m, 0x800, 0, .None) }
+
+@overflow(wrap)
+priv fn tick(on: bool) -> u32 { if on { CHECKED } else { 0 } }
+
+/// Opens a menu at a place on the screen and does what is chosen there.
+@overflow(wrap)
+priv fn Vena.offer(mut v: Vena, m: u64, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if v.flesh.light { 3 } else { 2 })
+    v.tip = false
+    v.save()
+    let what = visage.Gui.pop_up(m, 0x102, x, y, 0, v.window, 0)
+    let _ = visage.Gui.drop_menu(m)
+    v.wake()
+    v.spoil()
+    if what > 0 { v.deed(what.to_u32()) }
+}
+
+/// From a place in the window to one on the screen.
+@overflow(wrap)
+pub fn Vena.on_screen(v: Vena, mut x: i32, mut y: i32) needs { std.Unsafe, Desk } {
+    v.rect.put32(48, x.to_u32()); v.rect.put32(52, y.to_u32())
+    let _ = Desk.to_screen(v.window, marrow.addr(v.rect.base + 48))
+    x = v.rect.get32(48).to_i32()
+    y = v.rect.get32(52).to_i32()
+}
+
+@overflow(wrap)
+priv fn Vena.offer_at(mut v: Vena, m: u64, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let a = x
+    let b = y
+    v.on_screen(mut a, mut b)
+    v.offer(m, a, b)
+}
+
+/// Below a button.
+@overflow(wrap)
+priv fn Vena.offer_below(mut v: Vena, m: u64, what: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let i = v.hits.get64(0)
+    while i > 0 {
+        i -= 1
+        let q = v.hits.window(8 + i * 24, 24)
+        if q.get32(16) == HIT_DO && q.get32(20) == what { v.offer_at(m, q.get32(0).to_i32(), q.get32(12).to_i32() + v.px(2)); return }
+    }
+    v.offer_at(m, v.w / 2, v.h / 2)
+}
+
+// ---- the parts of menus ----
+
+@overflow(wrap)
+priv fn Vena.view_menu(v: Vena, m: u64) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let now = v.view
+    v.item(m, DOT | tick(now == 256), DO_LOOK, "Extra large icons")
+    v.item(m, DOT | tick(now > 48 && now < 256), DO_LOOK + 1, "Large icons")
+    v.item(m, DOT | tick(now == 48), DO_LOOK + 2, "Medium icons")
+    v.item(m, DOT | tick(now == 16), DO_LOOK + 3, "Small icons")
+    v.item(m, DOT | tick(now == VIEW_LIST), DO_LOOK + 4, "List")
+    v.item(m, DOT | tick(now == VIEW_DETAILS), DO_LOOK + 5, "Details")
+    part(m)
+    v.item(m, 0, DO_LOOK_ALL, "Apply to all folders")
+    v.item(m, tick(v.k.has(K_COMPACT)), DO_MARK + 19, "Decrease space between items (compact view)")
+    v.item(m, tick(v.k.has(K_ZEBRA)), DO_MARK + 15, "Alternating row colors")
+    v.item(m, tick(v.k.has(K_COLOURS)), DO_MARK + 17, "Colored icons in the left pane")
+    v.item(m, tick(v.k.has(K_FIT)), DO_MARK + 16, "Size columns to fit")
+    v.item(m, tick(v.k.has(K_BADGES)), DO_MARK + 13, "File type badges")
+    v.item(m, tick(v.k.has(K_ICONS)), DO_ICONS, "Always show icons, never thumbnails")
+    v.item(m, tick(v.k.has(K_CHECKS)), DO_MARK + 20, "Item check boxes")
+}
+
+@overflow(wrap)
+priv fn Vena.sort_menu(v: Vena, m: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = marrow.Vein.open(512)
+    for c in 0..6u32 {
+        if c == 4 || (c == 5 && v.at != AT_BIN && v.at != AT_FOUND && v.at != AT_RECENT) { continue }
+        t.len = 0
+        v.write_column(c, mut t)
+        plain_item(m, DOT | tick(v.order.col == c), DO_BY + c, t)
+    }
+    t.close()
+    part(m)
+    v.item(m, DOT | tick(!v.order.down), DO_RISE, "Ascending")
+    v.item(m, DOT | tick(v.order.down), DO_FALL, "Descending")
+    if v.at == AT_FOLDER {
+        part(m)
+        let g = visage.Gui.new_menu()
+        v.item(g, DOT | tick(v.order.by == 0), DO_GROUP, "None")
+        v.item(g, DOT | tick(v.order.by == 1), DO_GROUP + 1, "Date modified")
+        v.item(g, DOT | tick(v.order.by == 2), DO_GROUP + 2, "Type")
+        v.under(m, g, "Group by")
+        v.item(m, tick(v.k.has(K_MIXED)), DO_MARK + 2, "Mix folders with files")
+    }
+}
+
+@overflow(wrap)
+pub fn Vena.sort_here(mut v: Vena, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } { let m = visage.Gui.new_menu(); v.sort_menu(m); v.offer_at(m, x, y) }
+
+/// Asks what to do with files that were dragged with the right button: 1 copy, 2 move, 4 link.
+@overflow(wrap)
+pub fn Vena.ask_drop(mut v: Vena, x: i32, y: i32) -> u32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let m = visage.Gui.new_menu()
+    v.item(m, 0, 2, "Move here")
+    v.item(m, 0, 1, "Copy here")
+    v.item(m, 0, 4, "Create shortcuts here")
+    part(m)
+    v.item(m, 0, 9, "Cancel")
+    let a = x
+    let b = y
+    v.on_screen(mut a, mut b)
+    v.save()
+    let how = visage.Gui.pop_up(m, 0x100, a, b, 0, v.window, 0).to_u32()
+    let _ = visage.Gui.drop_menu(m)
+    v.wake()
+    if how == 9 { 0 } else { how }
+}
+
+/// What a button does, or what is known about the file under the pointer.
+@overflow(wrap)
+pub fn Vena.draw_tip(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let t = marrow.Vein.open(300_000)
+    let i = v.hot_arg.to_u64()
+    if v.hot == HIT_DO { v.write_button(v.hot_arg, mut t) }
+    else if v.hot == HIT_TAB { let p = v.tab_at(i).place(); if !is_place(p) { t.append(p) } }
+    else if v.hot == HIT_NAV { if v.nav.get32(i * NAV + N_WHAT) == NAV_PLACE { let p = v.nav_path(i); if !is_place(p) { t.append(p) } } }
+    else if v.hot == HIT_ROW && !v.k.has(K_NO_PEEK) {
+        let n = v.r.at(i)
+        if n != NO {
+            t.append(v.r.name(n))
+            t.ink(10)
+            v.write_type(n, mut t)
+            let s = marrow.Vein.open(4096)
+            v.write_cell(n, 3, mut s)
+            if s.len > 0 { t.write("   "); t.ink(0xB7); t.write("   "); t.append(s) }
+            s.len = 0
+            if v.r.is(n, F_DRIVE) { if v.r.row(n).get64(R_SIZE) > 0 { t.ink(10); v.write_free_of(v.r.row(n).get64(R_TIME), v.r.row(n).get64(R_SIZE), mut t) } }
+            else { v.write_when(v.r.row(n).get64(R_TIME), mut s); if s.len > 0 { t.ink(10); t.append(s) } }
+            s.close()
+        }
+    }
+    if t.len > 0 { v.bubble(t, v.mx + v.px(12), v.my + v.px(20), v.px(420)) }
+    t.close()
+}
+
+// Tells: name 1
+@overflow(wrap)
+priv fn Vena.name(v: Vena, mut out: marrow.Vein, s: str, grip: u32) needs { marrow.Win, std.Unsafe } {
+    v.words.tell(mut out, s)
+    let g = if grip < 22 { v.grips.get32(grip.to_u64() * 4) } else { grip }
+    if g != 0 && grip != 99 { out.write(" ("); visage.write_grip(mut out, g); out.write(")") }
+}
+
+@overflow(wrap)
+priv fn Vena.write_button(v: Vena, what: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if what == DO_BACK { v.name(mut out, "Back", GRIP_BACK) } else if what == DO_FORWARD { v.name(mut out, "Forward", GRIP_FORWARD) } else if what == DO_UP { v.name(mut out, "Up one folder", GRIP_PARENT) }
+    else if what == DO_AGAIN { v.name(mut out, "Refresh", GRIP_AGAIN) } else if what == DO_NEW { v.name(mut out, "New", 99) } else if what == DO_CUT { v.name(mut out, "Cut", 0x2_0058) } else if what == DO_COPY { v.name(mut out, "Copy", 0x2_0043) }
+    else if what == DO_PASTE { v.name(mut out, "Paste", 0x2_0056) } else if what == DO_RENAME { v.name(mut out, "Rename", GRIP_RENAME) } else if what == DO_DELETE { v.name(mut out, "Delete", GRIP_DELETE) }
+    else if what == DO_SHELL { v.name(mut out, "Open cmd here", 99) } else if what == DO_SHELL_ADMIN { v.name(mut out, "Open cmd as administrator", 99) } else if what == DO_SEARCH { v.name(mut out, "Search", GRIP_SEARCH) }
+    else if what == DO_VIEW { v.name(mut out, "View", 99) } else if what == DO_PANE { v.name(mut out, "Details pane", 0x1_0050) } else if what == DO_MORE { v.name(mut out, "Folder menu", 99) }
+    else if what == DO_NEW_TAB { v.name(mut out, "New tab", GRIP_NEW_TAB) } else if what == DO_SCOPE { v.name(mut out, "Search scope (click to switch)", 99) } else if what == DO_SORT { v.name(mut out, "Sort by", 99) }
+}
+
+/// The colours a file can have.
+@overflow(wrap)
+priv fn Vena.label_menu(v: Vena, first: u32, now: u32) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let m = visage.Gui.new_menu()
+    v.item(m, DOT | tick(now == 0), first, "Red")
+    v.item(m, DOT | tick(now == 1), first + 1, "Orange")
+    v.item(m, DOT | tick(now == 2), first + 2, "Yellow")
+    v.item(m, DOT | tick(now == 3), first + 3, "Green")
+    v.item(m, DOT | tick(now == 4), first + 4, "Blue")
+    v.item(m, DOT | tick(now == 5), first + 5, "Purple")
+    v.item(m, DOT | tick(now == 6), first + 6, "Gray")
+    part(m)
+    v.item(m, if now < HUE_COUNT { 0 } else { GREY }, first + 7, "Remove label")
+    m
+}
+
+@overflow(wrap)
+priv fn Vena.shell_menu(mut v: Vena) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let m = visage.Gui.new_menu()
+    v.item(m, 0, DO_SHELL, "Open cmd here")
+    v.item(m, 0, DO_SHELL_ADMIN, "Open cmd as administrator")
+    v.item(m, 0, DO_POWER, "Open PowerShell here")
+    v.item(m, 0, DO_POWER_ADMIN, "Open PowerShell as administrator")
+    v.item(m, 0, DO_TERMINAL, "Open in Terminal")
+    v.item(m, 0, DO_CODE, "Open in VS Code")
+    // One's own, from a file: `terminal = Label | Program | Words`.
+    let t = v.terms; v.read_lines("terminals.txt", mut t, true); v.terms = t
+    let at: u64 = 0
+    let i: u32 = 0
+    while at < v.terms.len && i < 90 {
+        if i == 0 { part(m) }
+        plain_item(m, 0, DO_TERMS + i, next_text(v.terms, mut at))
+        let _ = next_text(v.terms, mut at)
+        let _ = next_text(v.terms, mut at)
+        i += 1
+    }
+    part(m)
+    v.item(m, 0, DO_EDIT_TERMS, "Edit…")
+    m
+}
+
+/// Reads a list somebody wrote: for each line three texts, each with a zero behind it. Terminals begin with a word that says so;
+/// for places it is a label, a target and what it is told.
+@overflow(wrap)
+priv fn Vena.read_lines(v: Vena, name: str, mut out: marrow.Vein, terminals: bool) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let p = v.k.there
+    p.write(name)
+    let bytes = litany.read_whole(p)
+    let wide = marrow.Vein.open(bytes.len * 2 + 64)
+    if bytes.len > 0 { litany.widen(bytes, mut wide) }
+    litany.furl(bytes)
+    let at: u64 = 0
+    while at < wide.len {
+        let from = at
+        while at < wide.len && wide.get16(at) != 10 { at += 2 }
+        let line = bare(wide.window(from, at - from))
+        at += 2
+        if line.len > 0 && line.get16(0) == 0xFEFF { line = bare(line.window(2, line.len - 2)) }
+        if line.len == 0 || line.get16(0) == 35 || line.get16(0) == 59 || line.get16(0) == 91 { continue }
+        let e = find_unit(line, 61)
+        let label = bare(line.window(0, std.num.min(e, line.len)))
+        let rest = if e < line.len { bare(line.window(e + 2, line.len - e - 2)) } else { line }
+        if terminals {
+            if e >= line.len || !marrow.one_of(label, "terminal") { continue }
+            let b = find_unit(rest, 124)
+            if b >= rest.len { continue }
+            label = bare(rest.window(0, b))
+            rest = bare(rest.window(b + 2, rest.len - b - 2))
+        } else if e >= line.len { label = leaf(unquoted(line)) }
+        let c = find_unit(rest, 124)
+        let target = unquoted(bare(rest.window(0, std.num.min(c, rest.len))))
+        if label.len == 0 || target.len == 0 { continue }
+        out.append(label); out.ink(0)
+        out.append(target); out.ink(0)
+        if c < rest.len { out.append(bare(rest.window(c + 2, rest.len - c - 2))) }
+        out.ink(0)
+    }
+    wide.close()
+}
+
+@overflow(wrap)
+priv fn find_unit(v: marrow.Vein, unit: u16) -> u64 needs { std.Unsafe } { let i: u64 = 0; while i < v.len && v.get16(i) != unit { i += 2 }; i }
+
+@overflow(wrap)
+priv fn unquoted(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { if v.len >= 4 && v.get16(0) == 34 && v.get16(v.len - 2) == 34 { v.window(2, v.len - 4) } else { v } }
+
+/// Places somebody goes to often: their own list, what is pinned, and the drives. Files can be sent there too.
+@overflow(wrap)
+priv fn Vena.goto_menu(mut v: Vena, files: bool) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let m = visage.Gui.new_menu()
+    let t = v.places; v.read_lines("goto.txt", mut t, false); v.places = t
+    let own = v.places.len
+    let pins = marrow.Vein.open(4_194_304)
+    v.k.list_pins(v.known, mut pins)
+    let at: u64 = 0
+    while at < pins.len { let p = next_text(pins, mut at); let t = v.places; v.write_known(p, mut t); v.places = t; v.places.ink(0); v.places.append(p); v.places.ink(0); v.places.ink(0) }
+    pins.close()
+    let to_copy = visage.Gui.new_menu()
+    let to_move = visage.Gui.new_menu()
+    at = 0
+    let i: u32 = 0
+    while at < v.places.len && i < 95 {
+        if at == own && i > 0 { part(m) }
+        let label = next_text(v.places, mut at)
+        let target = next_text(v.places, mut at)
+        let _ = next_text(v.places, mut at)
+        plain_item(m, 0, DO_GOTO + i, label)
+        if marrow.Win.attributes(target.sealed()) != 0xFFFF_FFFF && (marrow.Win.attributes(target.sealed()) & 0x10) != 0 { plain_item(to_copy, 0, DO_GOTO_COPY + i, label); plain_item(to_move, 0, DO_GOTO_MOVE + i, label) }
+        i += 1
+    }
+    part(m)
+    if files { v.under(m, to_copy, "Copy to"); v.under(m, to_move, "Move to"); part(m) } else { let _ = visage.Gui.drop_menu(to_copy); let _ = visage.Gui.drop_menu(to_move) }
+    if v.at == AT_FOLDER { v.item(m, 0, DO_ADD_GOTO, "Add folder") }
+    v.item(m, 0, DO_EDIT_GOTO, "Edit…")
+    m
+}
+
+/// What can be made: a folder, a shortcut, and what programs have told Windows about.
+@overflow(wrap)
+priv fn Vena.new_menu(mut v: Vena) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let m = visage.Gui.new_menu()
+    if v.templates.len == 0 { v.find_templates() }
+    v.item_with(m, 0, DO_FOLDER, "New folder", nothing(), GRIP_FOLDER)
+    v.item(m, 0, DO_LINK, "Shortcut…")
+    part(m)
+    let at: u64 = 0
+    let i: u32 = 0
+    while at < v.templates.len && i < 95 {
+        let _ = next_text(v.templates, mut at)
+        plain_item(m, 0, DO_TEMPLATE + i, next_text(v.templates, mut at))
+        let _ = next_text(v.templates, mut at)
+        i += 1
+    }
+    part(m)
+    v.item(m, 0, DO_NEW_TYPE, "Add new file type…")
+    m
+}
+
+priv const CLASSES: u64 = 0xFFFF_FFFF_8000_0000
+
+@overflow(wrap)
+priv fn class_text(path: marrow.Vein, name: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let n = marrow.Vein.open(256)
+    n.write(name)
+    let t = roomy(4096)
+    let len: u32 = 4000
+    // As text, with what stands between percent signs put in.
+    let ok = marrow.Win.reg_text(CLASSES, path.sealed(), if name.len() > 0 { n.sealed() } else { .None }, 0x6, .None, marrow.addr(t.base), mut len) == 0
+    out.len = 0
+    if ok { let i: u64 = 0; while i < 4000 && t.get16(i) != 0 { out.ink(t.get16(i)); i += 2 } }
+    n.close(); t.close()
+    ok
+}
+
+/// Looks through all endings Windows knows for those that new files can have: ending, what it is called, and a file to begin with.
+@overflow(wrap)
+priv fn Vena.find_templates(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let name = roomy(1024)
+    let path = marrow.Vein.open(4096)
+    let kind = marrow.Vein.open(8192)
+    let from = marrow.Vein.open(8192)
+    let title = marrow.Vein.open(8192)
+    let root: u64 = 0
+    let text = false
+    if Desk.open_key(CLASSES, .None, 0, 8, mut root) == 0 {
+        let i: u32 = 0
+        loop {
+            let units: u32 = 500
+            let code = Desk.next_key(root, i, marrow.addr(name.base), mut units, 0, 0, 0, 0)
+            i += 1
+            if code == 259 { break }
+            if code != 0 || name.get16(0) != 46 {
+                // All endings stand together, near the beginning.
+                if code == 0 && name.get16(0) > 46 && name.get16(0) != 64 { break }
+                continue
+            }
+            let end = name.window(0, units.to_u64() * 2)
+            // Those of Windows' own shortcuts and folders, which are here already.
+            if marrow.one_of(end, ".lnk|.library-ms|.contact") { continue }
+            for turn in 0..2u32 {
+                path.len = 0
+                path.append(end)
+                if turn == 1 { if !class_text(path, "", mut kind) || kind.len == 0 { break }; path.ink(92); path.append(kind) }
+                path.write("\\ShellNew")
+                let empty = class_text(path, "NullFile", mut from)
+                from.len = 0
+                if !empty && !(class_text(path, "FileName", mut from) && from.len > 0) { continue }
+                path.len = 0
+                path.append(end)
+                title.len = 0
+                if class_text(path, "", mut kind) && kind.len > 0 { path.len = 0; path.append(kind); let _ = class_text(path, "", mut title) }
+                if title.len == 0 { v.words.chant(mut title, "{0} file", end.window(2, end.len - 2), nothing()) }
+                v.templates.append(end); v.templates.ink(0)
+                v.templates.append(title); v.templates.ink(0)
+                v.templates.append(from); v.templates.ink(0)
+                if marrow.one_of(end, ".txt") { text = true }
+                break
+            }
+        }
+        let _ = Desk.close_key(root)
+    }
+    if !text { v.templates.write(".txt"); v.templates.ink(0); v.words.tell(mut v.templates, "New text file"); v.templates.ink(0); v.templates.ink(0) }
+    name.close(); path.close(); kind.close(); from.close(); title.close()
+}
+
+@overflow(wrap)
+priv fn nth_text(list: marrow.Vein, n: u32) -> marrow.Vein needs { std.Unsafe } { let at: u64 = 0; for _ in 0..n { let _ = next_text(list, mut at) }; next_text(list, mut at) }
+
+@overflow(wrap)
+priv fn Vena.make_from(mut v: Vena, i: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let end = nth_text(v.templates, i * 3)
+    let title = nth_text(v.templates, i * 3 + 1)
+    let from = nth_text(v.templates, i * 3 + 2)
+    let base = marrow.Vein.open(8192)
+    if from.len == 0 && marrow.one_of(end, ".txt") { v.words.tell(mut base, "New text document.txt") }
+    else {
+        v.words.tell(mut base, "New"); base.ink(32)
+        for k in 0..title.len / 2 { let c = title.window(k * 2, 2); base.ink(if bad_name(c) == 1 { 32 } else { c.get16(0) }) }
+        base.append(end)
+    }
+    let bytes = nothing()
+    if from.len > 0 {
+        let p = marrow.Vein.open(140_000)
+        if from.len > 6 && from.get16(2) == 58 { p.append(from) } else { let _ = p.grow(1024); p.len = marrow.Win.windows_folder(marrow.addr(p.base), 500).to_u64() * 2; p.write("\\ShellNew\\"); p.append(from) }
+        bytes = litany.read_whole(p)
+        p.close()
+    }
+    v.make_new(false, base, bytes)
+    litany.furl(bytes)
+    base.close()
+}
+
+// Tells: undo_item 0
+@overflow(wrap)
+priv fn Vena.undo_item(v: Vena, m: u64, what: u32, s: str, list: marrow.Vein, count: u64, grip: u32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if count == 0 { return }
+    let k = list.get64((count - 1) * DEED + 16)
+    let t = marrow.Vein.open(512)
+    if k == 114 { v.words.tell(mut t, "rename") } else if k == 100 { v.words.tell(mut t, "delete") } else if k == 110 { v.words.tell(mut t, "new item") } else if k == 109 { v.words.tell(mut t, "move") } else { v.words.tell(mut t, "copy") }
+    v.item_with(m, 0, what, s, t, grip)
+    t.close()
+}
+
+/// The menu of the chosen files. `all`: the long one of Windows right away.
+@overflow(wrap)
+pub fn Vena.item_menu(mut v: Vena, x: i32, y: i32, all: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.chosen == 0 { v.ground_menu(x, y, all); return }
+    let n = v.only()
+    let folder = n != NO && v.r.is(n, F_FOLDER)
+    let drive = n != NO && v.r.is(n, F_DRIVE)
+    let m = visage.Gui.new_menu()
+    if v.at == AT_BIN {
+        v.item(m, 0, DO_RESTORE, "Restore")
+        part(m)
+        v.item(m, 0, DO_DELETE, "Delete permanently")
+        part(m)
+        v.item(m, 0, DO_FACTS, "Properties")
+        v.offer_at(m, x, y)
+        return
+    }
+    if v.at == AT_ZIP {
+        v.item(m, 0, DO_OPEN, "Open")
+        v.item(m, 0, DO_COPY, "Copy")
+        v.item(m, 0, DO_UNPACK, "Extract here")
+        v.offer_at(m, x, y)
+        return
+    }
+    if all || v.k.has(K_FULL_MENU) { let _ = visage.Gui.drop_menu(m); v.long_menu(x, y, all); return }
+    let name = if n != NO { v.r.name(n) } else { nothing() }
+    v.item(m, 0, DO_OPEN, "Open")
+    if n != NO && !folder {
+        if marrow.ends(name, ".exe|.bat|.cmd|.msc|.lnk") { v.item(m, 0, DO_ADMIN, "Run as administrator") }
+        if marrow.ends(name, ".bat|.cmd|.ps1") { v.item(m, 0, DO_EDIT, "Edit") }
+        if marrow.ends(name, ".ps1") { v.item(m, 0, DO_RUN_PS, "Run with PowerShell") }
+        v.item(m, 0, DO_OPEN_WITH, "Open with…")
+        if marrow.ends(name, ".jpg|.jpeg|.png|.bmp|.webp|.gif|.tif|.tiff") { v.item(m, 0, DO_BACKDROP, "Set as desktop background") }
+    }
+    if folder { v.item(m, 0, DO_OPEN_TAB, "Open in new tab") }
+    if v.at == AT_FOUND || v.at == AT_RECENT || v.at == AT_HOME { v.item(m, 0, DO_WHERE, "Open file location") }
+    part(m)
+    if !drive {
+        v.item(m, 0, DO_CUT, "Cut")
+        v.item(m, 0, DO_COPY, "Copy")
+    }
+    v.item_with(m, 0, DO_COPY_PATH, "Copy as path", nothing(), GRIP_COPY_PATH)
+    if n != NO && !folder { v.item(m, 0, DO_SHARE, "Windows Share") }
+    v.under(m, v.goto_menu(!drive), "Goto")
+    if !drive {
+        part(m)
+        v.item(m, 0, DO_LINK_HERE, "Create shortcut")
+        v.item(m, 0, DO_LINK_DESK, "Send to desktop (create shortcut)")
+        v.item_with(m, 0, DO_RENAME, "Rename", nothing(), GRIP_RENAME)
+        v.item_with(m, 0, DO_DELETE, "Delete", nothing(), GRIP_DELETE)
+        part(m)
+        if n != NO && !folder && is_archive(name) { v.item(m, 0, DO_UNPACK, "Extract here") }
+        if v.at == AT_FOLDER { v.item(m, 0, DO_PACK, "Compress to ZIP") }
+    }
+    if folder {
+        let s = v.shell_menu()
+        v.under(m, s, "Open in Terminal")
+        let p = marrow.Vein.open(140_000)
+        v.write_path(n, mut p)
+        if v.k.pinned(v.known, p) { v.item(m, 0, DO_PIN, "Unpin from Quick access") } else { v.item(m, 0, DO_PIN, "Pin to Quick access") }
+        p.close()
+    }
+    if n != NO && (folder || marrow.ends(name, ".exe|.lnk")) { v.item(m, 0, DO_PIN_START, "Pin to Start") }
+    if n != NO && !drive { let p = marrow.Vein.open(140_000); v.write_path(n, mut p); v.under(m, v.label_menu(DO_LABEL, v.k.label_of(p)), "Color label"); p.close() }
+    if v.has_folders() && !drive { v.item(m, 0, DO_MEASURE, "Calculate size") }
+    if n != NO && !folder { v.item(m, 0, DO_SUM, "SHA-256 checksum") }
+    part(m)
+    v.item_with(m, 0, DO_FACTS, "Properties", nothing(), GRIP_FACTS)
+    v.item(m, 0, DO_LONG, "Show more options")
+    v.offer_at(m, x, y)
+}
+
+@overflow(wrap)
+priv fn Vena.has_folders(v: Vena) -> bool needs { std.Unsafe } { for i in 0..v.r.count { if (v.r.row(i).get32(R_FLAGS) & (F_FOLDER | F_CHOSEN)) == (F_FOLDER | F_CHOSEN) { return true } }; false }
+
+/// The menu of the folder itself.
+@overflow(wrap)
+pub fn Vena.ground_menu(mut v: Vena, x: i32, y: i32, all: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let m = visage.Gui.new_menu()
+    if v.at == AT_BIN {
+        let some = if v.r.count > 0 { 0 } else { GREY }
+        v.item(m, some, DO_RESTORE_ALL, "Restore all")
+        v.item(m, some, DO_EMPTY, "Empty Recycle Bin")
+        part(m)
+    }
+    if all && v.at == AT_FOLDER { let _ = visage.Gui.drop_menu(m); v.long_menu(x, y, all); return }
+    let sub = visage.Gui.new_menu()
+    v.view_menu(sub)
+    v.under(m, sub, "View")
+    sub = visage.Gui.new_menu()
+    v.sort_menu(sub)
+    v.under(m, sub, "Sort by")
+    v.item_with(m, 0, DO_AGAIN, "Refresh", nothing(), GRIP_AGAIN)
+    if v.at == AT_FOLDER {
+        part(m)
+        v.item(m, if can_paste() { 0 } else { GREY }, DO_PASTE, "Paste")
+        v.item_with(m, if Desk.has_clip(15) != 0 { 0 } else { GREY }, DO_PASTE_LINK, "Paste shortcut", nothing(), GRIP_PASTE_LINK)
+    }
+    v.undo_item(m, DO_UNDO, "Undo {0}", v.undos, v.undo_count, GRIP_UNDO)
+    v.undo_item(m, DO_REDO, "Redo {0}", v.redos, v.redo_count, GRIP_REDO)
+    if v.at == AT_FOLDER {
+        part(m)
+        v.under(m, v.new_menu(), "New")
+        v.under(m, v.shell_menu(), "Open in Terminal")
+        v.under(m, v.goto_menu(false), "Goto")
+        v.item(m, 0, DO_MEASURE_ALL, "Calculate folder sizes")
+        part(m)
+        v.item(m, 0, DO_FACTS, "Properties")
+        v.item(m, 0, DO_LONG, "Show more options")
+    }
+    v.offer_at(m, x, y)
+}
+
+/// Everything else, behind the three dots.
+@overflow(wrap)
+priv fn Vena.more_menu(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let m = visage.Gui.new_menu()
+    v.item(m, 0, DO_WINDOW, "New window")
+    v.item_with(m, if v.shut_tabs.len > 0 { 0 } else { GREY }, DO_REOPEN, "Reopen closed tab", nothing(), GRIP_REOPEN)
+    v.undo_item(m, DO_UNDO, "Undo {0}", v.undos, v.undo_count, GRIP_UNDO)
+    v.undo_item(m, DO_REDO, "Redo {0}", v.redos, v.redo_count, GRIP_REDO)
+    part(m)
+    let sub = visage.Gui.new_menu()
+    v.item(sub, 0, DO_ALL, "Select all")
+    v.item(sub, 0, DO_NONE, "Select none")
+    v.item(sub, 0, DO_FLIP, "Invert selection")
+    v.under(m, sub, "Select")
+    v.under(m, v.goto_menu(v.chosen > 0 && v.at != AT_PC && v.at != AT_BIN && v.at != AT_ZIP), "Goto")
+    part(m)
+    v.item_with(m, tick(v.k.has(K_HIDDEN)), DO_MARK, "Show hidden files", nothing(), GRIP_HIDDEN)
+    v.item(m, tick(v.k.has(K_SYSTEM)) | if v.k.has(K_HIDDEN) { 0 } else { GREY }, DO_MARK + 1, "Show protected system files")
+    v.item(m, tick(v.k.has(K_MIXED)), DO_MARK + 2, "Mix folders with files")
+    let s = visage.Gui.new_menu()
+    v.item(s, tick(v.k.has(K_SIZES)), DO_MARK + 4, "Calculate folder sizes")
+    v.item(s, tick(v.k.has(K_SINGLE)), DO_MARK + 3, "Open folders in the same window")
+    v.item(s, tick(v.k.has(K_FULL_MENU)), DO_MARK + 6, "Show the full Windows menu on right-click")
+    v.item(s, tick(v.k.has(K_ZIP_APP)), DO_MARK + 5, "Open ZIP files with their app")
+    v.item(s, tick(!v.k.has(K_NO_PEEK)), DO_MARK + 14, "Show file details on hover")
+    v.item(s, tick(Shell.bin_asks(2) != 0), DO_ASK_BIN, "Ask before moving to the Recycle Bin")
+    v.item(s, tick(!v.k.has(K_KEEP_NO)), DO_MARK + 11, "Default Shift+Delete to Yes")
+    v.item(s, tick(!v.k.has(K_NO_CLOUD)), DO_MARK + NO_CLOUD_BIT, "Show OneDrive in Quick access")
+    part(s)
+    let g = visage.Gui.new_menu()
+    v.item(g, tick(v.k.has(K_BY_DATE)), DO_MARK + 7, "Group every folder by date")
+    v.item(g, tick(!v.k.has(K_BY_DATE_OFF)), DO_MARK + 8, "Group Downloads by date")
+    v.item(g, tick(v.k.has(K_BY_TYPE)), DO_MARK + 9, "Group every folder by type")
+    v.under(s, g, "Group by")
+    let d = visage.Gui.new_menu()
+    let t = marrow.Vein.open(256)
+    for i in 0..3u32 { t.len = 0; t.write(if i == 0 { "2026-12-31" } else if i == 1 { "31.12.2026" } else { "12/31/2026" }); plain_item(d, DOT | tick(v.k.date == i), DO_DATE + i, t) }
+    t.close()
+    part(d)
+    v.item(d, tick(!v.k.plain_date), DO_DATE + 3, "Today / Yesterday")
+    v.under(s, d, "Date format")
+    let b = visage.Gui.new_menu()
+    if v.k.start.len > 0 { plain_item(b, GREY, 0, v.k.start); part(b) }
+    v.item(b, if v.at == AT_FOLDER { 0 } else { GREY }, DO_START_HERE, "Use current folder")
+    v.item(b, 0, DO_START_PICK, "Choose folder…")
+    v.item(b, 0, DO_START_USUAL, "C:\\ (default)")
+    v.under(s, b, "Start folder")
+    v.under(m, s, "Settings")
+    part(m)
+    v.item_with(m, 0, DO_FULL, "Full screen", nothing(), GRIP_FULL)
+    v.item(m, 0, DO_EXPLORER, "Open in Windows Explorer")
+    v.item(m, 0, DO_EMPTY, "Empty Recycle Bin")
+    v.offer_below(m, DO_MORE)
+}
+
+/// Windows' own long menu for what is chosen, or for the folder.
+@overflow(wrap)
+pub fn Vena.long_menu(mut v: Vena, x: i32, y: i32, more: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    let ground = v.chosen == 0
+    if ground { list.append(v.path); list.ink(0) } else { v.write_chosen(mut list) }
+    list.ink(0)
+    let a = x
+    let b = y
+    v.on_screen(mut a, mut b)
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if v.flesh.light { 3 } else { 2 })
+    v.save()
+    let did = Shell.menu(v.window, marrow.addr(list.base), if ground { 1 } else { 0 }, a, b, if more { 1 } else { 0 }, .None)
+    v.wake()
+    list.close()
+    if did == 2 { v.deed(DO_RENAME) } else if did == 3 { v.deed(DO_DELETE) } else if did == 4 { v.deed(DO_OPEN) } else if did == 1 && v.at == AT_FOLDER { v.again() }
+    v.spoil()
+}
+
+/// Runs one of Windows' own commands on what is chosen.
+@overflow(wrap)
+priv fn Vena.verb(mut v: Vena, name: str) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    v.write_chosen(mut list)
+    list.ink(0)
+    let t = marrow.Vein.open(256)
+    litany.scrawl(mut t, name)
+    let _ = t.grow(8)
+    v.save()
+    let did = Shell.menu(v.window, marrow.addr(list.base), 0, 0, 0, 1, marrow.addr(t.base))
+    v.wake()
+    if did == 0 { v.say_t("Windows Share is not available for this selection") }
+    list.close(); t.close()
+}
+
+/// The menu of a tab, a step of the address or a line on the left. `aim` is where it leads.
+@overflow(wrap)
+pub fn Vena.aim_menu(mut v: Vena, x: i32, y: i32, tab: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let m = visage.Gui.new_menu()
+    let folder = !is_place(v.aim)
+    if tab {
+        v.item(m, 0, DO_NEW_TAB, "New tab")
+        v.item(m, 0, DO_TAB_TWICE, "Duplicate tab")
+        v.item(m, if v.tab_count > 1 { 0 } else { GREY }, DO_TAB_OUT, "Move tab to new window")
+        part(m)
+        v.item_with(m, 0, DO_TAB_CLOSE, "Close tab", nothing(), GRIP_CLOSE)
+        v.item(m, if v.tab_count > 1 { 0 } else { GREY }, DO_TAB_OTHERS, "Close other tabs")
+        v.item(m, if v.aim_tab + 1 < v.tab_count { 0 } else { GREY }, DO_TAB_RIGHT, "Close tabs to the right")
+        v.item_with(m, if v.shut_tabs.len > 0 { 0 } else { GREY }, DO_REOPEN, "Reopen closed tab", nothing(), GRIP_REOPEN)
+    } else {
+        v.item(m, 0, DO_AIM_OPEN, "Open")
+        v.item(m, 0, DO_AIM_TAB, "Open in new tab")
+        v.item(m, 0, DO_AIM_WINDOW, "Open in new window")
+    }
+    if marrow.is(v.aim, PLACE_BIN) { part(m); v.item(m, 0, DO_EMPTY, "Empty Recycle Bin") }
+    if folder {
+        part(m)
+        v.item(m, 0, DO_AIM_COPY, "Copy address")
+        if v.k.pinned(v.known, v.aim) { v.item(m, 0, DO_AIM_PIN, "Unpin from Quick access") } else { v.item(m, 0, DO_AIM_PIN, "Pin to Quick access") }
+        v.under(m, v.label_menu(DO_AIM_LABEL, v.k.label_of(v.aim)), "Color label")
+        let c = litany.whereabouts("OneDrive")
+        if !tab && c.len > 0 && marrow.same(c, v.aim) { v.item(m, 0, DO_AIM_HIDE, "Hide from Quick access") }
+        c.close()
+        part(m)
+        v.item(m, 0, DO_AIM_FACTS, "Properties")
+    }
+    v.offer_at(m, x, y)
+}
+
+/// The folders in a step of the address.
+@overflow(wrap)
+pub fn Vena.beside_menu(mut v: Vena, upto: u64, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let p = marrow.Vein.open(140_000)
+    p.append(v.path.window(0, std.num.min(upto, v.path.len)))
+    if p.len == 4 { p.ink(92) }
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, p)
+    let r = Roster.new()
+    r.read(long)
+    r.arrange(Order { col: 0, down: false, by: 0, mixed: false }, v.k.has(K_HIDDEN), v.k.has(K_SYSTEM), v.days, nothing())
+    let m = visage.Gui.new_menu()
+    v.jumps.len = 0
+    let n: u32 = 0
+    for i in 0..r.shown_count() {
+        let k = r.at(i)
+        if k == NO || !r.is(k, F_FOLDER) || n >= 1000 { continue }
+        let from = v.jumps.len
+        join(mut v.jumps, p, r.name(k))
+        let one = v.jumps.window(from, v.jumps.len - from)
+        plain_item(m, tick(within(v.path, one)), DO_JUMP + n, r.name(k))
+        v.jumps.ink(0)
+        n += 1
+    }
+    if n == 0 { v.item(m, GREY, 0, "(Empty)") }
+    r.close(); p.close(); long.close()
+    v.offer_at(m, x, y)
+}
+
+/// Where the tab has been.
+@overflow(wrap)
+pub fn Vena.trail_menu(mut v: Vena, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let t = v.tab_at(v.tab)
+    let m = visage.Gui.new_menu()
+    let at: u64 = 0
+    let marks = v.scratch.window(200_000, 40_000)
+    let n: u64 = 0
+    while at < t.trail.len { if n < 5000 { marks.put64(n % 40 * 8, at) }; n += 1; let _ = next_text(t.trail, mut at) }
+    let k = n
+    while k > 0 && n - k < 40 {
+        k -= 1
+        let from = marks.get64(k % 40 * 8)
+        let now = from == t.at
+        let q = from
+        let name = marrow.Vein.open(140_000)
+        v.write_known(next_text(t.trail, mut q), mut name)
+        plain_item(m, tick(now), DO_TRAIL + (k % 40).to_u32(), name)
+        name.close()
+    }
+    v.trail_marks.len = 0
+    for i in 0..40u64 { let to = v.trail_marks.grow(8); v.trail_marks.put64(to, marks.get64(i * 8)) }
+    v.offer_at(m, x, y)
+}
+
+// ---- doing it ----
+
+@overflow(wrap)
+priv fn Vena.open_shell(mut v: Vena, program: str, words: str, admin: bool, folder: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let file = marrow.Vein.open(1024)
+    let args = marrow.Vein.open(140_000)
+    let verb = marrow.Vein.open(64)
+    let dir = marrow.Vein.open(140_000)
+    file.write(program)
+    dir.append(folder)
+    if admin {
+        verb.write("runas")
+        // What runs with more rights doesn't begin here by itself.
+        args.write(words)
+        for i in 0..folder.len / 2 { args.ink(folder.get16(i * 2)); if folder.get16(i * 2) == 39 && words.len() > 12 { args.ink(39) } }
+        args.write(if words.len() > 12 { "'" } else { "\"" })
+    }
+    v.save()
+    let code = visage.Gui.run(v.window, if admin { verb.sealed() } else { .None }, file.sealed(), if admin { args.sealed() } else { .None }, dir.sealed(), 1)
+    v.wake()
+    if code <= 32 && marrow.Win.last_error() != 1223 { v.say_with("Couldn't open \u{201C}{0}\u{201D}", file, nothing()) }
+    file.close(); args.close(); verb.close(); dir.close()
+}
+
+/// The folder a command is for: the one that is chosen, or the one that is shown.
+@overflow(wrap)
+priv fn Vena.write_ground(v: Vena, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let n = v.only()
+    if n != NO && v.r.is(n, F_FOLDER) { v.write_path(n, mut out) } else if !is_place(v.path) { out.append(v.path) }
+}
+
+/// Starts another window of this program at a place.
+@overflow(wrap)
+pub fn Vena.open_window(mut v: Vena, path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let own = roomy(65_600)
+    own.len = marrow.Win.program_path(0, marrow.addr(own.base), 32_000).to_u64() * 2
+    let args = marrow.Vein.open(140_000)
+    args.write("--new-window \"")
+    args.append(path)
+    // A backslash before the quotation mark would take away its meaning.
+    if path.len > 0 && path.get16(path.len - 2) == 92 { args.ink(92) }
+    args.ink(34)
+    v.save()
+    let code = visage.Gui.run(v.window, .None, own.sealed(), args.sealed(), .None, 1)
+    v.wake()
+    if code <= 32 { v.say_with("Couldn't open a new window: {0}", path, nothing()) }
+    own.close(); args.close()
+}
+
+/// Opens what is chosen: folders here, or each in a tab of its own; files with their programs.
+@overflow(wrap)
+pub fn Vena.open_chosen(mut v: Vena, in_tab: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.chosen == 0 { return }
+    if v.at == AT_BIN { v.deed(DO_FACTS); return }
+    let n = v.only()
+    let p = marrow.Vein.open(140_000)
+    if n != NO {
+        v.write_path(n, mut p)
+        let folder = v.r.is(n, F_FOLDER)
+        if !folder && marrow.ends(p, ".lnk") {
+            // A shortcut to a folder is as good as the folder.
+            let to = roomy(140_000)
+            to.len = Shell.leads(p.sealed(), marrow.addr(to.base), 65_000).to_u64() * 2
+            let facts = roomy(64)
+            if to.len > 0 && to.get16(0) != 92 && stat(to, facts) && (facts.get32(0) & 0x10) != 0 { p.len = 0; p.append(to); folder = true }
+            to.close(); facts.close()
+        }
+        if folder || (is_zip(p) && !v.k.has(K_ZIP_APP) && v.at != AT_ZIP) { if in_tab { v.open_tab(p, false) } else { v.go(p, GO_ON) } }
+        else if v.at == AT_ZIP { let made = marrow.Vein.open(8_388_608); if v.take_chosen(mut made) { let at: u64 = 0; v.run_file(next_text(made, mut at), nothing(), nothing()) }; made.close() }
+        else { v.run_file(p, nothing(), nothing()) }
+        p.close()
+        return
+    }
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    let kinds = marrow.Vein.open(v.chosen * 2 + 64)
+    let many: u64 = 0
+    for i in 0..v.r.shown_count() { if v.is_chosen(i) && many < 50 { v.write_path(v.r.at(i), mut list); list.ink(0); kinds.ink(if v.r.is(v.r.at(i), F_FOLDER) { 1 } else { 0 }); many += 1 } }
+    let at: u64 = 0
+    for i in 0..many { let one = next_text(list, mut at); if kinds.get16(i * 2) == 1 { v.open_tab(one, true) } else if v.at != AT_ZIP { v.run_file(one, nothing(), nothing()) } }
+    list.close(); kinds.close(); p.close()
+}
+
+/// Where a new tab begins: at the folder somebody chose for that, or where Windows' own windows do.
+@overflow(wrap)
+pub fn Vena.write_start(v: Vena, first: bool, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if v.k.start.len > 0 { out.append(v.k.start); return }
+    if first { out.write("C:\\"); return }
+    let how = visage.registry(USER_KEY, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", 0)
+    if how == 1 { out.write(PLACE_PC) } else if how == 3 && v.k.downloads.len > 0 { out.append(v.k.downloads) } else { out.write(PLACE_HOME) }
+}
+
+/// Sorts by a column, the other way round if it is so already.
+@overflow(wrap)
+pub fn Vena.sort_by(mut v: Vena, c: u32, flip: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.order.col == c { if flip { v.order.down = !v.order.down } } else { v.order.col = c; v.order.down = c == 1 || c == 3 }
+    v.keep_manner(NOTE_SORT, false)
+    v.arrange()
+}
+
+@overflow(wrap)
+priv fn Vena.keep_manner(mut v: Vena, what: u32, every: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.at == AT_FOUND { return }
+    v.k.note(v.path, what, Manner { col: v.order.col, down: v.order.down, view: v.view }, every)
+}
+
+/// Shows the files another way.
+@overflow(wrap)
+pub fn Vena.look_as(mut v: Vena, view: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.view == view { return }
+    let top = v.focus
+    v.view = view
+    v.scroll = 0
+    if view > VIEW_SMALL && view < 256 && view != v.k.thumb { v.k.thumb = view; v.k.put_number("folder-thumb-size.txt", view, true) }
+    v.keep_manner(NOTE_VIEW, false)
+    v.lay()
+    if top != NO { v.reach(top) }
+    v.forget_wants()
+    v.spoil()
+}
+
+/// Larger or smaller, with the wheel.
+@overflow(wrap)
+pub fn Vena.zoom(mut v: Vena, more: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.view <= VIEW_LIST { if more { v.look_as(VIEW_SMALL) }; return }
+    let at: u64 = 0
+    for i in 0..9u64 { if SIZES[i] <= v.view { at = i } }
+    if more { if at < 8 { v.look_as(SIZES[at + 1]) } } else if at > 0 { v.look_as(SIZES[at - 1]) } else { v.look_as(VIEW_DETAILS) }
+}
+
+/// Turns a switch and shows what that changes.
+@overflow(wrap)
+priv fn Vena.flip(mut v: Vena, i: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let bit = 1u32 << i
+    v.k.turn(bit, !v.k.has(bit))
+    if bit == K_HIDDEN || bit == K_SYSTEM { v.arrange() }
+    else if bit == K_MIXED { v.order.mixed = v.k.has(K_MIXED); v.arrange() }
+    else if bit == K_NO_CLOUD || bit == K_COLOURS || bit == K_LABELS_SHUT { v.build_nav() }
+    else if bit == K_SIZES { if v.k.has(K_SIZES) { v.measure(true) } }
+    else if bit == K_FIT { v.fit_columns() }
+    else if bit == K_BY_DATE || bit == K_BY_DATE_OFF || bit == K_BY_TYPE || bit == K_BY_TYPE_DOWN { if v.at == AT_FOLDER { v.order.by = v.k.grouped(v.path); v.arrange() } }
+    v.lay()
+    v.spoil()
+}
+
+/// Makes every column as wide as what is in it.
+@overflow(wrap)
+pub fn Vena.fit_columns(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if !v.k.has(K_FIT) || v.veil.dc == 0 { return }
+    let s = marrow.Vein.open(300_000)
+    for c in 1..6u32 {
+        s.len = 0
+        v.write_column(c, mut s)
+        let w = v.extent(INK_BOLD, s, 5000, 0x20).r + v.px(20)
+        for i in 0..std.num.min(v.r.shown_count(), 300) {
+            let n = v.r.at(i)
+            if n == NO { continue }
+            s.len = 0
+            v.write_cell(n, c, mut s)
+            w = std.num.max(w, v.extent(INK_BODY, s, 5000, 0x20).r)
+        }
+        v.widths.put32(c.to_u64() * 4, std.num.min(std.num.max((w + v.px(22)) * 96 / v.dpi, 60), 400).to_u32())
+    }
+    s.close()
+    v.lay()
+}
+
+@overflow(wrap)
+priv fn Vena.edit_list(mut v: Vena, name: str, text: str) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let p = marrow.Vein.open(70_000)
+    p.append(v.k.there); p.write(name)
+    if marrow.Win.attributes(p.sealed()) == 0xFFFF_FFFF {
+        let t = marrow.Vein.open(4096)
+        litany.scrawl(mut t, text)
+        let _ = put_in(v.k.there, name, t)
+        t.close()
+    }
+    v.run_file(p, nothing(), nothing())
+    p.close()
+}
+
+@overflow(wrap)
+priv fn Vena.set_label(mut v: Vena, path: marrow.Vein, hue: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } { v.k.label(path, hue); v.build_nav(); v.spoil() }
+
+@overflow(wrap)
+priv fn Vena.turn_pin(mut v: Vena, path: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } { v.k.pin(v.known, path, if v.k.pinned(v.known, path) { NO } else { 100_000 }); v.build_nav(); v.spoil() }
+
+/// Over the whole screen, and back.
+@overflow(wrap)
+priv fn Vena.fill_screen(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.full = !v.full
+    let on = v.full
+    let q = v.full_was
+    v.save()
+    if on {
+        q.put32(0, 44)
+        let _ = visage.Gui.get_place(v.window, marrow.addr(q.base))
+        let facts = roomy(64)
+        facts.put32(0, 40)
+        let _ = visage.Gui.monitor_facts(visage.Gui.monitor(v.window, 2), marrow.addr(facts.base))
+        let _ = visage.Gui.set_long(v.window, -16, visage.Gui.get_long(v.window, -16) & ~0x00CF_0000)
+        let x = facts.get32(4).to_i32()
+        let y = facts.get32(8).to_i32()
+        let _ = visage.Gui.set_pos(v.window, 0, x, y, facts.get32(12).to_i32() - x, facts.get32(16).to_i32() - y, 0x0024)
+        facts.close()
+    } else {
+        let _ = visage.Gui.set_long(v.window, -16, visage.Gui.get_long(v.window, -16) | 0x00CF_0000)
+        let _ = visage.Gui.set_place(v.window, marrow.addr(q.base))
+        let _ = visage.Gui.set_pos(v.window, 0, 0, 0, 0, 0, 0x0037)
+    }
+    v.wake()
+    v.lay()
+    v.spoil()
+}
+
+/// Does a thing by its number.
+@overflow(wrap)
+pub fn Vena.deed(mut v: Vena, what: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if what >= DO_CARD_OK { v.card_deed(what); return }
+    if !v.can(what) { return }
+    let p = marrow.Vein.open(140_000)
+    if what == DO_BACK { if v.at == AT_FOUND { v.end_search() } else { v.step(false) } }
+    else if what == DO_FORWARD { v.step(true) }
+    else if what == DO_UP { v.go_up() }
+    else if what == DO_AGAIN { if v.at == AT_FOUND { v.seek() } else { v.fetch_drives(); v.forget_wants(); v.again() } }
+    else if what == DO_NEW { v.offer_below(v.new_menu(), DO_NEW) }
+    else if what == DO_CUT { v.copy_files(true) }
+    else if what == DO_COPY { v.copy_files(false) }
+    else if what == DO_PASTE { p.append(v.path); v.paste_into(p) }
+    else if what == DO_RENAME { v.rename_here() }
+    else if what == DO_DELETE { v.delete_chosen(false) }
+    else if what == DO_WIPE { v.delete_chosen(true) }
+    else if what == DO_SHELL { v.write_ground(mut p); v.open_shell("cmd.exe", "", false, p) }
+    else if what == DO_SHELL_ADMIN { v.write_ground(mut p); v.open_shell("cmd.exe", "/k cd /d \"", true, p) }
+    else if what == DO_POWER { v.write_ground(mut p); v.open_shell("powershell.exe", "", false, p) }
+    else if what == DO_POWER_ADMIN { v.write_ground(mut p); v.open_shell("powershell.exe", "-NoExit -Command Set-Location -LiteralPath '", true, p) }
+    else if what == DO_TERMINAL { v.write_ground(mut p); v.open_shell("wt.exe", "", false, p) }
+    else if what == DO_CODE {
+        v.write_ground(mut p)
+        let f = marrow.Vein.open(64)
+        let a = marrow.Vein.open(140_000)
+        f.write("code"); a.ink(34); a.append(p); a.ink(34)
+        v.save()
+        let code = visage.Gui.run(v.window, .None, f.sealed(), a.sealed(), .None, 0)
+        v.wake()
+        if code <= 32 { v.say_with("Couldn't start {0}", f, nothing()) }
+        f.close(); a.close()
+    }
+    else if what == DO_SEARCH { v.start_search() }
+    else if what == DO_END_SEARCH { v.end_search() }
+    else if what == DO_SCOPE { v.next_scope() }
+    else if what == DO_VIEW { let m = visage.Gui.new_menu(); v.view_menu(m); v.offer_below(m, DO_VIEW) }
+    else if what == DO_SORT { let m = visage.Gui.new_menu(); v.sort_menu(m); v.offer_below(m, DO_SORT) }
+    else if what == DO_PANE { v.k.turn(K_PANE, !v.k.has(K_PANE)); v.lay(); v.spoil() }
+    else if what == DO_MORE { v.more_menu() }
+    else if what == DO_NEW_TAB { v.write_start(false, mut p); v.open_tab(p, false) }
+    else if what == DO_CLOSE { v.close_tab(v.tab) }
+    else if what == DO_REOPEN { v.reopen_tab() }
+    else if what == DO_WINDOW { p.append(if v.at == AT_FOUND { v.found_in } else { v.path }); v.open_window(p) }
+    else if what == DO_FOLDER { v.words.tell(mut p, "New folder"); v.make_new(true, p, nothing()) }
+    else if what == DO_LINK { v.open_card(CARD_LINK) }
+    else if what == DO_NEW_TYPE { v.open_card(CARD_TYPE) }
+    else if what == DO_MAP { let f = marrow.Vein.open(64); f.write("rundll32.exe"); p.write("shell32.dll,SHHelpShortcuts_RunDLL Connect"); v.save(); let _ = visage.Gui.run(v.window, .None, f.sealed(), p.sealed(), .None, 1); v.wake(); f.close() }
+    else if what == DO_OPEN { v.open_chosen(false) }
+    else if what == DO_OPEN_TAB { v.open_chosen(true) }
+    else if what >= DO_ADMIN && what <= DO_WHERE {
+        let n = v.only()
+        if n != NO {
+            v.write_path(n, mut p)
+            let verb = marrow.Vein.open(64)
+            if what == DO_ADMIN { verb.write("runas"); v.run_file(p, verb, nothing()) }
+            else if what == DO_EDIT { verb.write("edit"); v.run_file(p, verb, nothing()) }
+            else if what == DO_OPEN_WITH { verb.write("openas"); v.run_file(p, verb, nothing()) }
+            else if what == DO_RUN_PS {
+                let f = marrow.Vein.open(64)
+                let a = marrow.Vein.open(140_000)
+                f.write("powershell.exe"); a.write("-NoExit -ExecutionPolicy Bypass -File \""); a.append(p); a.ink(34)
+                v.save()
+                let _ = visage.Gui.run(v.window, .None, f.sealed(), a.sealed(), v.path.sealed(), 1)
+                v.wake()
+                f.close(); a.close()
+            }
+            else if what == DO_BACKDROP { if visage.Gui.facts(20, 0, p.sealed(), 3) == 0 { v.say_code(marrow.Win.last_error()) } }
+            else { v.pick.len = 0; v.pick.append(leaf(p)); v.close_box(); let up = above(p); let was = v.at; if was == AT_FOUND { v.seek_live.put64(0, v.seek_live.get64(0) + 1); v.seeking = false }; v.go(if up.len == 0 { p } else { up }, GO_ON) }
+            verb.close()
+        }
+    }
+    else if what == DO_COPY_PATH {
+        let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+        if v.chosen > 0 { v.write_chosen(mut list) } else if !is_place(v.path) { list.append(v.path); list.ink(0) }
+        let out = marrow.Vein.open(list.len * 2 + 64)
+        let at: u64 = 0
+        while at < list.len { if out.len > 0 { out.ink(13); out.ink(10) }; out.ink(34); out.append(next_text(list, mut at)); out.ink(34) }
+        v.copy_text(out)
+        list.close(); out.close()
+    }
+    else if what == DO_LINK_HERE || what == DO_LINK_DESK {
+        let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+        v.write_chosen(mut list)
+        if what == DO_LINK_DESK { let at: u64 = 0; v.link_all(list, next_text(v.known, mut at)) } else { p.append(if v.at == AT_FOLDER { v.path } else { let at: u64 = 0; next_text(v.known, mut at) }); v.link_all(list, p) }
+        list.close()
+    }
+    else if what == DO_UNPACK { v.unpack_chosen() }
+    else if what == DO_PACK { v.pack_chosen() }
+    else if what == DO_PIN { v.write_ground(mut p); v.turn_pin(p) }
+    else if what == DO_PIN_START { v.verb("pintostartscreen") }
+    else if what == DO_SHARE { v.verb("Windows.ModernShare") }
+    else if what == DO_MEASURE { v.measure(false) }
+    else if what == DO_MEASURE_ALL { v.measure(true) }
+    else if what == DO_SUM { v.start_sum() }
+    else if what == DO_FACTS {
+        let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+        if v.at == AT_BIN { for i in 0..v.r.count { if v.r.is(i, F_CHOSEN) { list.append(v.r.binned(i)); list.ink(0) } } } else if v.chosen > 0 { v.write_chosen(mut list) } else if !is_place(v.path) { list.append(v.path); list.ink(0) }
+        if list.len > 0 { list.ink(0); v.save(); Shell.facts(v.window, marrow.addr(list.base)); v.wake() }
+        list.close()
+    }
+    else if what == DO_LONG { v.long_menu(v.menu_x, v.menu_y, true) }
+    else if what == DO_UNDO { v.turn_back(false) }
+    else if what == DO_REDO { v.turn_back(true) }
+    else if what == DO_PASTE_LINK { v.paste_links() }
+    else if what == DO_ALL { v.choose_all(false); v.spoil() }
+    else if what == DO_NONE { v.choose_none(); v.spoil() }
+    else if what == DO_FLIP { v.choose_all(true); v.spoil() }
+    else if what == DO_PEEK { if v.card == CARD_PEEK { v.close_card() } else if v.only() != NO && v.at != AT_ZIP && v.at != AT_BIN { v.open_card(CARD_PEEK) } }
+    else if what == DO_FULL { v.fill_screen() }
+    else if what == DO_RESTORE { v.restore(false) }
+    else if what == DO_RESTORE_ALL { v.restore(true) }
+    else if what == DO_EMPTY { v.empty_bin() }
+    else if what == DO_ADDRESS { if !v.full { if is_place(v.path) { v.write_place(v.path, mut p) } else { p.append(v.path) }; v.open_box(BOX_ADDRESS, NO, p, p.len) } }
+    else if what == DO_EXPLORER { let f = marrow.Vein.open(64); f.write("explorer.exe"); if is_place(v.path) { p.write("shell:MyComputerFolder") } else { p.ink(34); p.append(v.path); p.ink(34) }; v.save(); let _ = visage.Gui.run(v.window, .None, f.sealed(), p.sealed(), .None, 1); v.wake(); f.close() }
+    else if what == DO_STOP { v.job_live.put64(0, v.job_live.get64(0) + 1) }
+    else if what == DO_EDIT_TERMS { v.edit_list("terminals.txt", "# Terminals of your own for the menus.\r\n#   terminal = Label | Program | Words\r\n# It is started in the folder; {dir} among the words is its path.\r\n#\r\n# terminal = Open in WezTerm | wezterm-gui.exe | start --cwd .\r\n# terminal = Open in Git Bash | %ProgramFiles%\\Git\\git-bash.exe | --cd=.\r\n") }
+    else if what == DO_EDIT_GOTO { v.edit_list("goto.txt", "# Places for the Goto menu.\r\n#   Label = Folder, file or program | Words | admin\r\n#\r\n# Work = D:\\Work\r\n") }
+    else if what == DO_ADD_GOTO {
+        let f = v.k.there
+        f.write("goto.txt")
+        let t = litany.read_whole(f)
+        let more = marrow.Vein.open(t.len + 280_000)
+        if t.len > 0 { more.len = 0; let to = more.grow(t.len); for i in 0..t.len { more.put8(to + i, t.get8(i)) }; if t.get8(t.len - 1) != 10 { litany.scrawl(mut more, "\r\n") } }
+        for i in 0..leaf(v.path).len / 2 { let c = leaf(v.path).get16(i * 2); p.ink(if c == 61 || c == 47 { 95 } else { c }) }
+        p.write(" = "); p.append(v.path); p.write("\r\n")
+        narrow(p, mut more)
+        let _ = put_in(v.k.there, "goto.txt", more)
+        litany.furl(t); more.close()
+    }
+    else if what >= DO_BY && what < DO_BY + 6 { v.sort_by(what - DO_BY, false) }
+    else if what == DO_RISE || what == DO_FALL { v.order.down = what == DO_FALL; v.keep_manner(NOTE_SORT, false); v.arrange() }
+    else if what >= DO_GROUP && what < DO_GROUP + 3 { v.order.by = what - DO_GROUP; v.shut.len = 0; v.k.group(v.path, v.order.by); v.arrange() }
+    else if what >= DO_LOOK && what < DO_LOOK + 6 { v.look_as([256u32, 96, 48, VIEW_SMALL, VIEW_LIST, VIEW_DETAILS][(what - DO_LOOK).to_u64()]) }
+    else if what == DO_LOOK_ALL { v.keep_manner(NOTE_VIEW, true); v.say_t("Apply to all folders") }
+    else if what >= DO_MARK && what < DO_MARK + 23 { v.flip(what - DO_MARK) }
+    else if what >= DO_LABEL && what < DO_LABEL + 8 { let n = v.only(); if n != NO { v.write_path(n, mut p); v.set_label(p, what - DO_LABEL) } }
+    else if what >= DO_DATE && what < DO_DATE + 4 { if what == DO_DATE + 3 { v.k.plain_date = !v.k.plain_date } else { v.k.date = what - DO_DATE }; v.k.put_date(); v.spoil() }
+    else if what == DO_START_HERE { v.k.put_start(v.path) }
+    else if what == DO_START_USUAL { v.k.put_start(nothing()) }
+    else if what == DO_START_PICK { let t = roomy(65_600); v.save(); t.len = Shell.pick(v.window, 0, marrow.addr(t.base), 32_000).to_u64() * 2; v.wake(); if t.len > 0 { v.k.put_start(t) }; t.close() }
+    else if what == DO_ASK_BIN { let _ = Shell.bin_asks(if Shell.bin_asks(2) != 0 { 0 } else { 1 }) }
+    else if what == DO_ICONS { v.turn_icons() }
+    else if what == DO_AIM_OPEN { p.append(v.aim); v.go(p, GO_ON) }
+    else if what == DO_AIM_TAB { p.append(v.aim); v.open_tab(p, false) }
+    else if what == DO_AIM_WINDOW { p.append(v.aim); v.open_window(p) }
+    else if what == DO_AIM_PIN { p.append(v.aim); v.turn_pin(p) }
+    else if what == DO_AIM_COPY { v.copy_text(v.aim) }
+    else if what == DO_AIM_FACTS { p.append(v.aim); p.ink(0); p.ink(0); v.save(); Shell.facts(v.window, marrow.addr(p.base)); v.wake() }
+    else if what == DO_AIM_HIDE { v.flip(NO_CLOUD_BIT) }
+    else if what >= DO_AIM_LABEL && what < DO_AIM_LABEL + 8 { p.append(v.aim); v.set_label(p, what - DO_AIM_LABEL) }
+    else if what == DO_TAB_CLOSE { v.close_tab(v.aim_tab) }
+    else if what == DO_TAB_OTHERS || what == DO_TAB_RIGHT {
+        let i = v.tab_count
+        while i > 0 { i -= 1; if i > v.aim_tab || (what == DO_TAB_OTHERS && i != v.aim_tab) { let less = i < v.aim_tab; v.close_tab(i); if less { v.aim_tab -= 1 } } }
+    }
+    else if what == DO_TAB_TWICE { p.append(v.aim); v.open_tab(p, false) }
+    else if what == DO_TAB_OUT { p.append(v.aim); let i = v.aim_tab; v.open_window(p); v.close_tab(i) }
+    else if what >= DO_TERMS && what < DO_TERMS + 90 {
+        let i = what - DO_TERMS
+        let f = marrow.Vein.open(70_000)
+        let a = marrow.Vein.open(140_000)
+        let d = marrow.Vein.open(140_000)
+        v.write_ground(mut d)
+        f.append(nth_text(v.terms, i * 3 + 1))
+        let full = roomy(65_600)
+        let n = Desk.expand(f.sealed(), marrow.addr(full.base), 32_000).to_u64()
+        if n > 1 { f.len = 0; f.append(full.window(0, (n - 1) * 2)) }
+        full.close()
+        let words = nth_text(v.terms, i * 3 + 2)
+        let k: u64 = 0
+        while k < words.len { if k + 10 <= words.len && marrow.one_of(words.window(k, 10), "{dir}") { a.append(d); k += 10 } else { a.ink(words.get16(k)); k += 2 } }
+        v.save()
+        let code = visage.Gui.run(v.window, .None, f.sealed(), a.sealed(), d.sealed(), 1)
+        v.wake()
+        if code <= 32 { v.say_with("Couldn't start {0}", f, nothing()) }
+        f.close(); a.close(); d.close()
+    }
+    else if what >= DO_GOTO && what < DO_GOTO + 95 {
+        let i = what - DO_GOTO
+        p.append(nth_text(v.places, i * 3 + 1))
+        let words = nth_text(v.places, i * 3 + 2)
+        let full = roomy(65_600)
+        let n = Desk.expand(p.sealed(), marrow.addr(full.base), 32_000).to_u64()
+        if n > 1 { p.len = 0; p.append(full.window(0, (n - 1) * 2)) }
+        full.close()
+        let kind = marrow.Win.attributes(p.sealed())
+        if kind != 0xFFFF_FFFF && (kind & 0x10) != 0 { v.go(p, GO_ON) }
+        else {
+            let verb = marrow.Vein.open(64)
+            if marrow.ends(words, "admin|runas") { verb.write("runas"); words.len = find_unit(words, 124) }
+            if marrow.one_of(words, "admin|runas") { words.len = 0 }
+            v.run_file(p, verb, bare(words))
+            verb.close()
+        }
+    }
+    else if what >= DO_GOTO_COPY && what < DO_GOTO_MOVE + 95 {
+        let cut = what >= DO_GOTO_MOVE
+        p.append(nth_text(v.places, (what - if cut { DO_GOTO_MOVE } else { DO_GOTO_COPY }) * 3 + 1))
+        let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+        v.write_chosen(mut list)
+        v.bring(list, p, cut, 0)
+        list.close()
+    }
+    else if what >= DO_TEMPLATE && what < DO_TEMPLATE + 95 { if v.templates.len == 0 { v.find_templates() }; v.make_from(what - DO_TEMPLATE) }
+    else if what >= DO_JUMP && what < DO_JUMP + 1000 { p.append(nth_text(v.jumps, what - DO_JUMP)); v.go(p, GO_ON) }
+    else if what >= DO_TRAIL && what < DO_TRAIL + 40 {
+        let t = v.tab_at(v.tab)
+        t.at = v.trail_marks.get64((what - DO_TRAIL).to_u64() * 8)
+        t.scroll = 0
+        t.focus.len = 0
+        v.put_tab(v.tab, t)
+        p.append(t.place())
+        v.go(p, GO_ALONG)
+    }
+    p.close()
+}
+
+/// Windows' own setting whether pictures show what is in files; it is meant for every program that shows files.
+@overflow(wrap)
+priv fn Vena.turn_icons(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let path = marrow.Vein.open(512)
+    let name = marrow.Vein.open(64)
+    path.write("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced")
+    name.write("IconsOnly")
+    let on = roomy(16)
+    on.put32(0, if v.k.has(K_ICONS) { 0 } else { 1 })
+    let _ = visage.Gui.keep(USER_KEY, path.sealed(), name.sealed(), 4, marrow.addr(on.base), 4)
+    v.k.marks = v.k.marks ^ K_ICONS
+    path.close(); name.close(); on.close()
+    v.forget_wants()
+    v.spoil()
+}

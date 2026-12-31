@@ -1,0 +1,300 @@
+/// The 1-or-2-line sliding/rolling lyrics strip anchored onto a bar.
+namespace siren
+
+pub const NEXT_LINE_ALPHA: f64 = 0.55
+pub const SWAY_PX: i32 = 8
+pub const STRIP_FONT_PX: i32 = 13
+pub const STRIP_ROW_PX: i32 = 18
+pub const STRIP_ROUND_PX: i32 = 8
+pub const SWAY_PERIOD_MS: u64 = 2400
+
+/// Draw-back and staggered exit curve (`line` = 0 or 1, `p` in `0.0..=1.0`).
+pub fn pull(p: f64, line: u64) -> f64 {
+    let q = p * 1.15 - 0.15 * line.to_f64()
+    let qc = if q < 0.0 { 0.0 } else if q > 1.0 { 1.0 } else { q }
+    2.0 * qc * qc * qc - qc * qc
+}
+
+/// Opacity of a line at vertical row position `row` (0 = current, 1 = next).
+pub fn light(row: f64, one: bool) -> f64 {
+    let v = if row < 0.0 { 1.0 + row }
+        else if one { 1.0 - row }
+        else if row < 1.0 { 1.0 + (NEXT_LINE_ALPHA - 1.0) * row }
+        else { NEXT_LINE_ALPHA * (2.0 - row) }
+    if v < 0.0 { 0.0 } else { v }
+}
+
+/// Cosine approximation on `[0, 1]` phase (0..2pi) accurate to `< 1e-4` with zero libm dependency.
+priv fn cos_unit(u: f64) -> f64 {
+    // Reduce u in [0, 1) to x in [-pi/2, pi/2] with sign
+    let p = u - std.f64.floor(u)
+    let sign: f64 = 1.0
+    let q = p
+    if q > 0.75 { q = 1.0 - q }
+    else if q > 0.25 { q = 0.5 - q; sign = -1.0 }
+    let x = q * 6.283185307179586
+    let x2 = x * x
+    let c = 1.0 - x2 * (0.5 - x2 * (0.041666666666666664 - x2 * 0.001388888888888889))
+    sign * c
+}
+
+/// Smooth swaying phase (`0.0..=1.0`) for the `♪` note as the current line only.
+@overflow(wrap)
+pub fn sway(now_ms: u64, row: f64) -> f64 {
+    let phase = (now_ms % SWAY_PERIOD_MS).to_f64() / SWAY_PERIOD_MS.to_f64()
+    let swing = 0.5 - 0.5 * cos_unit(phase)
+    let w = 1.0 - row
+    let wc = if w < 0.0 { 0.0 } else if w > 1.0 { 1.0 } else { w }
+    swing * wc
+}
+
+@derive(Copy)
+pub struct Strip {
+    pub hwnd: u64
+    pub canvas: Canvas
+    pub text0: marrow.Vein
+    pub text1: marrow.Vein
+    pub line_count: u64
+    pub m0: Mask
+    pub m1: Mask
+    pub m2: Mask
+    pub m3: Mask
+    pub n0: bool
+    pub n1: bool
+    pub n2: bool
+    pub n3: bool
+    pub roll: Anim
+    pub wide: Anim
+    pub gone: Anim
+    pub aside: Anim
+    pub shown: Anim
+    pub due: bool
+    pub painted_ms: u64
+}
+
+@overflow(wrap)
+pub fn Strip.new(hwnd: u64) -> Strip needs { marrow.Win } {
+    Strip {
+        hwnd,
+        canvas: Canvas.none(),
+        text0: marrow.Vein.open(512),
+        text1: marrow.Vein.open(512),
+        line_count: 0,
+        m0: Mask.empty(0), m1: Mask.empty(0), m2: Mask.empty(0), m3: Mask.empty(0),
+        n0: false, n1: false, n2: false, n3: false,
+        roll: Anim.at(0.0), wide: Anim.at(0.0), gone: Anim.at(1.0),
+        aside: Anim.at(0.0), shown: Anim.at(0.0),
+        due: false, painted_ms: 0,
+    }
+}
+
+@overflow(wrap)
+pub fn Strip.drop_masks(mut st: Strip) needs { marrow.Win } {
+    st.m0.drop(); st.m1.drop(); st.m2.drop(); st.m3.drop()
+    st.line_count = 0
+}
+
+@overflow(wrap)
+pub fn Strip.close(mut st: Strip) needs { marrow.Win, visage.Gui, visage.Brushes } {
+    st.drop_masks()
+    st.canvas.drop()
+    if st.text0.base != 0 { st.text0.close() }
+    if st.text1.base != 0 { st.text1.close() }
+}
+
+@overflow(wrap)
+priv fn is_note_v(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    v.len == 2 && v.get16(0) == 0x266A
+}
+
+@overflow(wrap)
+priv fn mask_of(spot: Spot, v: marrow.Vein) -> Mask needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    let face = marrow.Vein.open(128)
+    spot.flesh.write_voice(mut face)
+    let m = Mask.line(v, face, spot.text_px(STRIP_FONT_PX), 400, spot.room(), spot.text_px(STRIP_ROW_PX))
+    face.close()
+    m
+}
+
+@overflow(wrap)
+priv fn Strip.get_mask(st: Strip, i: u64) -> Mask {
+    if i == 0 { st.m0 } else if i == 1 { st.m1 } else if i == 2 { st.m2 } else { st.m3 }
+}
+
+@overflow(wrap)
+priv fn Strip.is_note(st: Strip, i: u64) -> bool {
+    if i == 0 { st.n0 } else if i == 1 { st.n1 } else if i == 2 { st.n2 } else { st.n3 }
+}
+
+@overflow(wrap)
+priv fn Strip.longer(st: Strip, spot: Spot) -> f64 {
+    if st.line_count == 0 { return 0.0 }
+    let last_cur = if st.line_count >= 2 { st.line_count - 2 } else { 0 }
+    let m_cur = st.get_mask(last_cur)
+    let w0 = m_cur.w + (if st.is_note(last_cur) { spot.px(SWAY_PX) } else { 0 })
+    let best = w0
+    if !spot.one && st.line_count >= 2 {
+        let last_nxt = st.line_count - 1
+        let m_nxt = st.get_mask(last_nxt)
+        let w1 = m_nxt.w + (if st.is_note(last_nxt) { spot.px(SWAY_PX) } else { 0 })
+        if w1 > best { best = w1 }
+    }
+    let room = spot.room()
+    if best > room { best = room }
+    best.to_f64()
+}
+
+@overflow(wrap)
+pub fn Strip.rebuild_two(mut st: Strip, spot: Spot) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    st.drop_masks()
+    st.m0 = mask_of(spot, st.text0); st.n0 = is_note_v(st.text0)
+    st.m1 = mask_of(spot, st.text1); st.n1 = is_note_v(st.text1)
+    st.line_count = 2
+}
+
+@overflow(wrap)
+pub fn Strip.appear(mut st: Strip, spot: Spot, t0: marrow.Vein, t1: marrow.Vein, now_ms: u64, anim_on: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    st.text0.len = 0; st.text0.append(t0)
+    st.text1.len = 0; st.text1.append(t1)
+    st.moved(spot)
+    st.gone = Anim.at(1.0)
+    st.shown = Anim.at(0.0)
+    st.stay(now_ms, anim_on)
+}
+
+@overflow(wrap)
+pub fn Strip.moved(mut st: Strip, spot: Spot) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    st.roll = Anim.at(0.0)
+    st.aside = Anim.at(0.0)
+    st.rebuild_two(spot)
+    st.wide = Anim.at(st.longer(spot))
+    st.due = true
+}
+
+@overflow(wrap)
+pub fn Strip.glide(mut st: Strip, from: i32, now_ms: u64, anim_on: bool) {
+    st.aside = Anim.at(st.aside.soft(now_ms) + from.to_f64())
+    st.aside.go(0.0, ROLL_MS, now_ms, anim_on)
+    st.due = true
+}
+
+/// Computes how many rolling rows transition from `(old0, old1)` to `(new0, new1)`: 3 when `old1 == new0`, else 4.
+@overflow(wrap)
+pub fn rolling_count(old1: marrow.Vein, new0: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    if marrow.same(old1, new0) { 3 } else { 4 }
+}
+
+@overflow(wrap)
+pub fn Strip.set(mut st: Strip, spot: Spot, t0: marrow.Vein, t1: marrow.Vein, now_ms: u64, anim_on: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    if marrow.same(st.text0, t0) && marrow.same(st.text1, t1) { return }
+    let cnt = rolling_count(st.text1, t0)
+    let old0 = marrow.Vein.open(512); old0.append(st.text0)
+    let old1 = marrow.Vein.open(512); old1.append(st.text1)
+    st.drop_masks()
+    st.m0 = mask_of(spot, old0); st.n0 = is_note_v(old0)
+    st.m1 = mask_of(spot, old1); st.n1 = is_note_v(old1)
+    if cnt == 3 {
+        st.m2 = mask_of(spot, t1); st.n2 = is_note_v(t1)
+    } else {
+        st.m2 = mask_of(spot, t0); st.n2 = is_note_v(t0)
+        st.m3 = mask_of(spot, t1); st.n3 = is_note_v(t1)
+    }
+    st.line_count = cnt
+    old0.close(); old1.close()
+
+    st.roll = Anim.at(0.0)
+    st.roll.go((cnt - 2).to_f64(), ROLL_MS, now_ms, anim_on)
+    st.wide = Anim.at(st.wide.soft(now_ms))
+    st.wide.go(st.longer(spot), ROLL_MS, now_ms, anim_on)
+    st.text0.len = 0; st.text0.append(t0)
+    st.text1.len = 0; st.text1.append(t1)
+    st.due = true
+}
+
+@overflow(wrap)
+pub fn Strip.frame(st: Strip, spot: Spot, now_ms: u64) -> Area {
+    let w = (st.wide.soft(now_ms) + 0.5).to_i32()
+    spot.frame(w)
+}
+
+@overflow(wrap)
+pub fn Strip.stay(mut st: Strip, now_ms: u64, anim_on: bool) {
+    st.gone.go(0.0, SLIDE_MS, now_ms, anim_on)
+}
+
+@overflow(wrap)
+pub fn Strip.leave(mut st: Strip, now_ms: u64, anim_on: bool) {
+    st.gone.go(1.0, SLIDE_MS, now_ms, anim_on)
+}
+
+pub fn Strip.leaving(st: Strip) -> bool { st.gone.to == 1.0 }
+
+@overflow(wrap)
+pub fn Strip.is_gone(st: Strip, now_ms: u64) -> bool {
+    st.leaving() && !st.gone.moving(now_ms)
+}
+
+@overflow(wrap)
+pub fn Strip.point(mut st: Strip, on: bool, now_ms: u64, anim_on: bool) {
+    if on { st.shown.go(1.0, 120, now_ms, anim_on) } else { st.shown.go(0.0, 180, now_ms, anim_on) }
+}
+
+@overflow(wrap)
+pub fn Strip.moving(st: Strip, now_ms: u64) -> bool {
+    st.roll.moving(now_ms) || st.wide.moving(now_ms) || st.gone.moving(now_ms) || st.aside.moving(now_ms) || st.shown.moving(now_ms)
+}
+
+@overflow(wrap)
+pub fn Strip.busy(st: Strip, now_ms: u64, anim_on: bool) -> bool needs { std.Unsafe } {
+    st.moving(now_ms) || (is_note_v(st.text0) && !st.leaving() && anim_on)
+}
+
+@overflow(wrap)
+pub fn Strip.draw(mut st: Strip, spot: Spot, now_ms: u64, anim_on: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, LayerApi } {
+    let mov = st.moving(now_ms)
+    let busy = st.busy(now_ms, anim_on)
+    if !(mov || st.due || (busy && (now_ms >= st.painted_ms && now_ms - st.painted_ms >= 14))) { return }
+    st.due = mov
+    st.painted_ms = now_ms
+    let w = spot.area.w
+    let h = spot.area.h
+    if w <= 0 || h <= 0 { return }
+    if st.canvas.w != w || st.canvas.h != h || st.canvas.bits == 0 {
+        st.canvas.drop()
+        st.canvas = Canvas.new(w, h)
+    }
+    if st.canvas.bits == 0 { return }
+    st.canvas.clear()
+
+    let fr = st.frame(spot, now_ms)
+    let gone = st.gone.now(now_ms)
+    let shown = st.shown.now(now_ms) * (1.0 - gone)
+    // Faint 1/255 hit-test backing so clicks in text gaps still hit our window.
+    st.canvas.round(Area { x: fr.x, y: 0, w: fr.w, h }, 0.0, 0, 1.0 / 255.0)
+    if shown > 0.0 {
+        st.canvas.frame(fr, spot.radius(STRIP_ROUND_PX), spot.flesh.line, spot.flesh.hover, shown)
+    }
+    let air = spot.air()
+    let scroll = st.roll.soft(now_ms)
+    let max_w: i32 = 0
+    for i in 0..st.line_count {
+        let mw = st.get_mask(i).w
+        if mw > max_w { max_w = mw }
+    }
+    let way = (max_w + air).to_f64()
+    let row_px = spot.text_px(STRIP_ROW_PX).to_f64()
+    let sway_px = spot.px(SWAY_PX).to_f64()
+    for i in 0..st.line_count {
+        let at = i.to_f64() - scroll
+        let l = light(at, spot.one)
+        if l <= 0.0 { continue }
+        let m = st.get_mask(i)
+        let y = (h / 2).to_f64() + (at - (if spot.one { 0.5 } else { 1.0 })) * row_px
+        let sw = if st.is_note(i) && anim_on { sway_px * sway(now_ms, at) } else { 0.0 }
+        let out = way * pull(gone, i) - sw
+        let x = if spot.left { air.to_f64() - out } else { (w - air - m.w).to_f64() + out }
+        st.canvas.put_strip(m, x, y, spot.flesh.text, l, spot.left, air, fr, shown)
+    }
+    let dx = st.aside.soft(now_ms).to_i32()
+    st.canvas.show(st.hwnd, spot.area.x + dx, spot.area.y, 1.0)
+}

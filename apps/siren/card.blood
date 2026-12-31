@@ -1,0 +1,258 @@
+/// Click-through hover card showing song title, artist, and smoothly scrolled surrounding lyrics.
+namespace siren
+
+pub const CARD_PAD: i32 = 16
+pub const CARD_TITLE_H: i32 = 21
+pub const CARD_ARTIST_H: i32 = 18
+pub const CARD_HEAD_H: i32 = 65 // 14 + 21 + 18 + 12
+pub const CARD_VIEW_H: i32 = 200
+pub const CARD_BELOW_H: i32 = 8
+pub const CARD_BETWEEN: i32 = 9
+pub const CARD_FADE: i32 = 36
+pub const CARD_GAP: i32 = 6
+pub const CARD_RISE: i32 = 8
+pub const CARD_ROUND: i32 = 10
+pub const CARD_LINE_STRIDE: u64 = 48
+
+@derive(Copy)
+pub struct CardLine {
+    pub top: f64
+    pub mask: Mask
+}
+
+/// Scroll offset placing `middle` in the vertical center of `view` without leaving empty holes at the ends.
+pub fn card_scrolled(middle: f64, total: f64, view: f64) -> f64 {
+    if total <= view { return (total - view) * 0.5 }
+    let u = middle - view * 0.5
+    let max_u = total - view
+    if u < 0.0 { 0.0 } else if u > max_u { max_u } else { u }
+}
+
+@derive(Copy)
+pub struct Card {
+    pub hwnd: u64
+    pub canvas: Canvas
+    pub paper: marrow.Vein
+    pub has_spot: bool
+    pub spot: Spot
+    pub title: marrow.Vein
+    pub artist: marrow.Vein
+    pub head_title: Mask
+    pub head_artist: Mask
+    pub lines_mem: marrow.Vein
+    pub line_count: u64
+    pub lyric_gen: u64
+    pub seen: Anim
+    pub now_anim: Anim
+    pub due: bool
+}
+
+@overflow(wrap)
+pub fn Card.new(hwnd: u64) -> Card needs { marrow.Win } {
+    Card {
+        hwnd,
+        canvas: Canvas.none(),
+        paper: marrow.Vein.over(0, 0),
+        has_spot: false,
+        spot: Spot.zero(),
+        title: marrow.Vein.open(256),
+        artist: marrow.Vein.open(256),
+        head_title: Mask.empty(0),
+        head_artist: Mask.empty(0),
+        lines_mem: marrow.Vein.over(0, 0),
+        line_count: 0,
+        lyric_gen: 0,
+        seen: Anim.at(0.0),
+        now_anim: Anim.at(0.0),
+        due: false,
+    }
+}
+
+@overflow(wrap)
+pub fn Card.release_media(mut c: Card) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    c.canvas.drop()
+    if c.paper.base != 0 { c.paper.close(); c.paper = marrow.Vein.over(0, 0) }
+    c.head_title.drop()
+    c.head_artist.drop()
+    if c.lines_mem.base != 0 {
+        for i in 0..c.line_count {
+            let cl = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + i * CARD_LINE_STRIDE).read()
+            cl.mask.drop()
+        }
+        c.lines_mem.close()
+        c.lines_mem = marrow.Vein.over(0, 0)
+    }
+    c.line_count = 0
+    c.has_spot = false
+}
+
+@overflow(wrap)
+pub fn Card.middle(c: Card, now_idx: f64) -> f64 needs { std.Unsafe } {
+    if c.line_count == 0 || c.lines_mem.base == 0 { return 0.0 }
+    let fl = std.f64.floor(now_idx)
+    let ia = fl.to_i64()
+    let ib = ia + 1
+    let last = (c.line_count - 1).to_i64()
+    let ca: u64 = if ia < 0 { 0 } else if ia > last { last.to_u64() } else { ia.to_u64() }
+    let cb: u64 = if ib < 0 { 0 } else if ib > last { last.to_u64() } else { ib.to_u64() }
+    let la = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + ca * CARD_LINE_STRIDE).read()
+    let lb = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + cb * CARD_LINE_STRIDE).read()
+    let ma = la.top + la.mask.h.to_f64() * 0.5
+    let mb = lb.top + lb.mask.h.to_f64() * 0.5
+    ma + (mb - ma) * ease(now_idx - fl)
+}
+
+@overflow(wrap)
+priv fn Card.rebuild_masks(mut c: Card, spot: Spot, lrc: Lyrics, fallback0: marrow.Vein, fallback1: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    if c.paper.base != 0 { c.paper.close(); c.paper = marrow.Vein.over(0, 0) }
+    c.head_title.drop()
+    c.head_artist.drop()
+    if c.lines_mem.base != 0 {
+        for i in 0..c.line_count {
+            let cl = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + i * CARD_LINE_STRIDE).read()
+            cl.mask.drop()
+        }
+        c.lines_mem.close()
+        c.lines_mem = marrow.Vein.over(0, 0)
+    }
+    c.line_count = 0
+
+    let fr = spot.frame(spot.room())
+    let width = std.num.max(fr.w - 2 * spot.px(CARD_PAD), 40)
+    let face = marrow.Vein.open(128)
+    spot.flesh.write_voice(mut face)
+    c.head_title = Mask.line(c.title, face, spot.px(15), 600, width, spot.px(CARD_TITLE_H))
+    c.head_artist = Mask.line(c.artist, face, spot.px(12), 400, width, spot.px(CARD_ARTIST_H))
+
+    let count: u64 = if lrc.count > 0 { lrc.count } else if fallback1.len > 0 { 2 } else { 1 }
+    c.lines_mem = marrow.Vein.open(std.num.max(count * CARD_LINE_STRIDE, 64))
+    let _ = c.lines_mem.grow(count * CARD_LINE_STRIDE)
+    let top = spot.px(CARD_BETWEEN).to_f64()
+    let bet = spot.px(CARD_BETWEEN).to_f64()
+    let line_px = spot.px(14)
+    for i in 0..count {
+        let txt = if lrc.count > 0 { lrc.line(i) } else if i == 0 { fallback0 } else { fallback1 }
+        let m = Mask.block(txt, face, line_px, 600, width)
+        std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + i * CARD_LINE_STRIDE).write(CardLine { top, mask: m })
+        top = top + m.h.to_f64() + bet
+    }
+    c.line_count = count
+    face.close()
+}
+
+@overflow(wrap)
+pub fn Card.show(mut c: Card, spot: Spot, title: marrow.Vein, artist: marrow.Vein, lrc: Lyrics, lyric_gen: u64, cur_idx: i32, fallback0: marrow.Vein, fallback1: marrow.Vein, now_ms: u64, anim_on: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    let target = cur_idx.to_f64()
+    let need_rebuild = !c.has_spot || !Spot.eq(c.spot, spot) || c.lyric_gen != lyric_gen || !marrow.same(c.title, title) || !marrow.same(c.artist, artist)
+    if need_rebuild {
+        c.has_spot = true
+        c.spot = spot
+        c.lyric_gen = lyric_gen
+        c.title.len = 0; c.title.append(title)
+        c.artist.len = 0; c.artist.append(artist)
+        c.now_anim = Anim.at(target)
+        c.due = true
+        c.rebuild_masks(spot, lrc, fallback0, fallback1)
+    }
+    c.now_anim.go(target, ROLL_MS, now_ms, anim_on)
+    c.seen.go(1.0, 150, now_ms, anim_on)
+}
+
+@overflow(wrap)
+pub fn Card.hide(mut c: Card, now_ms: u64, anim_on: bool) {
+    c.seen.go(0.0, 120, now_ms, anim_on)
+}
+
+@overflow(wrap)
+pub fn Card.busy(c: Card, now_ms: u64) -> bool {
+    c.seen.moving(now_ms) || c.now_anim.moving(now_ms)
+}
+
+@overflow(wrap)
+priv fn Card.make_paper(mut c: Card, spot: Spot) needs { marrow.Win, std.Unsafe } {
+    let w = c.canvas.w
+    let h = c.canvas.h
+    let pad = spot.px(CARD_PAD)
+    c.canvas.clear()
+    c.canvas.frame(Area { x: 0, y: 0, w, h }, spot.radius(CARD_ROUND), spot.flesh.line, spot.flesh.back, 1.0)
+    c.canvas.put_plain(c.head_title, pad.to_f64(), spot.px(14).to_f64(), spot.flesh.text, 1.0)
+    c.canvas.put_plain(c.head_artist, pad.to_f64(), spot.px(14 + CARD_TITLE_H).to_f64(), spot.flesh.quiet, 1.0)
+    c.canvas.round(Area { x: pad, y: spot.px(CARD_HEAD_H) - 1, w: w - 2 * pad, h: 1 }, 0.0, spot.flesh.line, 1.0)
+
+    let bytes = (w * h).to_u64() * 4
+    if c.paper.base != 0 { c.paper.close() }
+    c.paper = marrow.Vein.open(bytes)
+    let _ = c.paper.grow(bytes)
+    let src = marrow.Vein.over(c.canvas.bits, bytes)
+    let n = (w * h).to_u64()
+    for i in 0..n { c.paper.put32(i * 4, src.get32(i * 4)) }
+}
+
+@overflow(wrap)
+pub fn Card.draw(mut c: Card, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, LayerApi } {
+    if !c.has_spot { return }
+    let mov = c.busy(now_ms)
+    let seen = ease(c.seen.now(now_ms))
+    if !mov && c.seen.to == 0.0 {
+        let _ = visage.Gui.show(c.hwnd, 0)
+        c.release_media()
+        return
+    }
+    if !mov && !c.due { return }
+    c.due = mov
+
+    let spot = c.spot
+    let fr = spot.frame(spot.room())
+    let w = fr.w
+    let h = spot.px(CARD_HEAD_H + CARD_VIEW_H + CARD_BELOW_H)
+    if w <= 0 || h <= 0 { return }
+    if c.canvas.w != w || c.canvas.h != h || c.canvas.bits == 0 {
+        c.canvas.drop()
+        c.canvas = Canvas.new(w, h)
+        if c.paper.base != 0 { c.paper.close(); c.paper = marrow.Vein.over(0, 0) }
+    }
+    if c.canvas.bits == 0 { return }
+    if c.paper.base == 0 {
+        c.make_paper(spot)
+    } else {
+        let n = (w * h).to_u64()
+        let dst = marrow.Vein.over(c.canvas.bits, n * 4)
+        for i in 0..n { dst.put32(i * 4, c.paper.get32(i * 4)) }
+    }
+
+    // Paint scrolled lyrics clipped to [from, from + view) with smooth fade
+    let pad = spot.px(CARD_PAD)
+    let from = spot.px(CARD_HEAD_H)
+    let view = spot.px(CARD_VIEW_H)
+    let fade = spot.px(CARD_FADE).to_f64()
+    let now_v = c.now_anim.now(now_ms)
+    let total = 0.0
+    if c.line_count > 0 && c.lines_mem.base != 0 {
+        let first = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base).read()
+        let last = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + (c.line_count - 1) * CARD_LINE_STRIDE).read()
+        total = last.top + last.mask.h.to_f64() + first.top
+    }
+    let up = card_scrolled(c.middle(now_v), total, view.to_f64())
+    let above_r = up / fade
+    let above = if above_r < 0.0 { 0.0 } else if above_r > 1.0 { 1.0 } else { above_r }
+    let below_r = (total - view.to_f64() - up) / fade
+    let below = if below_r < 0.0 { 0.0 } else if below_r > 1.0 { 1.0 } else { below_r }
+
+    for i in 0..c.line_count {
+        let cl = std.ffi.MutPtr.from_raw<CardLine>(c.lines_mem.base + i * CARD_LINE_STRIDE).read()
+        let y = from.to_f64() + cl.top - up
+        if y + cl.mask.h.to_f64() <= from.to_f64() || y >= (from + view).to_f64() { continue }
+        let dist = std.f64.abs(i.to_f64() - now_v)
+        let part_f = 1.0 - dist
+        let part: u32 = if part_f <= 0.0 { 0 } else if part_f >= 1.0 { 100 } else { (part_f * 100.0 + 0.5).to_u32() }
+        let col = visage.mix(spot.flesh.quiet, spot.flesh.text, part)
+        c.canvas.put_card(cl.mask, pad.to_f64(), y, col, from, from + view, fade, above, below)
+    }
+
+    let away = spot.px(CARD_GAP) + (spot.px(CARD_RISE).to_f64() * (seen - 1.0)).to_i32()
+    let cy = if spot.top { spot.area.y + fr.y + fr.h + away } else { spot.area.y + fr.y - away - h }
+    c.canvas.show(c.hwnd, spot.area.x + fr.x, cy, seen)
+    if LayerApi.is_visible(c.hwnd) == 0 {
+        let _ = visage.Gui.set_pos(c.hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0053) // SWP_NOMOVE|NOSIZE|NOACTIVATE|SHOWWINDOW
+    }
+}

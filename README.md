@@ -1,13 +1,15 @@
 # Nosferatile
 
 Small, fast programs for Windows, written in [Blood](https://github.com/anomalyco/blood). A drive scanner that reads the
-file table itself, a search whose service answers in 14 ms, a launcher that is on screen in 18 ms: each one is a single file, most of
-them under 150 KB.
+file table itself, a search whose service answers in 14 ms, a launcher that is on screen in 18 ms: each one is a single file, and
+most are under 150 KB.
 
 It is an experiment in how little a program can cost. Every program works on raw memory and calls Windows directly, without
 the lists, text and printing of the standard library. What didn't measurably help was thrown out again.
 
 ## The programs
+
+Eight are finished:
 
 | Program | What it does | Size |
 |---|---|---:|
@@ -20,11 +22,30 @@ the lists, text and printing of the standard library. What didn't measurably hel
 | [sigil](docs/sigil.md) | every keyboard shortcut in one window | 136,192 B |
 | [revenant](docs/revenant.md) | restarts the bar after a crash, and has a battery mode | 62,464 B |
 
-Twelve more are planned. Next is `pulse`, a task manager.
+Five more are nearly there. pulse, philtre, siren, banshee and cautery have 15 languages, tests and measurements, and their pages
+say what they can't do yet. The last four have only been tried on made-up settings, and still need a thorough second look.
+
+The other seven are early versions or in the middle of being rewritten. They are in English only, do less than they are meant to,
+and have had less testing. [docs/suite.md](docs/suite.md) says what is missing in each.
+
+| Program | What it does so far | Size |
+|---|---|---:|
+| [pulse](docs/pulse.md) | shows what runs, what it uses and what starts by itself, and ends it | 351,744 B |
+| [philtre](docs/philtre.md) | sets how the bar and its dock look | 171,520 B |
+| [siren](docs/siren.md) | shows the words of the song that is playing | 162,304 B |
+| [banshee](docs/banshee.md) | shows what is playing, on the bar | 152,576 B |
+| [cautery](docs/cautery.md) | lists Store apps that came with Windows, and removes them | 86,528 B |
+| vena | manages files, in tabs (being rewritten) | 361,472 B |
+| diadem | a bar with open windows and a start menu | 86,528 B |
+| heart | keeps the bar running and starts what belongs to a sign-in | 62,464 B |
+| humours | sound, power, night light and facts about the PC | 95,744 B |
+| chirurgeon | calculator and unit converter, notepad, and lists of drives, devices and events | 147,968 B |
+| phlebotomy | turns off Windows services nobody asked for, and back on | 85,504 B |
+| transfusion | downloads test builds and checks them | 50,688 B |
 
 ## Measured
 
-Against the Rust programs with the same job in WinRust 0.9.1, on a Ryzen 5 5600H.
+The finished ones and pulse, against the Rust programs with the same job in WinRust 0.9.1, on a Ryzen 5 5600H.
 
 | | | Rust | Nosferatile |
 |---|---|---:|---:|
@@ -41,6 +62,8 @@ Against the Rust programs with the same job in WinRust 0.9.1, on a Ryzen 5 5600H
 | crimson | physical memory at rest | 95.8 MB | **4.0 MB** |
 | sigil | window up | 16.9 ms | **12.5 ms** |
 | revenant | start and exit | 18.4 ms | **4.1 ms** |
+| pulse | window up | 36.5 ms | **26.6 ms** |
+| | processor time a second, once it runs | 13.0 ms | **8.9 ms** |
 
 Not everything got better. familiar holds 4.6 MB while it waits, against 4.4; sigil 4.3 MB while something moves, against
 2.8; and what bloodhound learns about the insides of files takes 2.6 MB on disk, against 1.6. Each program's page has all of
@@ -59,6 +82,9 @@ its numbers, how they were taken, and what hasn't been tested.
 
 ## Still to come
 
+- pulse: what its page lists as missing.
+- philtre, siren, banshee and cautery: what their pages list as missing, and tests with real players and screens.
+- The seven early programs: the rest of what they are meant to do, 15 languages, and measurements worth publishing.
 - arteria, bloodmoon: exchangeable window icons.
 - leech: a folder walk with several threads.
 - bloodhound: ReFS drives, and PDF files that are encrypted or packed in ways other than Flate.
@@ -78,12 +104,13 @@ and builds everything.
 | `lib/ichor` | talks to the search services and unpacks files |
 | `lib/grimoire` | runs scripts |
 | `lib/signet` | checks sums and signatures |
-| `probes` | small programs for work on `ichor` and `grimoire` |
+| `lib/hemogram` | reads processes, memory, drives, network and graphics card for `pulse` |
+| `probes` | small programs for work on `ichor`, `grimoire` and `hemogram` |
 | `tools` | tests, measurements, and the steps after a build |
 
 ## Languages and settings
 
-Nearly everything on screen comes in 15 languages. Czech and Korean, and part of the others, were translated by a machine and
+Nearly everything the finished programs and the five after them show comes in 15 languages. Czech and Korean, and part of the others, were translated by a machine and
 nobody has checked them yet; `apps/*/litany.txt` holds them all, and corrections are welcome.
 
 The programs work beside an installed WinRust: they use the same files for languages, looks and shortcuts.

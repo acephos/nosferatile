@@ -1,0 +1,991 @@
+/// Full calculator engine for `chirurgeon`: exact 128-bit/64-bit arithmetic, scientific functions,
+/// programmer bitwise/base ops, input cleaning, sign/hex/result helpers, and 12-category unit converter.
+namespace chirurgeon
+
+pub const CALC_MODE_STANDARD: u32 = 0
+pub const CALC_MODE_SCIENTIFIC: u32 = 1
+pub const CALC_MODE_PROGRAMMER: u32 = 2
+pub const CALC_MODE_CONVERTER: u32 = 3
+
+pub const CALC_CAT_COUNT: u32 = 12
+
+@overflow(wrap)
+priv fn is_ascii_digit(c: u16) -> bool { c >= 48 && c <= 57 }
+
+@overflow(wrap)
+priv fn is_ascii_alpha(c: u16) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+
+@overflow(wrap)
+priv fn is_ascii_hex(c: u16) -> bool {
+    (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+}
+
+@overflow(wrap)
+priv fn ascii_lower(c: u16) -> u16 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+
+@overflow(wrap)
+priv fn is_ws(c: u16) -> bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 0x00A0 }
+
+/// Fullwidth digits and math punctuation normalized to ASCII.
+@overflow(wrap)
+pub fn math_width(c: u16) -> u16 {
+    if (c >= 0xFF10 && c <= 0xFF19)
+        || c == 0xFF0B || c == 0xFF0D || c == 0xFF0A || c == 0xFF0F
+        || c == 0xFF08 || c == 0xFF09 || c == 0xFF0C || c == 0xFF0E
+        || c == 0xFF05 || c == 0xFF3E || c == 0xFF01 || c == 0xFF06
+        || c == 0xFF5C || c == 0xFF5E || c == 0xFF1C || c == 0xFF1E
+        || c == 0xFF25 || c == 0xFF45
+    {
+        return c - 0xFEE0
+    }
+    if c == 0x3002 { return 46 } // '。' -> '.'
+    c
+}
+
+@overflow(wrap)
+priv fn is_num_char(c: u16) -> bool { is_ascii_digit(c) || c == 44 || c == 46 }
+
+/// True iff UTF-16 slice `[start..end)` is unambiguous dotted thousands + comma fraction: `1.234,56`.
+@overflow(wrap)
+priv fn is_dotted_thousands(v: marrow.Vein, start: u64, end: u64) -> bool needs { std.Unsafe } {
+    // Find first ','
+    let comma = end
+    let i = start
+    while i < end {
+        if v.get16(i) == 44 { comma = i; break }
+        i += 2
+    }
+    if comma == end { return false }
+    // Fraction after ',' must be non-empty digits only
+    let flen = (end - (comma + 2)) / 2
+    if flen == 0 { return false }
+    let j = comma + 2
+    while j < end {
+        if !is_ascii_digit(v.get16(j)) { return false }
+        j += 2
+    }
+    // Find first '.' before comma
+    let dot = comma
+    let k = start
+    while k < comma {
+        if v.get16(k) == 46 { dot = k; break }
+        k += 2
+    }
+    if dot == comma { return false }
+    // First group before '.' must be 1..3 digits and not start with '0'
+    let g0 = (dot - start) / 2
+    if g0 < 1 || g0 > 3 { return false }
+    if v.get16(start) == 48 { return false }
+    let m = start
+    while m < dot {
+        if !is_ascii_digit(v.get16(m)) { return false }
+        m += 2
+    }
+    // Remaining '.'-separated groups before comma must each be exactly 3 digits
+    let cur = dot + 2
+    loop {
+        let nxt = comma
+        let s = cur
+        while s < comma {
+            if v.get16(s) == 46 { nxt = s; break }
+            s += 2
+        }
+        let glen = (nxt - cur) / 2
+        if glen != 3 { return false }
+        let t = cur
+        while t < nxt {
+            if !is_ascii_digit(v.get16(t)) { return false }
+            t += 2
+        }
+        if nxt == comma { break }
+        cur = nxt + 2
+    }
+    true
+}
+
+/// Normalizes thousands separators and decimal commas to decimal points in UTF-16 `out`.
+@overflow(wrap)
+priv fn normalize_points(src: marrow.Vein, decimal_comma: bool, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i: u64 = 0
+    while i < src.len {
+        if !is_num_char(src.get16(i)) {
+            out.ink(src.get16(i))
+            i += 2
+            continue
+        }
+        let start = i
+        while i < src.len && is_num_char(src.get16(i)) { i += 2 }
+        let end = i
+        if decimal_comma && is_dotted_thousands(src, start, end) {
+            let k = start
+            while k < end {
+                let c = src.get16(k)
+                if c == 44 { out.ink(46) }
+                else if c != 46 { out.ink(c) }
+                k += 2
+            }
+        } else {
+            // Find first '.'
+            let dot = end
+            let k = start
+            while k < end {
+                if src.get16(k) == 46 { dot = k; break }
+                k += 2
+            }
+            let has_frac = dot < end
+            let frac_has_comma = false
+            if has_frac {
+                let f = dot + 2
+                while f < end {
+                    if src.get16(f) == 44 { frac_has_comma = true; break }
+                    f += 2
+                }
+            }
+            // Inspect comma groups in [start..dot)
+            let groups: u64 = 1
+            let valid_groups = true
+            let gstart = start
+            let gidx: u64 = 0
+            let s = start
+            while s <= dot {
+                if s == dot || src.get16(s) == 44 {
+                    let glen = (s - gstart) / 2
+                    if gidx == 0 {
+                        if glen < 1 || glen > 3 || (glen > 0 && src.get16(gstart) == 48) { valid_groups = false }
+                    } else {
+                        if glen != 3 { valid_groups = false }
+                    }
+                    gidx += 1
+                    gstart = s + 2
+                    if s < dot { groups += 1 }
+                }
+                s += 2
+            }
+            let thousands = groups > 1 && valid_groups && !frac_has_comma && (groups > 2 || has_frac || !decimal_comma)
+            let p = start
+            while p < end {
+                let c = src.get16(p)
+                if c == 44 {
+                    if !thousands { out.ink(46) }
+                } else {
+                    out.ink(c)
+                }
+                p += 2
+            }
+        }
+    }
+}
+
+/// Checks if UTF-16 `v` at byte offset `at` starts with ASCII `word`.
+@overflow(wrap)
+priv fn starts_ascii(v: marrow.Vein, at: u64, word: str) -> bool needs { std.Unsafe } {
+    let n = word.len()
+    if at + n * 2 > v.len { return false }
+    for i in 0..n {
+        if v.get16(at + i * 2) != word.byte(i).to_u16() { return false }
+    }
+    true
+}
+
+/// Whether the letter at char index `ci` (byte offset `ci*2`) is a scientific exponent `E`/`e`.
+@overflow(wrap)
+priv fn is_exponent_at(v: marrow.Vein, ci: u64, euler: bool) -> bool needs { std.Unsafe } {
+    let n = v.len / 2
+    if ci == 0 || ci >= n { return false }
+    let c = v.get16(ci * 2)
+    let has_next = ci + 1 < n
+    let c1: u16 = if has_next { v.get16((ci + 1) * 2) } else { 0 }
+    let has_next2 = ci + 2 < n
+    let c2: u16 = if has_next2 { v.get16((ci + 2) * 2) } else { 0 }
+    let signed = has_next && (c1 == 43 || c1 == 45 || c1 == 0x2212)
+    let follows = false
+    if c == 69 { // 'E'
+        follows = (has_next && is_ascii_digit(c1)) || !has_next || (signed && ((has_next2 && is_ascii_digit(c2)) || ci + 2 == n))
+    } else if c == 101 { // 'e'
+        follows = (has_next && is_ascii_digit(c1)) || (signed && has_next2 && is_ascii_digit(c2) && !euler)
+    } else {
+        return false
+    }
+    if !follows { return false }
+    let prev = v.get16((ci - 1) * 2)
+    if !is_ascii_digit(prev) && prev != 46 { return false }
+    // Not inside a 0x... hex literal
+    let j = ci
+    while j > 0 {
+        j -= 1
+        let ch = v.get16(j * 2)
+        if !is_ascii_hex(ch) {
+            if j > 0 && v.get16((j - 1) * 2) == 48 && (ch == 120 || ch == 88) { return false }
+            break
+        }
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn is_allowed_sym(c: u16) -> bool {
+    c == 32 || c == 46 || c == 44 || c == 43 || c == 45 || c == 42 || c == 47
+        || c == 94 || c == 37 || c == 40 || c == 41 || c == 33 || c == 38
+        || c == 124 || c == 126 || c == 60 || c == 62
+        || c == 0x221A || c == 0x00D7 || c == 0x00F7 || c == 0x2212 || c == 0x03C0
+}
+
+@overflow(wrap)
+priv fn flush_word_run(run: marrow.Vein, mode: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < run.len {
+        let matched: u64 = 0
+        if starts_ascii(run, at, "sqrt") { matched = 4 }
+        else if starts_ascii(run, at, "asin") { matched = 4 }
+        else if starts_ascii(run, at, "acos") { matched = 4 }
+        else if starts_ascii(run, at, "atan") { matched = 4 }
+        else if starts_ascii(run, at, "sin") { matched = 3 }
+        else if starts_ascii(run, at, "cos") { matched = 3 }
+        else if starts_ascii(run, at, "tan") { matched = 3 }
+        else if starts_ascii(run, at, "abs") { matched = 3 }
+        else if starts_ascii(run, at, "log") { matched = 3 }
+        else if starts_ascii(run, at, "exp") { matched = 3 }
+        else if starts_ascii(run, at, "xor") { matched = 3 }
+        else if starts_ascii(run, at, "and") { matched = 3 }
+        else if starts_ascii(run, at, "mod") { matched = 3 }
+        else if starts_ascii(run, at, "ln") { matched = 2 }
+        else if starts_ascii(run, at, "pi") { matched = 2 }
+        else if starts_ascii(run, at, "or") { matched = 2 }
+        else if starts_ascii(run, at, "e") { matched = 1 }
+        if matched > 0 {
+            out.append(run.window(at, matched * 2))
+            at += matched * 2
+            continue
+        }
+        let ch = run.get16(at)
+        if mode == CALC_MODE_PROGRAMMER {
+            let lo = ascii_lower(ch)
+            if (lo >= 97 && lo <= 102) || lo == 120 || lo == 111 {
+                out.ink(lo)
+            }
+        }
+        at += 2
+    }
+}
+
+/// Cleans calculator input according to `mode` (drops stray letters, normalizes fullwidth chars and `E` exponents).
+@overflow(wrap)
+pub fn calc_clean(src: marrow.Vein, mode: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let norm = marrow.Vein.open(std.num.max(src.len + 16, 256))
+    let i: u64 = 0
+    while i < src.len {
+        norm.ink(math_width(src.get16(i)))
+        i += 2
+    }
+    let run = marrow.Vein.open(256)
+    let n = norm.len / 2
+    for ci in 0..n {
+        let c = norm.get16(ci * 2)
+        let exp = is_exponent_at(norm, ci, mode == CALC_MODE_SCIENTIFIC)
+        if is_ascii_alpha(c) && !exp {
+            run.ink(c)
+            continue
+        }
+        if run.len > 0 { flush_word_run(run, mode, mut out); run.len = 0 }
+        if exp { out.ink(69) }
+        else if is_ascii_digit(c) || is_allowed_sym(c) { out.ink(c) }
+    }
+    if run.len > 0 { flush_word_run(run, mode, mut out) }
+    run.close()
+    norm.close()
+}
+
+/// `±` sign toggle: wraps in `-(...)` or unwraps an outer `-(...)` keeping brackets paired.
+@overflow(wrap)
+pub fn calc_negated(src: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if src.len == 0 { return }
+    let unwrapped = false
+    if src.len >= 6 && src.get16(0) == 45 && src.get16(2) == 40 && src.get16(src.len - 2) == 41 {
+        let depth: i32 = 0
+        let stays_open = true
+        let i: u64 = 4
+        while i + 2 < src.len {
+            let c = src.get16(i)
+            if c == 40 { depth += 1 }
+            else if c == 41 {
+                if depth == 0 { stays_open = false; break }
+                depth -= 1
+            }
+            i += 2
+        }
+        if stays_open && depth == 0 {
+            out.append(src.window(4, src.len - 6))
+            unwrapped = true
+        }
+    }
+    if !unwrapped {
+        out.write("-(")
+        out.append(src)
+        out.ink(41)
+    }
+}
+
+/// Appends hex digit `digit` (`'a'..'f'`) in Programmer mode, prefixing `0x` onto any trailing digits.
+@overflow(wrap)
+pub fn calc_with_hex_digit(src: marrow.Vein, digit: u16, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let cut = src.len
+    while cut >= 2 && is_ascii_hex(src.get16(cut - 2)) { cut -= 2 }
+    if cut >= 4 && src.get16(cut - 4) == 48 && (src.get16(cut - 2) == 120 || src.get16(cut - 2) == 88) {
+        out.append(src)
+        out.ink(digit)
+        return
+    }
+    out.append(src.window(0, cut))
+    out.write("0x")
+    out.append(src.window(cut, src.len - cut))
+    out.ink(digit)
+}
+
+/// Closes any unmatched trailing `(` so history displays balanced brackets.
+@overflow(wrap)
+pub fn calc_closed(src: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    out.append(src)
+    let open: u64 = 0
+    let close: u64 = 0
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.get16(i)
+        if c == 40 { open += 1 } else if c == 41 { close += 1 }
+        i += 2
+    }
+    if open > close {
+        for _ in 0..(open - close) { out.ink(41) }
+    }
+}
+
+/// Returns true and writes the new expression into `out` when `cur` is `prev_res` followed by a new value starter
+/// (digit, `.`, `,`, `(`, `√`, `π`, `e`, function name, or `0x` hex start).
+@overflow(wrap)
+pub fn calc_after_result(prev_res: marrow.Vein, cur: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if prev_res.len == 0 { return false }
+    let hex_pfx = false
+    let rest_off: u64 = 0
+    if cur.len > prev_res.len && marrow.same(cur.window(0, prev_res.len), prev_res) {
+        rest_off = prev_res.len
+    } else if cur.len > prev_res.len + 4 && cur.get16(0) == 48 && cur.get16(2) == 120
+        && marrow.same(cur.window(4, prev_res.len), prev_res)
+    {
+        hex_pfx = true
+        rest_off = prev_res.len + 4
+    } else {
+        return false
+    }
+    let typed = marrow.Vein.open(std.num.max(cur.len - rest_off + 16, 64))
+    let i = rest_off
+    while i < cur.len {
+        typed.ink(math_width(cur.get16(i)))
+        i += 2
+    }
+    let starts_new = false
+    if typed.len >= 2 {
+        let c0 = typed.get16(0)
+        if is_ascii_digit(c0) || c0 == 46 || c0 == 44 || c0 == 40 || c0 == 0x221A || c0 == 0x03C0 {
+            starts_new = true
+        } else if typed.len == 2 && c0 == 101 {
+            starts_new = true
+        } else if starts_ascii(typed, 0, "sqrt") || starts_ascii(typed, 0, "asin") || starts_ascii(typed, 0, "acos")
+            || starts_ascii(typed, 0, "atan") || starts_ascii(typed, 0, "sin") || starts_ascii(typed, 0, "cos")
+            || starts_ascii(typed, 0, "tan") || starts_ascii(typed, 0, "abs") || starts_ascii(typed, 0, "log")
+            || starts_ascii(typed, 0, "ln") || starts_ascii(typed, 0, "exp")
+        {
+            starts_new = true
+        }
+    }
+    if starts_new || hex_pfx {
+        if hex_pfx { out.write("0x") }
+        out.append(typed)
+        typed.close()
+        return true
+    }
+    typed.close()
+    false
+}
+
+/// Memory `M+` / `M-` update that keeps the previous finite value if the step overflows.
+@overflow(wrap)
+pub fn calc_memory_step(stored: Num, delta: Num, add: bool) -> Num needs { CalcMath } {
+    let next = if add { stored.add(delta) } else { stored.sub(delta) }
+    if CalcMath.cls(next.v) != 0 { next } else { stored }
+}
+
+// ============================================================================
+// Recursive-descent expression parser (exact parity with wintools calc/eval.rs)
+// ============================================================================
+
+@derive(Copy)
+priv struct CalcParser {
+    v: marrow.Vein
+    at: u64
+    depth: u32
+    radians: bool
+    ok: bool
+}
+
+@overflow(wrap)
+priv fn CalcParser.eat(mut p: CalcParser, word: str) -> bool needs { std.Unsafe } {
+    let n = word.len()
+    if p.at + n * 2 > p.v.len { return false }
+    for i in 0..n {
+        if p.v.get16(p.at + i * 2) != word.byte(i).to_u16() { return false }
+    }
+    p.at += n * 2
+    true
+}
+
+@overflow(wrap)
+priv fn CalcParser.eat16(mut p: CalcParser, ch: u16) -> bool needs { std.Unsafe } {
+    if p.at + 2 <= p.v.len && p.v.get16(p.at) == ch { p.at += 2; return true }
+    false
+}
+
+@overflow(wrap)
+priv fn CalcParser.factor_follows(p: CalcParser) -> bool needs { std.Unsafe } {
+    if p.at >= p.v.len { return false }
+    let c = p.v.get16(p.at)
+    if c == 40 || c == 0x221A || c == 0x03C0 || c == 101 { return true }
+    starts_ascii(p.v, p.at, "sqrt") || starts_ascii(p.v, p.at, "asin") || starts_ascii(p.v, p.at, "acos")
+        || starts_ascii(p.v, p.at, "atan") || starts_ascii(p.v, p.at, "sin") || starts_ascii(p.v, p.at, "cos")
+        || starts_ascii(p.v, p.at, "tan") || starts_ascii(p.v, p.at, "abs") || starts_ascii(p.v, p.at, "log")
+        || starts_ascii(p.v, p.at, "ln") || starts_ascii(p.v, p.at, "pi")
+}
+
+@overflow(wrap)
+priv fn trig_round(x: f64) -> f64 needs { CalcMath } {
+    CalcMath.op1(MATH_ROUND, x * 1e14) / 1e14
+}
+
+@overflow(wrap)
+priv fn to_rad(x: f64, radians: bool) -> f64 { if radians { x } else { x * CALC_PI / 180.0 } }
+
+@overflow(wrap)
+priv fn from_rad(x: f64, radians: bool) -> f64 { if radians { x } else { x * 180.0 / CALC_PI } }
+
+/// Tries to parse a trailing percent term `p%` (ended by EOF, `+`, `-`, or `)`).
+@overflow(wrap)
+priv fn CalcParser.try_percent_term(mut p: CalcParser, mut pct: f64) -> bool needs { marrow.Win, std.Unsafe, CalcMath } {
+    let i = p.at
+    while i < p.v.len && (is_ascii_digit(p.v.get16(i)) || p.v.get16(i) == 46) { i += 2 }
+    if i == p.at || i >= p.v.len || p.v.get16(i) != 37 { return false }
+    let after = i + 2
+    let ends = after >= p.v.len || p.v.get16(after) == 43 || p.v.get16(after) == 45 || p.v.get16(after) == 41
+    if !ends { return false }
+    let len = (i - p.at) / 2
+    let ascii = marrow.Vein.open(std.num.max(len + 8, 32))
+    for k in 0..len { let pos = ascii.grow(1); ascii.put8(pos, p.v.get16(p.at + k * 2).to_u8()) }
+    let val: f64 = 0.0
+    let ok = CalcMath.parse_f64(marrow.addr(ascii.base), len.to_i32(), mut val) != 0
+    ascii.close()
+    if !ok { return false }
+    p.at = after
+    pct = val
+    true
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_or(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_xor()
+    if !p.ok { return v }
+    while p.eat("or") || p.eat("|") {
+        let r = p.parse_xor()
+        if !p.ok || !v.has_bits() || !r.has_bits() { p.ok = false; return Num.zero() }
+        let ah: u64 = 0; let al: u64 = 0; let bh: u64 = 0; let bl: u64 = 0
+        v.w.to_twos128(mut ah, mut al)
+        r.w.to_twos128(mut bh, mut bl)
+        v = Num.from_i128(I128.from_twos128(ah | bh, al | bl))
+    }
+    v
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_xor(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_and()
+    if !p.ok { return v }
+    while p.eat("xor") {
+        let r = p.parse_and()
+        if !p.ok || !v.has_bits() || !r.has_bits() { p.ok = false; return Num.zero() }
+        let ah: u64 = 0; let al: u64 = 0; let bh: u64 = 0; let bl: u64 = 0
+        v.w.to_twos128(mut ah, mut al)
+        r.w.to_twos128(mut bh, mut bl)
+        v = Num.from_i128(I128.from_twos128(ah ^ bh, al ^ bl))
+    }
+    v
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_and(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_shift()
+    if !p.ok { return v }
+    while p.eat("and") || p.eat("&") {
+        let r = p.parse_shift()
+        if !p.ok || !v.has_bits() || !r.has_bits() { p.ok = false; return Num.zero() }
+        let ah: u64 = 0; let al: u64 = 0; let bh: u64 = 0; let bl: u64 = 0
+        v.w.to_twos128(mut ah, mut al)
+        r.w.to_twos128(mut bh, mut bl)
+        v = Num.from_i128(I128.from_twos128(ah & bh, al & bl))
+    }
+    v
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_shift(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_sum()
+    if !p.ok { return v }
+    loop {
+        let left = p.eat("<<")
+        if !left && !p.eat(">>") { return v }
+        let r = p.parse_sum()
+        if !p.ok || !v.has_bits() || !r.has_bits() { p.ok = false; return Num.zero() }
+        if r.w.neg || r.w.hi != 0 || r.w.lo >= 64 { p.ok = false; return Num.zero() }
+        let sh = r.w.lo
+        let ah: u64 = 0; let al: u64 = 0
+        v.w.to_twos128(mut ah, mut al)
+        let oh: u64 = 0; let ol: u64 = 0
+        if sh == 0 {
+            oh = ah; ol = al
+        } else if left {
+            oh = (ah << sh) | (al >> (64 - sh))
+            ol = al << sh
+        } else {
+            // Arithmetic right shift on signed 128-bit two's complement
+            let sign_fill: u64 = if (ah & 0x8000_0000_0000_0000) != 0 { 0xFFFF_FFFF_FFFF_FFFFu64 << (64 - sh) } else { 0 }
+            ol = (al >> sh) | (ah << (64 - sh))
+            oh = (ah >> sh) | sign_fill
+        }
+        v = Num.from_i128(I128.from_twos128(oh, ol))
+        if !v.has_bits() { p.ok = false; return Num.zero() }
+    }
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_sum(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_product()
+    if !p.ok { return v }
+    loop {
+        let plus = p.eat("+")
+        if !plus && !p.eat("-") { return v }
+        let pct: f64 = 0.0
+        let r = Num.zero()
+        if p.try_percent_term(mut pct) {
+            r = v.mul(Num.from_f64(pct)).div(Num.from_f64(100.0))
+        } else {
+            r = p.parse_product()
+            if !p.ok { return Num.zero() }
+        }
+        v = if plus { v.add(r) } else { v.sub(r) }
+    }
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_product(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_unary()
+    if !p.ok { return v }
+    loop {
+        if p.eat("*") {
+            let r = p.parse_unary()
+            if !p.ok { return Num.zero() }
+            v = v.mul(r)
+        } else if p.eat("/") {
+            let r = p.parse_unary()
+            if !p.ok { return Num.zero() }
+            v = v.div(r)
+        } else if p.eat("mod") {
+            let r = p.parse_unary()
+            if !p.ok { return Num.zero() }
+            v = v.rem(r)
+        } else if p.factor_follows() {
+            let r = p.parse_power()
+            if !p.ok { return Num.zero() }
+            v = v.mul(r)
+        } else {
+            return v
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_unary(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    p.depth += 1
+    if p.depth > 100 { p.ok = false; return Num.zero() }
+    let v = Num.zero()
+    if p.eat("-") {
+        let x = p.parse_unary()
+        if !p.ok { p.depth -= 1; return Num.zero() }
+        v = Num.zero().sub(x)
+    } else if p.eat("+") {
+        v = p.parse_unary()
+    } else if p.eat("~") {
+        let x = p.parse_unary()
+        if !p.ok || !x.has_bits() { p.ok = false; p.depth -= 1; return Num.zero() }
+        if !x.w.neg && x.w.lo > 0x7FFF_FFFF_FFFF_FFFF {
+            // 2^63..=u64::MAX fills all 64 bits: bitwise NOT stays unsigned 64-bit
+            v = Num.from_u64(0xFFFF_FFFF_FFFF_FFFF ^ x.w.lo)
+        } else {
+            // Signed i128 bitwise NOT: !x = -x - 1
+            let neg_x = Num.zero().sub(x)
+            v = neg_x.sub(Num.from_u64(1))
+        }
+    } else {
+        v = p.parse_power()
+    }
+    p.depth -= 1
+    v
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_power(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    let v = p.parse_atom()
+    if !p.ok { return v }
+    loop {
+        if p.eat("%") {
+            v = v.div(Num.from_f64(100.0))
+        } else if p.eat("!") {
+            if !v.has_bits() || v.w.neg || v.w.hi != 0 || v.w.lo > 170 { p.ok = false; return Num.zero() }
+            let n = v.w.lo
+            let acc = Num.from_u64(1)
+            for k in 1..=n { acc = acc.mul(Num.from_u64(k)) }
+            v = acc
+        } else {
+            break
+        }
+    }
+    if p.eat("^") {
+        let e = p.parse_unary()
+        if !p.ok { return Num.zero() }
+        v = v.pow(e)
+    }
+    v
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_arg(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    if p.at < p.v.len && p.v.get16(p.at) == 40 { p.parse_atom() } else { p.parse_unary() }
+}
+
+@overflow(wrap)
+priv fn digit_val(c: u16, radix: u64) -> u64 {
+    let d: u64 = 99
+    if c >= 48 && c <= 57 { d = (c - 48).to_u64() }
+    else if c >= 65 && c <= 70 { d = (c - 55).to_u64() }
+    else if c >= 97 && c <= 102 { d = (c - 87).to_u64() }
+    if d < radix { d } else { 99 }
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_radix(mut p: CalcParser, radix: u64) -> Num needs { std.Unsafe } {
+    let start = p.at
+    let acc: u64 = 0
+    let count: u64 = 0
+    while p.at < p.v.len {
+        let c = p.v.get16(p.at)
+        let d = digit_val(c, radix)
+        if d >= radix { break }
+        if radix == 16 && starts_ascii(p.v, p.at, "and") { break }
+        // Check u64 overflow: acc * radix + d <= u64::MAX
+        if acc > (0xFFFF_FFFF_FFFF_FFFF - d) / radix { p.ok = false; return Num.zero() }
+        acc = acc * radix + d
+        p.at += 2
+        count += 1
+    }
+    if count == 0 || p.at == start { p.ok = false; return Num.zero() }
+    Num.from_u64(acc)
+}
+
+@overflow(wrap)
+priv fn CalcParser.parse_atom(mut p: CalcParser) -> Num needs { marrow.Win, std.Unsafe, CalcMath } {
+    if p.eat("sqrt") || p.eat16(0x221A) {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(CalcMath.op1(MATH_SQRT, a.v))
+    }
+    if p.eat("asin") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(from_rad(CalcMath.op1(MATH_ASIN, a.v), p.radians))
+    }
+    if p.eat("acos") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(from_rad(CalcMath.op1(MATH_ACOS, a.v), p.radians))
+    }
+    if p.eat("atan") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(from_rad(CalcMath.op1(MATH_ATAN, a.v), p.radians))
+    }
+    if p.eat("sin") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(trig_round(CalcMath.op1(MATH_SIN, to_rad(a.v, p.radians))))
+    }
+    if p.eat("cos") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(trig_round(CalcMath.op1(MATH_COS, to_rad(a.v, p.radians))))
+    }
+    if p.eat("tan") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        let rad = to_rad(a.v, p.radians)
+        if trig_round(CalcMath.op1(MATH_COS, rad)) == 0.0 { p.ok = false; return Num.zero() }
+        return Num.from_f64(trig_round(CalcMath.op1(MATH_TAN, rad)))
+    }
+    if p.eat("abs") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return a.abs()
+    }
+    if p.eat("log") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(CalcMath.op1(MATH_LOG10, a.v))
+    }
+    if p.eat("ln") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(CalcMath.op1(MATH_LN, a.v))
+    }
+    if p.eat("exp") {
+        let a = p.parse_arg(); if !p.ok { return Num.zero() }
+        return Num.from_f64(CalcMath.op1(MATH_EXP, a.v))
+    }
+    if p.eat("pi") || p.eat16(0x03C0) { return Num.from_f64(CALC_PI) }
+    if p.eat("e") { return Num.from_f64(CALC_E) }
+    if p.eat("(") {
+        let v = p.parse_or()
+        if !p.ok { return Num.zero() }
+        if !p.eat(")") && p.at != p.v.len { p.ok = false; return Num.zero() }
+        return v
+    }
+    if p.eat("0x") || p.eat("0X") { return p.parse_radix(16) }
+    if p.eat("0b") || p.eat("0B") { return p.parse_radix(2) }
+    if p.eat("0o") || p.eat("0O") { return p.parse_radix(8) }
+
+    // Decimal literal with optional scientific exponent E[+-]digits
+    let start = p.at
+    let has_dot = false
+    let has_exp = false
+    while p.at < p.v.len {
+        let c = p.v.get16(p.at)
+        if is_ascii_digit(c) { p.at += 2 }
+        else if c == 46 { has_dot = true; p.at += 2 }
+        else { break }
+    }
+    if p.at > start && p.at < p.v.len && p.v.get16(p.at) == 69 {
+        has_exp = true
+        p.at += 2
+        if p.at < p.v.len && (p.v.get16(p.at) == 43 || p.v.get16(p.at) == 45) { p.at += 2 }
+        let ed = p.at
+        while p.at < p.v.len && is_ascii_digit(p.v.get16(p.at)) { p.at += 2 }
+        if p.at == ed { p.ok = false; return Num.zero() }
+    }
+    if p.at == start { p.ok = false; return Num.zero() }
+    let len = (p.at - start) / 2
+    let ascii = marrow.Vein.open(std.num.max(len + 8, 64))
+    for k in 0..len { let pos = ascii.grow(1); ascii.put8(pos, p.v.get16(start + k * 2).to_u8()) }
+    if !has_dot && !has_exp {
+        let w = I128.zero()
+        if I128.parse_dec(ascii, 0, len, mut w) {
+            ascii.close()
+            return Num.from_i128(w)
+        }
+    }
+    let fv: f64 = 0.0
+    let parsed = CalcMath.parse_f64(marrow.addr(ascii.base), len.to_i32(), mut fv) != 0
+    ascii.close()
+    if !parsed { p.ok = false; return Num.zero() }
+    Num.from_f64(fv)
+}
+
+/// Evaluates UTF-16 expression `src` with explicit `radians` and `decimal_comma` flags.
+@overflow(wrap)
+pub fn calc_eval(src: marrow.Vein, radians: bool, decimal_comma: bool, mut out: Num) -> bool needs { marrow.Win, std.Unsafe, CalcMath } {
+    if src.len == 0 { return false }
+    // Normalize fullwidth chars
+    let w1 = marrow.Vein.open(std.num.max(src.len + 16, 256))
+    let i: u64 = 0
+    while i < src.len {
+        w1.ink(math_width(src.get16(i)))
+        i += 2
+    }
+    // Normalize decimal commas / thousands separators
+    let w2 = marrow.Vein.open(std.num.max(w1.len + 16, 256))
+    normalize_points(w1, decimal_comma, mut w2)
+    w1.close()
+    // Strip whitespace and normalize × ÷ −
+    let s = marrow.Vein.open(std.num.max(w2.len + 16, 256))
+    let j: u64 = 0
+    while j < w2.len {
+        let c = w2.get16(j)
+        if !is_ws(c) {
+            if c == 0x00D7 { s.ink(42) }
+            else if c == 0x00F7 { s.ink(47) }
+            else if c == 0x2212 { s.ink(45) }
+            else { s.ink(c) }
+        }
+        j += 2
+    }
+    w2.close()
+    if s.len == 0 || s.len > 2000 { s.close(); return false }
+
+    let p = CalcParser { v: s, at: 0, depth: 0, radians, ok: true }
+    let res = p.parse_or()
+    let good = p.ok && p.at == s.len && CalcMath.cls(res.v) != 0
+    s.close()
+    if good { out = res; return true }
+    false
+}
+
+/// Backward-compatible wrapper evaluating `v` in degrees with decimal-point default.
+@overflow(wrap)
+pub fn eval_expr(v: marrow.Vein, mut out: f64) -> bool needs { marrow.Win, std.Unsafe, CalcMath } {
+    let n = Num.zero()
+    if !calc_eval(v, false, false, mut n) { return false }
+    out = n.v
+    true
+}
+
+/// Backward-compatible float formatter.
+@overflow(wrap)
+pub fn fmt_f64(val: f64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, CalcMath } {
+    show_f64(val, mut out)
+}
+
+// ============================================================================
+// 12-Category Unit Converter (exact parity with wintools/src/calc/eval.rs + units.rs)
+// ============================================================================
+
+@overflow(wrap)
+pub fn calc_cat_name(cat: u32) -> str {
+    if cat == 0 { "Length" }
+    else if cat == 1 { "Mass" }
+    else if cat == 2 { "Data" }
+    else if cat == 3 { "Speed" }
+    else if cat == 4 { "Area" }
+    else if cat == 5 { "Temperature" }
+    else if cat == 6 { "Volume" }
+    else if cat == 7 { "Time" }
+    else if cat == 8 { "Energy" }
+    else if cat == 9 { "Power" }
+    else if cat == 10 { "Pressure" }
+    else { "Angle" }
+}
+
+@overflow(wrap)
+pub fn calc_unit_count(cat: u32) -> u32 {
+    if cat == 0 { 8 }
+    else if cat == 1 { 5 }
+    else if cat == 2 { 6 }
+    else if cat == 3 { 4 }
+    else if cat == 4 { 6 }
+    else if cat == 5 { 3 }
+    else if cat == 6 { 9 }
+    else if cat == 7 { 6 }
+    else if cat == 8 { 7 }
+    else if cat == 9 { 4 }
+    else if cat == 10 { 7 }
+    else { 3 }
+}
+
+/// Writes UTF-16 unit label (including Unicode `°`, `²`, `³`) into `out`.
+@overflow(wrap)
+pub fn calc_write_unit_name(cat: u32, u: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if cat == 0 {
+        if u == 0 { out.write("mm") } else if u == 1 { out.write("cm") } else if u == 2 { out.write("m") }
+        else if u == 3 { out.write("km") } else if u == 4 { out.write("in") } else if u == 5 { out.write("ft") }
+        else if u == 6 { out.write("yd") } else { out.write("mi") }
+    } else if cat == 1 {
+        if u == 0 { out.write("g") } else if u == 1 { out.write("kg") } else if u == 2 { out.write("t") }
+        else if u == 3 { out.write("oz") } else { out.write("lb") }
+    } else if cat == 2 {
+        if u == 0 { out.write("bit") } else if u == 1 { out.write("B") } else if u == 2 { out.write("KB") }
+        else if u == 3 { out.write("MB") } else if u == 4 { out.write("GB") } else { out.write("TB") }
+    } else if cat == 3 {
+        if u == 0 { out.write("m/s") } else if u == 1 { out.write("km/h") } else if u == 2 { out.write("mph") } else { out.write("knot") }
+    } else if cat == 4 {
+        if u == 0 { out.write("cm"); out.ink(0x00B2) } else if u == 1 { out.write("m"); out.ink(0x00B2) }
+        else if u == 2 { out.write("ha") } else if u == 3 { out.write("km"); out.ink(0x00B2) }
+        else if u == 4 { out.write("ft"); out.ink(0x00B2) } else { out.write("acre") }
+    } else if cat == 5 {
+        if u == 0 { out.ink(0x00B0); out.ink(67) } else if u == 1 { out.ink(0x00B0); out.ink(70) } else { out.ink(75) }
+    } else if cat == 6 {
+        if u == 0 { out.write("ml") } else if u == 1 { out.write("l") } else if u == 2 { out.write("m"); out.ink(0x00B3) }
+        else if u == 3 { out.write("tsp (US)") } else if u == 4 { out.write("fl oz (US)") } else if u == 5 { out.write("cup (US)") }
+        else if u == 6 { out.write("pt (US)") } else if u == 7 { out.write("gal (US)") } else { out.write("gal (UK)") }
+    } else if cat == 7 {
+        if u == 0 { out.write("s") } else if u == 1 { out.write("min") } else if u == 2 { out.write("h") }
+        else if u == 3 { out.write("d") } else if u == 4 { out.write("wk") } else { out.write("ms") }
+    } else if cat == 8 {
+        if u == 0 { out.write("kJ") } else if u == 1 { out.write("kcal") } else if u == 2 { out.write("J") }
+        else if u == 3 { out.write("cal") } else if u == 4 { out.write("Wh") } else if u == 5 { out.write("kWh") } else { out.write("BTU") }
+    } else if cat == 9 {
+        if u == 0 { out.write("kW") } else if u == 1 { out.write("PS") } else if u == 2 { out.write("hp") } else { out.write("W") }
+    } else if cat == 10 {
+        if u == 0 { out.write("bar") } else if u == 1 { out.write("psi") } else if u == 2 { out.write("hPa") }
+        else if u == 3 { out.write("kPa") } else if u == 4 { out.write("Pa") } else if u == 5 { out.write("atm") } else { out.write("mmHg") }
+    } else {
+        if u == 0 { out.ink(0x00B0) } else if u == 1 { out.write("rad") } else { out.write("gon") }
+    }
+}
+
+@overflow(wrap)
+priv fn calc_unit_factor(cat: u32, u: u32) -> f64 {
+    if cat == 0 {
+        if u == 0 { 0.001 } else if u == 1 { 0.01 } else if u == 2 { 1.0 } else if u == 3 { 1000.0 }
+        else if u == 4 { 0.0254 } else if u == 5 { 0.3048 } else if u == 6 { 0.9144 } else { 1609.344 }
+    } else if cat == 1 {
+        if u == 0 { 0.001 } else if u == 1 { 1.0 } else if u == 2 { 1000.0 } else if u == 3 { 0.028349523125 } else { 0.45359237 }
+    } else if cat == 2 {
+        if u == 0 { 0.125 } else if u == 1 { 1.0 } else if u == 2 { 1024.0 } else if u == 3 { 1048576.0 }
+        else if u == 4 { 1073741824.0 } else { 1099511627776.0 }
+    } else if cat == 3 {
+        if u == 0 { 1.0 } else if u == 1 { 1.0 / 3.6 } else if u == 2 { 0.44704 } else { 1852.0 / 3600.0 }
+    } else if cat == 4 {
+        if u == 0 { 0.0001 } else if u == 1 { 1.0 } else if u == 2 { 10000.0 } else if u == 3 { 1e6 }
+        else if u == 4 { 0.09290304 } else { 4046.8564224 }
+    } else if cat == 6 {
+        if u == 0 { 0.001 } else if u == 1 { 1.0 } else if u == 2 { 1000.0 } else if u == 3 { 0.00492892159375 }
+        else if u == 4 { 0.0295735295625 } else if u == 5 { 0.2365882365 } else if u == 6 { 0.473176473 }
+        else if u == 7 { 3.785411784 } else { 4.54609 }
+    } else if cat == 7 {
+        if u == 0 { 1.0 } else if u == 1 { 60.0 } else if u == 2 { 3600.0 } else if u == 3 { 86400.0 }
+        else if u == 4 { 604800.0 } else { 0.001 }
+    } else if cat == 8 {
+        if u == 0 { 1000.0 } else if u == 1 { 4184.0 } else if u == 2 { 1.0 } else if u == 3 { 4.184 }
+        else if u == 4 { 3600.0 } else if u == 5 { 3.6e6 } else { 1055.05585262 }
+    } else if cat == 9 {
+        if u == 0 { 1000.0 } else if u == 1 { 735.49875 } else if u == 2 { 745.6998715822702 } else { 1.0 }
+    } else if cat == 10 {
+        if u == 0 { 1e5 } else if u == 1 { 6894.757293168361 } else if u == 2 { 100.0 } else if u == 3 { 1000.0 }
+        else if u == 4 { 1.0 } else if u == 5 { 101325.0 } else { 133.322387415 }
+    } else {
+        if u == 0 { 1.0 } else if u == 1 { 180.0 / CALC_PI } else { 0.9 }
+    }
+}
+
+/// Converts `v` from unit `from` to unit `to` in `cat` (0..11), avoiding intermediate overflow/underflow.
+@overflow(wrap)
+pub fn calc_convert(cat: u32, v: f64, from: u32, to: u32) -> f64 needs { CalcMath } {
+    if from == to { return v }
+    if cat == 5 {
+        let c = if from == 0 { v } else if from == 1 { (v - 32.0) / 1.8 } else { v - 273.15 }
+        return if to == 0 { c } else if to == 1 { c * 1.8 + 32.0 } else { c + 273.15 }
+    }
+    let ff = calc_unit_factor(cat, from)
+    let tf = calc_unit_factor(cat, to)
+    let scaled = v * ff
+    // Avoid intermediate overflow or subnormal underflow by multiplying by ratio directly
+    if CalcMath.cls(v) != 0 && (CalcMath.cls(scaled) == 0 || (v != 0.0 && CalcMath.op1(MATH_ABS, scaled) < 2.2250738585072014e-308)) {
+        return v * (ff / tf)
+    }
+    scaled / tf
+}
+
+/// Formats converted result into `out`, or leaves `out` empty if invalid/non-finite.
+@overflow(wrap)
+pub fn calc_show_converted(cat: u32, has_val: bool, val: Num, from: u32, to: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, CalcMath } {
+    out.len = 0
+    if !has_val { return }
+    let r = calc_convert(cat, val.v, from, to)
+    if CalcMath.cls(r) == 0 { return }
+    show_f64(r, mut out)
+}

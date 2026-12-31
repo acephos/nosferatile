@@ -1,0 +1,948 @@
+/// `phlebotomy`: reversible Windows optimizer (`--status`, `--apply`, `--undo`, dry-run plan) across all 7 WinRust debloat groups.
+namespace phlebotomy
+
+pub extern service TweakApi {
+    fn reg_set(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, kind: u32, data: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_del(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>) -> i32 = "RegDeleteKeyValueW"
+    fn open_scm(m: Option<marrow.Addr>, db: Option<marrow.Addr>, access: u32) -> u64 = "OpenSCManagerW"
+    fn open_svc(scm: u64, name: Option<marrow.Addr>, access: u32) -> u64 = "OpenServiceW"
+    fn query_svc(svc: u64, buf: Option<marrow.Addr>, len: u32, mut need: u32) -> i32 = "QueryServiceConfigW"
+    fn cfg_svc(svc: u64, stype: u32, start: u32, err: u32, bin: u64, grp: u64, tag: u64, dep: u64, acct: u64, pwd: u64, disp: u64) -> i32 = "ChangeServiceConfigW"
+    fn query_svc2(svc: u64, what: u32, buf: Option<marrow.Addr>, len: u32, mut need: u32) -> i32 = "QueryServiceConfig2W"
+    fn cfg_svc2(svc: u64, what: u32, info: Option<marrow.Addr>) -> i32 = "ChangeServiceConfig2W"
+    fn set_attributes(path: Option<marrow.Addr>, bits: u32) -> i32 = "SetFileAttributesW"
+    fn ctrl_svc(svc: u64, code: u32, status: Option<marrow.Addr>) -> i32 = "ControlService"
+    fn close_svc(h: u64) -> i32 = "CloseServiceHandle"
+    fn del_file(path: Option<marrow.Addr>) -> i32 = "DeleteFileW"
+    fn flush_file(h: u64) -> i32 = "FlushFileBuffers"
+}
+
+priv const HKCU: u64 = 0xFFFF_FFFF_8000_0001
+priv const HKLM: u64 = 0xFFFF_FFFF_8000_0002
+priv const BAD_HANDLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+pub const GRP_BASE: u32 = 0
+pub const GRP_UPDATERS: u32 = 1
+pub const GRP_DEFENDER: u32 = 2
+pub const GRP_NTFS: u32 = 3
+pub const GRP_DNS: u32 = 4
+pub const GRP_BACKGROUND: u32 = 5
+pub const GRP_VBS: u32 = 6
+pub const GRP_BAD: u32 = 99
+
+pub const SVC_NONE: u32 = 99
+pub const SVC_AUTO: u32 = 2
+pub const SVC_DEMAND: u32 = 3
+pub const SVC_DISABLED: u32 = 4
+/// Automatic, but some time after the start of Windows. Windows itself keeps this apart from the start type.
+pub const SVC_DELAYED: u32 = 5
+
+@overflow(wrap)
+pub fn parse_group(w: marrow.Vein) -> u32 needs { std.Unsafe } {
+    if marrow.one_of(w, "base") { return GRP_BASE }
+    if marrow.one_of(w, "updaters") { return GRP_UPDATERS }
+    if marrow.one_of(w, "defender") { return GRP_DEFENDER }
+    if marrow.one_of(w, "ntfs") { return GRP_NTFS }
+    if marrow.one_of(w, "dns") { return GRP_DNS }
+    if marrow.one_of(w, "background") { return GRP_BACKGROUND }
+    if marrow.one_of(w, "vbs") { return GRP_VBS }
+    GRP_BAD
+}
+
+/// How a service starts, as one of `SVC_*`. `SVC_NONE` also for a driver: those are never touched.
+@overflow(wrap)
+pub fn svc_start_type(name: str) -> u32 needs { marrow.Win, std.Unsafe, TweakApi } {
+    let scm = TweakApi.open_scm(.None, .None, 1) // SC_MANAGER_CONNECT
+    if scm == 0 { return SVC_NONE }
+    let nm = marrow.Vein.open(128); nm.write(name)
+    let svc = TweakApi.open_svc(scm, nm.sealed(), 1) // SERVICE_QUERY_CONFIG
+    nm.close()
+    if svc == 0 { let _ = TweakApi.close_svc(scm); return SVC_NONE }
+    let buf = marrow.Vein.open(4096); let _ = buf.grow(4096)
+    let need: u32 = 0
+    let st = if TweakApi.query_svc(svc, marrow.addr(buf.base), 4096, mut need) != 0 { buf.get32(4) } else { SVC_NONE }
+    if st < SVC_AUTO || st > SVC_DISABLED { st = SVC_NONE }
+    if st == SVC_AUTO && TweakApi.query_svc2(svc, 3, marrow.addr(buf.base), 4096, mut need) != 0 && buf.get32(0) != 0 { st = SVC_DELAYED }
+    buf.close()
+    let _ = TweakApi.close_svc(svc)
+    let _ = TweakApi.close_svc(scm)
+    st
+}
+
+/// Changes a service start type directly via SCM (and stops it when disabling).
+@overflow(wrap)
+pub fn set_svc_start_w(name_w: marrow.Vein, start: u32, stop_now: bool) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let scm = TweakApi.open_scm(.None, .None, 1)
+    if scm == 0 { return false }
+    let nm = marrow.Vein.open(128); nm.append(name_w)
+    let svc = TweakApi.open_svc(scm, nm.sealed(), if stop_now { 0x22 } else { 2 })
+    nm.close()
+    if svc == 0 { let _ = TweakApi.close_svc(scm); return false }
+    let kind = if start == SVC_DELAYED { SVC_AUTO } else { start }
+    let ok = TweakApi.cfg_svc(svc, 0xFFFF_FFFF, kind, 0xFFFF_FFFF, 0, 0, 0, 0, 0, 0, 0) != 0
+    if ok && kind == SVC_AUTO {
+        let late = marrow.Vein.open(16); let _ = late.grow(4)
+        late.put32(0, if start == SVC_DELAYED { 1 } else { 0 })
+        ok = TweakApi.cfg_svc2(svc, 3, marrow.addr(late.base)) != 0
+        late.close()
+    }
+    if ok && stop_now {
+        let st = marrow.Vein.open(64); let _ = st.grow(32)
+        let _ = TweakApi.ctrl_svc(svc, 1, marrow.addr(st.base))
+        st.close()
+    }
+    let _ = TweakApi.close_svc(svc)
+    let _ = TweakApi.close_svc(scm)
+    ok
+}
+
+@overflow(wrap)
+pub fn set_svc_start(name: str, start: u32, stop_now: bool) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let nm = marrow.Vein.open(128); nm.write(name)
+    let ok = set_svc_start_w(nm, start, stop_now)
+    nm.close()
+    ok
+}
+
+/// Whether there is such a service. One that cannot be asked counts as there.
+@overflow(wrap)
+pub fn svc_exists_w(name_w: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let scm = TweakApi.open_scm(.None, .None, 1)
+    if scm == 0 { return true }
+    let nm = marrow.Vein.open(128); nm.append(name_w)
+    let svc = TweakApi.open_svc(scm, nm.sealed(), 1)
+    let gone = svc == 0 && marrow.Win.last_error() == 1060
+    nm.close()
+    if svc != 0 { let _ = TweakApi.close_svc(svc) }
+    let _ = TweakApi.close_svc(scm)
+    !gone
+}
+
+/// Reads a REG_DWORD value; returns `(found << 32) | val`, or `2 << 32` when the value exists as a non-DWORD.
+@overflow(wrap)
+pub fn read_dword(root: u64, path: str, name: str) -> u64 needs { marrow.Win, std.Unsafe } {
+    let p = marrow.Vein.open(512); p.write(path)
+    let n = marrow.Vein.open(128); n.write(name)
+    let buf = marrow.Vein.open(64); let _ = buf.grow(8)
+    let len: u32 = 4
+    let rc = marrow.Win.reg_text(root, p.sealed(), n.sealed(), 0x10, .None, marrow.addr(buf.base), mut len)
+    let res: u64 = if rc == 0 {
+        (1u64 << 32) | buf.get32(0).to_u64()
+    } else if rc == 1630 { // ERROR_UNSUPPORTED_TYPE -> non-DWORD exists, leave alone
+        2u64 << 32
+    } else {
+        0
+    }
+    p.close(); n.close(); buf.close()
+    res
+}
+
+@overflow(wrap)
+pub fn write_dword_w(root: u64, path_w: marrow.Vein, name_w: marrow.Vein, val: u32) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let p = marrow.Vein.open(512); p.append(path_w)
+    let n = marrow.Vein.open(128); n.append(name_w)
+    let b = marrow.Vein.open(16); let _ = b.grow(4); b.put32(0, val)
+    let ok = TweakApi.reg_set(root, p.sealed(), n.sealed(), 4, marrow.addr(b.base), 4) == 0
+    p.close(); n.close(); b.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn write_dword(root: u64, path: str, name: str, val: u32) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let p = marrow.Vein.open(512); p.write(path)
+    let n = marrow.Vein.open(128); n.write(name)
+    let ok = write_dword_w(root, p, n, val)
+    p.close(); n.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn delete_reg_val_w(root: u64, path_w: marrow.Vein, name_w: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let p = marrow.Vein.open(512); p.append(path_w)
+    let n = marrow.Vein.open(128); n.append(name_w)
+    let rc = TweakApi.reg_del(root, p.sealed(), n.sealed())
+    p.close(); n.close()
+    rc == 0 || rc == 2
+}
+
+@overflow(wrap)
+pub fn delete_reg_val(root: u64, path: str, name: str) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let p = marrow.Vein.open(512); p.write(path)
+    let n = marrow.Vein.open(128); n.write(name)
+    let ok = delete_reg_val_w(root, p, n)
+    p.close(); n.close()
+    ok
+}
+
+/// Runs a headless child command and returns true on exit code 0.
+@overflow(wrap)
+priv fn run_cmd(cmd: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let c = marrow.Vein.open(2048); c.append(cmd)
+    let si = marrow.Vein.open(128); let _ = si.grow(104); si.put32(0, 104)
+    let pi = marrow.Vein.open(64); let _ = pi.grow(24)
+    let ok = false
+    if marrow.Win.create_process(.None, c.sealed(), .None, .None, 0, 0x0800_0000, .None, .None, marrow.addr(si.base), marrow.addr(pi.base)) != 0 {
+        let proc = pi.get64(0); let thr = pi.get64(8)
+        let _ = marrow.Win.wait_for(proc, 120_000)
+        let code: u32 = 1
+        let _ = marrow.Win.exit_code(proc, mut code)
+        let _ = marrow.Win.close(thr); let _ = marrow.Win.close(proc)
+        ok = code == 0
+    }
+    c.close(); si.close(); pi.close()
+    ok
+}
+
+/// Takes our block out of a hosts file, with the empty line before it. Without both of its marks nothing is taken out:
+/// what follows a lone first mark belongs to the user.
+@overflow(wrap)
+pub fn strip_hosts_block(src: marrow.Vein, mut dst: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    dst.len = 0
+    let first = bytes_find(src, "# >>> WinRust DNS block >>>")
+    let last = bytes_find(src, "# <<< WinRust DNS block <<<")
+    if first == std.u64.MAX || last == std.u64.MAX || last < first { litany.engrave(mut dst, src); return }
+    let end = last + 27
+    if end < src.len && src.get8(end) == 13 { end += 1 }
+    if end < src.len && src.get8(end) == 10 { end += 1 }
+    while first > 0 && is_line_end(src.get8(first - 1)) { first -= 1 }
+    litany.engrave(mut dst, src.window(0, first))
+    if first > 0 { litany.scrawl(mut dst, "\r\n") }
+    litany.engrave(mut dst, src.window(end, src.len - end))
+}
+
+@overflow(wrap)
+priv fn is_line_end(b: u8) -> bool { b == 13 || b == 10 }
+
+/// Appends the ad/tracker DNS blocklist (no Microsoft domains) into `dst`, one empty line after what is there.
+@overflow(wrap)
+pub fn append_hosts_block(mut dst: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    while dst.len > 0 && is_line_end(dst.get8(dst.len - 1)) { dst.len -= 1 }
+    if dst.len > 0 { litany.scrawl(mut dst, "\r\n\r\n") }
+    litany.scrawl(mut dst, "# >>> WinRust DNS block >>>\r\n")
+    let domains: str = "doubleclick.net ad.doubleclick.net stats.g.doubleclick.net googleads.g.doubleclick.net pagead2.googlesyndication.com adservice.google.com google-analytics.com ssl.google-analytics.com googletagservices.com app-measurement.com adnxs.com ads.yahoo.com analytics.yahoo.com advertising.com ads.pubmatic.com criteo.com taboola.com outbrain.com amazon-adsystem.com adsrvr.org moatads.com scorecardresearch.com quantserve.com hotjar.com mouseflow.com crazyegg.com mixpanel.com segment.io amplitude.com branch.io adjust.com appsflyer.com adcolony.com unityads.unity3d.com applovin.com inmobi.com chartboost.com vungle.com media.net revcontent.com mgid.com propellerads.com popads.net exoclick.com adform.net bluekai.com krxd.net demdex.net tapad.com ads.tiktok.com analytics.tiktok.com an.facebook.com pixel.facebook.com ads.linkedin.com ads.twitter.com ads.reddit.com ads.pinterest.com an.yandex.ru mc.yandex.ru"
+    let i: u64 = 0
+    while i < domains.len() {
+        let s = i
+        while i < domains.len() && domains.byte(i) != 32 { i += 1 }
+        if i > s {
+            litany.scrawl(mut dst, "0.0.0.0 ")
+            for k in s..i { let p = dst.grow(1); dst.put8(p, domains.byte(k)) }
+            let cr = dst.grow(2); dst.put8(cr, 13); dst.put8(cr + 1, 10)
+        }
+        if i < domains.len() { i += 1 }
+    }
+    litany.scrawl(mut dst, "# <<< WinRust DNS block <<<\r\n")
+}
+
+/// Where ASCII `needle` begins in `hay`, or `std.u64.MAX`.
+@overflow(wrap)
+priv fn bytes_find(hay: marrow.Vein, needle: str) -> u64 needs { std.Unsafe } {
+    if hay.len < needle.len() { return std.u64.MAX }
+    for i in 0..=hay.len - needle.len() {
+        let k: u64 = 0
+        while k < needle.len() && hay.get8(i + k) == needle.byte(k) { k += 1 }
+        if k == needle.len() { return i }
+    }
+    std.u64.MAX
+}
+
+/// Case-insensitive ASCII comparison of Vein bytes against `lit`.
+@overflow(wrap)
+priv fn ascii_eq_ci(v: marrow.Vein, lit: str) -> bool needs { std.Unsafe } {
+    if v.len != lit.len() { return false }
+    for i in 0..v.len {
+        let a = v.get8(i); let b = lit.byte(i)
+        let la = if a >= 65 && a <= 90 { a + 32 } else { a }
+        let lb = if b >= 65 && b <= 90 { b + 32 } else { b }
+        if la != lb { return false }
+    }
+    true
+}
+
+/// Case-insensitive ASCII prefix match of Vein bytes against `pre`.
+@overflow(wrap)
+priv fn ascii_starts_ci(v: marrow.Vein, pre: str) -> bool needs { std.Unsafe } {
+    if v.len < pre.len() { return false }
+    for i in 0..pre.len() {
+        let a = v.get8(i); let b = pre.byte(i)
+        let la = if a >= 65 && a <= 90 { a + 32 } else { a }
+        let lb = if b >= 65 && b <= 90 { b + 32 } else { b }
+        if la != lb { return false }
+    }
+    true
+}
+
+/// Security allowlist: returns true only if an undo journal line targets an item phlebotomy/debloat actually manages.
+/// Prevents a non-admin user from planting arbitrary `svc|WinDefend|disabled` or `EnableLUA` records in ProgramData.
+@overflow(wrap)
+pub fn is_known_entry(line: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    let k = litany.piece(line, mut at, 124, 10)
+    if litany.reads(k, "svc") {
+        let nm = litany.piece(line, mut at, 124, 10)
+        return ascii_eq_ci(nm, "DiagTrack") || ascii_eq_ci(nm, "dmwappushservice") || ascii_eq_ci(nm, "MapsBroker")
+            || ascii_eq_ci(nm, "RetailDemo") || ascii_eq_ci(nm, "WerSvc") || ascii_eq_ci(nm, "Fax")
+            || ascii_eq_ci(nm, "DPS") || ascii_eq_ci(nm, "WdiServiceHost") || ascii_eq_ci(nm, "WdiSystemHost")
+            || ascii_eq_ci(nm, "whesvc") || ascii_eq_ci(nm, "TrkWks") || ascii_eq_ci(nm, "WSAIFabricSvc")
+            || ascii_eq_ci(nm, "AdobeARMservice") || ascii_eq_ci(nm, "AdobeUpdateService") || ascii_eq_ci(nm, "AGSService")
+            || ascii_eq_ci(nm, "AGMService") || ascii_eq_ci(nm, "MozillaMaintenance") || ascii_eq_ci(nm, "dbupdate")
+            || ascii_eq_ci(nm, "dbupdatem") || ascii_eq_ci(nm, "ccleaner") || ascii_eq_ci(nm, "ccleanerm")
+    }
+    if litany.reads(k, "reg") {
+        let kp = litany.piece(line, mut at, 124, 10)
+        let vn = litany.piece(line, mut at, 124, 10)
+        return (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection") && (ascii_eq_ci(vn, "AllowTelemetry") || ascii_eq_ci(vn, "DoNotShowFeedbackNotifications")))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot") && ascii_eq_ci(vn, "TurnOffWindowsCopilot"))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI") && ascii_eq_ci(vn, "DisableAIDataAnalysis"))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent") && (ascii_eq_ci(vn, "DisableWindowsConsumerFeatures") || ascii_eq_ci(vn, "DisableCloudOptimizedContent") || ascii_eq_ci(vn, "DisableSoftLanding")))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo") && ascii_eq_ci(vn, "DisabledByGroupPolicy"))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System") && (ascii_eq_ci(vn, "EnableActivityFeed") || ascii_eq_ci(vn, "PublishUserActivities")))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR") && ascii_eq_ci(vn, "AllowGameDVR"))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge") && (ascii_eq_ci(vn, "StartupBoostEnabled") || ascii_eq_ci(vn, "BackgroundModeEnabled")))
+            || (ascii_eq_ci(kp, "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer") && ascii_eq_ci(vn, "DisableSearchBoxSuggestions"))
+            || (ascii_eq_ci(kp, "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager") && (ascii_eq_ci(vn, "SilentInstalledAppsEnabled") || ascii_eq_ci(vn, "PreInstalledAppsEnabled") || ascii_eq_ci(vn, "OemPreInstalledAppsEnabled") || ascii_eq_ci(vn, "SystemPaneSuggestionsEnabled") || ascii_eq_ci(vn, "SubscribedContent-338388Enabled") || ascii_eq_ci(vn, "SubscribedContent-338389Enabled") || ascii_eq_ci(vn, "SubscribedContent-353694Enabled") || ascii_eq_ci(vn, "SubscribedContent-353696Enabled") || ascii_eq_ci(vn, "SubscribedContent-338388Value") || ascii_eq_ci(vn, "SubscribedContent-338389Value") || ascii_eq_ci(vn, "SubscribedContent-353694Value") || ascii_eq_ci(vn, "SubscribedContent-353696Value") || ascii_eq_ci(vn, "RotatingLockScreenOverlayEnabled")))
+            || (ascii_eq_ci(kp, "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem") && (ascii_eq_ci(vn, "NtfsDisableLastAccessUpdate") || ascii_eq_ci(vn, "NtfsDisable8dot3NameCreation")))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy") && ascii_eq_ci(vn, "LetAppsRunInBackground"))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization") && ascii_eq_ci(vn, "DODownloadMode"))
+            || (ascii_eq_ci(kp, "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize") && ascii_eq_ci(vn, "StartupDelayInMSec"))
+            || (ascii_eq_ci(kp, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan") && ascii_eq_ci(vn, "LowCpuPriority"))
+            || (ascii_eq_ci(kp, "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard") && ascii_eq_ci(vn, "EnableVirtualizationBasedSecurity"))
+            || (ascii_eq_ci(kp, "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity") && ascii_eq_ci(vn, "Enabled"))
+    }
+    if litany.reads(k, "task") {
+        let tn = litany.piece(line, mut at, 124, 10)
+        return ascii_starts_ci(tn, "\\Microsoft\\Windows\\Application Experience\\")
+            || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Customer Experience Improvement Program\\")
+            || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Feedback\\Siuf\\")
+            || ascii_starts_ci(tn, "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting")
+            || ascii_starts_ci(tn, "\\Adobe") || ascii_starts_ci(tn, "\\Dropbox") || ascii_starts_ci(tn, "\\CCleaner")
+    }
+    if litany.reads(k, "newtask") {
+        let tn = litany.piece(line, mut at, 124, 10)
+        return ascii_eq_ci(tn, "\\WinRust\\Update apps")
+    }
+    if litany.reads(k, "mpx") || litany.reads(k, "hosts") { return true }
+    false
+}
+
+/// Validates an undo journal line (strict parity with WinRust debloat's `parse_undo_line`).
+@overflow(wrap)
+pub fn valid_journal_line(line: marrow.Vein) -> bool needs { std.Unsafe } {
+    if line.len == 0 { return false }
+    for i in 0..line.len { if line.get8(i) == 0 { return false } }
+    let at: u64 = 0
+    let k = litany.piece(line, mut at, 124, 10)
+    if litany.reads(k, "svc") {
+        let f1 = litany.piece(line, mut at, 124, 10)
+        let f2 = litany.piece(line, mut at, 124, 10)
+        return f1.len > 0 && (litany.reads(f2, "auto") || litany.reads(f2, "delayed-auto") || litany.reads(f2, "demand") || litany.reads(f2, "disabled")) && at >= line.len
+    }
+    if litany.reads(k, "reg") {
+        let f1 = litany.piece(line, mut at, 124, 10)
+        let f2 = litany.piece(line, mut at, 124, 10)
+        let f3 = litany.piece(line, mut at, 124, 10)
+        if f1.len == 0 || f2.len == 0 || f3.len == 0 || at < line.len { return false }
+        if litany.reads(f3, "-") { return true }
+        for i in 0..f3.len { let c = f3.get8(i); if c < 48 || c > 57 { return false } }
+        return true
+    }
+    if litany.reads(k, "task") || litany.reads(k, "newtask") {
+        let f1 = litany.piece(line, mut at, 124, 10)
+        return f1.len > 0 && at >= line.len
+    }
+    if litany.reads(k, "mpx") {
+        let f1 = litany.piece(line, mut at, 124, 10)
+        let f2 = litany.piece(line, mut at, 124, 10)
+        return (litany.reads(f1, "path") || litany.reads(f1, "proc")) && f2.len > 0 && at >= line.len
+    }
+    if litany.reads(k, "hosts") {
+        let f1 = litany.piece(line, mut at, 124, 10)
+        return litany.reads(f1, "block") && at >= line.len
+    }
+    false
+}
+
+/// Validates an entire undo journal file (including torn final record without trailing `\n`).
+@overflow(wrap)
+pub fn valid_journal(bytes: marrow.Vein) -> bool needs { std.Unsafe } {
+    if bytes.len == 0 { return true }
+    if bytes.get8(bytes.len - 1) != 10 { return false }
+    let at: u64 = 0
+    while at < bytes.len {
+        let line = litany.trim(litany.piece(bytes, mut at, 10, 10))
+        if !valid_journal_line(line) { return false }
+    }
+    true
+}
+
+/// Writes over a file and leaves its owner, rights and read-only mark as they are.
+@overflow(wrap)
+priv fn write_bytes_file(path: marrow.Vein, bytes: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let p = marrow.Vein.open(131_072); p.append(path)
+    let was = marrow.Win.attributes(p.sealed())
+    let guarded = was != std.u32.MAX && (was & 1) != 0
+    if guarded { let _ = TweakApi.set_attributes(p.sealed(), was & 0xFFFF_FFFE) }
+    let h = marrow.Win.create_file(p.sealed(), 0x4000_0000, 1, .None, 4, 0x80, 0)
+    let ok = false
+    if h != BAD_HANDLE {
+        let wrote: u32 = 0
+        ok = marrow.Win.write_file(marrow.addr(h), marrow.addr(bytes.base), bytes.len.to_u32(), mut wrote, .None) != 0 && wrote.to_u64() == bytes.len
+        // Cut only once the new text is in: a full disk then leaves the old end instead of nothing.
+        let end = bytes.len
+        if ok { ok = marrow.Win.set_u64(h, 6, mut end, 8) != 0 }
+        let _ = TweakApi.flush_file(h)
+        let _ = marrow.Win.close(h)
+    }
+    if guarded { let _ = TweakApi.set_attributes(p.sealed(), was) }
+    p.close()
+    ok
+}
+
+/// Reads a hosts file whole into `into`. False when it is there but cannot be read to its end: then it must stay as it is.
+@overflow(wrap)
+priv fn read_hosts(path: marrow.Vein, mut into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let facts = marrow.Vein.open(64); let _ = facts.grow(36)
+    if marrow.Win.stat(path.sealed(), 0, marrow.addr(facts.base)) == 0 {
+        let why = marrow.Win.last_error()
+        facts.close()
+        return why == 2 || why == 3
+    }
+    let size = (facts.get32(28).to_u64() << 32) | facts.get32(32).to_u64()
+    facts.close()
+    if size > MOST_HOSTS { return false }
+    let v = litany.read_first(path, MOST_HOSTS + 1)
+    if v.base == 0 { return false }
+    let whole = v.len == size
+    if whole { litany.engrave(mut into, v) }
+    v.close()
+    whole
+}
+
+/// Block lists of a few megabytes are common in a hosts file.
+priv const MOST_HOSTS: u64 = 67_108_863
+
+/// The undo file of one group, held from before the first change until after the last. Others may read it meanwhile,
+/// but not write it.
+@derive(Copy)
+pub struct Journal { h: u64 }
+
+@overflow(wrap)
+pub fn Journal.open(path: marrow.Vein) -> Journal needs { marrow.Win, std.Unsafe } {
+    Journal { h: marrow.Win.create_file(path.sealed(), 0x4000_0000, 5, .None, 4, 0x80, 0) }
+}
+
+@overflow(wrap)
+pub fn Journal.good(j: Journal) -> bool { j.h != BAD_HANDLE }
+
+/// How long the file is, or `std.u64.MAX` when Windows does not say.
+@overflow(wrap)
+pub fn Journal.size(j: Journal) -> u64 needs { marrow.Win, std.Unsafe } {
+    let facts = marrow.Vein.open(64); let _ = facts.grow(24)
+    let n = if marrow.Win.query(j.h, 1, marrow.addr(facts.base), 24) != 0 { facts.get64(8) } else { std.u64.MAX }
+    facts.close()
+    n
+}
+
+/// Adds a line and waits until it is on the disk. Only then may the change itself be made. Never leaves half a line.
+@overflow(wrap)
+pub fn Journal.note(j: Journal, line: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let before = j.size()
+    if before == std.u64.MAX { return false }
+    // All ones as the place means the end of the file, wherever that is by now.
+    let place = marrow.Vein.open(64); let _ = place.grow(32); place.put64(16, std.u64.MAX)
+    let wrote: u32 = 0
+    let ok = marrow.Win.write_file(marrow.addr(j.h), marrow.addr(line.base), line.len.to_u32(), mut wrote, marrow.addr(place.base)) != 0 && wrote.to_u64() == line.len && TweakApi.flush_file(j.h) != 0
+    place.close()
+    if !ok { j.cut(before) }
+    ok
+}
+
+/// Takes back what was noted since the file was `to` long, because that change did not happen.
+@overflow(wrap)
+pub fn Journal.cut(j: Journal, to: u64) needs { marrow.Win, std.Unsafe } {
+    let end = to
+    let _ = marrow.Win.set_u64(j.h, 6, mut end, 8)
+}
+
+/// The file goes only when there is nothing in it: what earlier runs changed must stay undoable.
+@overflow(wrap)
+pub fn Journal.close(j: Journal, path: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    if j.size() == 0 { let _ = TweakApi.del_file(path.sealed()) }
+    let _ = marrow.Win.close(j.h)
+}
+
+@overflow(wrap)
+priv fn ascii_to_wide(src: marrow.Vein, mut dst: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    dst.len = 0
+    for i in 0..src.len { dst.ink(src.get8(i).to_u16()) }
+}
+
+@overflow(wrap)
+priv fn put_u32_ascii(mut dst: marrow.Vein, n: u32) needs { marrow.Win, std.Unsafe } {
+    let tmp = marrow.Vein.open(32); tmp.write_u64(n.to_u64())
+    for i in 0..tmp.len / 2 { let p = dst.grow(1); dst.put8(p, tmp.get16(i * 2).to_u8()) }
+    tmp.close()
+}
+
+@overflow(wrap)
+priv fn parse_u32_ascii(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let n: u64 = 0
+    for i in 0..v.len {
+        let c = v.get8(i)
+        if c < 48 || c > 57 { break }
+        n = n * 10 + (c - 48).to_u64()
+    }
+    n.to_u32()
+}
+
+@overflow(wrap)
+priv fn hosts_path(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let sr = litany.whereabouts("SystemRoot")
+    if sr.len > 0 { out.append(sr) } else { out.write("C:\\Windows") }
+    sr.close()
+    out.write("\\System32\\drivers\\etc\\hosts")
+}
+
+@overflow(wrap)
+priv fn undo_file_path(grp: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let pd = litany.whereabouts("ProgramData")
+    out.append(pd); pd.close()
+    out.write("\\winrust-debloat\\")
+    if grp == GRP_BASE { out.write("undo.txt") }
+    else if grp == GRP_UPDATERS { out.write("undo-updaters.txt") }
+    else if grp == GRP_DEFENDER { out.write("undo-defender.txt") }
+    else if grp == GRP_NTFS { out.write("undo-ntfs.txt") }
+    else if grp == GRP_DNS { out.write("undo-dns.txt") }
+    else if grp == GRP_BACKGROUND { out.write("undo-background.txt") }
+    else { out.write("undo-vbs.txt") }
+}
+
+@overflow(wrap)
+priv fn apply_svc(name: str, log: Journal, mut failed: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    let st = svc_start_type(name)
+    if st == SVC_NONE || st == SVC_DISABLED {
+        out.write("skip   "); out.write(name); out.ink(10)
+        return
+    }
+    let rec = marrow.Vein.open(128)
+    litany.scrawl(mut rec, "svc|"); litany.scrawl(mut rec, name); litany.scrawl(mut rec, "|")
+    litany.scrawl(mut rec, if st == SVC_DELAYED { "delayed-auto\n" } else if st == SVC_AUTO { "auto\n" } else { "demand\n" })
+    let before = log.size()
+    let ok = log.note(rec)
+    rec.close()
+    if ok {
+        ok = set_svc_start(name, SVC_DISABLED, true)
+        if !ok { log.cut(before) }
+    }
+    if ok { out.write("done   ") } else { out.write("FAILED "); failed += 1 }
+    out.write(name); out.write(" -> disabled\n")
+}
+
+@overflow(wrap)
+pub fn apply_dword(root: u64, root_tag: str, path: str, name: str, target: u32, log: Journal, mut failed: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    let cur = read_dword(root, path, name)
+    let kind = cur >> 32
+    let val = (cur & 0xFFFF_FFFF).to_u32()
+    if kind == 2 || (kind == 1 && val == target) {
+        out.write("skip   "); out.write(name); out.ink(10)
+        return
+    }
+    let rec = marrow.Vein.open(512)
+    litany.scrawl(mut rec, "reg|"); litany.scrawl(mut rec, root_tag); litany.scrawl(mut rec, "\\")
+    litany.scrawl(mut rec, path); litany.scrawl(mut rec, "|"); litany.scrawl(mut rec, name); litany.scrawl(mut rec, "|")
+    if kind == 1 { put_u32_ascii(mut rec, val) } else { litany.scrawl(mut rec, "-") }
+    litany.scrawl(mut rec, "\n")
+    let before = log.size()
+    let ok = log.note(rec)
+    rec.close()
+    if ok {
+        ok = write_dword(root, path, name, target)
+        if !ok { log.cut(before) }
+    }
+    if ok { out.write("done   ") } else { out.write("FAILED "); failed += 1 }
+    out.write(name); out.write(" = "); out.write_u64(target.to_u64()); out.ink(10)
+}
+
+@overflow(wrap)
+priv fn apply_dns(log: Journal, mut failed: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    let hp = marrow.Vein.open(131_072); hosts_path(mut hp)
+    let buf = marrow.Vein.open(MOST_HOSTS + 65_537)
+    if !read_hosts(hp, mut buf) {
+        out.write("FAILED hosts: cannot be read, left alone\n"); failed += 1
+    } else if bytes_find(buf, "# >>> WinRust DNS block >>>") != std.u64.MAX {
+        out.write("skip   hosts: block already present\n")
+    } else {
+        let rec = marrow.Vein.open(32); litany.scrawl(mut rec, "hosts|block\n")
+        let before = log.size()
+        let ok = log.note(rec)
+        rec.close()
+        if ok {
+            append_hosts_block(mut buf)
+            ok = write_bytes_file(hp, buf)
+            if !ok {
+                // A part of the block may have got in: then the entry has to stay.
+                buf.len = 0
+                if read_hosts(hp, mut buf) && bytes_find(buf, "# >>> WinRust DNS block >>>") == std.u64.MAX { log.cut(before) }
+            }
+            let flush = marrow.Vein.open(64); flush.write("ipconfig.exe /flushdns"); let _ = run_cmd(flush); flush.close()
+        }
+        if ok { out.write("done   hosts: ad/tracker domains blocked\n") } else { out.write("FAILED hosts\n"); failed += 1 }
+    }
+    hp.close(); buf.close()
+}
+
+/// The updaters go off only when something else updates those programs instead.
+@overflow(wrap)
+priv fn has_update_task() -> bool needs { marrow.Win, std.Unsafe } {
+    let cmd = marrow.Vein.open(128); cmd.write("schtasks.exe /query /tn \"\\WinRust\\Update apps\"")
+    let ok = run_cmd(cmd)
+    cmd.close()
+    ok
+}
+
+/// Applies `group` reversibly, recording every original state to the undo journal BEFORE modifying it.
+@overflow(wrap)
+pub fn apply_group(group: u32, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    if group == GRP_DEFENDER {
+        out.write("defender: applying is not built yet, nothing was changed\n")
+        return false
+    }
+    if group == GRP_UPDATERS && !has_update_task() {
+        out.write("updaters: left on, because there is no weekly update task yet that would replace them\n")
+        return false
+    }
+    let dir = litany.whereabouts("ProgramData")
+    dir.write("\\winrust-debloat")
+    let _ = marrow.Win.make_folder(dir.sealed(), .None)
+    dir.close()
+
+    let jpath = marrow.Vein.open(131_072); undo_file_path(group, mut jpath)
+    let old = litany.read_whole(jpath)
+    let sane = old.base == 0 || valid_journal(old)
+    litany.furl(old)
+    if !sane {
+        out.write("the undo file is damaged, nothing was changed\n")
+        jpath.close()
+        return false
+    }
+    let log = Journal.open(jpath)
+    if !log.good() {
+        out.write("cannot open undo journal (run as administrator)\n")
+        jpath.close()
+        return false
+    }
+    let failed: u32 = 0
+    if group == GRP_BASE {
+        apply_svc("DiagTrack", log, mut failed, mut out)
+        apply_svc("dmwappushservice", log, mut failed, mut out)
+        apply_svc("MapsBroker", log, mut failed, mut out)
+        apply_svc("RetailDemo", log, mut failed, mut out)
+        apply_svc("WerSvc", log, mut failed, mut out)
+        apply_svc("Fax", log, mut failed, mut out)
+        apply_svc("DPS", log, mut failed, mut out)
+        apply_svc("WdiServiceHost", log, mut failed, mut out)
+        apply_svc("WdiSystemHost", log, mut failed, mut out)
+        apply_svc("whesvc", log, mut failed, mut out)
+        apply_svc("TrkWks", log, mut failed, mut out)
+        apply_svc("WSAIFabricSvc", log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "DoNotShowFeedbackNotifications", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "TurnOffWindowsCopilot", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableWindowsConsumerFeatures", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableCloudOptimizedContent", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableSoftLanding", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo", "DisabledByGroupPolicy", 1, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "EnableActivityFeed", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "PublishUserActivities", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", "AllowGameDVR", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", 1, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SilentInstalledAppsEnabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "PreInstalledAppsEnabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "OemPreInstalledAppsEnabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338388Enabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338389Enabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-353694Enabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-353696Enabled", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "RotatingLockScreenOverlayEnabled", 0, log, mut failed, mut out)
+    } else if group == GRP_UPDATERS {
+        apply_svc("AdobeARMservice", log, mut failed, mut out)
+        apply_svc("AdobeUpdateService", log, mut failed, mut out)
+        apply_svc("AGSService", log, mut failed, mut out)
+        apply_svc("AGMService", log, mut failed, mut out)
+        apply_svc("MozillaMaintenance", log, mut failed, mut out)
+        apply_svc("dbupdate", log, mut failed, mut out)
+        apply_svc("dbupdatem", log, mut failed, mut out)
+        apply_svc("ccleaner", log, mut failed, mut out)
+        apply_svc("ccleanerm", log, mut failed, mut out)
+    } else if group == GRP_NTFS {
+        apply_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "NtfsDisableLastAccessUpdate", 0x8000_0001, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "NtfsDisable8dot3NameCreation", 1, log, mut failed, mut out)
+    } else if group == GRP_BACKGROUND {
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "LetAppsRunInBackground", 2, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", 0, log, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", "StartupDelayInMSec", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan", "LowCpuPriority", 1, log, mut failed, mut out)
+    } else if group == GRP_VBS {
+        apply_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard", "EnableVirtualizationBasedSecurity", 0, log, mut failed, mut out)
+        apply_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "Enabled", 0, log, mut failed, mut out)
+    } else if group == GRP_DNS {
+        apply_dns(log, mut failed, mut out)
+    }
+    log.close(jpath)
+    jpath.close()
+    failed == 0
+}
+
+/// Restores a single validated & allowlisted undo line.
+@overflow(wrap)
+priv fn restore_line(line: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    if !is_known_entry(line) { return false }
+    let at: u64 = 0
+    let k = litany.piece(line, mut at, 124, 10)
+    if litany.reads(k, "svc") {
+        let nm = litany.piece(line, mut at, 124, 10)
+        let mode = litany.piece(line, mut at, 124, 10)
+        let nw = marrow.Vein.open(128); ascii_to_wide(nm, mut nw)
+        let target: u32 = if litany.reads(mode, "disabled") { SVC_DISABLED } else if litany.reads(mode, "delayed-auto") { SVC_DELAYED } else if litany.reads(mode, "demand") { SVC_DEMAND } else { SVC_AUTO }
+        let ok = set_svc_start_w(nw, target, false) || !svc_exists_w(nw)
+        nw.close()
+        return ok
+    }
+    if litany.reads(k, "reg") {
+        let full_k = litany.piece(line, mut at, 124, 10)
+        let vn = litany.piece(line, mut at, 124, 10)
+        let prev = litany.piece(line, mut at, 124, 10)
+        let root: u64 = if ascii_starts_ci(full_k, "HKLM\\") { HKLM } else if ascii_starts_ci(full_k, "HKCU\\") { HKCU } else { return false }
+        let sub = full_k.window(5, full_k.len - 5)
+        let sw = marrow.Vein.open(512); ascii_to_wide(sub, mut sw)
+        let vw = marrow.Vein.open(128); ascii_to_wide(vn, mut vw)
+        let ok = if litany.reads(prev, "-") { delete_reg_val_w(root, sw, vw) } else { write_dword_w(root, sw, vw, parse_u32_ascii(prev)) }
+        sw.close(); vw.close()
+        return ok
+    }
+    if litany.reads(k, "task") {
+        let tn = litany.piece(line, mut at, 124, 10)
+        let cmd = marrow.Vein.open(512); cmd.write("schtasks.exe /change /tn \"")
+        let tw = marrow.Vein.open(256); ascii_to_wide(tn, mut tw); cmd.append(tw); tw.close()
+        cmd.write("\" /enable")
+        let ok = run_cmd(cmd); cmd.close()
+        return ok
+    }
+    if litany.reads(k, "newtask") {
+        let tn = litany.piece(line, mut at, 124, 10)
+        let cmd = marrow.Vein.open(512); cmd.write("schtasks.exe /delete /tn \"")
+        let tw = marrow.Vein.open(256); ascii_to_wide(tn, mut tw); cmd.append(tw); tw.close()
+        cmd.write("\" /f")
+        let ok = run_cmd(cmd); cmd.close()
+        return ok
+    }
+    if litany.reads(k, "hosts") {
+        let hp = marrow.Vein.open(512); hosts_path(mut hp)
+        let cur = marrow.Vein.open(MOST_HOSTS + 1)
+        let clean = marrow.Vein.open(MOST_HOSTS + 65_537)
+        let ok = read_hosts(hp, mut cur)
+        if ok {
+            strip_hosts_block(cur, mut clean)
+            ok = clean.len == cur.len || write_bytes_file(hp, clean)
+        }
+        cur.close(); clean.close(); hp.close()
+        let flush = marrow.Vein.open(64); flush.write("ipconfig.exe /flushdns"); let _ = run_cmd(flush); flush.close()
+        return ok
+    }
+    false
+}
+
+/// Replays an undo journal in reverse order (last change undone first) and removes the file only if every entry succeeds.
+@overflow(wrap)
+pub fn undo_group(group: u32, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, TweakApi } {
+    let jpath = marrow.Vein.open(512); undo_file_path(group, mut jpath)
+    if marrow.Win.attributes(jpath.sealed()) == 0xFFFF_FFFF {
+        out.write("nothing to undo (no undo file)\n")
+        jpath.close()
+        return true
+    }
+    let data = litany.read_whole(jpath)
+    if data.base == 0 {
+        out.write("could not read undo file\n")
+        jpath.close()
+        return false
+    }
+    if !valid_journal(data) {
+        out.write("invalid or torn undo journal; file kept intact\n")
+        litany.furl(data); jpath.close()
+        return false
+    }
+    // Collect line start/end offsets so we replay in reverse order
+    let offs = marrow.Vein.open(4096)
+    let at: u64 = 0
+    while at < data.len {
+        let s = at
+        let _ = litany.piece(data, mut at, 10, 10)
+        let p = offs.grow(16)
+        offs.put64(p, s); offs.put64(p + 8, at)
+    }
+    let count = offs.len / 16
+    let failed: u32 = 0
+    let idx = count
+    while idx > 0 {
+        idx -= 1
+        let s = offs.get64(idx * 16)
+        let e = offs.get64(idx * 16 + 8)
+        let ln = litany.trim(data.window(s, e - s))
+        if ln.len == 0 { continue }
+        let ok = restore_line(ln)
+        if ok { out.write("restored ") } else { out.write("FAILED   "); failed += 1 }
+        let lw = marrow.Vein.open(512); ascii_to_wide(ln, mut lw); out.append(lw); lw.close(); out.ink(10)
+    }
+    offs.close()
+    litany.furl(data)
+    if failed == 0 {
+        let _ = TweakApi.del_file(jpath.sealed())
+        out.write("all items restored; undo journal removed\n")
+    } else {
+        out.write("some items failed; undo journal preserved for retry\n")
+    }
+    jpath.close()
+    failed == 0
+}
+
+@overflow(wrap)
+priv fn audit_svc(name: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    let st = svc_start_type(name)
+    out.write("  service "); out.write(name); out.write(" : ")
+    if st == SVC_NONE { out.write("not present\n") }
+    else if st == SVC_DISABLED { out.write("already disabled\n") }
+    else if st == SVC_AUTO { out.write("auto -> disabled\n") }
+    else if st == SVC_DELAYED { out.write("delayed-auto -> disabled\n") }
+    else { out.write("demand -> disabled\n") }
+}
+
+@overflow(wrap)
+priv fn audit_dword(root: u64, root_tag: str, path: str, name: str, target: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let cur = read_dword(root, path, name)
+    let kind = cur >> 32
+    let val = (cur & 0xFFFF_FFFF).to_u32()
+    out.write("  policy  "); out.write(root_tag); out.ink(92); out.write(name); out.write(" : ")
+    if kind == 2 { out.write("(non-DWORD, left alone)\n"); return }
+    if kind == 1 { out.write_u64(val.to_u64()) } else { out.write("(none)") }
+    out.write(" -> "); out.write_u64(target.to_u64())
+    if kind == 1 && val == target { out.write("  [already set]\n") } else { out.write("  [would change]\n") }
+}
+
+/// Prints full read-only change plan for `group`.
+@overflow(wrap)
+pub fn plan_group(group: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, TweakApi } {
+    if group == GRP_BASE {
+        out.write("[base] 12 telemetry services & 23 policies:\n")
+        audit_svc("DiagTrack", mut out); audit_svc("dmwappushservice", mut out); audit_svc("MapsBroker", mut out)
+        audit_svc("RetailDemo", mut out); audit_svc("WerSvc", mut out); audit_svc("Fax", mut out)
+        audit_svc("DPS", mut out); audit_svc("WdiServiceHost", mut out); audit_svc("WdiSystemHost", mut out)
+        audit_svc("whesvc", mut out); audit_svc("TrkWks", mut out); audit_svc("WSAIFabricSvc", mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "DoNotShowFeedbackNotifications", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "TurnOffWindowsCopilot", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableWindowsConsumerFeatures", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableCloudOptimizedContent", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableSoftLanding", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo", "DisabledByGroupPolicy", 1, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "EnableActivityFeed", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "PublishUserActivities", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", "AllowGameDVR", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", 1, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SilentInstalledAppsEnabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "PreInstalledAppsEnabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "OemPreInstalledAppsEnabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338388Enabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338389Enabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-353694Enabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-353696Enabled", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "RotatingLockScreenOverlayEnabled", 0, mut out)
+    } else if group == GRP_UPDATERS {
+        out.write("[updaters] 9 third-party updater services (browsers untouched):\n")
+        audit_svc("AdobeARMservice", mut out); audit_svc("AdobeUpdateService", mut out); audit_svc("AGSService", mut out)
+        audit_svc("AGMService", mut out); audit_svc("MozillaMaintenance", mut out); audit_svc("dbupdate", mut out)
+        audit_svc("dbupdatem", mut out); audit_svc("ccleaner", mut out); audit_svc("ccleanerm", mut out)
+    } else if group == GRP_NTFS {
+        out.write("[ntfs] filesystem performance tweaks (reboot required):\n")
+        audit_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "NtfsDisableLastAccessUpdate", 0x8000_0001, mut out)
+        audit_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "NtfsDisable8dot3NameCreation", 1, mut out)
+    } else if group == GRP_BACKGROUND {
+        out.write("[background] Store apps, Delivery Optimization, Startup delay, Defender scan priority:\n")
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "LetAppsRunInBackground", 2, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", 0, mut out)
+        audit_dword(HKCU, "HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", "StartupDelayInMSec", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan", "LowCpuPriority", 1, mut out)
+    } else if group == GRP_VBS {
+        out.write("[vbs] virtualization-based security & HVCI (opt-in, weakens protection):\n")
+        audit_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard", "EnableVirtualizationBasedSecurity", 0, mut out)
+        audit_dword(HKLM, "HKLM", "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "Enabled", 0, mut out)
+    } else if group == GRP_DEFENDER {
+        out.write("[defender] build cache & game library exclusions (opt-in)\n")
+    } else if group == GRP_DNS {
+        out.write("[dns] hosts-file ad/tracker blocklist -> 0.0.0.0 (Microsoft domains excluded)\n")
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, litany.Choir, TweakApi } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let grps = marrow.Vein.open(64)
+        let mode: u32 = 0 // 0=plan, 1=status, 2=apply, 3=undo
+        let out = marrow.Vein.open(65_536)
+        loop {
+            let w = marrow.next_word(line, mut at)
+            if w.len == 0 { break }
+            if marrow.one_of(w, "--status") { mode = 1 }
+            else if marrow.one_of(w, "--apply") { mode = 2 }
+            else if marrow.one_of(w, "--undo") { mode = 3 }
+            else if marrow.one_of(w, "--help|-h") {
+                out.write("usage: phlebotomy [--status|--apply|--undo] [base|updaters|defender|ntfs|dns|background|vbs]...\n")
+                out.spill(-11); grps.close()
+                return 0
+            } else if w.get16(0) != 45 {
+                let g = parse_group(w)
+                if g == GRP_BAD {
+                    out.write("unknown group (valid: base, updaters, defender, ntfs, dns, background, vbs)\n")
+                    out.spill(-12); grps.close()
+                    return 2
+                }
+                let p = grps.grow(4); grps.put32(p, g)
+            }
+        }
+        if grps.len == 0 { let p = grps.grow(4); grps.put32(p, GRP_BASE) }
+        let n = grps.len / 4
+        let failed = false
+        for i in 0..n {
+            let grp = grps.get32(i * 4)
+            if mode == 1 {
+                let p = marrow.Vein.open(512)
+                undo_file_path(grp, mut p)
+                let on = marrow.Win.attributes(p.sealed()) != 0xFFFF_FFFF
+                p.close()
+                if on { out.write("on\n") } else { out.write("off\n"); failed = true }
+            } else if mode == 2 {
+                if !apply_group(grp, mut out) { failed = true }
+            } else if mode == 3 {
+                if !undo_group(grp, mut out) { failed = true }
+            } else {
+                plan_group(grp, mut out)
+            }
+        }
+        grps.close()
+        out.spill(-11)
+        if failed { 1 } else { 0 }
+    }
+}

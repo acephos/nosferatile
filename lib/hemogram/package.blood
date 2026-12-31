@@ -1,0 +1,38 @@
+/// `hemogram`: process, CPU, memory, disk, network, GPU (PerfLib V2 + DXGI + temp), and ETW per-process network telemetry.
+Package {
+    name: "hemogram"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../marrow" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "NtQuerySystemInformation",
+        "NtQueryInformationProcess",
+        "K32GetPerformanceInfo",
+        "GetTickCount64",
+        "GetLogicalDrives",
+        "QueryDosDeviceW",
+        "GetIfTable2",
+        "FreeMibTable",
+        "PerfOpenQueryHandle",
+        "PerfAddCounters",
+        "PerfQueryCounterInfo",
+        "PerfQueryCounterData",
+        "PerfCloseQueryHandle",
+        "D3DKMTOpenAdapterFromLuid",
+        "D3DKMTQueryAdapterInfo",
+        "D3DKMTCloseAdapter",
+        "OpenProcess",
+        "LookupAccountSidW",
+        "hg_dxgi_name",
+        "hg_etw_start",
+        "hg_etw_turn",
+        "hg_etw_pid",
+        "hg_etw_note",
+        "hg_etw_stop",
+    ], common: Link {
+        c_sources: ["dxgi_info.c", "etw_net.c"],
+    }, windows: Link {
+        libs: ["ntdll", "kernel32", "advapi32", "iphlpapi", "gdi32"],
+    } }
+}

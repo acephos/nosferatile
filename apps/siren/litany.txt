@@ -1,0 +1,610 @@
+# siren translations (15 languages).
+# ru, ja, pt, zh, cs, es, de, fr, tr, tw, ko, uk, pl taken from rusty-lyrics; ar translated here and not yet reviewed by a native speaker.
+
+Show lyrics
+  ru Показывать текст песен
+  ja 歌詞を表示
+  pt Mostrar letras
+  zh 显示歌词
+  cs Zobrazovat texty
+  es Mostrar letras
+  de Lyrics anzeigen
+  fr Afficher les paroles
+  tr Şarkı sözlerini göster
+  tw 顯示歌詞
+  ko 가사 표시
+  uk Показувати тексти пісень
+  ar إظهار كلمات الأغاني
+  pl Pokazuj tekst piosenki
+
+Place on the bar
+  ru Место на панели
+  ja バー上の位置
+  pt Lugar na barra
+  zh 在任务栏上的位置
+  cs Místo na liště
+  es Lugar en la barra
+  de Position auf der Leiste
+  fr Place sur la barre
+  tr Çubuktaki yeri
+  tw 在工作列上的位置
+  ko 작업 표시줄 위치
+  uk Місце на панелі
+  ar الموضع على الشريط
+  pl Miejsce na pasku
+
+At the left end
+  ru Слева
+  ja 左端
+  pt Na ponta esquerda
+  zh 最左端
+  cs Na levém konci
+  es En el extremo izquierdo
+  de Am linken Ende
+  fr À l’extrémité gauche
+  tr Sol uçta
+  tw 最左端
+  ko 왼쪽 끝
+  uk Ліворуч
+  ar في الطرف الأيسر
+  pl Na lewym końcu
+
+Beside the tray
+  ru Рядом с треем
+  ja トレイの隣
+  pt Ao lado da bandeja
+  zh 托盘旁边
+  cs Vedle oznamovací oblasti
+  es Junto a la bandeja
+  de Neben dem Infobereich
+  fr À côté de la zone de notification
+  tr Tepsinin yanında
+  tw 系統匣旁邊
+  ko 트레이 옆
+  uk Поруч із треєм
+  ar بجانب علبة النظام
+  pl Obok zasobnika
+
+Show on
+  ru Показывать на
+  ja 表示するモニター
+  pt Mostrar em
+  zh 显示在
+  cs Zobrazit na
+  es Mostrar en
+  de Anzeigen auf
+  fr Afficher sur
+  tr Gösterileceği yer
+  tw 顯示在
+  ko 표시할 모니터
+  uk Показувати на
+  ar العرض على
+  pl Pokazuj na
+
+All monitors
+  ru Все мониторы
+  ja すべてのモニター
+  pt Todos os monitores
+  zh 所有显示器
+  cs Všechny monitory
+  es Todos los monitores
+  de Alle Monitore
+  fr Tous les écrans
+  tr Tüm monitörler
+  tw 所有顯示器
+  ko 모든 모니터
+  uk Усі монітори
+  ar جميع الشاشات
+  pl Wszystkie monitory
+
+Primary monitor only
+  ru Только основной монитор
+  ja メイン モニターのみ
+  pt Apenas o monitor principal
+  zh 仅主显示器
+  cs Jen hlavní monitor
+  es Solo el monitor principal
+  de Nur Hauptmonitor
+  fr Écran principal uniquement
+  tr Yalnızca ana monitör
+  tw 僅主要顯示器
+  ko 주 모니터만
+  uk Лише основний монітор
+  ar الشاشة الرئيسية فقط
+  pl Tylko główny monitor
+
+Other monitors only
+  ru Только остальные мониторы
+  ja メイン以外のモニターのみ
+  pt Apenas os outros monitores
+  zh 仅其他显示器
+  cs Jen ostatní monitory
+  es Solo los demás monitores
+  de Nur andere Monitore
+  fr Autres écrans uniquement
+  tr Yalnızca diğer monitörler
+  tw 僅其他顯示器
+  ko 다른 모니터만
+  uk Лише інші монітори
+  ar الشاشات الأخرى فقط
+  pl Tylko inne monitory
+
+Text
+  ru Текст
+  ja 文字
+  pt Texto
+  zh 文字
+  cs Text
+  es Texto
+  de Text
+  fr Texte
+  tr Metin
+  tw 文字
+  ko 텍스트
+  uk Текст
+  ar النص
+  pl Tekst
+
+Size
+  ru Размер
+  ja サイズ
+  pt Tamanho
+  zh 大小
+  cs Velikost
+  es Tamaño
+  de Größe
+  fr Taille
+  tr Boyut
+  tw 大小
+  ko 크기
+  uk Розмір
+  ar الحجم
+  pl Rozmiar
+
+Width
+  ru Ширина
+  ja 幅
+  pt Largura
+  zh 宽度
+  cs Šířka
+  es Ancho
+  de Breite
+  fr Largeur
+  tr Genişlik
+  tw 寬度
+  ko 너비
+  uk Ширина
+  ar العرض
+  pl Szerokość
+
+Lines
+  ru Строки
+  ja 行数
+  pt Linhas
+  zh 行数
+  cs Řádky
+  es Líneas
+  de Zeilen
+  fr Lignes
+  tr Satırlar
+  tw 行數
+  ko 줄 수
+  uk Рядки
+  ar الأسطر
+  pl Wiersze
+
+Only the current one
+  ru Только текущая
+  ja 現在の行のみ
+  pt Só a atual
+  zh 仅当前行
+  cs Jen aktuální
+  es Solo la actual
+  de Nur die aktuelle
+  fr Seulement l’actuelle
+  tr Yalnızca geçerli satır
+  tw 僅目前這行
+  ko 현재 줄만
+  uk Лише поточний
+  ar السطر الحالي فقط
+  pl Tylko bieżący
+
+Current and next
+  ru Текущая и следующая
+  ja 現在の行と次の行
+  pt Atual e próxima
+  zh 当前行和下一行
+  cs Aktuální a další
+  es Actual y siguiente
+  de Aktuelle und nächste
+  fr Actuelle et suivante
+  tr Geçerli ve sonraki
+  tw 目前與下一行
+  ko 현재 줄과 다음 줄
+  uk Поточний і наступний
+  ar الحالي والتالي
+  pl Bieżący i następny
+
+Timing
+  ru Время
+  ja タイミング
+  pt Tempo
+  zh 时间
+  cs Časování
+  es Sincronización
+  de Zeitversatz
+  fr Synchronisation
+  tr Zamanlama
+  tw 時間
+  ko 타이밍
+  uk Час
+  ar التوقيت
+  pl Synchronizacja
+
+When to hide
+  ru Когда скрывать
+  ja 隠すとき
+  pt Quando ocultar
+  zh 何时隐藏
+  cs Kdy skrýt
+  es Cuándo ocultar
+  de Wann ausblenden
+  fr Quand masquer
+  tr Ne zaman gizlensin
+  tw 何時隱藏
+  ko 숨길 때
+  uk Коли ховати
+  ar متى يتم الإخفاء
+  pl Kiedy ukrywać
+
+Hide after a pause of
+  ru Скрывать после паузы
+  ja 一時停止後に隠すまで
+  pt Ocultar após pausa de
+  zh 暂停多久后隐藏
+  cs Skrýt po pauze
+  es Ocultar tras una pausa de
+  de Ausblenden nach einer Pause von
+  fr Masquer après une pause de
+  tr Duraklatınca gizleme süresi
+  tw 暫停多久後隱藏
+  ko 일시 중지 후 숨기기
+  uk Ховати після паузи
+  ar الإخفاء بعد الإيقاف المؤقت لمدة
+  pl Ukryj po pauzie trwającej
+
+Never
+  ru Никогда
+  ja なし
+  pt Nunca
+  zh 从不
+  cs Nikdy
+  es Nunca
+  de Nie
+  fr Jamais
+  tr Asla
+  tw 永不
+  ko 안 함
+  uk Ніколи
+  ar أبداً
+  pl Nigdy
+
+1 minute
+  ru 1 минута
+  ja 1 分
+  pt 1 minuto
+  zh 1 分钟
+  cs 1 minuta
+  es 1 minuto
+  de 1 Minute
+  fr 1 minute
+  tr 1 dakika
+  tw 1 分鐘
+  ko 1분
+  uk 1 хвилина
+  ar دقيقة واحدة
+  pl 1 minuta
+
+{0} seconds
+  ru {0} с
+  ja {0} 秒
+  pt {0} segundos
+  zh {0} 秒
+  cs {0} s
+  es {0} segundos
+  de {0} Sekunden
+  fr {0} secondes
+  tr {0} saniye
+  tw {0} 秒
+  ko {0}초
+  uk {0} с
+  ar {0} ثانية
+  pl {0} s
+
+As timed
+  ru Точно по песне
+  ja そのまま
+  pt Como na música
+  zh 与歌曲同步
+  cs Podle skladby
+  es Como en la canción
+  de Wie im Lied
+  fr Comme la chanson
+  tr Şarkıyla aynı
+  tw 與歌曲同步
+  ko 노래에 맞춤
+  uk Точно за піснею
+  ar وفق توقيت الأغنية
+  pl Zgodnie z utworem
+
+{0} s earlier
+  ru На {0} с раньше
+  ja {0} 秒早く
+  pt {0} s antes
+  zh 提前 {0} 秒
+  cs O {0} s dříve
+  es {0} s antes
+  de {0} s früher
+  fr {0} s plus tôt
+  tr {0} sn önce
+  tw 提前 {0} 秒
+  ko {0}초 빠르게
+  uk На {0} с раніше
+  ar قبل {0} ث
+  pl {0} s wcześniej
+
+{0} s later
+  ru На {0} с позже
+  ja {0} 秒遅く
+  pt {0} s depois
+  zh 延后 {0} 秒
+  cs O {0} s později
+  es {0} s después
+  de {0} s später
+  fr {0} s plus tard
+  tr {0} sn sonra
+  tw 延後 {0} 秒
+  ko {0}초 느리게
+  uk На {0} с пізніше
+  ar بعد {0} ث
+  pl {0} s później
+
+Hide when there are no lyrics
+  ru Скрывать, если текста нет
+  ja 歌詞がないときは隠す
+  pt Ocultar quando não houver letra
+  zh 没有歌词时隐藏
+  cs Skrýt, když chybí text
+  es Ocultar si no hay letra
+  de Ausblenden, wenn keine Lyrics vorhanden sind
+  fr Masquer s’il n’y a pas de paroles
+  tr Söz yoksa gizle
+  tw 沒有歌詞時隱藏
+  ko 가사가 없으면 숨기기
+  uk Ховати, якщо немає тексту
+  ar الإخفاء عند عدم وجود كلمات
+  pl Ukryj, gdy brak tekstu
+
+Mouse
+  ru Мышь
+  ja マウス
+  pt Mouse
+  zh 鼠标
+  cs Myš
+  es Ratón
+  de Maus
+  fr Souris
+  tr Fare
+  tw 滑鼠
+  ko 마우스
+  uk Миша
+  ar الفأرة
+  pl Mysz
+
+Preview on hover
+  ru Карточка при наведении
+  ja マウスを置くとプレビュー
+  pt Prévia ao passar o mouse
+  zh 悬停时显示预览
+  cs Náhled po najetí myší
+  es Vista previa al pasar el ratón
+  de Vorschau beim Darüberfahren
+  fr Aperçu au survol
+  tr Üzerine gelince önizleme
+  tw 停留時顯示預覽
+  ko 마우스를 올리면 미리 보기
+  uk Картка при наведенні
+  ar معاينة عند التمرير
+  pl Podgląd po najechaniu
+
+Left click
+  ru Левый клик
+  ja 左クリック
+  pt Clique esquerdo
+  zh 左键点击
+  cs Levé kliknutí
+  es Clic izquierdo
+  de Linksklick
+  fr Clic gauche
+  tr Sol tıklama
+  tw 左鍵點擊
+  ko 왼쪽 클릭
+  uk Ліве клацання
+  ar النقر الأيسر
+  pl Lewy przycisk
+
+Does nothing
+  ru Ничего не делает
+  ja 何もしない
+  pt Não faz nada
+  zh 无操作
+  cs Nedělá nic
+  es No hace nada
+  de Keine Aktion
+  fr Ne fait rien
+  tr Hiçbir şey yapmaz
+  tw 無動作
+  ko 아무 동작 안 함
+  uk Нічого не робить
+  ar لا يفعل شيئاً
+  pl Nic nie robi
+
+Opens Spotify
+  ru Открывает Spotify
+  ja Spotify を開く
+  pt Abre o Spotify
+  zh 打开 Spotify
+  cs Otevře Spotify
+  es Abre Spotify
+  de Öffnet Spotify
+  fr Ouvre Spotify
+  tr Spotify’ı açar
+  tw 開啟 Spotify
+  ko Spotify 열기
+  uk Відкриває Spotify
+  ar فتح Spotify
+  pl Otwiera Spotify
+
+Pauses and plays
+  ru Пауза и воспроизведение
+  ja 一時停止 / 再生
+  pt Pausa e reproduz
+  zh 暂停 / 播放
+  cs Pozastaví a přehraje
+  es Pausa y reproduce
+  de Pausiert und spielt ab
+  fr Met en pause et relance
+  tr Duraklatır ve oynatır
+  tw 暫停 / 播放
+  ko 일시 중지 / 재생
+  uk Пауза та відтворення
+  ar إيقاف مؤقت وتشغيل
+  pl Wstrzymuje i odtwarza
+
+Artist and title of each song go to lrclib.net
+  ru Исполнитель и название песни отправляются на lrclib.net
+  ja 曲のアーティストと曲名は lrclib.net に送信されます
+  pt O artista e o título de cada música vão para lrclib.net
+  zh 每首歌的歌手和歌名会发送到 lrclib.net
+  cs Interpret a název každé skladby se posílají na lrclib.net
+  es El artista y el título de cada canción se envían a lrclib.net
+  de Interpret und Titel jedes Lieds werden an lrclib.net gesendet
+  fr L’artiste et le titre de chaque chanson sont envoyés à lrclib.net
+  tr Her şarkının sanatçısı ve adı lrclib.net’e gönderilir
+  tw 每首歌的歌手和歌名會傳送到 lrclib.net
+  ko 각 노래의 아티스트와 제목이 lrclib.net으로 전송됩니다
+  uk Виконавець і назва кожної пісні надсилаються на lrclib.net
+  ar يُرسل اسم الفنان وعنوان كل أغنية إلى lrclib.net
+  pl Wykonawca i tytuł każdego utworu są wysyłane do lrclib.net
+
+Open the file
+  ru Открыть файл
+  ja ファイルを開く
+  pt Abrir o arquivo
+  zh 打开文件
+  cs Otevřít soubor
+  es Abrir el archivo
+  de Datei öffnen
+  fr Ouvrir le fichier
+  tr Dosyayı aç
+  tw 開啟檔案
+  ko 파일 열기
+  uk Відкрити файл
+  ar فتح الملف
+  pl Otwórz plik
+
+Restore defaults
+  ru Сбросить
+  ja 既定に戻す
+  pt Restaurar padrões
+  zh 恢复默认
+  cs Obnovit výchozí
+  es Restablecer valores
+  de Standard wiederherstellen
+  fr Rétablir par défaut
+  tr Varsayılana dön
+  tw 還原預設值
+  ko 기본값 복원
+  uk Скинути
+  ar استعادة الافتراضيات
+  pl Przywróć domyślne
+
+Customize…
+  ru Настроить…
+  ja カスタマイズ…
+  pt Personalizar…
+  zh 自定义…
+  cs Přizpůsobit…
+  es Personalizar…
+  de Anpassen…
+  fr Personnaliser…
+  tr Özelleştir…
+  tw 自訂…
+  ko 사용자 지정…
+  uk Налаштувати…
+  pl Dostosuj…
+  ar تخصيص…
+
+(◕︿◕✿) Oh no, no lyrics!
+  ru (◕︿◕✿) О нет, текста нет!
+  ja (◕︿◕✿) あれ、歌詞がない！
+  pt (◕︿◕✿) Ah não, sem letra!
+  zh (◕︿◕✿) 呜呜，没有歌词！
+  cs (◕︿◕✿) Ach ne, žádný text!
+  es (◕︿◕✿) ¡Ay, no hay letra!
+  de (◕︿◕✿) Oh nein, keine Lyrics!
+  fr (◕︿◕✿) Oh non, pas de paroles !
+  tr (◕︿◕✿) Olamaz, söz yok!
+  tw (◕︿◕✿) 嗚嗚，沒有歌詞！
+  ko (◕︿◕✿) 이런, 가사가 없어요!
+  uk (◕︿◕✿) Ой, тексту немає!
+  ar (◕︿◕✿) أوه لا، لا توجد كلمات!
+  pl (◕︿◕✿) O nie, brak tekstu!
+
+Let's just hum along ♪
+  ru Тогда просто напеваем ♪
+  ja ハミングしよう ♪
+  pt Vamos só cantarolar ♪
+  zh 那就一起哼吧 ♪
+  cs Tak si aspoň broukejme ♪
+  es Pues la tarareamos ♪
+  de Dann summen wir eben mit ♪
+  fr Alors on fredonne ♪
+  tr O zaman mırıldanalım ♪
+  tw 那就一起哼吧 ♪
+  ko 그냥 흥얼거려요 ♪
+  uk Тоді просто наспівуймо ♪
+  ar لندندن معها فحسب ♪
+  pl To po prostu nućmy ♪
+
+(◕︿◕✿) No internet, no lyrics
+  ru (◕︿◕✿) Нет сети, нет текста
+  ja (◕︿◕✿) オフラインで歌詞なし
+  pt (◕︿◕✿) Sem internet, sem letra
+  zh (◕︿◕✿) 没有网络，没有歌词
+  cs (◕︿◕✿) Bez internetu není text
+  es (◕︿◕✿) Sin conexión no hay letra
+  de (◕︿◕✿) Kein Netz, keine Lyrics
+  fr (◕︿◕✿) Pas de réseau, pas de paroles
+  tr (◕︿◕✿) İnternet yok, söz yok
+  tw (◕︿◕✿) 沒有網路，沒有歌詞
+  ko (◕︿◕✿) 인터넷이 없어 가사도 없어요
+  uk (◕︿◕✿) Немає мережі, немає тексту
+  ar (◕︿◕✿) لا يوجد إنترنت ولا كلمات
+  pl (◕︿◕✿) Nie ma internetu, nie ma tekstu
+
+I'll try again in a moment
+  ru Скоро попробую ещё раз
+  ja すぐにもう一度試します
+  pt Já tento de novo
+  zh 我马上再试一次
+  cs Za chvíli to zkusím znovu
+  es Enseguida lo intento otra vez
+  de Ich versuch's gleich nochmal
+  fr Je réessaie dans un instant
+  tr Birazdan yeniden denerim
+  tw 我馬上再試一次
+  ko 잠시 후 다시 시도할게요
+  uk Скоро спробую ще раз
+  ar سأحاول مرة أخرى بعد لحظة
+  pl Za chwilę spróbuję ponownie

@@ -1,0 +1,275 @@
+/// The pages that aren't tables: what slows the machine down, the settings, and what makes Windows faster.
+namespace pulse
+
+/// Adds a text and the zero that ends it, for `Litany.sing`.
+@overflow(wrap)
+priv fn end_one(mut v: marrow.Vein) needs { marrow.Win, std.Unsafe } { v.ink(0) }
+
+/// A program and how many of it there are.
+@overflow(wrap)
+priv fn Pulse.write_program(p: Pulse, r: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let c = p.v.s.census
+    let name = c.name(c.cell(r.get32(LOAD_IDX).to_u64()))
+    if r.get32(LOAD_COUNT) < 2 { out.append(name); return }
+    let n = marrow.Vein.open(64)
+    n.write_u64(r.get32(LOAD_COUNT).to_u64())
+    p.v.voice.words.chant(mut out, "{0} ({1} pcs)", name, n)
+    n.close()
+}
+
+/// The services of the busiest `svchost.exe`.
+@overflow(wrap)
+priv fn Pulse.write_host(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let c = p.v.s.census
+    let pid: u32 = 0
+    let load: u32 = 0
+    for i in 0..c.count() { let x = c.cell(i); if x.get32(hemogram.CALM) > load && marrow.one_of(c.name(x), "svchost.exe") { load = x.get32(hemogram.CALM); pid = x.get32(hemogram.PID) } }
+    if pid == 0 { return }
+    let v = marrow.Vein.open(8192)
+    let n = marrow.Vein.open(64)
+    n.write_u64(pid.to_u64())
+    let found: u32 = 0
+    for i in 0..p.v.s.svcs.count {
+        if p.v.s.svcs.rows.get32(i * SVC_ROW + SVC_PID) != pid || found == 5 { continue }
+        if found > 0 { v.write(", ") }
+        v.append(p.v.s.svcs.desc(i))
+        found += 1
+    }
+    if found > 0 { out.ink(32); p.v.voice.words.chant(mut out, "The busiest svchost (PID {0}) hosts services: {1}.", n, v) }
+    v.close(); n.close()
+}
+
+/// Writes what is worth knowing right now, with an empty letter after each.
+@overflow(wrap)
+pub fn Pulse.write_insights(p: Pulse, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let s = p.v.s
+    let c = s.census
+    let o = p.v.voice
+    let a = marrow.Vein.open(262_144)
+    let b = marrow.Vein.open(65_536)
+    let gone = marrow.Vein.open(4096)
+    for _ in 0..3u32 {
+        let i = s.burden.most(LOAD_LATELY, gone)
+        if i == std.u64.MAX { break }
+        let r = s.burden.rows.window(i * LOAD_ROW, LOAD_ROW)
+        if r.get32(LOAD_LATELY) < 8000 { break }
+        let to = gone.grow(4)
+        gone.put32(to, r.get32(LOAD_HASH))
+        a.len = 0
+        p.write_program(r, mut a); end_one(mut a)
+        a.write_u64(((r.get32(LOAD_LATELY) + 500) / 1000).to_u64()); end_one(mut a)
+        a.write_u64(((r.get32(LOAD_NOW) + 500) / 1000).to_u64()); end_one(mut a)
+        o.words.sing(mut out, "CPU: '{0}' averages {1}% over the last 30 s (now {2}%).", a)
+        if marrow.one_of(c.name(c.cell(r.get32(LOAD_IDX).to_u64())), "svchost.exe") { p.write_host(mut out) }
+        end_one(mut out)
+    }
+    if s.mem.used_pct >= 80_000 {
+        gone.len = 0
+        a.len = 0; b.len = 0
+        a.write_u64(((s.mem.used_pct + 500) / 1000).to_u64())
+        for k in 0..3u32 {
+            let i = s.burden.most(LOAD_MEM, gone)
+            if i == std.u64.MAX { break }
+            let r = s.burden.rows.window(i * LOAD_ROW, LOAD_ROW)
+            let to = gone.grow(4)
+            gone.put32(to, r.get32(LOAD_HASH))
+            if k > 0 { b.write("; ") }
+            p.write_program(r, mut b)
+            b.write(" — ")
+            o.mem(r.get64(LOAD_MEM), mut b)
+        }
+        o.words.chant(mut out, "Memory is {0}% used. Biggest users: {1}.", a, b)
+        end_one(mut out)
+    }
+    if s.disks.read_bps + s.disks.write_bps > 150_000_000 || s.disks.active > 90_000 {
+        o.tell_nn(mut out, "Disk is {0}% busy (read+write {1} MB/s).", ((s.disks.active + 500) / 1000).to_u64(), (s.disks.read_bps + s.disks.write_bps) >> 20)
+        end_one(mut out)
+    }
+    if s.etw {
+        gone.len = 0
+        let i = s.burden.most(LOAD_NET, gone)
+        if i != std.u64.MAX && s.burden.rows.get64(i * LOAD_ROW + LOAD_NET) > 1_000_000 {
+            let r = s.burden.rows.window(i * LOAD_ROW, LOAD_ROW)
+            a.len = 0; b.len = 0
+            p.write_program(r, mut a)
+            o.tenths(mut b, r.get64(LOAD_NET) * 10 / 1_048_576)
+            o.words.chant(mut out, "Network: '{0}' moves {1} MB/s - more than any other.", a, b)
+            end_one(mut out)
+        }
+    }
+    a.len = 0
+    let odd: u32 = 0
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        if odd == 5 || grade(tag_why(x.get64(hemogram.TAG))) != RISK_HIGH { continue }
+        if odd > 0 { a.write(", ") }
+        a.append(c.name(x)); a.write(" ("); a.write_u64(x.get32(hemogram.PID).to_u64()); a.ink(41)
+        odd += 1
+    }
+    if odd > 0 { o.words.chant(mut out, "Suspicious processes (high severity): {0}. Hover the label in the 'Suspicious' column to see the reason.", a, a); end_one(mut out) }
+    if c.load > 90_000 { o.tell(mut out, "CPU is almost fully used - sort processes by CPU to see the culprit."); end_one(mut out) }
+    for i in 0..s.faces.len / FACE {
+        let x = s.faces.window(i * FACE, FACE)
+        if x.get32(FACE_HUNG) == 0 { continue }
+        for k in 0..c.count() {
+            if c.cell(k).get32(hemogram.PID) != x.get32(FACE_PID) { continue }
+            o.words.chant(mut out, "Not responding: '{0}' ({1}). The window hangs: wait or end the task on the 'Processes' page.", x.window(FACE_TEXT, x.get32(FACE_LEN).to_u64()), c.name(c.cell(k)))
+            end_one(mut out)
+        }
+    }
+    let drivers = c.calls + c.interrupts
+    if drivers >= 5000 {
+        a.len = 0
+        for n in [drivers, c.calls, c.interrupts] { o.tenths(mut a, ((n + 50) / 100).to_u64()); end_one(mut a) }
+        o.words.sing(mut out, "Drivers took {0}% of CPU time (DPC {1}%, interrupts {2}%; normal is under 2%). This is what 'a driver slows the system down' looks like: crackling audio, jerky mouse, frame drops. Usually Wi-Fi/network, audio, graphics or USB drivers: update them or disable them one by one in Device Manager.", a)
+        end_one(mut out)
+    }
+    if s.disks.lat_us > 50_000 && s.disks.active > 50_000 {
+        o.tell_nn(mut out, "The disk responds slowly: {0} ms per request at {1}% busy (an SSD normally takes a few ms). On an HDD apps and games load slowly; on an SSD check its health and free space.", ((s.disks.lat_us + 500) / 1000).to_u64(), ((s.disks.active + 500) / 1000).to_u64())
+        end_one(mut out)
+    }
+    if s.mem.free_zero < s.mem.phys_total / 20 && s.mem.standby > 1_073_741_824 {
+        a.len = 0; b.len = 0
+        o.mem(s.mem.free_zero, mut a)
+        o.gb(s.mem.standby, mut b)
+        o.words.chant(mut out, "Almost no free memory ({0}) while the standby cache holds {1}. In games this shows as stutter: use 'Clear memory cache' on the 'Speed' page.", a, b)
+        end_one(mut out)
+    }
+    if out.len == 0 { o.tell(mut out, "All good: no process uses noticeably more than usual."); end_one(mut out) }
+    if drivers < 5000 {
+        a.len = 0; b.len = 0
+        o.tenths(mut a, ((c.calls + 50) / 100).to_u64())
+        o.tenths(mut b, ((c.interrupts + 50) / 100).to_u64())
+        o.words.chant(mut out, "Drivers are fine: DPC {0}%, interrupts {1}% of CPU time.", a, b)
+        end_one(mut out)
+    }
+    a.close(); b.close(); gone.close()
+}
+
+@overflow(wrap)
+pub fn Pulse.draw_insights(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let x = p.nav + p.px(16)
+    let r = p.w - p.px(18)
+    let y = p.top_h() + p.px(4) - p.scroll
+    if p.seen < 2 { p.label(INK_BODY, f.quiet, Rect { x, y, r, d: y + p.px(40) }, LEFT, "Loading…"); return p.px(40) }
+    let v = marrow.Vein.open(1_048_576)
+    p.write_insights(mut v)
+    let at: u64 = 0
+    while at < v.len {
+        let end = at
+        while v.get16(end) != 0 { end += 2 }
+        let one = v.window(at, end - at)
+        let h = p.extent(INK_BODY, one, r - x - p.px(32), WRAP).d + p.px(24)
+        p.framed(Rect { x, y, r, d: y + h }, 8, f.line, f.card())
+        p.text(INK_BODY, f.text, Rect { x: x + p.px(16), y: y + p.px(12), r: r - p.px(14), d: y + h }, WRAP, one)
+        y += h + p.px(8)
+        at = end + 2
+    }
+    v.close()
+    y + p.scroll - p.top_h() + p.px(8)
+}
+
+/// A switch, on or off.
+@overflow(wrap)
+priv fn Pulse.switch(p: Pulse, r: i32, y: i32, on: bool) needs { std.Unsafe } {
+    let f = p.flesh
+    let b = Rect { x: r - p.px(40), y: y - p.px(10), r, d: y + p.px(10) }
+    p.framed(b, 20, if on { f.accent } else { f.quiet }, if on { f.accent } else { f.card() })
+    let k = if on { b.r - p.px(17) } else { b.x + p.px(3) }
+    p.fill(Rect { x: k, y: y - p.px(7), r: k + p.px(14), d: y + p.px(7) }, 14, if !on { f.quiet } else if visage.pale(f.accent) { 0 } else { 0xFFFFFF })
+}
+
+/// The settings: which deed changes it, what it is, and what that means.
+// Tells every second of these.
+priv const CHOICES: str = "tray|Closing the window minimizes to tray|tray|The program keeps collecting history and applying rules; bring the window back from the tray icon|theme|Theme|theme|Light, dark or follow the system|start|Start with Windows|start|Straight to the tray, no window|net|Per-process network|net|'Network' column in Processes (ETW). Needs administrator rights|temp|Always read GPU temperature|temp|Otherwise the temperature is read only on the GPU page. Constant polling can wake a laptop's discrete GPU|ask|Ask before ending processes|ask|When several processes end at once, or a process tree"
+
+/// Tells the `n`th of a list of names and texts.
+@overflow(wrap)
+priv fn Pulse.write_nth(p: Pulse, list: str, n: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    for _ in 0..n * 2 + 1 { at = marrow.until(list, at, 124) + 1 }
+    let none = marrow.Vein.over(0, 0)
+    p.v.voice.words.recite(mut out, list, at, marrow.until(list, at, 124), none, none)
+}
+
+@overflow(wrap)
+pub fn Pulse.draw_settings(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let g = p.v.cfg
+    let x = p.nav + p.px(16)
+    let r = p.w - p.px(18)
+    let y = p.top_h() + p.px(4) - p.scroll
+    let v = marrow.Vein.open(16_384)
+    for i in 0..6u32 {
+        let what = if i == 0 { DO_TO_TRAY } else if i == 1 { DO_THEMES } else if i == 2 { DO_AUTOSTART } else if i == 3 { DO_NET } else if i == 4 { DO_TEMP } else { DO_ASK }
+        let end = r - p.px(120)
+        v.len = 0
+        p.write_nth(CHOICES, i * 2 + 1, mut v)
+        let h = p.extent(INK_SMALL, v, end - x - p.px(16), WRAP).d + p.px(48)
+        let b = Rect { x, y, r, d: y + h }
+        p.framed(b, 8, f.line, if p.hot == HIT_DO && p.hot_arg == what { f.hover } else { f.card() })
+        p.text(INK_SMALL, f.quiet, Rect { x: x + p.px(16), y: y + p.px(34), r: end, d: b.d }, WRAP, v)
+        v.len = 0
+        p.write_nth(CHOICES, i * 2, mut v)
+        p.text(INK_BOLD, f.text, Rect { x: x + p.px(16), y: y + p.px(10), r: end, d: y + p.px(32) }, LEFT, v)
+        let mid = (b.y + b.d) / 2
+        if i == 1 {
+            let t = Rect { x: end, y: b.y, r: b.r - p.px(16), d: b.d }
+            if g.theme == 0 { p.label(INK_BODY, f.accent, t, RIGHT, "Light") } else if g.theme == 1 { p.label(INK_BODY, f.accent, t, RIGHT, "Dark") } else { p.label(INK_BODY, f.accent, t, RIGHT, "System") }
+        } else { p.switch(b.r - p.px(16), mid, if i == 0 { g.to_tray } else if i == 2 { p.autostart } else if i == 3 { g.etw } else if i == 4 { g.gpu_temp_always } else { g.ask_end }) }
+        p.touch(Rect { x: b.x, y: std.num.max(b.y, p.top_h()), r: b.r, d: b.d }, HIT_DO, what)
+        y += h + p.px(8)
+    }
+    v.close()
+    y + p.scroll - p.top_h() + p.px(8)
+}
+
+/// What the Speed page offers. The first is done here, the others by `phlebotomy`.
+// Tells every second of these.
+pub const CURES: str = "mem|Clear memory cache now|mem|Drops the standby list (cached file data nobody holds), like ISLC. Helps against stutter in games when no memory is free.|updaters|One updater through winget|updaters|Disables updater services and tasks of Adobe, Mozilla, Dropbox, CCleaner, Opera, Apple, Zoom, OneDrive; winget updates every app once a week. Browsers keep updating themselves.|defender|Defender exclusions for builds and games|defender|Defender stops scanning the caches of cargo, rustup, npm, pip, NuGet, Gradle and the Steam/Epic libraries, and cargo.exe and rustc.exe. Builds and game loading get faster, but those folders are not scanned.|ntfs|Faster NTFS|ntfs|NTFS stops writing the last-access time on every read and creating 8.3 short names. Takes effect after a reboot.|dns|Block ads (hosts)|dns|About 170 ad and tracker domains lead nowhere through the hosts file (Microsoft domains are left alone).|background|Less background work|background|Store apps stay out of the background (closed ones send no notifications), Windows does not share updates with other PCs over your connection, startup apps start without the ~10 s delay. Defender's scheduled scans run at low priority.|vbs|Turn off VBS and memory integrity|vbs|Games are usually 5-10% faster, but the kernel is less protected from malicious drivers (and Credential Guard is off, if it was on). After a reboot. Has no effect when VBS is locked in UEFI."
+
+@overflow(wrap)
+pub fn Pulse.write_cure(p: Pulse, i: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { p.write_nth(CURES, i * 2, mut out) }
+
+@overflow(wrap)
+pub fn Pulse.draw_speed(p: Pulse) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = p.flesh
+    let x = p.nav + p.px(16)
+    let r = p.w - p.px(18)
+    let y = p.top_h() + p.px(4) - p.scroll
+    let v = marrow.Vein.open(16_384)
+    for i in 0..GROUPS + 1 {
+        let end = r - p.px(170)
+        v.len = 0
+        p.write_nth(CURES, i * 2 + 1, mut v)
+        let h = std.num.max(p.extent(INK_SMALL, v, end - x - p.px(16), WRAP).d + p.px(48), p.px(84))
+        let on = i > 0 && (p.speed >> (i - 1) & 1) != 0
+        p.framed(Rect { x, y, r, d: y + h }, 8, if on { f.accent } else { f.line }, f.card())
+        p.text(INK_SMALL, f.quiet, Rect { x: x + p.px(16), y: y + p.px(34), r: end, d: y + h }, WRAP, v)
+        v.len = 0
+        p.write_cure(i, mut v)
+        p.text(INK_BOLD, f.text, Rect { x: x + p.px(16), y: y + p.px(10), r: end, d: y + p.px(32) }, LEFT, v)
+        let state = Rect { x: end + p.px(4), y: y + p.px(10), r: r - p.px(14), d: y + p.px(32) }
+        let bx = end + p.px(4)
+        let by = y + p.px(40)
+        if p.busy == DO_CURE + i * 2 || p.busy == DO_CURE + i * 2 + 1 { p.label(INK_SMALL, f.accent, state, LEFT, "Running…") }
+        else if i == 0 {
+            let a = marrow.Vein.open(256)
+            let b = marrow.Vein.open(256)
+            v.len = 0
+            p.v.voice.gb(p.v.s.mem.free_zero, mut a)
+            p.v.voice.gb(p.v.s.mem.standby, mut b)
+            p.v.voice.words.chant(mut v, "free {0}, cache {1}", a, b)
+            p.text(INK_SMALL, f.quiet, state, LEFT, v)
+            a.close(); b.close()
+            let _ = p.button(bx, by, DO_CURE + 1, 0, "Clear")
+        } else {
+            if on { p.label(INK_SMALL, f.accent, state, LEFT, "On") } else { p.label(INK_SMALL, f.quiet, state, LEFT, "Off") }
+            if on { let _ = p.button(bx, by, DO_CURE + i * 2, 0, "Disable") } else { let _ = p.button(bx, by, DO_CURE + i * 2 + 1, 0, "Enable") }
+        }
+        y += h + p.px(8)
+    }
+    v.close()
+    y + p.scroll - p.top_h() + p.px(8)
+}

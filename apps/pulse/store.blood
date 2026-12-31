@@ -1,0 +1,590 @@
+/// Settings and rules, kept in `%APPDATA%\rtaskmgr\settings.ini`. Lines nobody here knows are kept as they are.
+namespace pulse
+
+/// Rule action kinds.
+pub const ACT_LOWER: u32 = 0
+pub const ACT_NOTIFY: u32 = 1
+pub const ACT_PRIORITY: u32 = 2
+
+/// One rule record in `Settings.rules` (64 bytes).
+pub const RULE_ROW: u64 = 64
+/// Offset and byte length of UTF-16 lowercase process name in `Settings.rule_names`.
+pub const RULE_NAME: u64 = 0
+pub const RULE_NAME_LEN: u64 = 4
+/// CPU threshold in thousandths of a percent (e.g. 50_000 = 50%).
+pub const RULE_CPU: u64 = 8
+/// Sustained duration in seconds.
+pub const RULE_SECS: u64 = 12
+pub const RULE_ACT: u64 = 16
+pub const RULE_PRIO: u64 = 20
+pub const RULE_HITS: u64 = 24
+pub const RULE_ENABLED: u64 = 28
+
+/// Update speed presets: 0=High (500ms), 1=Normal (1000ms), 2=Low (4000ms), 3=Paused.
+pub const SPEED_HIGH: u32 = 0
+pub const SPEED_NORMAL: u32 = 1
+pub const SPEED_LOW: u32 = 2
+pub const SPEED_PAUSED: u32 = 3
+
+@derive(Copy)
+pub struct Settings {
+    pub view: u32
+    pub sort: u32
+    pub desc: bool
+    pub pos_x: i32
+    pub pos_y: i32
+    pub size_w: u32
+    pub size_h: u32
+    pub to_tray: bool
+    pub tray_asked: bool
+    pub theme: u32
+    pub etw: bool
+    pub gpu_temp_always: bool
+    pub ask_end: bool
+    pub cpu_graph: u32
+    pub kernel_times: bool
+    pub summary: bool
+    pub speed: u32
+    pub hide_virtual_gpu: bool
+    pub rules: marrow.Vein
+    pub rule_names: marrow.Vein
+    pub rule_count: u64
+    /// For each page the columns from left to right, one byte each: its number, and 0x80 when it is hidden. 0xFF ends them.
+    pub cols: marrow.Vein
+    /// For each page how wide its columns were made, two bytes each. 0: as wide as they are by themselves.
+    pub colw: marrow.Vein
+    /// The lines that mean nothing here.
+    pub rest: marrow.Vein
+}
+
+/// Room for the columns of one page.
+pub const COLS: u64 = 12
+
+@overflow(wrap)
+pub fn roomy(n: u64) -> marrow.Vein needs { marrow.Win } {
+    let v = marrow.Vein.open(n)
+    let _ = v.grow(n)
+    v
+}
+
+@overflow(wrap)
+pub fn Settings.defaults() -> Settings needs { marrow.Win, std.Unsafe } {
+    let cols = roomy(PAGE_COUNT.to_u64() * COLS)
+    for i in 0..cols.len { cols.put8(i, 255) }
+    Settings {
+        view: 0, sort: 2, desc: true,
+        pos_x: 150, pos_y: 60, size_w: 1080, size_h: 740,
+        to_tray: false, tray_asked: false, theme: 2, etw: true,
+        gpu_temp_always: false, ask_end: true, cpu_graph: 0,
+        kernel_times: false, summary: false, speed: SPEED_NORMAL,
+        hide_virtual_gpu: false,
+        rules: marrow.Vein.open(65_536),
+        rule_names: marrow.Vein.open(65_536),
+        rule_count: 0,
+        cols, colw: roomy(PAGE_COUNT.to_u64() * COLS * 2), rest: marrow.Vein.open(65_536),
+    }
+}
+
+@overflow(wrap)
+pub fn Settings.close(s: Settings) needs { marrow.Win } {
+    s.rules.close()
+    for v in [s.rule_names, s.cols, s.colw, s.rest] { v.close() }
+}
+
+@overflow(wrap)
+pub fn Settings.interval_ms(s: Settings) -> u32 {
+    if s.speed == SPEED_HIGH { 500 } else if s.speed == SPEED_LOW { 4000 } else if s.speed == SPEED_PAUSED { 0 } else { 1000 }
+}
+
+@overflow(wrap)
+pub fn Settings.rule_name(s: Settings, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let r = s.rules.window(i * RULE_ROW, RULE_ROW)
+    s.rule_names.window(r.get32(RULE_NAME).to_u64(), r.get32(RULE_NAME_LEN).to_u64())
+}
+
+@overflow(wrap)
+pub fn parse_u64_ascii(b: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    for i in 0..b.len {
+        let c = b.get8(i)
+        if c < 48 || c > 57 { break }
+        n = n * 10 + (c - 48).to_u64()
+    }
+    n
+}
+
+@overflow(wrap)
+priv fn parse_i32_ascii(b: marrow.Vein) -> i32 needs { std.Unsafe } {
+    if b.len == 0 { return 0 }
+    if b.get8(0) == 45 {
+        return 0 - parse_u64_ascii(b.window(1, b.len - 1)).to_i32()
+    }
+    parse_u64_ascii(b).to_i32()
+}
+
+/// Parses a decimal float like "50.5" into thousandths of a percent (50_500).
+@overflow(wrap)
+priv fn parse_milli_ascii(b: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let whole: u64 = 0
+    let i: u64 = 0
+    while i < b.len {
+        let c = b.get8(i)
+        if c == 46 { i += 1; break }
+        if c < 48 || c > 57 { break }
+        whole = whole * 10 + (c - 48).to_u64()
+        i += 1
+    }
+    let frac: u64 = 0
+    let mult: u64 = 100
+    while i < b.len && mult > 0 {
+        let c = b.get8(i)
+        if c < 48 || c > 57 { break }
+        frac += (c - 48).to_u64() * mult
+        mult = mult / 10
+        i += 1
+    }
+    std.num.min(whole * 1000 + frac, 100_000).to_u32()
+}
+
+@overflow(wrap)
+priv fn Settings.add_rule_raw(mut s: Settings, name_utf8: marrow.Vein, cpu_m: u32, secs: u32, act: u32, prio: u32, hits: u32, enabled: bool) needs { marrow.Win, std.Unsafe } {
+    if name_utf8.len == 0 { return }
+    let off = s.rule_names.len.to_u32()
+    litany.widen(name_utf8, mut s.rule_names)
+    let k = off.to_u64()
+    while k < s.rule_names.len { s.rule_names.put16(k, lower16(s.rule_names.get16(k))); k += 2 }
+    let blen = (s.rule_names.len.to_u32() - off)
+    let at = s.rules.grow(RULE_ROW)
+    let r = s.rules.window(at, RULE_ROW)
+    r.put32(RULE_NAME, off)
+    r.put32(RULE_NAME_LEN, blen)
+    r.put32(RULE_CPU, cpu_m)
+    r.put32(RULE_SECS, secs)
+    r.put32(RULE_ACT, act)
+    r.put32(RULE_PRIO, prio)
+    r.put32(RULE_HITS, hits)
+    r.put32(RULE_ENABLED, if enabled { 1 } else { 0 })
+    s.rule_count += 1
+}
+
+@overflow(wrap)
+priv fn parse_rule_line(mut s: Settings, v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    // Format: proc|cpu|secs|act|hits[|enabled]
+    let at: u64 = 0
+    let p0 = litany.piece(v, mut at, 124, 10)
+    let p1 = litany.piece(v, mut at, 124, 10)
+    let p2 = litany.piece(v, mut at, 124, 10)
+    let p3 = litany.piece(v, mut at, 124, 10)
+    let p4 = litany.piece(v, mut at, 124, 10)
+    let p5 = litany.piece(v, mut at, 124, 10)
+    if p0.len == 0 || p3.len == 0 { return }
+    let cpu_m = parse_milli_ascii(p1)
+    let secs = parse_u64_ascii(p2).to_u32()
+    let act: u32 = ACT_LOWER
+    let prio: u32 = 0
+    if litany.reads(p3, "lower") { act = ACT_LOWER }
+    else if litany.reads(p3, "notify") { act = ACT_NOTIFY }
+    else if p3.len > 9 && litany.reads(p3.window(0, 9), "priority:") {
+        act = ACT_PRIORITY
+        prio = parse_u64_ascii(p3.window(9, p3.len - 9)).to_u32()
+        if prio != 0x40 && prio != 0x4000 && prio != 0x20 && prio != 0x8000 && prio != 0x80 { return }
+    } else { return }
+    let hits = parse_u64_ascii(p4).to_u32()
+    let enabled = p5.len == 0 || !litany.reads(p5, "0")
+    s.add_rule_raw(p0, cpu_m, secs, act, prio, hits, enabled)
+}
+
+/// `page:width,width,...`
+@overflow(wrap)
+priv fn Settings.read_widths(s: Settings, v: marrow.Vein) needs { std.Unsafe } {
+    let at: u64 = 0
+    let page = litany.number(litany.piece(v, mut at, 58, 58), 99).to_u64()
+    if page >= PAGE_COUNT.to_u64() { return }
+    let i: u64 = 0
+    while at < v.len && i < COLS {
+        let w = litany.number(litany.piece(v, mut at, 44, 44), 0)
+        s.colw.put16((page * COLS + i) * 2, if w <= 10_000 { w.to_u16() } else { 0 })
+        i += 1
+    }
+}
+
+/// `page:0,2,-3,1`; a hidden column has a minus. The first stays first and shown.
+@overflow(wrap)
+priv fn Settings.read_order(s: Settings, v: marrow.Vein) needs { std.Unsafe } {
+    let at: u64 = 0
+    let page = litany.number(litany.piece(v, mut at, 58, 58), 99)
+    if page >= PAGE_COUNT { return }
+    s.put_order(page, 0, 0)
+    let to: u64 = 1
+    while at < v.len && to < COLS {
+        let w = litany.trim(litany.piece(v, mut at, 44, 44))
+        let off = w.len > 0 && w.get8(0) == 45
+        let c = litany.number(if off { w.window(1, w.len - 1) } else { w }, 99)
+        if c == 0 || c >= columns(page) || s.place_of(page, c) < COLS { continue }
+        s.put_order(page, to, c | if off { 0x80 } else { 0 })
+        to += 1
+    }
+    s.make_whole(page)
+}
+
+@overflow(wrap)
+priv fn Settings.put_order(s: Settings, page: u32, at: u64, c: u32) needs { std.Unsafe } { s.cols.put8(page.to_u64() * COLS + at, c.to_u8()) }
+
+/// The column at place `at`, hidden or not, or 255.
+@overflow(wrap)
+pub fn Settings.order(s: Settings, page: u32, at: u64) -> u32 needs { std.Unsafe } { s.cols.get8(page.to_u64() * COLS + at).to_u32() }
+
+/// The same, and the usual order while nobody has changed it.
+@overflow(wrap)
+pub fn Settings.shown(s: Settings, page: u32, at: u64) -> u32 needs { std.Unsafe } {
+    if s.order(page, 0) != 255 { return s.order(page, at) }
+    if at < columns(page).to_u64() { at.to_u32() } else { 255 }
+}
+
+/// Where column `c` stands, or `COLS`.
+@overflow(wrap)
+pub fn Settings.place_of(s: Settings, page: u32, c: u32) -> u64 needs { std.Unsafe } {
+    for i in 0..COLS { let x = s.order(page, i); if x != 255 && (x & 0x7F) == c { return i } }
+    COLS
+}
+
+/// Puts the columns that nobody placed at the end.
+@overflow(wrap)
+pub fn Settings.make_whole(s: Settings, page: u32) needs { std.Unsafe } {
+    for c in 0..columns(page) {
+        if s.place_of(page, c) < COLS { continue }
+        let to: u64 = 0
+        while s.order(page, to) != 255 { to += 1 }
+        s.put_order(page, to, c)
+    }
+}
+
+/// Shows or hides a column. The first is always shown.
+@overflow(wrap)
+pub fn Settings.toggle_col(s: Settings, page: u32, c: u32) needs { std.Unsafe } {
+    s.make_whole(page)
+    let at = s.place_of(page, c)
+    if c != 0 && at < COLS { s.put_order(page, at, s.order(page, at) ^ 0x80) }
+}
+
+/// Moves column `c` to where column `there` is; the ones between move over. Nothing goes in front of the first.
+@overflow(wrap)
+pub fn Settings.move_col(s: Settings, page: u32, c: u32, there: u32) needs { std.Unsafe } {
+    s.make_whole(page)
+    let from = s.place_of(page, c)
+    let to = std.num.max(s.place_of(page, there), 1)
+    if c == 0 || from >= COLS || to >= COLS { return }
+    let x = s.order(page, from)
+    while from < to { s.put_order(page, from, s.order(page, from + 1)); from += 1 }
+    while from > to { s.put_order(page, from, s.order(page, from - 1)); from -= 1 }
+    s.put_order(page, to, x)
+}
+
+@overflow(wrap)
+pub fn Settings.reset_cols(s: Settings, page: u32) needs { std.Unsafe } {
+    for i in 0..COLS {
+        s.put_order(page, i, 255)
+        s.colw.put16((page.to_u64() * COLS + i) * 2, 0)
+    }
+}
+
+@overflow(wrap)
+pub fn Settings.width(s: Settings, page: u32, c: u32) -> i32 needs { std.Unsafe } { s.colw.get16((page.to_u64() * COLS + c.to_u64()) * 2).to_i32() }
+
+@overflow(wrap)
+pub fn Settings.set_width(s: Settings, page: u32, c: u32, w: i32) needs { std.Unsafe } { s.colw.put16((page.to_u64() * COLS + c.to_u64()) * 2, w.to_u16()) }
+
+/// One priority for one program: another choice changes the rule there is.
+@overflow(wrap)
+pub fn Settings.keep_priority(mut s: Settings, name: marrow.Vein, class: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    if !nameable(name) { return false }
+    for i in 0..s.rule_count {
+        let r = s.rules.window(i * RULE_ROW, RULE_ROW)
+        if r.get32(RULE_ACT) == ACT_PRIORITY && same_ci(s.rule_name(i), name) {
+            r.put32(RULE_PRIO, class)
+            r.put32(RULE_HITS, 0)
+            r.put32(RULE_ENABLED, 1)
+            return true
+        }
+    }
+    s.add_rule(name, 0, 0, ACT_PRIORITY, class)
+    true
+}
+
+/// A rule for more than 25 % of the processor over 60 seconds. False when it is there already.
+@overflow(wrap)
+pub fn Settings.watch_load(mut s: Settings, name: marrow.Vein, act: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    if !nameable(name) { return false }
+    for i in 0..s.rule_count { if s.rules.get32(i * RULE_ROW + RULE_ACT) == act && same_ci(s.rule_name(i), name) { return false } }
+    s.add_rule(name, 25_000, 60, act, 0)
+    true
+}
+
+@overflow(wrap)
+priv fn nameable(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < name.len { let c = name.get16(i); if c == 124 || c < 32 || c == 42 { return false }; i += 2 }
+    name.len > 0
+}
+
+@overflow(wrap)
+priv fn Settings.add_rule(mut s: Settings, name: marrow.Vein, cpu: u32, secs: u32, act: u32, class: u32) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    let _ = write_utf8(name, mut v)
+    s.add_rule_raw(v, cpu, secs, act, class, 0, true)
+    v.close()
+}
+
+@overflow(wrap)
+pub fn Settings.drop_rule(mut s: Settings, i: u64) needs { std.Unsafe } {
+    if i >= s.rule_count { return }
+    s.rule_count -= 1
+    for k in i * RULE_ROW / 8..s.rule_count * RULE_ROW / 8 { s.rules.put64(k * 8, s.rules.get64(k * 8 + RULE_ROW)) }
+    s.rules.len = s.rule_count * RULE_ROW
+}
+
+/// Appends UTF-16 text as UTF-8 bytes.
+@overflow(wrap)
+pub fn write_utf8(from: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win } {
+    if from.len == 0 { return }
+    let at = out.grow(from.len / 2 * 3)
+    let n = marrow.Win.to_utf8(65001, 0, marrow.addr(from.base), (from.len / 2).to_i32(), marrow.addr(out.base + at), (out.len - at).to_i32(), .None, .None)
+    out.len = at + std.num.max(n, 0).to_u64()
+}
+
+/// Reads the settings.
+@overflow(wrap)
+pub fn parse_settings(bytes: marrow.Vein, mut s: Settings) needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < bytes.len {
+        let line = litany.trim(litany.piece(bytes, mut at, 10, 10))
+        if line.len == 0 { continue }
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq == 0 || eq >= line.len { continue }
+        let k = line.window(0, eq)
+        let v = line.window(eq + 1, line.len - eq - 1)
+        if litany.reads(k, "view") { s.view = std.num.min(parse_u64_ascii(v).to_u32(), 10) }
+        else if litany.reads(k, "psort") { s.sort = std.num.min(parse_u64_ascii(v).to_u32(), 7) }
+        else if litany.reads(k, "desc") { s.desc = litany.reads(v, "1") }
+        else if litany.reads(k, "x") { s.pos_x = parse_i32_ascii(v) }
+        else if litany.reads(k, "y") { s.pos_y = parse_i32_ascii(v) }
+        else if litany.reads(k, "w") { s.size_w = std.num.min(std.num.max(parse_u64_ascii(v), 640), 4000).to_u32() }
+        else if litany.reads(k, "h") { s.size_h = std.num.min(std.num.max(parse_u64_ascii(v), 480), 3000).to_u32() }
+        else if litany.reads(k, "to_tray") { s.to_tray = litany.reads(v, "1") }
+        else if litany.reads(k, "tray_asked") { s.tray_asked = litany.reads(v, "1") }
+        else if litany.reads(k, "theme") { s.theme = std.num.min(parse_u64_ascii(v).to_u32(), 2) }
+        else if litany.reads(k, "netproc") { s.etw = litany.reads(v, "1") }
+        else if litany.reads(k, "gputemp") { s.gpu_temp_always = litany.reads(v, "1") }
+        else if litany.reads(k, "askend") { s.ask_end = litany.reads(v, "1") }
+        else if litany.reads(k, "cpugraph") { s.cpu_graph = std.num.min(parse_u64_ascii(v).to_u32(), 2) }
+        else if litany.reads(k, "kerneltimes") { s.kernel_times = litany.reads(v, "1") }
+        else if litany.reads(k, "summary") { s.summary = litany.reads(v, "1") }
+        else if litany.reads(k, "speed") { s.speed = std.num.min(parse_u64_ascii(v).to_u32(), 3) }
+        else if litany.reads(k, "hide_virtual_gpu") { s.hide_virtual_gpu = litany.reads(v, "1") }
+        else if litany.reads(k, "rule") { parse_rule_line(mut s, v) }
+        else if litany.reads(k, "colw") { s.read_widths(v) }
+        else if litany.reads(k, "cols") { s.read_order(v) }
+        else if s.rest.len + line.len < 65_000 { litany.engrave(mut s.rest, line); put_byte(mut s.rest, 10) }
+    }
+}
+
+@overflow(wrap)
+pub fn put_byte(mut out: marrow.Vein, c: u8) needs { marrow.Win, std.Unsafe } {
+    let at = out.grow(1)
+    out.put8(at, c)
+}
+
+@overflow(wrap)
+pub fn put_u64(mut out: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe } {
+    let unit: u64 = 1
+    while n / unit >= 10 { unit *= 10 }
+    while unit > 0 {
+        put_byte(mut out, (48 + n / unit % 10).to_u8())
+        unit = unit / 10
+    }
+}
+
+@overflow(wrap)
+priv fn put_i32(mut out: marrow.Vein, n: i32) needs { marrow.Win, std.Unsafe } {
+    if n < 0 {
+        put_byte(mut out, 45)
+        put_u64(mut out, (0 - n).to_u64())
+    } else {
+        put_u64(mut out, n.to_u64())
+    }
+}
+
+@overflow(wrap)
+priv fn kv_u32(mut out: marrow.Vein, k: str, v: u32) needs { marrow.Win, std.Unsafe } {
+    litany.scrawl(mut out, k)
+    put_byte(mut out, 61)
+    put_u64(mut out, v.to_u64())
+    put_byte(mut out, 10)
+}
+
+@overflow(wrap)
+priv fn kv_bool(mut out: marrow.Vein, k: str, v: bool) needs { marrow.Win, std.Unsafe } {
+    kv_u32(mut out, k, if v { 1 } else { 0 })
+}
+
+/// Writes the settings as they are kept.
+@overflow(wrap)
+pub fn render_settings(s: Settings, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    kv_u32(mut out, "view", s.view)
+    kv_u32(mut out, "psort", s.sort)
+    kv_bool(mut out, "desc", s.desc)
+    litany.scrawl(mut out, "x="); put_i32(mut out, s.pos_x); put_byte(mut out, 10)
+    litany.scrawl(mut out, "y="); put_i32(mut out, s.pos_y); put_byte(mut out, 10)
+    kv_u32(mut out, "w", s.size_w)
+    kv_u32(mut out, "h", s.size_h)
+    kv_bool(mut out, "to_tray", s.to_tray)
+    kv_bool(mut out, "tray_asked", s.tray_asked)
+    kv_u32(mut out, "theme", s.theme)
+    kv_bool(mut out, "netproc", s.etw)
+    kv_bool(mut out, "gputemp", s.gpu_temp_always)
+    kv_bool(mut out, "askend", s.ask_end)
+    kv_u32(mut out, "cpugraph", s.cpu_graph)
+    kv_bool(mut out, "kerneltimes", s.kernel_times)
+    kv_bool(mut out, "summary", s.summary)
+    kv_u32(mut out, "speed", s.speed)
+    kv_bool(mut out, "hide_virtual_gpu", s.hide_virtual_gpu)
+    for i in 0..s.rule_count {
+        let r = s.rules.window(i * RULE_ROW, RULE_ROW)
+        litany.scrawl(mut out, "rule=")
+        let nm = s.rule_name(i)
+        write_utf8(nm, mut out)
+        put_byte(mut out, 124)
+        let cpu_m = r.get32(RULE_CPU)
+        put_u64(mut out, (cpu_m / 1000).to_u64())
+        if (cpu_m % 1000) != 0 {
+            put_byte(mut out, 46)
+            put_u64(mut out, ((cpu_m % 1000) / 100).to_u64())
+        }
+        put_byte(mut out, 124)
+        put_u64(mut out, r.get32(RULE_SECS).to_u64())
+        put_byte(mut out, 124)
+        let act = r.get32(RULE_ACT)
+        if act == ACT_LOWER { litany.scrawl(mut out, "lower") }
+        else if act == ACT_NOTIFY { litany.scrawl(mut out, "notify") }
+        else { litany.scrawl(mut out, "priority:"); put_u64(mut out, r.get32(RULE_PRIO).to_u64()) }
+        put_byte(mut out, 124)
+        put_u64(mut out, r.get32(RULE_HITS).to_u64())
+        let en = r.get32(RULE_ENABLED) != 0
+        if !en || act == ACT_PRIORITY {
+            put_byte(mut out, 124)
+            put_byte(mut out, if en { 49 } else { 48 })
+        }
+        put_byte(mut out, 10)
+    }
+    for page in 0..PAGE_COUNT {
+        let any = false
+        for c in 0..columns(page) { if s.width(page, c) != 0 { any = true } }
+        if any {
+            litany.scrawl(mut out, "colw="); put_u64(mut out, page.to_u64()); put_byte(mut out, 58)
+            for c in 0..columns(page) { if c > 0 { put_byte(mut out, 44) }; put_u64(mut out, s.width(page, c).to_u64()) }
+            put_byte(mut out, 10)
+        }
+    }
+    for page in 0..PAGE_COUNT {
+        if s.order(page, 0) == 255 { continue }
+        litany.scrawl(mut out, "cols="); put_u64(mut out, page.to_u64()); put_byte(mut out, 58)
+        for i in 0..COLS {
+            let x = s.order(page, i)
+            if x == 255 { break }
+            if i > 0 { put_byte(mut out, 44) }
+            if (x & 0x80) != 0 { put_byte(mut out, 45) }
+            put_u64(mut out, (x & 0x7F).to_u64())
+        }
+        put_byte(mut out, 10)
+    }
+    litany.engrave(mut out, s.rest)
+}
+
+/// Builds `%APPDATA%\rtaskmgr\<file>` into `out`.
+@overflow(wrap)
+pub fn store_path(file: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let base = litany.whereabouts("APPDATA")
+    out.append(base)
+    base.close()
+    if out.len > 0 {
+        out.write("\\rtaskmgr\\")
+        out.write(file)
+    }
+}
+
+/// Reads the settings, if there are any.
+@overflow(wrap)
+pub fn load_settings(mut s: Settings) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    store_path("settings.ini", mut p)
+    if p.len > 0 {
+        let data = litany.read_whole(p)
+        parse_settings(data, mut s)
+        litany.furl(data)
+    }
+    p.close()
+}
+
+/// Saves the settings: all of them, or none if something goes wrong halfway.
+@overflow(wrap)
+pub fn save_settings(s: Settings) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    store_path("settings.ini", mut p)
+    if p.len > 0 {
+        let body = marrow.Vein.open(262_144)
+        render_settings(s, mut body)
+        let _ = litany.inscribe(p, body)
+        body.close()
+    }
+    p.close()
+}
+
+/// Whether somebody hid the graphics adapter of this name. The names stand in lines of their own, `|` or `;` between them.
+@overflow(wrap)
+pub fn Settings.gpu_hidden(s: Settings, name: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if name.len == 0 || s.rest.len == 0 { return false }
+    let want = marrow.Vein.open(4096)
+    write_utf8(name, mut want)
+    let at: u64 = 0
+    let hit = false
+    while at < s.rest.len {
+        let line = litany.piece(s.rest, mut at, 10, 10)
+        if line.len < 9 || !litany.reads(line.window(0, 9), "hide_gpu=") { continue }
+        let i: u64 = 9
+        while i < line.len { if litany.alike(litany.trim(litany.piece(line, mut i, 124, 59)), want) { hit = true } }
+    }
+    want.close()
+    hit
+}
+
+@overflow(wrap)
+pub fn Settings.any_hidden(s: Settings) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < s.rest.len { let line = litany.piece(s.rest, mut at, 10, 10); if line.len >= 9 && litany.reads(line.window(0, 9), "hide_gpu=") { return true } }
+    false
+}
+
+@overflow(wrap)
+pub fn Settings.hide_gpu(mut s: Settings, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if name.len == 0 || s.rest.len > 60_000 || s.gpu_hidden(name) { return }
+    litany.scrawl(mut s.rest, "hide_gpu=")
+    write_utf8(name, mut s.rest)
+    put_byte(mut s.rest, 10)
+}
+
+/// Shows all graphics adapters again.
+@overflow(wrap)
+pub fn Settings.show_gpus(mut s: Settings) needs { std.Unsafe } {
+    let at: u64 = 0
+    let to: u64 = 0
+    while at < s.rest.len {
+        let from = at
+        let line = litany.piece(s.rest, mut at, 10, 10)
+        if line.len >= 9 && litany.reads(line.window(0, 9), "hide_gpu=") { continue }
+        for i in from..std.num.min(at, s.rest.len) { s.rest.put8(to, s.rest.get8(i)); to += 1 }
+    }
+    s.rest.len = to
+}

@@ -1,0 +1,102 @@
+namespace cautery
+
+test "package classifier protects Windows core apps, rejects false publisher hits, and compares Edge versions numerically" {
+    provide { std.Unsafe, marrow.Win, RegApi } {
+        let v = marrow.Vein.open(256)
+        // Protected core apps must NEVER be junk
+        v.write("Microsoft.WindowsStore"); assert !is_junk(v)
+        v.len = 0; v.write("Microsoft.Windows.ShellExperienceHost"); assert !is_junk(v)
+        v.len = 0; v.write("Microsoft.Windows.StartMenuExperienceHost"); assert !is_junk(v)
+        v.len = 0; v.write("Microsoft.VCLibs.140.00"); assert !is_junk(v)
+        v.len = 0; v.write("MicrosoftWindows.Client.CBS"); assert !is_junk(v)
+        // Third-party unrelated apps sharing a brand word must NEVER be junk
+        v.len = 0; v.write("Facebook.Muse"); assert !is_junk(v)
+        v.len = 0; v.write("Contoso.NetflixRemote"); assert !is_junk(v)
+        v.len = 0; v.write("MicrosoftTeamsHelper"); assert !is_junk(v)
+        // Actual junk + dot-prefix publishers ARE junk
+        v.len = 0; v.write("Clipchamp.Clipchamp"); assert is_junk(v) && !is_in_use(v)
+        v.len = 0; v.write("Disney.37853FC22B2CE"); assert is_junk(v)
+        v.len = 0; v.write("AmazonVideo.PrimeVideo"); assert is_junk(v)
+        v.len = 0; v.write("king.com.CandyCrushSaga"); assert is_junk(v)
+        v.len = 0; v.write("Microsoft.YourPhone"); assert is_junk(v) && is_in_use(v)
+        v.len = 0; v.write("MicrosoftWindows.Client.WebExperience"); assert is_junk(v)
+        v.len = 0; v.write("Microsoft.Windows.DevHome"); assert is_junk(v)
+
+        // Single-quote injection guard
+        v.len = 0; v.write("Bad'Pkg"); assert !safe_pkg_name(v)
+        v.len = 0; v.write("Good.Pkg_1.0"); assert safe_pkg_name(v)
+
+        // Numeric Edge version comparison: 140.0.3485.54 > 140.0.3485.9 and 100.0.0.0 > 99.0.1.1
+        let a = marrow.Vein.open(64); let b = marrow.Vein.open(64)
+        a.write("140.0.3485.54"); b.write("140.0.3485.9"); assert parse_version(a) > parse_version(b)
+        a.len = 0; b.len = 0; a.write("100.0.0.0"); b.write("99.0.1.1"); assert parse_version(a) > parse_version(b)
+        a.len = 0; a.write("SetupMetrics"); assert parse_version(a) == 0
+
+        a.close(); b.close(); v.close()
+    }
+}
+
+test "all-users and provisioned scan, removal command planner, tasks probe, and trusted system dirs" {
+    provide { std.Unsafe, marrow.Win, RegApi } {
+        // 1. Live read-only scan across StateRepository (all users) + AppxAllUserStore\Applications (provisioned)
+        let items_def = ItemList.new()
+        let items_all = ItemList.new()
+        assert scan_all_packages(false, mut items_def)
+        assert scan_all_packages(true, mut items_all)
+        assert items_def.count == items_all.count
+        // Without --all, any IN_USE item (such as Microsoft.GamingApp if present) is marked keep=true; with --all keep=false
+        let any_prov = false
+        let any_appx = false
+        for i in 0..items_all.count {
+            assert !items_all.keep(i)
+            if items_all.kind(i) == ITEM_PROV { any_prov = true }
+            if items_all.kind(i) == ITEM_APPX { any_appx = true }
+        }
+        // On systems with any junk/in-use packages, both installed and provisioned are scanned cleanly
+        let plan_out = marrow.Vein.open(16_384)
+        render_plan(items_def, false, false, litany.mute(), mut plan_out)
+        assert plan_out.len > 60
+
+        // 2. Removal command builder differentiates installed vs provisioned and blocks single quotes
+        let pkg = marrow.Vein.open(128); let cmd = marrow.Vein.open(1024)
+        pkg.write("Microsoft.BingNews_1.0_x64__8wekyb")
+        assert build_remove_cmd(ITEM_APPX, pkg, mut cmd)
+        assert cmd.len > 80
+        let cmd2 = marrow.Vein.open(1024)
+        assert build_remove_cmd(ITEM_PROV, pkg, mut cmd2)
+        assert !marrow.same(cmd, cmd2)
+        pkg.len = 0; pkg.write("Bad'Injection")
+        assert !build_remove_cmd(ITEM_APPX, pkg, mut cmd)
+
+        // 3. TaskCache\Tree probe finds real system task and rejects nonexistent task
+        assert task_exists("\\Microsoft\\Windows\\Time Synchronization\\SynchronizeTime")
+        assert !task_exists("\\Microsoft\\Windows\\NoSuchNosferatileTask12345")
+
+        // 4. Trusted system dirs return existing folders directly from Win32 APIs
+        let d = marrow.Vein.open(512)
+        trusted_program_files_x86(mut d); assert d.len > 4 && marrow.Win.attributes(d.sealed()) != 0xFFFF_FFFF
+        trusted_program_data(mut d); assert d.len > 4 && marrow.Win.attributes(d.sealed()) != 0xFFFF_FFFF
+        trusted_windows_dir(mut d); assert d.len > 4 && marrow.Win.attributes(d.sealed()) != 0xFFFF_FFFF
+
+        items_def.close(); items_all.close(); plan_out.close(); pkg.close(); cmd.close(); cmd2.close(); d.close()
+    }
+}
+
+test "append_log_file appends across multiple runs without overwriting earlier lines" {
+    provide { std.Unsafe, marrow.Win, RegApi } {
+        let p = marrow.Vein.open(256)
+        p.write("build\\cautery-append-test.txt")
+        let _ = RegApi.del_file(p.sealed())
+
+        let run1 = marrow.Vein.open(64); litany.scrawl(mut run1, "app FirstApp\n")
+        let run2 = marrow.Vein.open(64); litany.scrawl(mut run2, "provisioned SecondApp\n")
+        assert append_log_file(p, run1)
+        assert append_log_file(p, run2)
+
+        let got = litany.read_whole(p)
+        let _ = RegApi.del_file(p.sealed())
+        assert got.base != 0
+        assert litany.reads(got, "app FirstApp\nprovisioned SecondApp\n")
+        litany.furl(got); p.close(); run1.close(); run2.close()
+    }
+}

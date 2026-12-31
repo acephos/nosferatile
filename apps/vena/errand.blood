@@ -1,0 +1,307 @@
+/// What takes a while, each on a thread of its own: reading folders and drives, looking for pictures, and the work itself.
+/// Whoever sends one off hears of it by `MSG_DONE` when it is back.
+namespace vena
+
+pub const E_FETCH: u32 = 1
+/// Pictures for `more`, see `WANT`. They come one by one, by `MSG_PICTURE`.
+pub const E_PICTURES: u32 = 2
+
+pub const MSG_DONE: u32 = 0x8001
+pub const MSG_PICTURE: u32 = 0x8002
+/// Something is dragged over the window, see `Over` in `shell.c`.
+pub const MSG_OVER: u32 = 0x8003
+
+@derive(Copy)
+pub struct Errand {
+    pub what: u32
+    /// The one that was sent off, if several of a kind can be under way.
+    pub turn: u64
+    pub window: u64
+    pub path: marrow.Vein
+    pub more: marrow.Vein
+    pub out: marrow.Vein
+    pub r: Roster
+    pub words: litany.Litany
+    pub order: Order
+    pub days: Days
+    pub shut: marrow.Vein
+    pub hidden: bool
+    pub system: bool
+    /// What kind of place it turned out to be.
+    pub at: u32
+    pub code: u32
+    pub how: u32
+    pub n: u64
+    pub m: u64
+    /// Where somebody writes the number of the last turn, so that older ones can stop.
+    pub live: marrow.Vein
+    /// Somebody waited for it and has it already.
+    pub taken: bool
+}
+
+@overflow(wrap)
+pub fn Errand.new(what: u32, window: u64) -> Errand {
+    let none = nothing()
+    Errand {
+        what, turn: 0, window, path: none, more: none, out: none, r: Roster.empty(), words: litany.mute(), order: Order { col: 0, down: false, by: 0, mixed: false },
+        days: Days { off: 0, today: 0, week: 0, last_week: 0, month: 0, last_month: 0, year: 0 }, shut: none, hidden: false, system: false, at: 0, code: 0, how: 0, n: 0, m: 0, live: none, taken: false,
+    }
+}
+
+/// Sends it off. `home` is where it can be found.
+@overflow(wrap)
+pub fn Errand.go(e: Errand, mut home: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    home = roomy(4096).base
+    std.ffi.MutPtr.from_raw<Errand>(home).write(e)
+    visage.Gui.thread(0, 0, visage.Gui.errand_at(), home, 0, .None)
+}
+
+@overflow(wrap)
+pub fn Errand.current(e: Errand) -> bool needs { std.Unsafe } { e.live.base == 0 || e.live.get64(0) == e.turn }
+
+@c_fn("nf_errand")
+@overflow(wrap)
+pub fn nf_errand(at: u64) -> u32 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+        let home = std.ffi.MutPtr.from_raw<Errand>(at)
+        let e = home.read()
+        if e.what == E_FETCH { e.fetch() }
+        else if e.what == E_PICTURES { e.look() }
+        else if e.what == E_OPERATE { e.operate() }
+        else if e.what == E_UNDO { e.undo() }
+        else if e.what == E_SEEK { e.seek() }
+        else if e.what == E_GLIMPSE { e.glimpse() }
+        else if e.what == E_PACK { e.pack() }
+        else if e.what == E_UNPACK { e.unpack() }
+        else if e.what == E_SUM { e.sum() }
+        else if e.what == E_MEASURE { e.measure() }
+        home.write(e)
+        let _ = visage.Gui.post(e.window, MSG_DONE, at, 0)
+        0
+    }
+}
+
+@overflow(wrap)
+priv fn Errand.fetch(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    e.r = Roster.new()
+    e.at = place_of(e.path)
+    if e.at == AT_PC { e.r.read_drives(e.words) }
+    else if e.at == AT_HOME { e.r.read_home(e.more); e.order.by = 3 }
+    else if e.at == AT_RECENT { e.r.read_recent(100) }
+    else if e.at == AT_BIN { e.r.read_bin() }
+    else {
+        let v = marrow.Vein.open(140_000)
+        write_long(mut v, e.path)
+        e.r.read(v)
+        // A file that is an archive can be looked into like a folder.
+        if e.r.code != 0 && in_archive(e.path) { e.r.close(); e.r = Roster.new(); e.r.read_archive(e.path); e.at = AT_ZIP }
+        v.close()
+    }
+    e.code = e.r.code
+    e.r.arrange(e.order, e.hidden, e.system, e.days, e.shut)
+}
+
+/// The drives: the name is what the user sees, the place is `C:\`, the size is all there is and the time what is free.
+@overflow(wrap)
+pub fn Roster.read_drives(mut r: Roster, words: litany.Litany) needs { marrow.Win, std.Unsafe, Dirs, Desk } {
+    let all = Desk.drives()
+    let root = marrow.Vein.open(64)
+    let name = marrow.Vein.open(2048)
+    let label = roomy(1024)
+    for i in 0..26u32 {
+        if (all >> i & 1) == 0 { continue }
+        root.len = 0
+        root.ink(65 + i.to_u16()); root.ink(58); root.ink(92)
+        let kind = Desk.drive_kind(root.sealed())
+        name.len = 0
+        label.put16(0, 0)
+        let free: u64 = 0
+        let size: u64 = 0
+        let whole: u64 = 0
+        // An empty drive for discs says nothing.
+        if Desk.space(root.sealed(), mut free, mut size, mut whole) == 0 { free = 0; size = 0 }
+        let _ = marrow.Win.volume(root.sealed(), marrow.addr(label.base), 500, .None, .None, .None, .None, 0)
+        let n: u64 = 0
+        while label.get16(n) != 0 { name.ink(label.get16(n)); n += 2 }
+        if n == 0 { if kind == 2 { words.tell(mut name, "Removable disk") } else if kind == 4 { words.tell(mut name, "Network drive") } else if kind == 5 { words.tell(mut name, "CD drive") } else { words.tell(mut name, "Local disk") } }
+        name.write(" ("); name.append(root.window(0, 4)); name.write(")")
+        let at = r.add(name, 0x10, size, free)
+        r.lay(root)
+        let x = r.row(at)
+        x.put32(R_FLAGS, x.get32(R_FLAGS) | F_DRIVE | F_SIZED)
+        x.put32(R_TAG, kind)
+    }
+    root.close(); name.close(); label.close()
+}
+
+/// What Windows knows about a file or folder: attributes, size and time, as in WIN32_FILE_ATTRIBUTE_DATA.
+@overflow(wrap)
+pub fn stat(path: marrow.Vein, into: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(140_000)
+    write_long(mut v, path)
+    let ok = marrow.Win.stat(v.sealed(), 0, marrow.addr(into.base)) != 0
+    v.close()
+    ok
+}
+
+/// Adds one file or folder by its path, if it is there.
+@overflow(wrap)
+pub fn Roster.add_path(mut r: Roster, path: marrow.Vein, group: u32, time: u64, facts: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Dirs } {
+    if !stat(path, facts) { return false }
+    let kind = facts.get32(0)
+    let size = if (kind & 0x10) != 0 { 0 } else { facts.get32(28).to_u64() << 32 | facts.get32(32).to_u64() }
+    let up = above(path)
+    let i = r.add(if up.len == 0 { path } else { leaf(path) }, kind & 0xFFFF_FFF9, size, if time != 0 { time } else { facts.get64(20) })
+    r.lay(up)
+    r.row(i).put32(R_GROUP, group)
+    true
+}
+
+/// `list`: the pinned folders, a zero, and the labelled ones.
+@overflow(wrap)
+priv fn Roster.read_home(mut r: Roster, list: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let facts = roomy(64)
+    let at: u64 = 0
+    let group: u32 = 0
+    while at < list.len {
+        let v = next_text(list, mut at)
+        if v.len == 0 { group = 1; continue }
+        // One on another computer may take minutes to answer.
+        if v.get16(0) == 92 { let i = r.add(leaf(v), 0x10, 0, 0); r.lay(above(v)); r.row(i).put32(R_GROUP, group); continue }
+        let _ = r.add_path(v, group, 0, facts)
+    }
+    facts.close()
+    r.read_recent(20)
+}
+
+/// The files that were opened last, as Windows notes them: one shortcut for each.
+@overflow(wrap)
+priv fn Roster.read_recent(mut r: Roster, most: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if !may_show_recent() { return }
+    let folder = known(6)
+    if folder.len == 0 { return }
+    let _ = visage.Gui.com(0, 2)
+    let links = Roster.new()
+    links.read(folder)
+    let none = nothing()
+    links.arrange(Order { col: 1, down: true, by: 0, mixed: true }, true, true, Days.now(), none)
+    let facts = roomy(64)
+    let link = marrow.Vein.open(70_000)
+    let to = marrow.Vein.open(140_000)
+    let _ = to.grow(131_072)
+    let from = r.count
+    for k in 0..links.shown_count() {
+        if r.count - from >= most { break }
+        let i = links.at(k)
+        if !marrow.ends(links.name(i), ".lnk") { continue }
+        link.len = 0
+        join(mut link, folder, links.name(i))
+        to.len = Shell.leads(link.sealed(), marrow.addr(to.base), 65_000).to_u64() * 2
+        if to.len < 6 || to.get16(0) == 92 { continue }
+        let was = r.count
+        if r.add_path(to, 2, links.row(i).get64(R_TIME), facts) && (facts.get32(0) & 0x10) != 0 { r.count = was; r.rows.len = was * ROW }
+    }
+    links.close(); facts.close(); link.close(); to.close(); folder.close()
+}
+
+@overflow(wrap)
+priv fn may_show_recent() -> bool needs { marrow.Win, std.Unsafe } {
+    visage.registry(USER_KEY, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackDocs", 1) != 0
+        && visage.registry(USER_KEY, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowRecent", 1) != 0
+        && visage.registry(USER_KEY, "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "NoRecentDocsHistory", 0) != 1
+}
+
+pub const USER_KEY: u64 = 0xFFFF_FFFF_8000_0001
+
+/// What was deleted: on each drive every user has a folder with two files for each, `$I...` that says what it was, and
+/// `$R...` that is it.
+@overflow(wrap)
+priv fn Roster.read_bin(mut r: Roster) needs { marrow.Win, std.Unsafe, Dirs, Desk } {
+    let sid = marrow.Vein.open(1024)
+    marrow.write_own_sid(mut sid)
+    let folder = marrow.Vein.open(4096)
+    let file = marrow.Vein.open(8192)
+    let all = Desk.drives()
+    for d in 0..26u32 {
+        if (all >> d & 1) == 0 { continue }
+        folder.len = 0
+        folder.ink(65 + d.to_u16()); folder.write(":\\")
+        let kind = Desk.drive_kind(folder.sealed())
+        if kind != 3 && kind != 2 { continue }
+        folder.write("$$Recycle.Bin\\"); folder.append(sid)
+        let list = Roster.new()
+        list.read(folder)
+        for i in 0..list.count {
+            let name = list.name(i)
+            if name.len < 6 || name.get16(0) != 36 || (name.get16(2) != 73 && name.get16(2) != 105) { continue }
+            file.len = 0
+            join(mut file, folder, name)
+            let got = litany.read_first(file, 140_000)
+            if got.base == 0 { continue }
+            // Since Windows 10 the length of the path stands before it.
+            let from: u64 = if got.len > 28 && got.get64(0) == 2 { 28 } else { 24 }
+            let end = from
+            while end + 1 < got.len && got.get16(end) != 0 { end += 2 }
+            if got.len >= from && end > from + 4 {
+                let path = got.window(from, end - from)
+                file.put16(file.len - name.len + 2, 82)
+                let attr = marrow.Win.attributes(file.sealed())
+                if attr != 0xFFFF_FFFF {
+                    let at = r.add(leaf(path), (attr & 0x10) | 0x20, got.get64(8), got.get64(16))
+                    r.lay(above(path))
+                    let x = r.row(at)
+                    x.put32(R_FLAGS, x.get32(R_FLAGS) | F_SIZED)
+                    let to = r.names.grow(4)
+                    r.names.put32(to, file.len.to_u32())
+                    r.names.append(file)
+                    x.put32(R_BACK, to.to_u32())
+                }
+            }
+            got.close()
+        }
+        list.close()
+    }
+    sid.close(); folder.close(); file.close()
+}
+
+/// The path of what was deleted, in the Recycle Bin.
+@overflow(wrap)
+pub fn Roster.binned(r: Roster, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let at = r.row(i).get32(R_BACK).to_u64()
+    r.names.window(at + 4, r.names.get32(at).to_u64())
+}
+
+/// One wanted picture: its key, how large, how, how long its path is in bytes, and the path, up to a multiple of 8.
+pub const WANT: u64 = 24
+/// What is in the file, if anything can be seen there.
+pub const LOOK_INSIDE: u32 = 1
+pub const LOOK_FOLDER: u32 = 2
+/// Only its ending counts, and the file may not even be there.
+pub const LOOK_ENDING: u32 = 4
+
+@overflow(wrap)
+priv fn Errand.look(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let _ = visage.Gui.com(0, 2)
+    let _ = Desk.rank(Desk.this_thread(), -1)
+    let path = marrow.Vein.open(140_000)
+    let at: u64 = 0
+    while at < e.more.len && e.current() {
+        let w = e.more.window(at, WANT)
+        let size = w.get32(8).to_i32()
+        let how = w.get32(12)
+        let len = w.get64(16)
+        path.len = 0
+        path.append(e.more.window(at + WANT, len))
+        at += WANT + (len + 7) / 8 * 8
+        let got: u64 = 0
+        let icon: u64 = 0
+        if (how & LOOK_INSIDE) != 0 { got = Shell.picture(path.sealed(), size, 0) }
+        let inside: u64 = if got != 0 { 1 } else { 0 }
+        if got == 0 && (how & LOOK_ENDING) != 0 && size <= 48 { got = Shell.symbol(path.sealed(), how & LOOK_FOLDER, size); icon = 1 }
+        if got == 0 { got = Shell.picture(path.sealed(), size, 1); icon = 0 }
+        if got == 0 { got = Shell.symbol(path.sealed(), how & LOOK_FOLDER, size); icon = 1 }
+        // Handles have only 32 bits that count.
+        let _ = visage.Gui.post(e.window, MSG_PICTURE, w.get64(0), got & 0xFFFF_FFFF | icon << 32 | inside << 33)
+    }
+    path.close()
+}

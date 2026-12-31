@@ -1,0 +1,729 @@
+/// `cautery`: all-users & provisioned Store-app, telemetry task, OneDrive, and Edge auditor and remover.
+namespace cautery
+
+pub extern service RegApi {
+    fn open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn enum_key(key: u64, idx: u32, name: Option<marrow.Addr>, mut len: u32, res: u64, cls: u64, clen: u64, ft: u64) -> i32 = "RegEnumKeyExW"
+    fn set_val(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, kind: u32, data: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
+    fn close(key: u64) -> i32 = "RegCloseKey"
+    fn find_first_ex(pat: Option<marrow.Addr>, level: u32, data: Option<marrow.Addr>, op: u32, filter: u64, flags: u32) -> u64 = "FindFirstFileExW"
+    fn find_next(h: u64, data: Option<marrow.Addr>) -> i32 = "FindNextFileW"
+    fn find_close(h: u64) -> i32 = "FindClose"
+    fn known_folder(rfid: Option<marrow.Addr>, flags: u32, tok: u64, mut out_ptr: u64) -> i32 = "SHGetKnownFolderPath"
+    fn com_free(p: u64) = "CoTaskMemFree"
+    fn del_file(path: Option<marrow.Addr>) -> i32 = "DeleteFileW"
+}
+
+priv const HKCU: u64 = 0xFFFF_FFFF_8000_0001
+priv const HKLM: u64 = 0xFFFF_FFFF_8000_0002
+priv const BAD_HANDLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+/// Package item kinds.
+pub const ITEM_APPX: u32 = 0
+pub const ITEM_PROV: u32 = 1
+
+/// Compact item table record (24 bytes): kind @0, full_off @4, full_len @8, name_off @12, name_len @16, keep @20.
+pub const ITEM_ROW: u64 = 24
+
+@derive(Copy)
+pub struct ItemList {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn ItemList.new() -> ItemList needs { marrow.Win } {
+    ItemList { rows: marrow.Vein.open(65_536), text: marrow.Vein.open(262_144), count: 0 }
+}
+
+@overflow(wrap)
+pub fn ItemList.close(l: ItemList) needs { marrow.Win } { l.rows.close(); l.text.close() }
+
+@overflow(wrap)
+pub fn ItemList.clear(mut l: ItemList) { l.rows.len = 0; l.text.len = 0; l.count = 0 }
+
+@overflow(wrap)
+pub fn ItemList.add(mut l: ItemList, kind: u32, full: marrow.Vein, name: marrow.Vein, keep: bool) needs { marrow.Win, std.Unsafe } {
+    let fo = l.text.len.to_u32(); l.text.append(full)
+    let no = l.text.len.to_u32(); l.text.append(name)
+    let at = l.rows.grow(ITEM_ROW)
+    l.rows.put32(at, kind)
+    l.rows.put32(at + 4, fo)
+    l.rows.put32(at + 8, full.len.to_u32())
+    l.rows.put32(at + 12, no)
+    l.rows.put32(at + 16, name.len.to_u32())
+    l.rows.put32(at + 20, if keep { 1 } else { 0 })
+    l.count += 1
+}
+
+@overflow(wrap)
+pub fn ItemList.kind(l: ItemList, i: u64) -> u32 needs { std.Unsafe } { l.rows.get32(i * ITEM_ROW) }
+@overflow(wrap)
+pub fn ItemList.keep(l: ItemList, i: u64) -> bool needs { std.Unsafe } { l.rows.get32(i * ITEM_ROW + 20) != 0 }
+@overflow(wrap)
+pub fn ItemList.full(l: ItemList, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    l.text.window(l.rows.get32(i * ITEM_ROW + 4).to_u64(), l.rows.get32(i * ITEM_ROW + 8).to_u64())
+}
+@overflow(wrap)
+pub fn ItemList.name(l: ItemList, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    l.text.window(l.rows.get32(i * ITEM_ROW + 12).to_u64(), l.rows.get32(i * ITEM_ROW + 16).to_u64())
+}
+
+@overflow(wrap)
+priv fn lower16(c: u16) -> u16 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+
+@overflow(wrap)
+priv fn starts_lit(v: marrow.Vein, lit: str) -> bool needs { std.Unsafe } {
+    if lit.len() * 2 > v.len { return false }
+    for i in 0..lit.len() {
+        if lower16(v.get16(i * 2)) != lit.byte(i).to_u16() { return false }
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn same_ci(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    let i: u64 = 0
+    while i < a.len {
+        if lower16(a.get16(i)) != lower16(b.get16(i)) { return false }
+        i += 2
+    }
+    true
+}
+
+/// Extracts package short name (before first `_`) from an AppX PackageFullName or Provisioned PackageName.
+@overflow(wrap)
+pub fn short_name(full: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < full.len && full.get16(i) != 95 { i += 2 }
+    full.window(0, i)
+}
+
+/// Rejects package names containing single quotes (command injection guard).
+@overflow(wrap)
+pub fn safe_pkg_name(v: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < v.len {
+        if v.get16(i) == 39 { return false }
+        i += 2
+    }
+    v.len > 0
+}
+
+@overflow(wrap)
+pub fn is_protected(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    if marrow.one_of(name, "microsoft.windows.ai.copilot.provider|microsoft.windows.devhome|microsoftwindows.client.webexperience") { return false }
+    if starts_lit(name, "microsoft.windows.") || starts_lit(name, "microsoftwindows.client.") || starts_lit(name, "microsoft.net") || starts_lit(name, "microsoft.vclibs") || starts_lit(name, "microsoft.ui.xaml") || starts_lit(name, "microsoft.windowsappruntime") {
+        return true
+    }
+    marrow.one_of(name, "microsoft.windowsstore|microsoft.storepurchaseapp|microsoft.desktopappinstaller|windows.immersivecontrolpanel|microsoft.sechealthui|microsoft.aad.brokerplugin|microsoft.accountscontrol|microsoft.lockapp|microsoft.xboxidentityprovider|microsoft.gamingservices|microsoft.windowsterminal|microsoft.windowscalculator|microsoft.paint|microsoft.screensketch|microsoft.windowsnotepad")
+}
+
+@overflow(wrap)
+pub fn is_in_use(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    marrow.one_of(name, "microsoft.outlookforwindows|microsoft.windowscommunicationsapps|microsoftteams|msteams|microsoft.todos|microsoft.office.onenote|microsoft.yourphone|microsoftcorporationii.quickassist|microsoft.powerautomatedesktop|microsoft.windowsalarms|microsoft.windowssoundrecorder|microsoft.zunemusic|microsoft.gamingapp")
+}
+
+/// Returns true iff `name` matches the junk list (exact package name or dot-terminated publisher prefix) and is not protected.
+@overflow(wrap)
+pub fn is_junk(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    if name.len == 0 || is_protected(name) { return false }
+    if starts_lit(name, "disney.") || starts_lit(name, "amazonvideo.") || starts_lit(name, "king.com.") { return true }
+    marrow.one_of(name, "clipchamp.clipchamp|microsoft.bingnews|microsoft.bingweather|microsoft.bingsearch|microsoft.copilot|microsoft.windows.ai.copilot.provider|microsoft.549981c3f5f10|microsoft.gamingapp|microsoft.xboxgameoverlay|microsoft.xboxgamingoverlay|microsoft.xboxspeechtotextoverlay|microsoft.xbox.tcui|microsoft.gethelp|microsoft.getstarted|microsoft.microsoftofficehub|microsoft.office.onenote|microsoft.microsoftsolitairecollection|microsoft.people|microsoft.powerautomatedesktop|microsoft.todos|microsoft.windowsalarms|microsoft.windowscommunicationsapps|microsoft.windowsfeedbackhub|microsoft.windowsmaps|microsoft.windowssoundrecorder|microsoft.yourphone|microsoft.zunemusic|microsoft.zunevideo|microsoftcorporationii.microsoftfamily|microsoftcorporationii.quickassist|microsoftteams|msteams|microsoft.outlookforwindows|microsoft.windows.devhome|microsoftwindows.client.webexperience|microsoft.skypeapp|microsoft.mixedreality.portal|microsoft.microsoft3dviewer|microsoft.print3d|microsoft.wallet|spotifyab.spotifymusic|4df9e0f8.netflix|bytedancepte.ltd.tiktok|5319275a.facebook|facebook.facebook|facebook.instagram|facebook.instagrambeta|7ee7776c.linkedinforwindows|9e2f88e3.twitter|d5ea27b7.duolingo-learnlanguagesforfree|duolingo-learnlanguagesforfree")
+}
+
+/// Packs a dotted version string like `"140.0.3485.54"` into a comparable u64 (`a<<48 | b<<32 | c<<16 | d`).
+@overflow(wrap)
+pub fn parse_version(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    if v.len == 0 { return 0 }
+    let parts: u64 = 0
+    let acc: u64 = 0
+    let cur: u64 = 0
+    let has_digit = false
+    let i: u64 = 0
+    while i < v.len {
+        let c = v.get16(i)
+        if c == 46 {
+            if !has_digit || parts >= 3 { return 0 }
+            acc = (acc << 16) | std.num.min(cur, 65_535)
+            cur = 0
+            has_digit = false
+            parts += 1
+        } else if c >= 48 && c <= 57 {
+            cur = cur * 10 + (c - 48).to_u64()
+            has_digit = true
+        } else {
+            return 0
+        }
+        i += 2
+    }
+    if !has_digit || parts == 0 { return 0 }
+    acc = (acc << 16) | std.num.min(cur, 65_535)
+    while parts < 3 { acc = acc << 16; parts += 1 }
+    acc
+}
+
+@overflow(wrap)
+priv fn read_known_folder(d1: u32, d2: u16, d3: u16, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8, b5: u8, b6: u8, b7: u8, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, RegApi } {
+    out.len = 0
+    let g = marrow.Vein.open(32); let _ = g.grow(16)
+    g.put32(0, d1); g.put16(4, d2); g.put16(6, d3)
+    g.put8(8, b0); g.put8(9, b1); g.put8(10, b2); g.put8(11, b3)
+    g.put8(12, b4); g.put8(13, b5); g.put8(14, b6); g.put8(15, b7)
+    let ptr: u64 = 0
+    let hr = RegApi.known_folder(marrow.addr(g.base), 0, 0, mut ptr)
+    g.close()
+    if hr != 0 || ptr == 0 { return false }
+    let src = marrow.Vein.over(ptr, 1024)
+    let i: u64 = 0
+    while i + 2 <= 1024 && src.get16(i) != 0 { out.ink(src.get16(i)); i += 2 }
+    RegApi.com_free(ptr)
+    out.len > 0
+}
+
+/// Trusted `%ProgramFiles(x86)%` via `SHGetKnownFolderPath(FOLDERID_ProgramFilesX86)`, ignoring env vars.
+@overflow(wrap)
+pub fn trusted_program_files_x86(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, RegApi } {
+    // {7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}
+    if !read_known_folder(0x7C5A_40EF, 0xA0FB, 0x4BFC, 0x87, 0x4A, 0xC0, 0xF2, 0xE0, 0xB9, 0xFA, 0x8E, mut out) {
+        out.len = 0; out.write("C:\\Program Files (x86)")
+    }
+}
+
+/// Trusted `%ProgramData%` via `SHGetKnownFolderPath(FOLDERID_ProgramData)`, ignoring env vars.
+@overflow(wrap)
+pub fn trusted_program_data(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, RegApi } {
+    // {62AB5D82-FDC1-4DC3-A9DD-070D1D495D97}
+    if !read_known_folder(0x62AB_5D82, 0xFDC1, 0x4DC3, 0xA9, 0xDD, 0x07, 0x0D, 0x1D, 0x49, 0x5D, 0x97, mut out) {
+        out.len = 0; out.write("C:\\ProgramData")
+    }
+}
+
+/// Trusted Windows directory via `GetWindowsDirectoryW`, ignoring `SystemRoot` env var.
+@overflow(wrap)
+pub fn trusted_windows_dir(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let _ = out.grow(512)
+    out.len = marrow.Win.windows_folder(marrow.addr(out.base), 256).to_u64() * 2
+    if out.len == 0 { out.write("C:\\Windows") }
+}
+
+/// Finds `OneDriveSetup.exe` under trusted `SysWOW64` or `System32`.
+@overflow(wrap)
+pub fn find_onedrive(mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let win = marrow.Vein.open(512)
+    trusted_windows_dir(mut win)
+    for k in 0..2u32 {
+        out.len = 0; out.append(win)
+        if k == 0 { out.write("\\SysWOW64\\OneDriveSetup.exe") } else { out.write("\\System32\\OneDriveSetup.exe") }
+        let attr = marrow.Win.attributes(out.sealed())
+        if attr != 0xFFFF_FFFF && (attr & 0x10) == 0 { win.close(); return true }
+    }
+    out.len = 0
+    win.close()
+    false
+}
+
+/// Finds newest Edge `Installer\setup.exe` by numeric version under trusted `ProgramFiles(x86)\Microsoft\Edge\Application`.
+@overflow(wrap)
+pub fn find_edge(mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, RegApi } {
+    out.len = 0
+    let pf = marrow.Vein.open(512)
+    trusted_program_files_x86(mut pf)
+    pf.write("\\Microsoft\\Edge\\Application")
+    let pat = marrow.Vein.open(600); pat.append(pf); pat.write("\\*")
+    let fd = marrow.Vein.open(1024); let _ = fd.grow(640)
+    let h = RegApi.find_first_ex(pat.sealed(), 1, marrow.addr(fd.base), 0, 0, 2)
+    pat.close()
+    if h == BAD_HANDLE || h == 0 { pf.close(); fd.close(); return false }
+    let best_ver: u64 = 0
+    let cand = marrow.Vein.open(1024)
+    loop {
+        if (fd.get32(0) & 0x10) != 0 {
+            let nlen: u64 = 0
+            while nlen < 520 && fd.get16(44 + nlen) != 0 { nlen += 2 }
+            let nm = fd.window(44, nlen)
+            let ver = parse_version(nm)
+            if ver > best_ver {
+                cand.len = 0; cand.append(pf); cand.ink(92); cand.append(nm); cand.write("\\Installer\\setup.exe")
+                let attr = marrow.Win.attributes(cand.sealed())
+                if attr != 0xFFFF_FFFF && (attr & 0x10) == 0 {
+                    best_ver = ver
+                    out.len = 0
+                    out.append(cand)
+                }
+            }
+        }
+        if RegApi.find_next(h, marrow.addr(fd.base)) == 0 { break }
+    }
+    let _ = RegApi.find_close(h)
+    pf.close(); cand.close(); fd.close()
+    best_ver > 0
+}
+
+@overflow(wrap)
+priv fn parse_hex_w(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let acc: u64 = 0
+    let i: u64 = 0
+    while i < v.len {
+        let c = v.get16(i)
+        let d: u64 = if c >= 48 && c <= 57 { (c - 48).to_u64() }
+            else if c >= 97 && c <= 102 { (c - 87).to_u64() }
+            else if c >= 65 && c <= 70 { (c - 55).to_u64() }
+            else { return 0 }
+        acc = (acc << 4) | d
+        i += 2
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn reg_dword(root: u64, sub: marrow.Vein, val_name: str, mut out: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let s = marrow.Vein.open(512); s.append(sub)
+    let vn = marrow.Vein.open(128); vn.write(val_name)
+    let b = marrow.Vein.open(16); let _ = b.grow(8); let len: u32 = 4
+    let ok = marrow.Win.reg_text(root, s.sealed(), vn.sealed(), 0x10, .None, marrow.addr(b.base), mut len) == 0
+    if ok { out = b.get32(0) }
+    s.close(); vn.close(); b.close()
+    ok
+}
+
+@overflow(wrap)
+priv fn reg_sz(root: u64, sub: marrow.Vein, val_name: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let s = marrow.Vein.open(512); s.append(sub)
+    let vn = marrow.Vein.open(128); vn.write(val_name)
+    let b = marrow.Vein.open(1024); let _ = b.grow(512); let len: u32 = 512
+    let ok = marrow.Win.reg_text(root, s.sealed(), vn.sealed(), 2, .None, marrow.addr(b.base), mut len) == 0
+    if ok && len >= 2 {
+        let bl = len.to_u64()
+        while bl >= 2 && b.get16(bl - 2) == 0 { bl -= 2 }
+        out.append(b.window(0, bl))
+    }
+    s.close(); vn.close(); b.close()
+    ok && out.len > 0
+}
+
+/// Scans ALL-USERS installed AppX packages from `HKLM\...\StateRepository\Cache\PackageUser\Data` + `Package\Data`
+/// (matching `Get-AppxPackage -AllUsers`: PackageType 1/2 only, excluding NonRemovable `(Flags2 & 0x1000) != 0`),
+/// AND scans provisioned packages for new users from `HKLM\...\AppxAllUserStore\Applications`
+/// (matching `Get-AppxProvisionedPackage -Online`).
+@overflow(wrap)
+pub fn scan_all_packages(include_all: bool, mut out: ItemList) -> bool needs { marrow.Win, std.Unsafe, RegApi } {
+    out.clear()
+    // 1. Collect all Package IDs installed for ANY user via PackageUser\Data
+    let pu_sub = marrow.Vein.open(256)
+    pu_sub.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModel\\StateRepository\\Cache\\PackageUser\\Data")
+    let pu_key: u64 = 0
+    let user_pkgs = marrow.Vein.open(8192) // array of u64 Package IDs
+    let up_count: u64 = 0
+    let kbuf = marrow.Vein.open(512); let _ = kbuf.grow(512)
+    let sub_buf = marrow.Vein.open(512)
+    if RegApi.open(HKLM, pu_sub.sealed(), 0, 0x20019, mut pu_key) == 0 && pu_key != 0 {
+        let idx: u32 = 0
+        loop {
+            let len: u32 = 256
+            if RegApi.enum_key(pu_key, idx, marrow.addr(kbuf.base), mut len, 0, 0, 0, 0) != 0 { break }
+            idx += 1
+            sub_buf.len = 0; sub_buf.append(pu_sub); sub_buf.ink(92); sub_buf.append(kbuf.window(0, len.to_u64() * 2))
+            let pid_lo: u32 = 0
+            // Package value in PackageUser\Data is REG_QWORD or REG_DWORD (RRF_RT_ANY=0xFFFF)
+            let vn = marrow.Vein.open(32); vn.write("Package")
+            let qb = marrow.Vein.open(16); let _ = qb.grow(8); qb.put64(0, 0); let ql: u32 = 8
+            if marrow.Win.reg_text(HKLM, sub_buf.sealed(), vn.sealed(), 0xFFFF, .None, marrow.addr(qb.base), mut ql) == 0 {
+                let id = if ql == 8 { qb.get64(0) } else { qb.get32(0).to_u64() }
+                if id != 0 {
+                    let seen = false
+                    for k in 0..up_count { if user_pkgs.get64(k * 8) == id { seen = true; break } }
+                    if !seen { let p = user_pkgs.grow(8); user_pkgs.put64(p, id); up_count += 1 }
+                }
+            }
+            vn.close(); qb.close()
+        }
+        let _ = RegApi.close(pu_key)
+    }
+    pu_sub.close()
+
+    // 2. Scan Package\Data for every installed Package ID with PackageType in {1, 2} and NonRemovable == false
+    let pk_sub = marrow.Vein.open(256)
+    pk_sub.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModel\\StateRepository\\Cache\\Package\\Data")
+    let pk_key: u64 = 0
+    let ok_any = false
+    let full = marrow.Vein.open(512)
+    if RegApi.open(HKLM, pk_sub.sealed(), 0, 0x20019, mut pk_key) == 0 && pk_key != 0 {
+        ok_any = true
+        let idx: u32 = 0
+        loop {
+            let len: u32 = 256
+            if RegApi.enum_key(pk_key, idx, marrow.addr(kbuf.base), mut len, 0, 0, 0, 0) != 0 { break }
+            idx += 1
+            let kn = kbuf.window(0, len.to_u64() * 2)
+            let id = parse_hex_w(kn)
+            let installed = false
+            for k in 0..up_count { if user_pkgs.get64(k * 8) == id { installed = true; break } }
+            if !installed { continue }
+            sub_buf.len = 0; sub_buf.append(pk_sub); sub_buf.ink(92); sub_buf.append(kn)
+            let ptype: u32 = 0
+            if !reg_dword(HKLM, sub_buf, "PackageType", mut ptype) { continue }
+            if ptype != 1 && ptype != 2 { continue } // 1=Main, 2=Framework (skip 4=Resource, 8=Bundle)
+            let flags2: u32 = 0
+            if reg_dword(HKLM, sub_buf, "Flags2", mut flags2) && (flags2 & 0x1000) != 0 { continue } // NonRemovable inbox/system
+            if !reg_sz(HKLM, sub_buf, "PackageFullName", mut full) { continue }
+            if !safe_pkg_name(full) { continue }
+            let sn = short_name(full)
+            if !is_junk(sn) { continue }
+            let keep = !include_all && is_in_use(sn)
+            out.add(ITEM_APPX, full, sn, keep)
+        }
+        let _ = RegApi.close(pk_key)
+    }
+    pk_sub.close(); user_pkgs.close()
+
+    // 3. Scan provisioned packages for new users: HKLM\...\AppxAllUserStore\Applications
+    let prov_sub = marrow.Vein.open(256)
+    prov_sub.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\Applications")
+    let prov_key: u64 = 0
+    if RegApi.open(HKLM, prov_sub.sealed(), 0, 0x20019, mut prov_key) == 0 && prov_key != 0 {
+        ok_any = true
+        let idx: u32 = 0
+        loop {
+            let len: u32 = 256
+            if RegApi.enum_key(prov_key, idx, marrow.addr(kbuf.base), mut len, 0, 0, 0, 0) != 0 { break }
+            idx += 1
+            let pkg = kbuf.window(0, len.to_u64() * 2)
+            if !safe_pkg_name(pkg) { continue }
+            let sn = short_name(pkg)
+            if !is_junk(sn) { continue }
+            let keep = !include_all && is_in_use(sn)
+            out.add(ITEM_PROV, pkg, sn, keep)
+        }
+        let _ = RegApi.close(prov_key)
+    }
+    prov_sub.close(); kbuf.close(); sub_buf.close(); full.close()
+    ok_any
+}
+
+/// Checks whether scheduled task `task_path` (e.g. `\Microsoft\Windows\...`) is registered and active (`Index != 0` in TaskCache\Tree).
+@overflow(wrap)
+pub fn task_exists(task_path: str) -> bool needs { marrow.Win, std.Unsafe, RegApi } {
+    let sub = marrow.Vein.open(512)
+    sub.write("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree")
+    sub.write(task_path)
+    let idx: u32 = 0
+    let ok = reg_dword(HKLM, sub, "Index", mut idx) && idx != 0
+    sub.close()
+    ok
+}
+
+/// Builds the exact PowerShell removal command for an `ITEM_APPX` or `ITEM_PROV` entry (pure plan, never executes).
+/// Returns false if `pkg` fails the single-quote guard.
+@overflow(wrap)
+pub fn build_remove_cmd(kind: u32, pkg: marrow.Vein, mut cmd_out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    cmd_out.len = 0
+    if !safe_pkg_name(pkg) { return false }
+    let win = marrow.Vein.open(512)
+    trusted_windows_dir(mut win)
+    cmd_out.ink(34); cmd_out.append(win); cmd_out.write("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -Command \"")
+    win.close()
+    if kind == ITEM_PROV {
+        cmd_out.write("Remove-AppxProvisionedPackage -Online -PackageName '")
+    } else {
+        cmd_out.write("Remove-AppxPackage -Package '")
+    }
+    cmd_out.append(pkg)
+    if kind == ITEM_PROV {
+        cmd_out.write("' -ErrorAction Stop\"")
+    } else {
+        cmd_out.write("' -AllUsers -ErrorAction Stop\"")
+    }
+    true
+}
+
+/// Builds the exact `schtasks.exe /Delete` command for a telemetry task (pure plan, never executes).
+@overflow(wrap)
+pub fn build_task_delete_cmd(task_path: str, mut cmd_out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    cmd_out.len = 0
+    let win = marrow.Vein.open(512)
+    trusted_windows_dir(mut win)
+    cmd_out.ink(34); cmd_out.append(win); cmd_out.write("\\System32\\schtasks.exe\" /Delete /TN \"")
+    win.close()
+    cmd_out.write(task_path)
+    cmd_out.write("\" /F")
+}
+
+/// Lists all 9 Tiny11/WinRust telemetry scheduled tasks that exist on this system.
+@overflow(wrap)
+priv fn write_existing_tasks(do_delete: bool, words: litany.Litany, mut out: marrow.Vein, mut log_buf: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, RegApi } {
+    let tasks: [str; 9] = [
+        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
+        "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+        "\\Microsoft\\Windows\\Application Experience\\StartupAppTask",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask",
+        "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient",
+        "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload",
+        "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting",
+    ]
+    let none = marrow.Vein.over(0, 0)
+    let tv = marrow.Vein.open(256)
+    let cmd = marrow.Vein.open(1024)
+    let failed: u32 = 0
+    for i in 0..9u64 {
+        let t = tasks[i]
+        if !task_exists(t) { continue }
+        tv.len = 0; tv.write(t)
+        if !do_delete {
+            out.write("  "); words.chant(mut out, "task               {0}", tv, none); out.ink(10)
+        } else {
+            build_task_delete_cmd(t, mut cmd)
+            let ok = run_cmd(cmd)
+            if ok {
+                words.tell(mut out, "removed")
+                out.write("  ")
+                words.chant(mut out, "task {0}", tv, none); out.ink(10)
+                litany.scrawl(mut log_buf, "task "); litany.scrawl(mut log_buf, t); let nl = log_buf.grow(1); log_buf.put8(nl, 10)
+            } else {
+                words.tell(mut out, "FAILED ")
+                out.write("  ")
+                words.chant(mut out, "task {0}", tv, none); out.ink(10)
+                failed += 1
+            }
+        }
+    }
+    tv.close(); cmd.close()
+    failed
+}
+
+@overflow(wrap)
+priv fn run_cmd(cmdline: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let si = marrow.Vein.open(128); let _ = si.grow(104); si.put32(0, 104)
+    let pi = marrow.Vein.open(64); let _ = pi.grow(24)
+    let cmd = marrow.Vein.open(4096); cmd.append(cmdline)
+    let ok = marrow.Win.create_process(.None, cmd.sealed(), .None, .None, 0, 0x0800_0000, .None, .None, marrow.addr(si.base), marrow.addr(pi.base)) != 0
+    let code: u32 = 1
+    if ok {
+        let proc = pi.get64(0)
+        let _ = marrow.Win.close(pi.get64(8))
+        let _ = marrow.Win.wait_for(proc, 120_000)
+        let _ = marrow.Win.exit_code(proc, mut code)
+        let _ = marrow.Win.close(proc)
+    }
+    si.close(); pi.close(); cmd.close()
+    ok && code == 0
+}
+
+/// Renders the read-only dry-run plan for `items` into `out` (deduplicating kept `IN_USE` names).
+@overflow(wrap)
+pub fn render_plan(items: ItemList, od: bool, edge: bool, words: litany.Litany, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, RegApi } {
+    let none = marrow.Vein.over(0, 0)
+    words.tell(mut out, "Dry run: nothing is removed. --apply REMOVES it FOR GOOD (no undo).\n")
+    out.ink(10)
+    let rem_n: u64 = 0
+    for i in 0..items.count {
+        if items.keep(i) { continue }
+        out.write("  ")
+        if items.kind(i) == ITEM_PROV { words.chant(mut out, "app (provisioned)  {0}", items.name(i), none) }
+        else { words.chant(mut out, "app (installed)    {0}", items.name(i), none) }
+        out.ink(10)
+        rem_n += 1
+    }
+    let nv = marrow.Vein.open(32); nv.write_u64(rem_n)
+    out.write("  "); words.chant(mut out, "{0} app entries found", nv, none); out.ink(10)
+    nv.close()
+    // Deduplicate kept IN_USE names
+    let kept_n: u64 = 0
+    for i in 0..items.count {
+        if !items.keep(i) { continue }
+        let nm = items.name(i)
+        let dup = false
+        for prev in 0..i {
+            if items.keep(prev) && same_ci(items.name(prev), nm) { dup = true; break }
+        }
+        if !dup {
+            out.write("  "); words.chant(mut out, "stays              {0}", nm, none); out.ink(10)
+            kept_n += 1
+        }
+    }
+    if kept_n > 0 {
+        out.write("  "); words.tell(mut out, "People often use these apps, so they stay. Add --all to remove them too.")
+        out.ink(10)
+    }
+    let dummy = marrow.Vein.open(16)
+    let _ = write_existing_tasks(false, words, mut out, mut dummy)
+    dummy.close()
+    let pbuf = marrow.Vein.open(1024)
+    if od {
+        if !find_onedrive(mut pbuf) { words.tell(mut pbuf, "not present") }
+        out.write("  "); words.chant(mut out, "OneDrive           {0}", pbuf, none); out.ink(10)
+    }
+    if edge {
+        if !find_edge(mut pbuf) { words.tell(mut pbuf, "not present") }
+        out.write("  "); words.chant(mut out, "Edge               {0}", pbuf, none); out.ink(10)
+    }
+    pbuf.close()
+}
+
+/// Appends `bytes` to the end of `path` using `FILE_APPEND_DATA` (0x4, without GENERIC_WRITE so Windows atomically appends to EOF).
+@overflow(wrap)
+pub fn append_log_file(path: marrow.Vein, bytes: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 || bytes.len == 0 { return true }
+    let p = marrow.Vein.open(1024); p.append(path)
+    // DesiredAccess = FILE_APPEND_DATA (0x0000_0004) | SYNCHRONIZE (0x0010_0000); OPEN_ALWAYS (4)
+    let fh = marrow.Win.create_file(p.sealed(), 0x0010_0004, 1, .None, 4, 0x80, 0)
+    p.close()
+    if fh == 0 || fh == BAD_HANDLE { return false }
+    let wr: u32 = 0
+    let ok = marrow.Win.write_file(marrow.addr(fh), marrow.addr(bytes.base), bytes.len.to_u32(), mut wr, .None) != 0 && wr.to_u64() == bytes.len
+    let _ = marrow.Win.close(fh)
+    ok
+}
+
+@overflow(wrap)
+priv fn confirm_yes() -> bool needs { marrow.Win, std.Unsafe } {
+    let stdin = marrow.Win.std_handle(-10)
+    let buf = marrow.Vein.open(128); let _ = buf.grow(64)
+    let got: u32 = 0
+    let ok = marrow.Win.read_some(stdin, marrow.addr(buf.base), 60, mut got, .None) != 0
+    let yes = ok && got >= 3 && buf.get8(0) == 89 && buf.get8(1) == 69 && buf.get8(2) == 83 && (got == 3 || buf.get8(3) == 13 || buf.get8(3) == 10 || buf.get8(3) == 32)
+    buf.close()
+    yes
+}
+
+@overflow(wrap)
+priv fn wait_enter() needs { marrow.Win, std.Unsafe } {
+    let stdin = marrow.Win.std_handle(-10)
+    let buf = marrow.Vein.open(64); let _ = buf.grow(32)
+    let got: u32 = 0
+    let _ = marrow.Win.read_some(stdin, marrow.addr(buf.base), 16, mut got, .None)
+    buf.close()
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, litany.Choir, RegApi } {
+        let words = litany.Litany.open()
+        let none = marrow.Vein.over(0, 0)
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let all = false; let apply = false; let ask = false; let od = false; let edge = false
+        loop {
+            let w = marrow.next_word(line, mut at)
+            if w.len == 0 { break }
+            if marrow.one_of(w, "--all") { all = true }
+            else if marrow.one_of(w, "--apply") { apply = true }
+            else if marrow.one_of(w, "--ask") { ask = true }
+            else if marrow.one_of(w, "--onedrive") { od = true }
+            else if marrow.one_of(w, "--edge") { edge = true }
+            else if marrow.one_of(w, "--help|-h") {
+                let h = marrow.Vein.open(1024)
+                words.tell(mut h, "usage: cautery [--apply | --ask] [--all] [--onedrive] [--edge]")
+                h.ink(10)
+                h.spill(-11); words.close()
+                return 0
+            }
+        }
+        let out = marrow.Vein.open(65_536)
+        let log_buf = marrow.Vein.open(65_536)
+        let items = ItemList.new()
+        let ok_scan = scan_all_packages(all, mut items)
+
+        if !apply || ask {
+            if !ok_scan { words.tell(mut out, "cannot list apps (run as administrator)"); out.ink(10) }
+            render_plan(items, od, edge, words, mut out)
+            if ask {
+                out.ink(10)
+                words.tell(mut out, "This REMOVES the apps above FOR GOOD, there is no undo. Type YES to continue: ")
+                out.spill(-11)
+                if !confirm_yes() {
+                    words.tell(mut out, "Nothing removed."); out.ink(10); out.ink(10)
+                    words.tell(mut out, "Press Enter to close."); out.ink(10)
+                    out.spill(-11)
+                    wait_enter()
+                    items.close(); log_buf.close(); words.close(); return 0
+                }
+                apply = true
+            } else {
+                out.spill(-11)
+                items.close(); log_buf.close(); words.close(); return 0
+            }
+        }
+
+        if apply {
+            let failed: u32 = 0
+            let cmd = marrow.Vein.open(2048)
+            for i in 0..items.count {
+                if items.keep(i) { continue }
+                let k = items.kind(i)
+                let full = items.full(i)
+                let nm = items.name(i)
+                if !build_remove_cmd(k, full, mut cmd) { continue }
+                let ok = run_cmd(cmd)
+                if ok {
+                    words.tell(mut out, "removed"); out.write("  ")
+                    if k == ITEM_PROV { words.chant(mut out, "provisioned {0}", nm, none); litany.scrawl(mut log_buf, "provisioned ") }
+                    else { words.chant(mut out, "app {0}", nm, none); litany.scrawl(mut log_buf, "app ") }
+                    out.ink(10)
+                    for c in 0..nm.len / 2 { let p = log_buf.grow(1); log_buf.put8(p, nm.get16(c * 2).to_u8()) }
+                    let nl = log_buf.grow(1); log_buf.put8(nl, 10)
+                } else {
+                    words.tell(mut out, "FAILED "); out.write("  ")
+                    if k == ITEM_PROV { words.chant(mut out, "provisioned {0}", nm, none) }
+                    else { words.chant(mut out, "app {0}", nm, none) }
+                    out.ink(10)
+                    failed += 1
+                }
+            }
+            failed += write_existing_tasks(true, words, mut out, mut log_buf)
+            let pbuf = marrow.Vein.open(1024)
+            if od {
+                if find_onedrive(mut pbuf) {
+                    cmd.len = 0; cmd.ink(34); cmd.append(pbuf); cmd.write("\" /uninstall")
+                    if run_cmd(cmd) { words.tell(mut out, "removed"); out.write("  OneDrive\n"); litany.scrawl(mut log_buf, "OneDrive\n") }
+                    else { words.tell(mut out, "FAILED "); out.write("  OneDrive\n"); failed += 1 }
+                } else {
+                    words.tell(mut out, "skip     OneDrive: not present"); out.ink(10)
+                }
+            }
+            if edge {
+                if find_edge(mut pbuf) {
+                    let ek = marrow.Vein.open(128); ek.write("SOFTWARE\\Microsoft\\EdgeUpdateDev")
+                    let ev = marrow.Vein.open(64); ev.write("AllowUninstall")
+                    let z = marrow.Vein.open(8); z.ink(0)
+                    let _ = RegApi.set_val(HKLM, ek.sealed(), ev.sealed(), 1, marrow.addr(z.base), 2)
+                    ek.close(); ev.close(); z.close()
+                    cmd.len = 0; cmd.ink(34); cmd.append(pbuf); cmd.write("\" --uninstall --system-level --verbose-logging --force-uninstall")
+                    if run_cmd(cmd) { words.tell(mut out, "removed"); out.write("  "); words.tell(mut out, "Edge (best effort, Windows may refuse)"); out.ink(10); litany.scrawl(mut log_buf, "Edge\n") }
+                    else { words.tell(mut out, "FAILED "); out.write("  "); words.tell(mut out, "Edge (best effort, Windows may refuse)"); out.ink(10); failed += 1 }
+                } else {
+                    words.tell(mut out, "skip     Edge: not present"); out.ink(10)
+                }
+            }
+            let lp = marrow.Vein.open(1024)
+            trusted_program_data(mut lp)
+            lp.write("\\winrust-purge"); let _ = marrow.Win.make_folder(lp.sealed(), .None)
+            lp.write("\\removed.txt")
+            if log_buf.len > 0 { let _ = append_log_file(lp, log_buf) }
+            out.ink(10)
+            words.chant(mut out, "This cannot be undone. A log of what was removed: {0}", lp, none); out.ink(10)
+            if failed > 0 {
+                let fv = marrow.Vein.open(32); fv.write_u64(failed.to_u64())
+                words.chant(mut out, "{0} item(s) failed (run as administrator)", fv, none); out.ink(10)
+                fv.close()
+            }
+            if ask {
+                out.ink(10); words.tell(mut out, "Press Enter to close."); out.ink(10)
+            }
+            out.spill(-11)
+            if ask { wait_enter() }
+            lp.close(); cmd.close(); pbuf.close()
+            items.close(); log_buf.close(); words.close()
+            return if failed > 0 { 1 } else { 0 }
+        }
+        items.close(); log_buf.close(); words.close()
+        0
+    }
+}

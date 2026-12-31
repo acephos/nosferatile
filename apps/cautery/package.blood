@@ -1,0 +1,29 @@
+/// `cautery`: bundled Store-app (all users + provisioned), telemetry task, OneDrive, and Edge auditor and remover.
+Package {
+    name: "cautery"
+    version: "0.1.0"
+    entry: "cautery.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "RegOpenKeyExW",
+        "RegEnumKeyExW",
+        "RegSetKeyValueW",
+        "RegCloseKey",
+        "FindFirstFileExW",
+        "FindNextFileW",
+        "FindClose",
+        "SHGetKnownFolderPath",
+        "CoTaskMemFree",
+        "DeleteFileW",
+    ], windows: Link {
+        libs: ["kernel32", "advapi32", "shell32", "ole32"],
+        ld_flags: [
+            "-Wl,/DELAYLOAD:advapi32.dll",
+            "-Wl,/DELAYLOAD:shell32.dll",
+            "-Wl,/DELAYLOAD:ole32.dll",
+        ],
+    } }
+}

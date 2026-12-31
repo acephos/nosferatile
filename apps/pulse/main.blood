@@ -1,0 +1,584 @@
+/// `pulse`: the task manager.
+namespace pulse
+
+/// What `hear` returns for messages that Windows should handle.
+priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
+
+@overflow(wrap)
+priv fn low16(x: u64) -> i32 { (x & 0xFFFF).to_u16().to_i16().to_i32() }
+
+@overflow(wrap)
+priv fn high16(x: u64) -> i32 { (x >> 16 & 0xFFFF).to_u16().to_i16().to_i32() }
+
+/// Puts on the looks everything else has, light or dark as somebody wants it here.
+@overflow(wrap)
+pub fn Pulse.dress(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ActApi } {
+    p.flesh = visage.Flesh.wear()
+    if p.v.cfg.theme < 2 { p.flesh = p.flesh.turned(p.v.cfg.theme == 0) }
+    p.make_fonts()
+    let v = p.scratch
+    v.len = 0
+    if !p.flesh.light { v.write("DarkMode_") }
+    v.write("Explorer")
+    // Windows tells the window about each of these.
+    p.dressing = true
+    p.save()
+    let _ = ActApi.attire(p.window, v.sealed(), .None)
+    p.flesh.frame(p.window)
+    let corner: u32 = if p.flesh.square { 1 } else { 2 }
+    let _ = visage.Gui.dwm(p.window, 33, mut corner, 4)
+    p.wake()
+    p.dressing = false
+    p.bound()
+    p.spoil()
+}
+
+@overflow(wrap)
+priv fn Pulse.learn_keys(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ActApi } {
+    p.grips.close()
+    p.grips = read_keys()
+    let _ = ActApi.no_hotkey(p.window, 1)
+    let g = p.grips.get32(GRIP_TOGGLE)
+    // Once, however long it is held.
+    if g != 0 { let _ = ActApi.hotkey(p.window, 1, g >> 16 | 0x4000, g & 0xFFFF) }
+}
+
+@overflow(wrap)
+pub fn Pulse.keep_all(mut p: Pulse) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if p.v.page == PAGE_PROCS { p.v.cfg.sort = p.v.sort_col; p.v.cfg.desc = p.v.sort_desc }
+    save_settings(p.v.cfg)
+}
+
+/// Whether anybody can see the window. If not, it needs no picture and counts less often.
+@overflow(wrap)
+priv fn Pulse.vanish(mut p: Pulse, gone: bool) needs { std.Unsafe, visage.Gui, visage.Brushes, ActApi } {
+    if p.hidden == gone { return }
+    p.hidden = gone
+    p.tip = false
+    p.arm()
+    if gone { p.veil.drop() } else { p.spoil(); p.request() }
+}
+
+@overflow(wrap)
+priv fn Pulse.hide(mut p: Pulse) needs { std.Unsafe, visage.Gui, visage.Brushes, ActApi } {
+    p.save()
+    let _ = visage.Gui.show(p.window, 0)
+    p.wake()
+    p.vanish(true)
+}
+
+/// Shows the window, in front of the others.
+@overflow(wrap)
+pub fn Pulse.reveal(mut p: Pulse) needs { std.Unsafe, visage.Gui, visage.Brushes, ActApi } {
+    p.save()
+    let _ = visage.Gui.show(p.window, if ActApi.is_small(p.window) != 0 { 9 } else if p.first != 0 { p.first } else { 5 })
+    let _ = ActApi.to_front(p.window)
+    p.wake()
+    p.first = 0
+    p.vanish(false)
+}
+
+/// Somebody closes the window: it hides or ends, and the first time it asks which.
+@overflow(wrap)
+priv fn Pulse.closing(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, ActApi } {
+    if !p.v.cfg.tray_asked {
+        let v = marrow.Vein.open(8192)
+        let title = marrow.Vein.open(64); title.write("Pulse")
+        p.v.voice.tell(mut v, "Keep Task Manager running in the tray when you close the window?\n\nIn the tray it keeps collecting history and applying rules. You can change this later in Settings or in the tray icon's menu.")
+        let answer = p.ask(v, title, 0x23)
+        v.close(); title.close()
+        if answer != 6 && answer != 7 { return }
+        p.v.cfg.tray_asked = true
+        p.v.cfg.to_tray = answer == 6
+    }
+    p.keep_all()
+    if p.v.cfg.to_tray { p.hide() } else { p.leaving = true }
+}
+
+/// Finds what the pointer is on.
+@overflow(wrap)
+priv fn Pulse.point(mut p: Pulse, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
+    let v = p.hit(x, y)
+    let kind = if v.len > 0 { v.get32(16) } else { HIT_NONE }
+    let arg = if v.len > 0 { v.get32(20) } else { 0 }
+    let moved = x != p.mx || y != p.my
+    p.mx = x
+    p.my = y
+    p.v.hold = kind == HIT_ROW || kind == HIT_OPEN
+    if kind != p.hot || arg != p.hot_arg || (p.tip && moved) { p.hot = kind; p.hot_arg = arg; p.tip = false; p.spoil() }
+    if kind == HIT_ROW && moved { let _ = visage.Gui.timer(p.window, TIMER_TIP, 500, 0) } else if kind != HIT_ROW { let _ = visage.Gui.no_timer(p.window, TIMER_TIP) }
+}
+
+@overflow(wrap)
+priv fn Pulse.moved(mut p: Pulse, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
+    if p.grip == HIT_BAR {
+        let room = p.room()
+        let more = p.most_scroll()
+        let long = std.num.max(room * room / (room + more), p.px(30))
+        p.scroll = p.grip_was + ((y - p.grip_from).to_i64() * more.to_i64() / std.num.max(room - long, 1).to_i64()).to_i32()
+        p.bound()
+        p.spoil()
+        return
+    }
+    if p.grip == HIT_EDGE {
+        let w = std.num.min(std.num.max(p.grip_was + (x - p.grip_from) * 96 / p.dpi, 40), 2000)
+        p.v.cfg.set_width(p.v.page, p.grip_arg, w)
+        p.bound()
+        p.spoil()
+        return
+    }
+    let how = p.rect.window(64, 24)
+    how.put32(0, 24); how.put32(4, 2); how.put64(8, p.window); how.put32(16, 0)
+    let _ = visage.Gui.track(marrow.addr(how.base))
+    p.point(x, y)
+}
+
+@overflow(wrap)
+priv fn Pulse.let_go(mut p: Pulse, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, ActApi } {
+    let grip = p.grip
+    p.grip = HIT_NONE
+    if grip == HIT_NONE { return }
+    p.save()
+    let _ = visage.Gui.release()
+    p.wake()
+    if grip == HIT_HEAD {
+        p.point(x, y)
+        if p.hot != HIT_HEAD && p.hot != HIT_EDGE { p.spoil(); return }
+        if p.hot_arg != p.grip_arg { p.v.cfg.move_col(p.v.page, p.grip_arg, p.hot_arg); p.bound() }
+        else if p.settle() {
+            // Numbers begin with the largest.
+            if p.v.sort_col == p.grip_arg { p.v.sort_desc = !p.v.sort_desc }
+            else { let how: u8 = 0; let _ = column(p.v.page, p.grip_arg, mut how); p.v.sort_col = p.grip_arg; p.v.sort_desc = how != 108 }
+            p.v.hold = false
+            p.rebuild()
+        }
+    }
+    if grip == HIT_HEAD || grip == HIT_EDGE { p.keep_all() }
+    p.spoil()
+}
+
+/// A mouse button. `twice`: the second click of two.
+@overflow(wrap)
+priv fn Pulse.press(mut p: Pulse, x: i32, y: i32, right: bool, twice: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    p.point(x, y)
+    p.tip = false
+    let v = p.hit(x, y)
+    let kind = if v.len > 0 { v.get32(16) } else { HIT_NONE }
+    let arg = if v.len > 0 { v.get32(20) } else { 0 }
+    if p.typing && kind != HIT_SEARCH && kind != HIT_CLEAR { p.typing = false; p.spoil() }
+    if kind == HIT_SHADE { return }
+    if kind == HIT_ROW || kind == HIT_OPEN {
+        let m = hit_mark(v)
+        if !p.settle() { return }
+        // It may stand elsewhere by now.
+        let i = find_mark(p.v.rows, p.v.count, p.v.page, m)
+        if i < 0 { return }
+        p.choose(i)
+        p.spoil()
+        let _ = p.take_aim()
+        if right { p.row_menu(x, y) }
+        else if (kind == HIT_OPEN || twice) && (p.aim.flags & RF_EXPANDABLE) != 0 { p.deed(DO_OPEN) }
+        return
+    }
+    if right {
+        if kind == HIT_HEAD || kind == HIT_EDGE { p.head_menu(x, y) }
+        else if p.v.page == PAGE_PERF && x >= p.nav && y >= p.top_h() && !p.asking {
+            if kind == HIT_DEVICE { p.choose_device(arg.to_u64()) }
+            if p.settle() { p.perf_menu(x, y) }
+        }
+        return
+    }
+    if kind == HIT_PAGE { if p.settle() { p.turn_to(arg) } }
+    else if kind == HIT_SEARCH { p.typing = true; p.spoil() }
+    else if kind == HIT_CLEAR { p.v.query.len = 0; p.typing = true; p.search() }
+    else if kind == HIT_HEAD || kind == HIT_EDGE || kind == HIT_BAR {
+        if kind == HIT_EDGE && twice { p.v.cfg.set_width(p.v.page, arg, 0); p.bound(); p.keep_all(); p.spoil(); return }
+        p.grip = kind
+        p.grip_arg = arg
+        p.grip_from = if kind == HIT_BAR { y } else { x }
+        p.grip_was = p.scroll
+        if kind == HIT_EDGE {
+            for k in 0..p.cols.len / SEAT { if p.cols.get32(k * SEAT) == arg { p.grip_was = (p.cols.get32(k * SEAT + 8).to_i32() - p.cols.get32(k * SEAT + 4).to_i32()) * 96 / p.dpi } }
+        }
+        let _ = visage.Gui.capture(p.window)
+    }
+    else if kind == HIT_DEVICE { p.choose_device(arg.to_u64()) }
+    else if kind == HIT_GRAPH { if twice { p.deed(DO_SUMMARY) } }
+    else if kind == HIT_DO { if p.settle() { let _ = p.take_aim(); if p.can(arg) { p.deed(arg) } } }
+    else if p.is_table() && x >= p.nav && y >= p.body_y() + p.head_h() { p.sel = -1; p.spoil() }
+}
+
+/// The search is another than before.
+@overflow(wrap)
+priv fn Pulse.search(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    p.scroll = 0
+    p.v.hold = false
+    if p.settle() { p.rebuild() }
+    p.spoil()
+}
+
+/// Takes the last letter away, or the last word.
+@overflow(wrap)
+pub fn shorten(mut v: marrow.Vein, word: bool) needs { std.Unsafe } {
+    if word {
+        while v.len > 0 && v.get16(v.len - 2) == 32 { v.len -= 2 }
+        while v.len > 0 && v.get16(v.len - 2) != 32 { v.len -= 2 }
+        return
+    }
+    if v.len == 0 { return }
+    v.len -= 2
+    // Some letters are two halves.
+    if v.len > 0 && (v.get16(v.len) & 0xFC00) == 0xDC00 { v.len -= 2 }
+}
+
+/// A letter.
+@overflow(wrap)
+priv fn Pulse.wrote(mut p: Pulse, c: u16) needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
+    let most: u64 = if p.asking { 2000 } else { 200 }
+    let v = if p.asking { p.typed } else { p.v.query }
+    let was = v.len
+    if !p.asking && !p.is_table() { return }
+    if c == 8 { shorten(mut v, false) }
+    else if c == 127 { shorten(mut v, true) }
+    else if c == 22 { paste_line(p.window, most, mut v) }
+    else if c >= 32 && v.len < most * 2 { v.ink(c) }
+    if v.len == was { return }
+    if p.asking { p.typed = v; p.spoil(); return }
+    p.v.query = v
+    p.typing = true
+    p.search()
+}
+
+/// The row that a key leads to, past the headings.
+@overflow(wrap)
+priv fn Pulse.next_row(p: Pulse, to: i32, up: bool) -> i32 needs { std.Unsafe } {
+    let n = p.v.count.to_i32()
+    let from = std.num.max(std.num.min(to, n - 1), 0)
+    let step: i32 = if up { -1 } else { 1 }
+    let i = from
+    while i >= 0 && i < n && (p.v.row(i.to_u64()).get32(ROW_FLAGS) & RF_HEADING) != 0 { i += step }
+    if i >= 0 && i < n { return i }
+    // None on that side, so on the other.
+    i = from
+    while i >= 0 && i < n && (p.v.row(i.to_u64()).get32(ROW_FLAGS) & RF_HEADING) != 0 { i -= step }
+    if i >= 0 && i < n { i } else { p.sel }
+}
+
+/// A key. `held`: it has been down for a while. False: nobody here wants it.
+@overflow(wrap)
+priv fn Pulse.key(mut p: Pulse, key: u32, held: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let now = visage.gripped(key)
+    if p.asking {
+        if key == 13 { p.deed(DO_RUN_IT) } else if key == 27 { p.deed(DO_LEAVE) } else { return false }
+        return true
+    }
+    if key == 27 {
+        if p.v.query.len > 0 { p.v.query.len = 0; p.search() }
+        p.typing = false
+        p.toast.len = 0
+        p.spoil()
+        return true
+    }
+    if now == p.grips.get32(GRIP_SEARCH) && now != 0 { if p.is_table() { p.typing = true; p.spoil() }; return true }
+    if now == p.grips.get32(GRIP_REFRESH) && now != 0 { p.deed(DO_REFRESH); return true }
+    if key == 9 && (now >> 16 & 2) != 0 {
+        let back = (now >> 16 & 4) != 0
+        if p.settle() { p.turn_to((p.v.page + if back { PAGE_COUNT - 1 } else { 1 }) % PAGE_COUNT) }
+        return true
+    }
+    if now == (2 << 16 | 67) {
+        if p.settle() { let _ = p.take_aim(); p.deed(DO_COPY) }
+        return true
+    }
+    if !p.is_table() {
+        let line = p.row_h() * 2
+        let page = p.room() * 85 / 100
+        let was = p.scroll
+        if key == 40 { p.scroll += line } else if key == 38 { p.scroll -= line } else if key == 34 { p.scroll += page } else if key == 33 { p.scroll -= page } else if key == 36 { p.scroll = 0 } else if key == 35 { p.scroll = 1_000_000 } else { return false }
+        p.bound()
+        if p.scroll != was { p.spoil() }
+        return true
+    }
+    if now == p.grips.get32(GRIP_END) && now != 0 && !(p.typing && key != 46) {
+        if held || !p.settle() { return true }
+        if p.v.page == PAGE_RULES { if p.take_aim() { p.deed(DO_DROP) } }
+        else if p.v.page == PAGE_PROCS || p.v.page == PAGE_USERS || p.v.page == PAGE_DETAILS { let _ = p.take_aim(); p.deed(DO_END) }
+        return true
+    }
+    if p.typing && (key == 13 || key == 40) { p.typing = false }
+    if key != 13 && key != 93 && (key < 33 || key > 40) { return false }
+    if !p.settle() { return true }
+    if p.v.count == 0 { return true }
+    let far = std.num.max(p.room() / p.row_h() - 1, 1)
+    let none = p.sel < 0
+    if key == 40 { p.step_to(p.next_row(if none { 0 } else { p.sel + 1 }, false)) }
+    else if key == 38 { p.step_to(p.next_row(if none { 0 } else { p.sel - 1 }, !none)) }
+    else if key == 34 { p.step_to(p.next_row(if none { 0 } else { p.sel + far }, false)) }
+    else if key == 33 { p.step_to(p.next_row(if none { 0 } else { p.sel - far }, !none)) }
+    else if key == 36 { p.step_to(p.next_row(0, false)) }
+    else if key == 35 { p.step_to(p.next_row(p.v.count.to_i32() - 1, true)) }
+    else if !none {
+        let x = p.v.row(p.sel.to_u64())
+        let open = (x.get32(ROW_FLAGS) & RF_EXPANDED) != 0
+        let can = (x.get32(ROW_FLAGS) & RF_EXPANDABLE) != 0
+        if key == 93 {
+            if p.take_aim() { p.row_menu(p.nav + p.px(40), std.num.max(p.body_y() + p.head_h() + (p.sel + 1) * p.row_h() - p.scroll, p.body_y())) }
+        }
+        else if can && (key == 13 || (key == 39 && !open) || (key == 37 && open)) { if p.take_aim() { p.deed(DO_OPEN) } }
+        else if key == 39 && open { p.step_to(p.next_row(p.sel + 1, false)) }
+        else if key == 37 && x.get32(ROW_DEPTH) > 0 {
+            let i = p.sel
+            while i > 0 && p.v.row(i.to_u64()).get32(ROW_DEPTH) > 0 { i -= 1 }
+            p.step_to(i)
+        }
+    }
+    true
+}
+
+/// The wheel, in 120ths of a notch.
+@overflow(wrap)
+priv fn Pulse.roll(mut p: Pulse, by: i32, across: bool) needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
+    if p.asking { return }
+    if across { p.slide += by * p.px(60) / 120 }
+    else if p.v.page == PAGE_PERF && !p.v.cfg.summary && p.mx < p.nav + p.px(DEV_W) && p.most_side() > 0 { p.side = std.num.max(std.num.min(p.side - by * p.px(60) / 120, p.most_side()), 0) }
+    else { p.scroll -= by * p.row_h() * 3 / 120 }
+    p.tip = false
+    p.bound()
+    p.spoil()
+}
+
+@overflow(wrap)
+priv fn Pulse.hear(mut p: Pulse, m: u32, w: u64, l: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    if m == 15 { p.paint(); return 0 }
+    if m == 5 {
+        if w == 1 { p.vanish(true); return 0 }
+        p.w = low16(l)
+        p.h = high16(l)
+        if p.hidden && ActApi.is_shown(p.window) != 0 { p.vanish(false) }
+        p.bound()
+        p.spoil()
+        return 0
+    }
+    if m == 0x113 {
+        if w == TIMER_TICK { p.request() }
+        else if w == TIMER_TOAST { let _ = visage.Gui.no_timer(p.window, TIMER_TOAST); p.toast.len = 0; p.spoil() }
+        else if w == TIMER_TIP { let _ = visage.Gui.no_timer(p.window, TIMER_TIP); if p.hot == HIT_ROW { p.tip = true; p.spoil() } }
+        return 0
+    }
+    if m == MSG_GATHERED {
+        // Somebody may have been waiting and has it already.
+        if p.gathering && w == p.turn && marrow.Win.wait_for(std.ffi.MutPtr.from_raw<Mailbox>(p.mail).read().done, 0) == 0 { p.absorb(); p.note_shell() }
+        return 0
+    }
+    if m == MSG_LEARNED { if !p.gathering && !p.hidden { p.rebuild(); p.spoil() }; return 0 }
+    if m == MSG_DONE { p.finish(w.to_u32(), l.to_u32()); return 0 }
+    if m == MSG_TRAY {
+        let what = (l & 0xFFFF).to_u32()
+        if what == 0x202 || what == 0x405 { p.reveal() } else if what == 0x205 { p.tray_menu() }
+        return 0
+    }
+    if m == 0x200 { p.moved(low16(l), high16(l)); return 0 }
+    if m == 0x2A3 {
+        p.hot = HIT_NONE
+        p.v.hold = false
+        p.tip = false
+        p.spoil()
+        return 0
+    }
+    if m == 0x201 || m == 0x203 { p.press(low16(l), high16(l), false, m == 0x203); return 0 }
+    if m == 0x202 { p.let_go(low16(l), high16(l)); return 0 }
+    if m == 0x205 { p.press(low16(l), high16(l), true, false); return 0 }
+    // Something else took the mouse.
+    if m == 0x215 { p.grip = HIT_NONE; return 0 }
+    if m == 0x20A || m == 0x20E { p.roll(if m == 0x20A && (w & 4) != 0 { 0 - high16(w) } else { high16(w) }, m == 0x20E || (w & 4) != 0); return 0 }
+    if m == 0x20 {
+        if (l & 0xFFFF) != 1 || (p.hot != HIT_EDGE && p.grip != HIT_EDGE) { return USUALLY }
+        let _ = visage.Gui.use_cursor(visage.Gui.cursor(0, 32_644))
+        return 1
+    }
+    if m == 0x100 || m == 0x104 { return if p.key(w.to_u32(), (l >> 30 & 1) != 0) { 0 } else { USUALLY } }
+    if m == 0x102 { p.wrote((w & 0xFFFF).to_u16()); return 0 }
+    if m == 0x2E0 {
+        p.dpi = low16(w)
+        p.make_fonts()
+        p.save()
+        visage.rescale(p.window, l)
+        p.wake()
+        p.bound()
+        p.spoil()
+        return 0
+    }
+    // Putting on the looks makes Windows say so too.
+    if m == p.looks_msg || m == 0x1A || m == 0x31A { if !p.dressing { p.dress() }; return 0 }
+    if m == p.keys_msg { p.learn_keys(); return 0 }
+    if m == p.bar_msg { p.anew = true; p.request(); return 0 }
+    if m == p.show_msg || m == 0x312 { p.reveal(); return 0 }
+    if m == 0x10 { p.closing(); return 0 }
+    if m == 0x16 { if w != 0 { p.keep_all() }; return 0 }
+    USUALLY
+}
+
+@c_fn("nf_errand")
+@overflow(wrap)
+pub fn nf_errand(at: u64) -> u32 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+        // The lowest bits say which of the three it is.
+        if (at & 1) != 0 { scribe(at - 1) } else if (at & 2) != 0 { labour(at - 2) } else { ward(at) }
+        0
+    }
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+        if m == 0x14 { return 1 }
+        if m == 0x24 {
+            let least = marrow.Vein.over(l, 40)
+            let dpi = visage.Gui.dpi(h)
+            least.put32(24, 860 * dpi / 96)
+            least.put32(28, 560 * dpi / 96)
+            return 0
+        }
+        if m == 2 {
+            visage.remember(h, "Pulse")
+            visage.Gui.quit(0)
+            return 0
+        }
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Pulse>(at)
+        let p = home.read()
+        // It is on its way out.
+        if p.leaving { return visage.Gui.usual(h, m, w, l) }
+        let out = p.hear(m, w, l)
+        home.write(p)
+        if p.leaving { let _ = visage.Gui.destroy(h); return 0 }
+        if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
+    }
+}
+
+/// Whether this is the only one. If not, the other comes to the front; with `take_over` this one waits for it to end.
+@overflow(wrap)
+priv fn alone(take_over: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, ActApi } {
+    let name = marrow.Vein.open(64)
+    name.write("Local\\NosferatilePulse")
+    let tries: u32 = 0
+    loop {
+        marrow.Win.set_error(0)
+        let h = ActApi.mutex(0, 0, name.sealed())
+        // 183: there is one. No handle: there is one that was started as administrator.
+        let code = marrow.Win.last_error()
+        if h != 0 && code != 183 { return true }
+        if h != 0 { let _ = marrow.Win.close(h) }
+        if !take_over || tries == 30 { break }
+        tries += 1
+        visage.Gui.sleep(100)
+    }
+    name.len = 0
+    name.write("Pulse")
+    let other = ActApi.find_window(name.sealed(), .None)
+    if other != 0 {
+        let pid: u32 = 0
+        let _ = ActApi.whose(other, mut pid)
+        let _ = ActApi.allow_front(pid)
+        name.len = 0
+        name.write("NosferatilePulseShow")
+        let _ = visage.Gui.post(other, visage.Gui.omen(name.sealed()), 0, 0)
+    }
+    name.close()
+    false
+}
+
+/// What the program was told to do when it was started. True: that was all.
+@overflow(wrap)
+priv fn errands(mut tray: bool, mut take_over: bool, mut code: u32) -> bool needs { marrow.Win, std.Unsafe, SvcApi, ActApi } {
+    let line = marrow.command_line()
+    let at: u64 = 0
+    let _ = marrow.next_word(line, mut at)
+    loop {
+        let w = marrow.next_word(line, mut at)
+        if w.len == 0 { return false }
+        if marrow.is(w, "--tray") { tray = true }
+        else if marrow.is(w, "--take-over") { take_over = true }
+        else if marrow.is(w, "--clear-cache") { code = drop_cache(); return true }
+        else if marrow.is(w, "--startup-on") || marrow.is(w, "--startup-off") {
+            let on = marrow.is(w, "--startup-on")
+            let scope = marrow.next_word(line, mut at)
+            if scope.len != 2 || scope.get16(0) < 48 || scope.get16(0) > 52 { code = 87; return true }
+            code = toggle_startup_item((scope.get16(0) - 48).to_u32(), marrow.next_word(line, mut at), on)
+            return true
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+        let tray = false
+        let take_over = false
+        let code: u32 = 0
+        if errands(mut tray, mut take_over, mut code) { return std.num.min(code, 255).to_u8() }
+        if !alone(take_over) { return 0 }
+        let _ = take_right(20)
+        // Clicks twice.
+        let h = visage.conjure("Pulse", 8)
+        if h == 0 { return 1 }
+        let cfg = Settings.defaults()
+        load_settings(mut cfg)
+        let how = visage.size_up(h, "Pulse", cfg.size_w.to_i32(), cfg.size_h.to_i32())
+        let home = roomy(16_384)
+        let mail = roomy(16_384)
+        let scribe_home = roomy(4096)
+        let job = roomy(4096)
+        let wake = marrow.Win.create_event(.None, 0, 0, .None)
+        let done = marrow.Win.create_event(.None, 0, 0, .None)
+        let tongue = litany.tongue()
+        let s = Vial.new((16 * visage.Gui.dpi(h) + 48) / 96)
+        std.ffi.MutPtr.from_raw<Mailbox>(mail.base).write(Mailbox {
+            window: h, wake, done, stop: false, turn: 0, cfg, voice: Voice.of(tongue), page: cfg.view, device: DEV_CPU, hidden: tray,
+            forget: false, startup: false, anew: false, s, ms: 0, news: marrow.Vein.open(65_536), speed: 0, scribe: scribe_home.base,
+        })
+        std.ffi.MutPtr.from_raw<Job>(job.base).write(Job { window: h, what: 0, scope: 0, pid: 0, born: 0, admin: false, name: marrow.Vein.open(140_000) })
+        let v = View.new(s, cfg, Voice.of(tongue))
+        v.page = cfg.view
+        v.sort_usually()
+        if v.page == PAGE_PROCS { v.sort_col = cfg.sort; v.sort_desc = cfg.desc }
+        let p = Pulse.new(h, home.base, mail.base, job.base, v)
+        p.hidden = tray
+        p.first = if tray { how } else { 0 }
+        p.admin = is_admin()
+        p.autostart = starts_with_windows(RUN_KEY)
+        p.looks_msg = visage.omen(h, "WinRustStyleChanged")
+        p.bar_msg = visage.omen(h, "TaskbarCreated")
+        p.show_msg = visage.omen(h, "NosferatilePulseShow")
+        p.keys_msg = visage.omen(h, "WinRustShortcutsChanged")
+        visage.inherit()
+        p.dress()
+        p.learn_keys()
+        p.list_devices()
+        p.request()
+        p.save()
+        let _ = visage.Gui.set_long(h, -21, p.home)
+        let worker = visage.Gui.thread(0, 0, visage.Gui.errand_at(), mail.base, 0, .None)
+        if !tray {
+            let _ = visage.Gui.show(h, how)
+            let _ = visage.Gui.paint_now(h)
+        }
+        let msg = roomy(64)
+        let to = marrow.addr(msg.base)
+        while visage.Gui.next_message(to, 0, 0, 0) > 0 {
+            let _ = ActApi.translate(to)
+            let _ = visage.Gui.dispatch(to)
+        }
+        // It takes its icon away and stops listening to the network.
+        let ptr = std.ffi.MutPtr.from_raw<Mailbox>(mail.base)
+        if std.ffi.MutPtr.from_raw<Pulse>(home.base).read().gathering { let _ = marrow.Win.wait_for(done, 3000) }
+        let m = ptr.read()
+        m.stop = true
+        ptr.write(m)
+        let _ = ActApi.signal(wake)
+        if worker != 0 { let _ = marrow.Win.wait_for(worker, 3000) }
+        0
+    }
+}

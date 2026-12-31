@@ -1,0 +1,1666 @@
+# philtre translations (15 languages).
+# ru, zh, es, tw, uk, ar, de, pl (and ja, pt, cs, fr, tr, ko where present) taken from oxid-settings and winrust-common; remaining locales translated here and not yet reviewed by native speakers.
+
+Display
+  ru Экран
+  ja ディスプレイ
+  pt Tela
+  zh 显示器
+  cs Displej
+  es Pantalla
+  de Bildschirm
+  fr Écran
+  tr Ekran
+  tw 顯示器
+  ko 디스플레이
+  uk Екран
+  ar العرض
+  pl Ekran
+
+File Explorer
+  ru Проводник
+  ja エクスプローラー
+  pt Explorador de Arquivos
+  zh 文件资源管理器
+  cs Průzkumník souborů
+  es Explorador de archivos
+  de Datei-Explorer
+  fr Explorateur de fichiers
+  tr Dosya Gezgini
+  tw 檔案總管
+  ko 파일 탐색기
+  uk Провідник
+  ar مستكشف الملفات
+  pl Eksplorator plików
+
+Downloads
+  ru Загрузки
+  ja ダウンロード
+  pt Downloads
+  zh 下载
+  cs Stažené soubory
+  es Descargas
+  de Downloads
+  fr Téléchargements
+  tr İndirilenler
+  tw 下載
+  ko 다운로드
+  uk Завантаження
+  ar التنزيلات
+  pl Pobrane
+
+Documents
+  ru Документы
+  ja ドキュメント
+  pt Documentos
+  zh 文档
+  cs Dokumenty
+  es Documentos
+  de Dokumente
+  fr Documents
+  tr Belgeler
+  tw 文件
+  ko 문서
+  uk Документи
+  ar المستندات
+  pl Dokumenty
+
+Pictures
+  ru Изображения
+  ja ピクチャ
+  pt Imagens
+  zh 图片
+  cs Obrázky
+  es Imágenes
+  de Bilder
+  fr Images
+  tr Resimler
+  tw 圖片
+  ko 사진
+  uk Зображення
+  ar الصور
+  pl Obrazy
+
+Music
+  ru Музыка
+  ja ミュージック
+  pt Música
+  zh 音乐
+  cs Hudba
+  es Música
+  de Musik
+  fr Musique
+  tr Müzik
+  tw 音樂
+  ko 음악
+  uk Музика
+  ar الموسيقى
+  pl Muzyka
+
+Videos
+  ru Видео
+  ja ビデオ
+  pt Vídeos
+  zh 视频
+  cs Videa
+  es Videos
+  de Videos
+  fr Vidéos
+  tr Videolar
+  tw 影片
+  ko 동영상
+  uk Відео
+  ar مقاطع الفيديو
+  pl Wideo
+
+Settings
+  ru Параметры
+  ja 設定
+  pt Configurações
+  zh 设置
+  cs Nastavení
+  es Configuración
+  de Einstellungen
+  fr Paramètres
+  tr Ayarlar
+  tw 設定
+  ko 설정
+  uk Параметри
+  ar الإعدادات
+  pl Ustawienia
+
+Installed apps
+  ru Установленные приложения
+  ja インストールされているアプリ
+  pt Aplicativos instalados
+  zh 已安装的应用
+  cs Nainstalované aplikace
+  es Aplicaciones instaladas
+  de Installierte Apps
+  fr Applications installées
+  tr Yüklü uygulamalar
+  tw 已安裝的應用程式
+  ko 설치된 앱
+  uk Інстальовані програми
+  ar التطبيقات المثبتة
+  pl Zainstalowane aplikacje
+
+Terminal
+  ru Терминал
+  ja ターミナル
+  pt Terminal
+  zh 终端
+  cs Terminál
+  es Terminal
+  de Terminal
+  fr Terminal
+  tr Terminal
+  tw 終端機
+  ko 터미널
+  uk Термінал
+  ar الطرفية
+  pl Terminal
+
+Task Manager
+  ru Диспетчер задач
+  ja タスク マネージャー
+  pt Gerenciador de Tarefas
+  zh 任务管理器
+  cs Správce úloh
+  es Administrador de tareas
+  de Task-Manager
+  fr Gestionnaire des tâches
+  tr Görev Yöneticisi
+  tw 工作管理員
+  ko 작업 관리자
+  uk Диспетчер завдань
+  ar مدير المهام
+  pl Menedżer zadań
+
+Control Panel
+  ru Панель управления
+  ja コントロール パネル
+  pt Painel de Controle
+  zh 控制面板
+  cs Ovládací panely
+  es Panel de control
+  de Systemsteuerung
+  fr Panneau de configuration
+  tr Denetim Masası
+  tw 控制台
+  ko 제어판
+  uk Панель керування
+  ar لوحة التحكم
+  pl Panel sterowania
+
+Device Manager
+  ru Диспетчер устройств
+  ja デバイス マネージャー
+  pt Gerenciador de Dispositivos
+  zh 设备管理器
+  cs Správce zařízení
+  es Administrador de dispositivos
+  de Geräte-Manager
+  fr Gestionnaire de périphériques
+  tr Aygıt Yöneticisi
+  tw 裝置管理員
+  ko 장치 관리자
+  uk Диспетчер пристроїв
+  ar مدير الأجهزة
+  pl Menedżer urządzeń
+
+Network
+  ru Сеть
+  ja ネットワーク
+  pt Rede
+  zh 网络
+  cs Síť
+  es Red
+  de Netzwerk
+  fr Réseau
+  tr Ağ
+  tw 網路
+  ko 네트워크
+  uk Мережа
+  ar الشبكة
+  pl Sieć
+
+Power options
+  ru Электропитание
+  ja 電源オプション
+  pt Opções de Energia
+  zh 电源选项
+  cs Možnosti napájení
+  es Opciones de energía
+  de Energieoptionen
+  fr Options d'alimentation
+  tr Güç seçenekleri
+  tw 電源選項
+  ko 전원 옵션
+  uk Електроживлення
+  ar خيارات الطاقة
+  pl Opcje zasilania
+
+Disk Management
+  ru Управление дисками
+  ja ディスクの管理
+  pt Gerenciamento de Disco
+  zh 磁盘管理
+  cs Správa disků
+  es Administración de discos
+  de Datenträgerverwaltung
+  fr Gestion des disques
+  tr Disk Yönetimi
+  tw 磁碟管理
+  ko 디스크 관리
+  uk Керування дисками
+  ar إدارة الأقراص
+  pl Zarządzanie dyskami
+
+Computer Management
+  ru Управление компьютером
+  ja コンピューターの管理
+  pt Gerenciamento do Computador
+  zh 计算机管理
+  cs Správa počítače
+  es Administración de equipos
+  de Computerverwaltung
+  fr Gestion de l'ordinateur
+  tr Bilgisayar Yönetimi
+  tw 電腦管理
+  ko 컴퓨터 관리
+  uk Керування комп'ютером
+  ar إدارة الكمبيوتر
+  pl Zarządzanie komputerem
+
+Event Viewer
+  ru Просмотр событий
+  ja イベント ビューアー
+  pt Visualizador de Eventos
+  zh 事件查看器
+  cs Prohlížeč událostí
+  es Visor de eventos
+  de Ereignisanzeige
+  fr Observateur d'événements
+  tr Olay Görüntüleyicisi
+  tw 事件檢視器
+  ko 이벤트 뷰어
+  uk Перегляд подій
+  ar عارض الأحداث
+  pl Podgląd zdarzeń
+
+About this PC
+  ru О системе
+  ja この PC について
+  pt Sobre este PC
+  zh 关于本机
+  cs O tomto počítači
+  es Acerca de este equipo
+  de Info zu diesem PC
+  fr À propos de ce PC
+  tr Bu bilgisayar hakkında
+  tw 關於此電腦
+  ko 이 PC 정보
+  uk Про систему
+  ar حول هذا الكمبيوتر
+  pl Informacje o tym komputerze
+
+Mobility Center
+  ru Центр мобильности
+  ja モビリティ センター
+  pt Central de Mobilidade
+  zh 移动中心
+  cs Centrum nastavení mobilních zařízení
+  es Centro de movilidad
+  de Mobilitätscenter
+  fr Centre de mobilité
+  tr Mobilite Merkezi
+  tw 行動中心
+  ko 모바일 센터
+  uk Центр мобільності
+  ar مركز التنقل
+  pl Centrum mobilności
+
+Run
+  ru Выполнить
+  ja ファイル名を指定して実行
+  pt Executar
+  zh 运行
+  cs Spustit
+  es Ejecutar
+  de Ausführen
+  fr Exécuter
+  tr Çalıştır
+  tw 執行
+  ko 실행
+  uk Виконати
+  ar تشغيل
+  pl Uruchom
+
+Recycle Bin
+  ru Корзина
+  ja ごみ箱
+  pt Lixeira
+  zh 回收站
+  cs Koš
+  es Papelera de reciclaje
+  de Papierkorb
+  fr Corbeille
+  tr Geri Dönüşüm Kutusu
+  tw 資源回收筒
+  ko 휴지통
+  uk Кошик
+  ar سلة المحذوفات
+  pl Kosz
+
+Notepad
+  ru Блокнот
+  ja メモ帳
+  pt Bloco de Notas
+  zh 记事本
+  cs Poznámkový blok
+  es Bloc de notas
+  de Editor
+  fr Bloc-notes
+  tr Not Defteri
+  tw 記事本
+  ko 메모장
+  uk Блокнот
+  ar المفكرة
+  pl Notatnik
+
+Search
+  ru Поиск
+  ja 検索
+  pt Pesquisar
+  zh 搜索
+  cs Hledat
+  es Buscar
+  de Suchen
+  fr Rechercher
+  tr Ara
+  tw 搜尋
+  ko 검색
+  uk Пошук
+  ar البحث
+  pl Szukaj
+
+Welcome to Oxid
+  ru Добро пожаловать в Oxid
+  ja Oxid へようこそ
+  pt Bem-vindo ao Oxid
+  zh 欢迎使用 Oxid
+  cs Vítejte v Oxid
+  es Bienvenido a Oxid
+  de Willkommen bei Oxid
+  fr Bienvenue dans Oxid
+  tr Oxid'e hoş geldiniz
+  tw 歡迎使用 Oxid
+  ko Oxid에 오신 것을 환영합니다
+  uk Ласкаво просимо до Oxid
+  ar مرحبًا بك في Oxid
+  pl Witamy w Oxid
+
+Five choices set up your dock. It changes as you pick.
+  ru Пять настроек задают вид дока. Изменения применяются сразу.
+  ja 5つの設定でドックを構成します。選ぶたびにすぐ反映されます。
+  pt Cinco escolhas configuram seu dock. Ele muda enquanto você escolhe.
+  zh 调整下面五项设置，立即预览停靠栏效果。
+  cs Pět voleb nastaví váš dok. Mění se hned při výběru.
+  es Cinco opciones configuran su dock. Cambia a medida que elige.
+  de Fünf Einstellungen richten das Dock ein. Es ändert sich bei jeder Auswahl.
+  fr Cinq choix configurent votre dock. Il change dès que vous choisissez.
+  tr Beş seçenek dock'unuzu ayarlar. Seçtikçe anında değişir.
+  tw 五個選項即可設定您的 Dock，變更會即時套用。
+  ko 다섯 가지 선택으로 도크를 설정합니다. 선택하는 즉시 바뀝니다.
+  uk П'ять налаштувань визначають вигляд дока. Зміни застосовуються одразу.
+  ar خمسة خيارات تُعدّ شريط الإرساء. ويتغيّر أثناء اختيارك.
+  pl Pięć wyborów ustawi Twój dok. Zmienia się na bieżąco.
+
+Size
+  ru Размер
+  ja サイズ
+  pt Tamanho
+  zh 大小
+  cs Velikost
+  es Tamaño
+  de Größe
+  fr Taille
+  tr Boyut
+  tw 大小
+  ko 크기
+  uk Розмір
+  ar الحجم
+  pl Rozmiar
+
+Small
+  ru Маленький
+  ja 小
+  pt Pequeno
+  zh 小
+  cs Malý
+  es Pequeña
+  de Klein
+  fr Petit
+  tr Küçük
+  tw 小
+  ko 작게
+  uk Малий
+  ar صغير
+  pl Mały
+
+Medium
+  ru Средний
+  ja 中
+  pt Médio
+  zh 中
+  cs Střední
+  es Media
+  de Mittel
+  fr Moyen
+  tr Orta
+  tw 中
+  ko 보통
+  uk Середній
+  ar متوسط
+  pl Średni
+
+Large
+  ru Большой
+  ja 大
+  pt Grande
+  zh 大
+  cs Velký
+  es Grande
+  de Groß
+  fr Grand
+  tr Büyük
+  tw 大
+  ko 크게
+  uk Великий
+  ar كبير
+  pl Duży
+
+Good to know
+  ru Полезно знать
+  ja ヒント
+  pt Bom saber
+  zh 使用技巧
+  cs Dobré vědět
+  es Conviene saber
+  de Gut zu wissen
+  fr Bon à savoir
+  tr Bilmekte fayda var
+  tw 實用小提示
+  ko 알아두면 좋아요
+  uk Корисно знати
+  ar من المفيد معرفته
+  pl Warto wiedzieć
+
+Right-click the dock and choose Oxid settings to come back to all of this.
+  ru Нажмите правой кнопкой по доку и выберите «Настройки Oxid», чтобы вернуться к этим параметрам.
+  ja ドックを右クリックして「Oxid 設定」を選ぶと、いつでもここに戻れます。
+  pt Clique com o botão direito no dock e escolha Configurações do Oxid para voltar aqui.
+  zh 右击停靠栏，选择「Oxid 设置」即可再次打开此页。
+  cs Klikněte pravým tlačítkem na dok a vyberte Nastavení Oxid pro návrat sem.
+  es Haga clic derecho en el dock y elija Configuración de Oxid para volver a todo esto.
+  de Klicken Sie mit der rechten Maustaste auf das Dock und wählen Sie Oxid-Einstellungen, um zurückzukehren.
+  fr Faites un clic droit sur le dock et choisissez Paramètres Oxid pour revenir ici.
+  tr Tüm bunlara dönmek için dock'a sağ tıklayıp Oxid ayarlarını seçin.
+  tw 在 Dock 上按右鍵並選擇「Oxid 設定」，即可隨時回到這些設定。
+  ko 도크를 마우스 오른쪽 버튼으로 클릭하고 Oxid 설정을 선택하면 언제든 돌아올 수 있습니다.
+  uk Натисніть правою кнопкою на док і виберіть «Налаштування Oxid», щоб повернутися до цих параметрів.
+  ar انقر بزر الماوس الأيمن على شريط الإرساء واختر إعدادات Oxid للعودة إلى كل هذا.
+  pl Kliknij dok prawym przyciskiem i wybierz Ustawienia Oxid, aby wrócić do tych opcji.
+
+Point at an app on the dock to see its windows, then click the one you want.
+  ru Наведите курсор на приложение на доке, чтобы увидеть его окна, и нажмите на нужное.
+  ja ドックのアプリにポインターを合わせるとウィンドウが表示され、クリックで切り替えられます。
+  pt Aponte para um aplicativo no dock para ver suas janelas e clique na que desejar.
+  zh 将鼠标悬停在应用图标上，点击预览即可切换窗口。
+  cs Najeďte na aplikaci v doku pro zobrazení jejích oken a klikněte na požadované.
+  es Apunte a una aplicación del dock para ver sus ventanas y luego haga clic en la que quiera.
+  de Zeigen Sie auf eine App im Dock, um ihre Fenster zu sehen, und klicken Sie auf das gewünschte.
+  fr Pointez une application sur le dock pour voir ses fenêtres, puis cliquez sur celle voulue.
+  tr Pencerelerini görmek için dock'taki bir uygulamanın üzerine gelin ve istediğinize tıklayın.
+  tw 將滑鼠游標移至 Dock 上的應用程式，即可檢視其視窗；再按一下要切換的視窗。
+  ko 도크의 앱 위에 마우스를 올리면 창이 표시되며, 원하는 창을 클릭하세요.
+  uk Наведіть курсор на програму на доці, щоб побачити її вікна, і натисніть потрібне.
+  ar أشِر إلى تطبيق على شريط الإرساء لرؤية نوافذه، ثم انقر على النافذة التي تريدها.
+  pl Wskaż aplikację w doku, aby zobaczyć jej okna, a potem kliknij to, które chcesz.
+
+Click the bottom right corner of the screen to show the desktop.
+  ru Нажмите в правый нижний угол экрана, чтобы показать рабочий стол.
+  ja 画面の右下隅をクリックするとデスクトップが表示されます。
+  pt Clique no canto inferior direito da tela para mostrar a área de trabalho.
+  zh 点击屏幕右下角可显示桌面。
+  cs Kliknutím do pravého dolního rohu obrazovky zobrazíte plochu.
+  es Haga clic en la esquina inferior derecha de la pantalla para mostrar el escritorio.
+  de Klicken Sie auf die untere rechte Ecke des Bildschirms, um den Desktop anzuzeigen.
+  fr Cliquez dans le coin inférieur droit de l'écran pour afficher le bureau.
+  tr Masaüstünü göstermek için ekranın sağ alt köşesine tıklayın.
+  tw 按一下螢幕右下角即可顯示桌面。
+  ko 화면 오른쪽 아래 모서리를 클릭하면 바탕 화면이 표시됩니다.
+  uk Натисніть у правий нижній кут екрана, щоб показати робочий стіл.
+  ar انقر على الزاوية السفلية اليمنى من الشاشة لإظهار سطح المكتب.
+  pl Kliknij prawy dolny róg ekranu, aby pokazać pulpit.
+
+More settings
+  ru Все настройки
+  ja 詳細設定
+  pt Mais configurações
+  zh 更多设置
+  cs Další nastavení
+  es Más ajustes
+  de Weitere Einstellungen
+  fr Plus de paramètres
+  tr Daha fazla ayar
+  tw 更多設定
+  ko 추가 설정
+  uk Усі параметри
+  ar المزيد من الإعدادات
+  pl Więcej ustawień
+
+Done
+  ru Готово
+  ja 完了
+  pt Concluído
+  zh 完成
+  cs Hotovo
+  es Listo
+  de Fertig
+  fr Terminé
+  tr Bitti
+  tw 完成
+  ko 완료
+  uk Готово
+  ar تم
+  pl Gotowe
+
+Liquid Glass for WinRust
+  ru Liquid Glass для WinRust
+  ja WinRust 用 Liquid Glass
+  pt Liquid Glass para WinRust
+  zh WinRust 液态玻璃停靠栏
+  cs Liquid Glass pro WinRust
+  es Vidrio líquido para WinRust
+  de Liquid Glass für WinRust
+  fr Liquid Glass pour WinRust
+  tr WinRust için Liquid Glass
+  tw 適用於 WinRust 的液態玻璃
+  ko WinRust용 Liquid Glass
+  uk Liquid Glass для WinRust
+  ar Liquid Glass لـ WinRust
+  pl Liquid Glass dla WinRust
+
+Appearance
+  ru Оформление
+  ja 外観
+  pt Aparência
+  zh 外观
+  cs Vzhled
+  es Apariencia
+  de Aussehen
+  fr Apparence
+  tr Görünüm
+  tw 外觀
+  ko 모양
+  uk Оформлення
+  ar المظهر
+  pl Wygląd
+
+Dock
+  ru Док
+  ja ドック
+  pt Dock
+  zh 停靠栏
+  cs Dok
+  es Dock
+  de Dock
+  fr Dock
+  tr Dock
+  tw Dock
+  ko 도크
+  uk Док
+  ar شريط الإرساء
+  pl Dok
+
+Start & Clock
+  ru Пуск и часы
+  ja スタートと時計
+  pt Iniciar e Relógio
+  zh 开始菜单与时钟
+  cs Start a hodiny
+  es Inicio y reloj
+  de Start und Uhr
+  fr Démarrer et horloge
+  tr Başlat ve Saat
+  tw 開始與時鐘
+  ko 시작 및 시계
+  uk Пуск і годинник
+  ar ابدأ والساعة
+  pl Start i zegar
+
+Welcome page
+  ru Приветствие
+  ja ようこそページ
+  pt Página inicial
+  zh 返回欢迎页
+  cs Uvítací stránka
+  es Página de bienvenida
+  de Willkommensseite
+  fr Page d'accueil
+  tr Hoş geldiniz sayfası
+  tw 歡迎頁面
+  ko 시작 페이지
+  uk Привітання
+  ar صفحة الترحيب
+  pl Ekran powitalny
+
+Main bar
+  ru Главная
+  ja メイン
+  pt Principal
+  zh 主任务栏
+  cs Hlavní
+  es Principal
+  de Hauptleiste
+  fr Principale
+  tr Ana çubuk
+  tw 主工作列
+  ko 기본
+  uk Головна
+  ar الرئيسي
+  pl Pasek główny
+
+Its own settings for this bar
+  ru Свои настройки у этой панели
+  ja このバーだけの設定
+  pt Configurações próprias desta barra
+  zh 此任务栏使用单独设置
+  cs Vlastní nastavení této lišty
+  es Ajustes propios de esta barra
+  de Eigene Einstellungen für diese Leiste
+  fr Réglages propres à cette barre
+  tr Bu çubuğun kendi ayarları
+  tw 此工作列使用個別設定
+  ko 이 표시줄만의 설정
+  uk Власні налаштування цієї панелі
+  ar إعدادات خاصة بهذا الشريط
+  pl Własne ustawienia tego paska
+
+This bar looks like the main one.
+  ru Эта панель выглядит как главная.
+  ja このバーはメインのバーと同じ外観です。
+  pt Esta barra é igual à principal.
+  zh 此任务栏与主任务栏外观相同。
+  cs Tato lišta vypadá jako hlavní.
+  es Esta barra se ve como la principal.
+  de Diese Leiste sieht aus wie die Hauptleiste.
+  fr Cette barre ressemble à la barre principale.
+  tr Bu çubuk ana çubuk gibi görünür.
+  tw 此工作列與主工作列外觀相同。
+  ko 이 표시줄은 기본 표시줄과 같은 모양입니다.
+  uk Ця панель виглядає як головна.
+  ar يبدو هذا الشريط مثل الشريط الرئيسي.
+  pl Ten pasek wygląda jak główny.
+
+Font
+  ru Шрифт
+  ja フォント
+  pt Fonte
+  zh 字体
+  cs Písmo
+  es Fuente
+  de Schriftart
+  fr Police
+  tr Yazı tipi
+  tw 字型
+  ko 글꼴
+  uk Шрифт
+  ar الخط
+  pl Czcionka
+
+Other
+  ru Другой
+  ja その他
+  pt Outro
+  zh 其他
+  cs Jiné
+  es Otros
+  de Sonstige
+  fr Autre
+  tr Diğer
+  tw 其他
+  ko 기타
+  uk Інший
+  ar أخرى
+  pl Inne
+
+Type app.exe and press Enter...
+  ru Введите app.exe и нажмите Enter...
+  ja app.exe と入力して Enter を押す...
+  pt Digite app.exe e pressione Enter...
+  zh 输入 app.exe 并按 Enter...
+  cs Zadejte app.exe a stiskněte Enter...
+  es Escriba app.exe y pulse Enter...
+  de app.exe eingeben und Enter drücken...
+  fr Saisissez app.exe puis appuyez sur Entrée...
+  tr app.exe yazıp Enter'a basın...
+  tw 輸入 app.exe 並按 Enter...
+  ko app.exe를 입력하고 Enter를 누르세요...
+  uk Введіть app.exe і натисніть Enter...
+  ar اكتب app.exe واضغط Enter...
+  pl Wpisz app.exe i naciśnij Enter...
+
+Add app (e.g. chrome.exe)...
+  ru Добавить приложение (напр. chrome.exe)...
+  ja アプリを追加 (例: chrome.exe)...
+  pt Adicionar aplicativo (ex.: chrome.exe)...
+  zh 添加应用（如 chrome.exe）...
+  cs Přidat aplikaci (např. chrome.exe)...
+  es Añadir aplicación (p. ej. chrome.exe)...
+  de App hinzufügen (z. B. chrome.exe)...
+  fr Ajouter une application (ex. chrome.exe)...
+  tr Uygulama ekle (ör. chrome.exe)...
+  tw 新增應用程式（如 chrome.exe）...
+  ko 앱 추가 (예: chrome.exe)...
+  uk Додати програму (напр. chrome.exe)...
+  ar إضافة تطبيق (مثل chrome.exe)...
+  pl Dodaj aplikację (np. chrome.exe)...
+
+Add
+  ru Добавить
+  ja 追加
+  pt Adicionar
+  zh 添加
+  cs Přidat
+  es Añadir
+  de Hinzufügen
+  fr Ajouter
+  tr Ekle
+  tw 新增
+  ko 추가
+  uk Додати
+  ar إضافة
+  pl Dodaj
+
+Recent apps first
+  ru Недавние приложения сверху
+  ja 最近使ったアプリを先頭に
+  pt Apps recentes primeiro
+  zh 最近使用的应用优先
+  cs Nedávné aplikace nahoře
+  es Aplicaciones recientes primero
+  de Zuletzt genutzte Apps zuerst
+  fr Applications récentes en premier
+  tr Son uygulamalar önce
+  tw 優先顯示最近使用的應用程式
+  ko 최근 앱 먼저 표시
+  uk Нещодавні програми згори
+  ar التطبيقات الحديثة أولًا
+  pl Najpierw ostatnie aplikacje
+
+Off
+  ru Выкл
+  ja オフ
+  pt Desligado
+  zh 关闭
+  cs Vyp
+  es Desactivado
+  de Aus
+  fr Désactivé
+  tr Kapalı
+  tw 關閉
+  ko 끔
+  uk Вимк
+  ar إيقاف
+  pl Wył.
+
+Liquid Glass
+  ru Жидкое стекло
+  ja リキッドグラス
+  pt Vidro Líquido
+  zh 液态玻璃
+  cs Tekuté sklo
+  es Vidrio líquido
+  de Liquid Glass
+  fr Verre liquide
+  tr Sıvı Cam
+  tw 液態玻璃
+  ko 리퀴드 글래스
+  uk Рідке скло
+  ar زجاج سائل
+  pl Płynne szkło
+
+Start button
+  ru Кнопка «Пуск»
+  ja スタート ボタン
+  pt Botão Iniciar
+  zh 开始按钮
+  cs Tlačítko Start
+  es Botón Inicio
+  de Start-Schaltfläche
+  fr Bouton Démarrer
+  tr Başlat düğmesi
+  tw 「開始」按鈕
+  ko 시작 버튼
+  uk Кнопка «Пуск»
+  ar زر ابدأ
+  pl Przycisk Start
+
+Unopened pinned apps
+  ru Незапущенные закреплённые приложения
+  ja 開いていないピン留めアプリ
+  pt Apps fixados não abertos
+  zh 未打开的固定应用
+  cs Neotevřené připnuté aplikace
+  es Apps ancladas sin abrir
+  de Nicht geöffnete angeheftete Apps
+  fr Apps épinglées non ouvertes
+  tr Açık olmayan sabitlenmiş uygulamalar
+  tw 未開啟的釘選應用程式
+  ko 실행되지 않은 고정 앱
+  uk Незапущені закріплені програми
+  ar التطبيقات المثبّتة غير المفتوحة
+  pl Nieotwarte przypięte aplikacje
+
+Tray icons
+  ru Значки трея
+  ja トレイ アイコン
+  pt Ícones da bandeja
+  zh 托盘图标
+  cs Ikony v oznamovací oblasti
+  es Iconos de la bandeja
+  de Infobereichsymbole
+  fr Icônes de notification
+  tr Sistem tepsisi simgeleri
+  tw 系統匣圖示
+  ko 트레이 아이콘
+  uk Значки трея
+  ar أيقونات منطقة الإعلام
+  pl Ikony zasobnika
+
+Widgets
+  ru Виджеты
+  ja ウィジェット
+  pt Widgets
+  zh 小组件
+  cs Widgety
+  es Widgets
+  de Widgets
+  fr Widgets
+  tr Araçlar
+  tw 小工具
+  ko 위젯
+  uk Віджети
+  ar الأدوات المصغّرة
+  pl Widżety
+
+Clock
+  ru Часы
+  ja 時計
+  pt Relógio
+  zh 时钟
+  cs Hodiny
+  es Reloj
+  de Uhr
+  fr Horloge
+  tr Saat
+  tw 時鐘
+  ko 시계
+  uk Годинник
+  ar الساعة
+  pl Zegar
+
+Task View and desktops
+  ru Представление задач и рабочие столы
+  ja タスク ビューとデスクトップ
+  pt Visão de Tarefas e áreas de trabalho
+  zh 任务视图与虚拟桌面
+  cs Zobrazení úloh a plochy
+  es Vista de tareas y escritorios
+  de Aufgabenansicht und Desktops
+  fr Vue des tâches et bureaux
+  tr Görev Görünümü ve masaüstleri
+  tw 工作檢視與虛擬桌面
+  ko 작업 보기 및 데스크톱
+  uk Подання завдань і робочі столи
+  ar عرض المهام وأسطح المكتب
+  pl Widok zadań i pulpity
+
+Notifications
+  ru Уведомления
+  ja 通知
+  pt Notificações
+  zh 通知
+  cs Oznámení
+  es Notificaciones
+  de Benachrichtigungen
+  fr Notifications
+  tr Bildirimler
+  tw 通知
+  ko 알림
+  uk Сповіщення
+  ar الإشعارات
+  pl Powiadomienia
+
+Show running apps
+  ru Индикаторы запущенных приложений
+  ja 実行中アプリのインジケーター
+  pt Mostrar apps em execução
+  zh 显示运行中的应用指示点
+  cs Zobrazit spuštěné aplikace
+  es Mostrar aplicaciones abiertas
+  de Laufende Apps anzeigen
+  fr Afficher les apps en cours
+  tr Çalışan uygulamaları göster
+  tw 顯示執行中的應用程式指示點
+  ko 실행 중인 앱 표시
+  uk Індикатори запущених програм
+  ar إظهار التطبيقات قيد التشغيل
+  pl Wskaźniki uruchomionych aplikacji
+
+Quick access
+  ru Быстрый доступ
+  ja クイック アクセス
+  pt Acesso rápido
+  zh 快速访问
+  cs Rychlý přístup
+  es Acceso rápido
+  de Schnellzugriff
+  fr Accès rapide
+  tr Hızlı erişim
+  tw 快速存取
+  ko 빠른 액세스
+  uk Швидкий доступ
+  ar الوصول السريع
+  pl Szybki dostęp
+
+Fill up with the apps you open most
+  ru Заполнять часто открываемыми приложениями
+  ja よく開くアプリで埋める
+  pt Preencher com os apps mais abertos
+  zh 用常用应用补满空位
+  cs Doplnit nejčastěji otevíranými aplikacemi
+  es Rellenar con las aplicaciones que más abre
+  de Mit den am häufigsten geöffneten Apps auffüllen
+  fr Compléter avec les apps les plus ouvertes
+  tr En çok açılan uygulamalarla doldur
+  tw 以最常使用的應用程式填滿
+  ko 가장 자주 여는 앱으로 채우기
+  uk Заповнювати часто відкриваними програмами
+  ar املأه بالتطبيقات التي تفتحها أكثر
+  pl Uzupełniaj najczęściej otwieranymi aplikacjami
+
+Mod store
+  ru Магазин модов
+  ja モッド ストア
+  pt Loja de mods
+  zh 模组商店
+  cs Obchod s mody
+  es Tienda de mods
+  de Mod-Store
+  fr Boutique de mods
+  tr Mod mağazası
+  tw 模組商店
+  ko 모드 스토어
+  uk Магазин модів
+  ar متجر الإضافات
+  pl Sklep z modami
+
+Places and tools beside the list
+  ru Папки и инструменты рядом со списком
+  ja リスト横のフォルダーとツール
+  pt Locais e ferramentas ao lado da lista
+  zh 在列表旁显示常用位置和工具
+  cs Místa a nástroje vedle seznamu
+  es Lugares y herramientas junto a la lista
+  de Orte und Werkzeuge neben der Liste
+  fr Lieux et outils à côté de la liste
+  tr Listenin yanında yerler ve araçlar
+  tw 清單旁的資料夾與工具
+  ko 목록 옆의 위치 및 도구
+  uk Теки й інструменти поруч зі списком
+  ar الأماكن والأدوات بجانب القائمة
+  pl Miejsca i narzędzia obok listy
+
+Show seconds
+  ru Показывать секунды
+  ja 秒を表示
+  pt Mostrar segundos
+  zh 显示秒数
+  cs Zobrazit sekundy
+  es Mostrar segundos
+  de Sekunden anzeigen
+  fr Afficher les secondes
+  tr Saniyeyi göster
+  tw 顯示秒數
+  ko 초 표시
+  uk Показувати секунди
+  ar إظهار الثواني
+  pl Pokaż sekundy
+
+Tint
+  ru Оттенок
+  ja 色合い
+  pt Tonalidade
+  zh 着色
+  cs Odstín
+  es Tinte
+  de Färbung
+  fr Teinte
+  tr Ton
+  tw 色調
+  ko 색조
+  uk Відтінок
+  ar الصبغة
+  pl Odcień
+
+Clarity
+  ru Прозрачность
+  ja 透明度
+  pt Nitidez
+  zh 清晰度
+  cs Průhlednost
+  es Claridad
+  de Klarheit
+  fr Clarté
+  tr Netlik
+  tw 清晰度
+  ko 선명도
+  uk Прозорість
+  ar الوضوح
+  pl Przejrzystość
+
+Roundness
+  ru Скругление
+  ja 丸み
+  pt Arredondamento
+  zh 圆角大小
+  cs Zaoblení
+  es Redondeo
+  de Rundung
+  fr Arrondi
+  tr Yuvarlaklık
+  tw 圓角
+  ko 둥글기
+  uk Заокруглення
+  ar الاستدارة
+  pl Zaokrąglenie
+
+Dock size
+  ru Размер дока
+  ja ドックのサイズ
+  pt Tamanho do dock
+  zh 停靠栏大小
+  cs Velikost doku
+  es Tamaño del dock
+  de Dockgröße
+  fr Taille du dock
+  tr Dock boyutu
+  tw Dock 大小
+  ko 도크 크기
+  uk Розмір дока
+  ar حجم شريط الإرساء
+  pl Rozmiar doku
+
+Icon size
+  ru Размер значков
+  ja アイコンのサイズ
+  pt Tamanho dos ícones
+  zh 图标大小
+  cs Velikost ikon
+  es Tamaño de los iconos
+  de Symbolgröße
+  fr Taille des icônes
+  tr Simge boyutu
+  tw 圖示大小
+  ko 아이콘 크기
+  uk Розмір значків
+  ar حجم الأيقونة
+  pl Rozmiar ikon
+
+Rows
+  ru Строки
+  ja 行数
+  pt Linhas
+  zh 显示行数
+  cs Řádky
+  es Filas
+  de Zeilen
+  fr Lignes
+  tr Satırlar
+  tw 列數
+  ko 행
+  uk Рядки
+  ar الصفوف
+  pl Wiersze
+
+Maximized windows
+  ru Развёрнутые окна
+  ja 最大化ウィンドウ
+  pt Janelas maximizadas
+  zh 窗口最大化
+  cs Maximalizovaná okna
+  es Ventanas maximizadas
+  de Maximierte Fenster
+  fr Fenêtres agrandies
+  tr Büyütülmüş pencereler
+  tw 最大化視窗
+  ko 최대화된 창
+  uk Розгорнуті вікна
+  ar النوافذ المكبّرة
+  pl Zmaksymalizowane okna
+
+Refresh
+  ru Обновление
+  ja 更新頻度
+  pt Atualização
+  zh 刷新频率
+  cs Obnovení
+  es Actualizar
+  de Aktualisierung
+  fr Actualisation
+  tr Yenileme
+  tw 更新頻率
+  ko 새로 고침
+  uk Оновлення
+  ar التحديث
+  pl Odświeżanie
+
+Hide the bar
+  ru Прятать панель
+  ja バーを隠す
+  pt Esconder a barra
+  zh 隐藏任务栏
+  cs Skrýt lištu
+  es Ocultar la barra
+  de Leiste ausblenden
+  fr Masquer la barre
+  tr Çubuğu gizle
+  tw 隱藏工作列
+  ko 표시줄 숨기기
+  uk Ховати панель
+  ar إخفاء الشريط
+  pl Ukrywaj pasek
+
+Maximized apps
+  ru Развёрнутые окна
+  ja 最大化アプリ
+  pt Apps maximizados
+  zh 最大化窗口
+  cs Maximalizované aplikace
+  es Aplicaciones maximizadas
+  de Maximierte Apps
+  fr Applications agrandies
+  tr Büyütülmüş uygulamalar
+  tw 最大化視窗
+  ko 최대화된 앱
+  uk Розгорнуті вікна
+  ar التطبيقات المكبّرة
+  pl Zmaksymalizowane okna
+
+Dock over a full-screen app
+  ru Док поверх полноэкранного окна
+  ja フルスクリーン上のドック
+  pt Dock sobre app em tela cheia
+  zh 全屏应用上的停靠栏
+  cs Dok nad aplikací přes celou obrazovku
+  es Dock sobre una aplicación en pantalla completa
+  de Dock über einer Vollbild-App
+  fr Dock au-dessus d'une app plein écran
+  tr Tam ekran uygulaması üzerinde dock
+  tw 全螢幕視窗上的 Dock
+  ko 전체 화면 앱 위의 도크
+  uk Док поверх повноекранного вікна
+  ar شريط الإرساء فوق تطبيق بملء الشاشة
+  pl Dok nad aplikacją pełnoekranową
+
+On-screen keyboard button
+  ru Кнопка экранной клавиатуры
+  ja スクリーンキーボードボタン
+  pt Botão de teclado virtual
+  zh 屏幕键盘按钮
+  cs Tlačítko klávesnice na obrazovce
+  es Botón de teclado en pantalla
+  de Bildschirmtastatur-Taste
+  fr Bouton du clavier visuel
+  tr Ekran klavyesi düğmesi
+  tw 螢幕小鍵盤按鈕
+  ko 화상 키보드 버튼
+  uk Кнопка екранної клавіатури
+  ar زر لوحة المفاتيح على الشاشة
+  pl Przycisk klawiatury ekranowej
+
+Light
+  ru Светлая
+  ja ライト
+  pt Claro
+  zh 浅色
+  cs Světlý
+  es Claro
+  de Hell
+  fr Clair
+  tr Açık
+  tw 淺色
+  ko 밝게
+  uk Світла
+  ar فاتح
+  pl Jasny
+
+Above the dock
+  ru Над доком
+  ja ドックの上
+  pt Acima do dock
+  zh 保留停靠栏
+  cs Nad dokem
+  es Encima del dock
+  de Über dem Dock
+  fr Au-dessus du dock
+  tr Dock'un üstünde
+  tw 停留在 Dock 上方
+  ko 도크 위
+  uk Над доком
+  ar فوق شريط الإرساء
+  pl Nad dokiem
+
+Never
+  ru Никогда
+  ja なし
+  pt Nunca
+  zh 从不
+  cs Nikdy
+  es Nunca
+  de Nie
+  fr Jamais
+  tr Asla
+  tw 永不
+  ko 안 함
+  uk Ніколи
+  ar أبدًا
+  pl Nigdy
+
+With the dock below
+  ru Над доком
+  ja ドックを下に表示
+  pt Com o dock abaixo
+  zh 停靠栏下方显示
+  cs S dokem dole
+  es Con el dock debajo
+  de Mit Dock darunter
+  fr Avec le dock en dessous
+  tr Dock altta
+  tw 停留在 Dock 上方
+  ko 아래에 도크 표시
+  uk Над доком
+  ar مع شريط الإرساء أسفله
+  pl Z dokiem poniżej
+
+Notch
+  ru Выступ
+  ja ノッチ
+  pt Recorte
+  zh 底部收起
+  cs Výřez
+  es Muesca
+  de Notch
+  fr Encoche
+  tr Çentik
+  tw 底座
+  ko 노치
+  uk Виступ
+  ar النتوء
+  pl Wcięcie
+
+Auto
+  ru Авто
+  ja 自動
+  pt Automático
+  zh 自动
+  cs Automaticky
+  es Automático
+  de Auto
+  fr Auto
+  tr Otomatik
+  tw 自動
+  ko 자동
+  uk Авто
+  ar تلقائي
+  pl Auto
+
+Dark
+  ru Тёмная
+  ja ダーク
+  pt Escuro
+  zh 深色
+  cs Tmavý
+  es Oscuro
+  de Dunkel
+  fr Sombre
+  tr Koyu
+  tw 深色
+  ko 어둡게
+  uk Темна
+  ar داكن
+  pl Ciemny
+
+Icon
+  ru Значок
+  ja アイコン
+  pt Ícone
+  zh 图标
+  cs Ikona
+  es Icono
+  de Symbol
+  fr Icône
+  tr Simge
+  tw 圖示
+  ko 아이콘
+  uk Значок
+  ar الأيقونة
+  pl Ikona
+
+Whole screen
+  ru Весь экран
+  ja 画面全体
+  pt Tela inteira
+  zh 铺满屏幕
+  cs Celá obrazovka
+  es Toda la pantalla
+  de Ganzer Bildschirm
+  fr Tout l'écran
+  tr Tüm ekran
+  tw 全螢幕
+  ko 전체 화면
+  uk Весь екран
+  ar الشاشة كلها
+  pl Cały ekran
+
+1 s
+  ru 1 с
+  ja 1秒
+  pt 1 s
+  zh 1 秒
+  cs 1 s
+  es 1 s
+  de 1 s
+  fr 1 s
+  tr 1 sn
+  tw 1 秒
+  ko 1초
+  uk 1 с
+  ar 1 ث
+  pl 1 s
+
+Under windows
+  ru Под окном
+  ja 重なる時
+  pt Sob janelas
+  zh 被遮挡时
+  cs Pod oknem
+  es Bajo ventanas
+  de Unter Fenstern
+  fr Sous fenêtre
+  tr Pencerede
+  tw 被遮擋時
+  ko 창에 가릴 때
+  uk Під вікном
+  ar أسفل النوافذ
+  pl Pod oknami
+
+Full screen
+  ru Во весь экран
+  ja フルスクリーン
+  pt Tela cheia
+  zh 全屏显示
+  cs Celá obrazovka
+  es Pantalla completa
+  de Vollbild
+  fr Plein écran
+  tr Tam ekran
+  tw 全螢幕
+  ko 전체 화면
+  uk На весь екран
+  ar ملء الشاشة
+  pl Pełny ekran
+
+Hides
+  ru Скрыт
+  ja 隠す
+  pt Ocultar
+  zh 自动隐藏
+  cs Skrýt
+  es Se oculta
+  de Ausblenden
+  fr Masqué
+  tr Gizle
+  tw 隱藏
+  ko 숨김
+  uk Приховано
+  ar يختفي
+  pl Ukryty
+
+Always
+  ru Всегда
+  ja 常に表示
+  pt Sempre
+  zh 始终
+  cs Vždy
+  es Siempre
+  de Immer
+  fr Toujours
+  tr Her zaman
+  tw 一律
+  ko 항상
+  uk Завжди
+  ar دائمًا
+  pl Zawsze
+
+Pill
+  ru Поле
+  ja バー
+  pt Campo
+  zh 搜索框
+  cs Pole
+  es Píldora
+  de Suchfeld
+  fr Barre
+  tr Çubuk
+  tw 搜尋列
+  ko 검색창
+  uk Поле
+  ar كبسولة
+  pl Pole
+
+2 s
+  ru 2 с
+  ja 2秒
+  pt 2 s
+  zh 2 秒
+  cs 2 s
+  es 2 s
+  de 2 s
+  fr 2 s
+  tr 2 sn
+  tw 2 秒
+  ko 2초
+  uk 2 с
+  ar 2 ث
+  pl 2 s
+
+Stays
+  ru Поверх
+  ja 常に手前
+  pt Fixo
+  zh 始终显示
+  cs Zůstává
+  es Se queda
+  de Bleibt
+  fr Reste
+  tr Sabit
+  tw 保持顯示
+  ko 유지
+  uk Поверх
+  ar يبقى
+  pl Na wierzchu
+
+5 s
+  ru 5 с
+  ja 5秒
+  pt 5 s
+  zh 5 秒
+  cs 5 s
+  es 5 s
+  de 5 s
+  fr 5 s
+  tr 5 sn
+  tw 5 秒
+  ko 5초
+  uk 5 с
+  ar 5 ث
+  pl 5 s
+
+10 s
+  ru 10 с
+  ja 10秒
+  pt 10 s
+  zh 10 秒
+  cs 10 s
+  es 10 s
+  de 10 s
+  fr 10 s
+  tr 10 sn
+  tw 10 秒
+  ko 10초
+  uk 10 с
+  ar 10 ث
+  pl 10 s
+
+Accent
+  ru Акцент
+  ja アクセント
+  pt Destaque
+  zh 强调色
+  cs Zvýraznění
+  es Énfasis
+  de Akzent
+  fr Accentuation
+  tr Vurgu
+  tw 強調色
+  ko 강조 색상
+  uk Акцент
+  ar لون التمييز
+  pl Akcent
+
+Bar
+  ru Панель
+  ja バー
+  pt Barra
+  zh 任务栏
+  cs Lišta
+  es Barra
+  de Leiste
+  fr Barre
+  tr Çubuk
+  tw 工作列
+  ko 작업 표시줄
+  uk Панель
+  ar الشريط
+  pl Pasek
+
+Material
+  ru Материал
+  ja マテリアル
+  pt Material
+  zh 材质
+  cs Materiál
+  es Material
+  de Material
+  fr Matériau
+  tr Malzeme
+  tw 材質
+  ko 재질
+  uk Матеріал
+  ar الخامة
+  pl Materiał
+
+On this bar
+  ru На этой панели
+  ja このバーに表示
+  pt Nesta barra
+  zh 此任务栏显示
+  cs Na této liště
+  es En esta barra
+  de Auf dieser Leiste
+  fr Sur cette barre
+  tr Bu çubukta
+  tw 此工作列顯示
+  ko 이 표시줄에 표시
+  uk На цій панелі
+  ar على هذا الشريط
+  pl Na tym pasku
+
+App list
+  ru Список приложений
+  ja アプリ一覧
+  pt Lista de apps
+  zh 应用列表
+  cs Seznam aplikací
+  es Lista de aplicaciones
+  de App-Liste
+  fr Liste des applications
+  tr Uygulama listesi
+  tw 應用程式清單
+  ko 앱 목록
+  uk Список програм
+  ar قائمة التطبيقات
+  pl Lista aplikacji
+
+On the dock
+  ru На доке
+  ja ドック上
+  pt No dock
+  zh 停靠栏内容
+  cs V doku
+  es En el dock
+  de Auf dem Dock
+  fr Sur le dock
+  tr Dock'ta
+  tw Dock 項目
+  ko 도크 항목
+  uk На доці
+  ar على شريط الإرساء
+  pl W doku
+
+Start
+  ru Пуск
+  ja スタート
+  pt Iniciar
+  zh 开始菜单
+  cs Start
+  es Iniciar
+  de Start
+  fr Démarrer
+  tr Başlat
+  tw 開始
+  ko 시작
+  uk Пуск
+  ar ابدأ
+  pl Start
+
+Side list
+  ru Боковой список
+  ja サイドリスト
+  pt Lista lateral
+  zh 侧边栏
+  cs Boční seznam
+  es Lista lateral
+  de Seitenliste
+  fr Liste latérale
+  tr Yan liste
+  tw 側邊清單
+  ko 측면 목록
+  uk Бічний список
+  ar القائمة الجانبية
+  pl Lista boczna

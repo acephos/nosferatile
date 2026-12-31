@@ -1,0 +1,280 @@
+/// `heart`: desktop shell supervisor, StartupApproved-aware autostart runner, RunOnce executor, and Vanguard-safe hotkey daemon.
+namespace heart
+
+pub extern service ShellApi {
+    fn reg_open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_enum_val(key: u64, idx: u32, name: Option<marrow.Addr>, mut nlen: u32, res: u64, mut kind: u32, data: Option<marrow.Addr>, mut dlen: u32) -> i32 = "RegEnumValueW"
+    fn reg_set(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, kind: u32, data: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_del(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>) -> i32 = "RegDeleteKeyValueW"
+    fn reg_close(key: u64) -> i32 = "RegCloseKey"
+    fn mutex(sec: u64, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn sleep(ms: u32) = "Sleep"
+    fn trim_ws(proc: u64, lo: u64, hi: u64) -> i32 = "SetProcessWorkingSetSize"
+    fn reg_hotkey(hwnd: u64, id: i32, mods: u32, vk: u32) -> i32 = "RegisterHotKey"
+    fn unreg_hotkey(hwnd: u64, id: i32) -> i32 = "UnregisterHotKey"
+    fn get_msg(msg: Option<marrow.Addr>, hwnd: u64, lo: u32, hi: u32) -> i32 = "GetMessageW"
+    fn tick64() -> u64 = "GetTickCount64"
+}
+
+priv const HKCU: u64 = 0xFFFF_FFFF_8000_0001
+priv const HKLM: u64 = 0xFFFF_FFFF_8000_0002
+
+/// Resolves sibling executable `name` next to the current binary into `out`. Returns true if it exists.
+@overflow(wrap)
+pub fn find_sibling(name: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let _ = out.grow(1024)
+    let n = marrow.Win.program_path(0, marrow.addr(out.base), 512).to_u64() * 2
+    out.len = n
+    while out.len >= 2 && out.get16(out.len - 2) != 92 { out.len -= 2 }
+    out.write(name)
+    let attr = marrow.Win.attributes(out.sealed())
+    attr != 0xFFFF_FFFF && (attr & 0x10) == 0
+}
+
+/// Parses an executable command line (`"C:\a b\x.exe" -arg` or `C:\Program Files\App\x.exe -s`) into `exe_out` + `args_out`.
+/// Returns true if a `.exe` target was extracted (matches WinRust `split_exe_command`).
+@overflow(wrap)
+pub fn split_exe_command(cmd: marrow.Vein, mut exe_out: marrow.Vein, mut args_out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    exe_out.len = 0; args_out.len = 0
+    let n = cmd.len / 2
+    let i: u64 = 0
+    while i < n && cmd.get16(i * 2) == 32 { i += 1 }
+    if i >= n { return false }
+    if cmd.get16(i * 2) == 34 {
+        // Quoted path
+        i += 1
+        let s = i
+        while i < n && cmd.get16(i * 2) != 34 { i += 1 }
+        if i <= s { return false }
+        for k in s..i { exe_out.ink(cmd.get16(k * 2)) }
+        if i < n { i += 1 }
+        while i < n && cmd.get16(i * 2) == 32 { i += 1 }
+        for k in i..n { args_out.ink(cmd.get16(k * 2)) }
+    } else {
+        // Unquoted path: scan for `.exe` followed by end or space
+        let found: u64 = 0
+        let folder = false
+        let gap = false
+        let k = i
+        while k + 4 <= n {
+            let c0 = cmd.get16(k * 2)
+            let c1 = cmd.get16((k + 1) * 2)
+            let c2 = cmd.get16((k + 2) * 2)
+            let c3 = cmd.get16((k + 3) * 2)
+            let e1 = if c1 >= 65 && c1 <= 90 { c1 + 32 } else { c1 }
+            let e2 = if c2 >= 65 && c2 <= 90 { c2 + 32 } else { c2 }
+            let e3 = if c3 >= 65 && c3 <= 90 { c3 + 32 } else { c3 }
+            // Blanks may be part of a path; without a folder in front they end the name, and a quote never belongs to it.
+            if c0 == 34 { return false }
+            if (c0 == 92 || c0 == 47) && !gap { folder = true }
+            if c0 == 32 { gap = true }
+            if c0 == 46 && e1 == 101 && e2 == 120 && e3 == 101 {
+                let end = k + 4
+                if (end == n || cmd.get16(end * 2) == 32) && (folder || !gap) { found = end; break }
+            }
+            k += 1
+        }
+        if found == 0 { return false }
+        for j in i..found { exe_out.ink(cmd.get16(j * 2)) }
+        let a = found
+        while a < n && cmd.get16(a * 2) == 32 { a += 1 }
+        for j in a..n { args_out.ink(cmd.get16(j * 2)) }
+    }
+    // Verify ends with `.exe` (case-insensitive)
+    let en = exe_out.len / 2
+    if en < 5 { exe_out.len = 0; args_out.len = 0; return false }
+    let d0 = exe_out.get16((en - 4) * 2)
+    let d1 = exe_out.get16((en - 3) * 2)
+    let d2 = exe_out.get16((en - 2) * 2)
+    let d3 = exe_out.get16((en - 1) * 2)
+    let l1 = if d1 >= 65 && d1 <= 90 { d1 + 32 } else { d1 }
+    let l2 = if d2 >= 65 && d2 <= 90 { d2 + 32 } else { d2 }
+    let l3 = if d3 >= 65 && d3 <= 90 { d3 + 32 } else { d3 }
+    if d0 != 46 || l1 != 101 || l2 != 120 || l3 != 101 { exe_out.len = 0; args_out.len = 0; return false }
+    true
+}
+
+/// Parses a Windows `.lnk` binary LinkInfo block to extract the local target path (UTF-16 into `out`).
+@overflow(wrap)
+pub fn parse_lnk_target(bytes: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if bytes.len < 76 { return false }
+    if bytes.get32(0) != 76 { return false }
+    // Verify ShellLink CLSID prefix 00021401-0000-0000-C000-000000000046
+    if bytes.get32(4) != 0x0002_1401 || bytes.get32(8) != 0 || bytes.get32(12) != 0x0000_00C0 { return false }
+    let flags = bytes.get32(0x14)
+    let off: u64 = 76
+    // Skip HasLinkTargetIDList (0x01)
+    if (flags & 1) != 0 {
+        if off + 2 > bytes.len { return false }
+        let id_sz = bytes.get16(off).to_u64()
+        off += 2 + id_sz
+    }
+    // Require HasLinkInfo (0x02)
+    if (flags & 2) == 0 || off + 28 > bytes.len { return false }
+    let info_sz = bytes.get32(off).to_u64()
+    if info_sz < 28 || off + info_sz > bytes.len { return false }
+    let li_flags = bytes.get32(off + 8)
+    if (li_flags & 1) == 0 { return false }
+    let base_off = bytes.get32(off + 16).to_u64()
+    let suf_off = bytes.get32(off + 24).to_u64()
+    if base_off >= info_sz || suf_off >= info_sz { return false }
+    let p = off + base_off
+    while p < off + info_sz && bytes.get8(p) != 0 { out.ink(bytes.get8(p).to_u16()); p += 1 }
+    let sp = off + suf_off
+    if sp < off + info_sz && bytes.get8(sp) != 0 {
+        if out.len >= 2 && out.get16(out.len - 2) != 92 { out.ink(92) }
+        while sp < off + info_sz && bytes.get8(sp) != 0 { out.ink(bytes.get8(sp).to_u16()); sp += 1 }
+    }
+    out.len > 0
+}
+
+/// Computes `DesktopPolicy`: native_desktop overrides replace so explorer's desktop stays untouched.
+@overflow(wrap)
+pub fn desktop_policy_custom(replace_on: bool, native_desktop: bool) -> bool {
+    if native_desktop { false } else { true }
+}
+
+/// Performs a read-only audit of desktop policy, wallpaper, StartupApproved-filtered Run/RunOnce keys, and sibling binaries.
+@overflow(wrap)
+pub fn dry_run(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
+    out.write("heart --dry-run (no changes made)\n")
+    // Desktop policy
+    let dk = marrow.Vein.open(64); dk.write("Software\\rs-shell")
+    let dv = marrow.Vein.open(64); dv.write("NativeDesktop")
+    let db = marrow.Vein.open(16); let _ = db.grow(8); let dl: u32 = 4
+    let native = marrow.Win.reg_text(HKCU, dk.sealed(), dv.sealed(), 0x10, .None, marrow.addr(db.base), mut dl) == 0 && db.get32(0) == 1
+    out.write("desktop policy: ")
+    if desktop_policy_custom(false, native) { out.write("custom-desktop\n") } else { out.write("native-desktop\n") }
+    dk.close(); dv.close(); db.close()
+
+    // Wallpaper
+    let wk = marrow.Vein.open(128); wk.write("Control Panel\\Desktop")
+    let wv = marrow.Vein.open(64); wv.write("WallPaper")
+    let wbuf = marrow.Vein.open(1024); let _ = wbuf.grow(512)
+    let wlen: u32 = 512
+    out.write("wallpaper: ")
+    if marrow.Win.reg_text(HKCU, wk.sealed(), wv.sealed(), 2, .None, marrow.addr(wbuf.base), mut wlen) == 0 && wlen >= 2 {
+        let bl = wlen.to_u64(); while bl >= 2 && wbuf.get16(bl - 2) == 0 { bl -= 2 }
+        out.append(wbuf.window(0, bl))
+    } else { out.write("(none)") }
+    out.ink(10)
+    wk.close(); wv.close(); wbuf.close()
+
+    // Sibling bar & file manager
+    let sib = marrow.Vein.open(1024)
+    let has_bar = find_sibling("diadem.exe", mut sib)
+    if !has_bar { has_bar = find_sibling("topbar.exe", mut sib) }
+    out.write("bar: "); out.append(sib); if has_bar { out.write(" (found)\n") } else { out.write(" (missing)\n") }
+    let has_fm = find_sibling("vena.exe", mut sib)
+    if !has_fm { has_fm = find_sibling("rust-explorer.exe", mut sib) }
+    out.write("file manager: "); out.append(sib); if has_fm { out.write(" (found)\n") } else { out.write(" (missing)\n") }
+    sib.close()
+
+    foretell(Lair.home(), mut out)
+}
+
+/// Starts Explorer: without a bar of ours there would be nothing to click on.
+@overflow(wrap)
+pub fn call_explorer() needs { marrow.Win, std.Unsafe } {
+    let line = marrow.Vein.open(1024)
+    let _ = line.grow(1024)
+    line.len = marrow.Win.windows_folder(marrow.addr(line.base), 500).to_u64() * 2
+    line.write("\\explorer.exe")
+    let _ = marrow.launch(line, 0, 0)
+    line.close()
+}
+
+/// Supervises a child bar with crash-loop protection (3 failures within 10 minutes -> fall back to explorer.exe in shell mode).
+@overflow(wrap)
+pub fn supervise_bar(exe: marrow.Vein, fallback_explorer: bool) needs { marrow.Win, std.Unsafe, ShellApi } {
+    let si = marrow.Vein.open(128); let _ = si.grow(104); si.put32(0, 104)
+    let pi = marrow.Vein.open(64); let _ = pi.grow(24)
+    let restarts: u32 = 0
+    let win_start = ShellApi.tick64()
+    while restarts < 3 {
+        let _ = ShellApi.trim_ws(0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF)
+        if marrow.Win.create_process(exe.sealed(), .None, .None, .None, 0, 0, .None, .None, marrow.addr(si.base), marrow.addr(pi.base)) == 0 {
+            // It is gone or broken: trying again changes nothing.
+            restarts = 3; break
+        }
+        let proc = pi.get64(0)
+        let thr = pi.get64(8)
+        let _ = marrow.Win.close(thr)
+        let _ = marrow.Win.wait_for(proc, 0xFFFF_FFFF)
+        let code: u32 = 0
+        let _ = marrow.Win.exit_code(proc, mut code)
+        let _ = marrow.Win.close(proc)
+        if code == 0 { break }
+        let now = ShellApi.tick64()
+        if now - win_start > 600_000 { restarts = 1; win_start = now } else { restarts += 1 }
+        ShellApi.sleep(1000)
+    }
+    if restarts >= 3 && fallback_explorer { call_explorer() }
+    si.close(); pi.close()
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, litany.Choir, ShellApi, Errands } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let arg = marrow.next_word(line, mut at)
+        let out = marrow.Vein.open(4_194_304)
+
+        if marrow.one_of(arg, "--dry-run") {
+            dry_run(mut out)
+            out.spill(-11)
+            return 0
+        }
+        if marrow.one_of(arg, "--enable") {
+            let bar = marrow.Vein.open(1024)
+            let ok = find_sibling("diadem.exe", mut bar) || find_sibling("topbar.exe", mut bar)
+            bar.close()
+            if !ok {
+                out.write("refusing --enable: neither diadem.exe nor topbar.exe found beside heart.exe\n")
+                out.spill(-12)
+                return 1
+            }
+            let me = marrow.Vein.open(1024); let _ = me.grow(1024)
+            me.len = marrow.Win.program_path(0, marrow.addr(me.base), 512).to_u64() * 2
+            let sub = marrow.Vein.open(128); sub.write("Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon")
+            let val = marrow.Vein.open(32); val.write("Shell")
+            let rc = ShellApi.reg_set(HKCU, sub.sealed(), val.sealed(), 1, me.sealed(), (me.len + 2).to_u32())
+            sub.close(); val.close(); me.close()
+            if rc != 0 { out.write("failed to write HKCU Winlogon\\Shell\n"); out.spill(-12); return 1 }
+            out.write("enabled heart as HKCU shell (undo with: heart --disable)\n")
+            out.spill(-11)
+            return 0
+        }
+        if marrow.one_of(arg, "--disable") {
+            let sub = marrow.Vein.open(128); sub.write("Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon")
+            let val = marrow.Vein.open(32); val.write("Shell")
+            let _ = ShellApi.reg_del(HKCU, sub.sealed(), val.sealed())
+            sub.close(); val.close()
+            out.write("restored default Windows shell for next sign-in\n")
+            out.spill(-11)
+            return 0
+        }
+        if marrow.one_of(arg, "--overlay") || arg.len == 0 {
+            let is_shell = arg.len == 0
+            let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileHeart")
+            let _ = ShellApi.mutex(0, 0, mn.sealed())
+            let exists = marrow.Win.last_error() == 183
+            mn.close()
+            if exists { return 0 }
+            if is_shell && !is_raised() { let _ = wake(Lair.home()) }
+            let bar = marrow.Vein.open(1024)
+            if find_sibling("diadem.exe", mut bar) || find_sibling("topbar.exe", mut bar) {
+                supervise_bar(bar, is_shell)
+            } else if is_shell { call_explorer() }
+            bar.close()
+            return 0
+        }
+        out.write("usage: heart [--dry-run | --overlay | --enable | --disable]\n")
+        out.spill(-12)
+        2
+    }
+}

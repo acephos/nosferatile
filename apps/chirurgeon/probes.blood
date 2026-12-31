@@ -1,0 +1,247 @@
+/// Live system probes for `chirurgeon`: disks with usage %, classified PnP devices, interactive registry browser, and real `ReadEventLogW` reader.
+namespace chirurgeon
+
+pub extern service ToolApi {
+    fn attire(h: u64, sub: Option<marrow.Addr>, list: Option<marrow.Addr>) -> i32 = "SetWindowTheme"
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn drives() -> u32 = "GetLogicalDrives"
+    fn disk_space(root: Option<marrow.Addr>, mut avail: u64, mut total: u64, mut free: u64) -> i32 = "GetDiskFreeSpaceExW"
+    fn reg_open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_enum_key(key: u64, idx: u32, name: Option<marrow.Addr>, mut len: u32, res: u64, cls: u64, clen: u64, ft: u64) -> i32 = "RegEnumKeyExW"
+    fn reg_enum_val(key: u64, idx: u32, name: Option<marrow.Addr>, mut nlen: u32, res: u64, mut kind: u32, data: Option<marrow.Addr>, mut dlen: u32) -> i32 = "RegEnumValueW"
+    fn reg_close(key: u64) -> i32 = "RegCloseKey"
+    fn dev_list(cls: u64, en: u64, hwnd: u64, flags: u32) -> u64 = "SetupDiGetClassDevsW"
+    fn dev_enum(set: u64, idx: u32, info: Option<marrow.Addr>) -> i32 = "SetupDiEnumDeviceInfo"
+    fn dev_prop(set: u64, info: Option<marrow.Addr>, prop: u32, mut kind: u32, buf: Option<marrow.Addr>, len: u32, mut need: u32) -> i32 = "SetupDiGetDeviceRegistryPropertyW"
+    fn dev_close(set: u64) -> i32 = "SetupDiDestroyDeviceInfoList"
+    fn ev_open(srv: Option<marrow.Addr>, src: Option<marrow.Addr>) -> u64 = "OpenEventLogW"
+    fn ev_count(h: u64, mut n: u32) -> i32 = "GetNumberOfEventLogRecords"
+    fn ev_read(h: u64, flags: u32, rec_off: u32, buf: Option<marrow.Addr>, cap: u32, mut read: u32, mut need: u32) -> i32 = "ReadEventLogW"
+    fn ev_close(h: u64) -> i32 = "CloseEventLog"
+    fn move_win(h: u64, x: i32, y: i32, w: i32, h2: i32, draw: i32) -> i32 = "MoveWindow"
+    fn get_text(h: u64, into: Option<marrow.Addr>, max: i32) -> i32 = "GetWindowTextW"
+    fn set_text(h: u64, txt: Option<marrow.Addr>) -> i32 = "SetWindowTextW"
+    fn text_len(h: u64) -> i32 = "GetWindowTextLengthW"
+    fn focus(h: u64) -> u64 = "SetFocus"
+    fn open_dlg(ofn: Option<marrow.Addr>) -> i32 = "GetOpenFileNameW"
+    fn save_dlg(ofn: Option<marrow.Addr>) -> i32 = "GetSaveFileNameW"
+}
+
+/// Line list (`idx` stores 16 bytes per row: `off: u32`, `len: u32`, `meta: u32`, `tag: u32`).
+@derive(Copy)
+pub struct Lines {
+    pub idx: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn Lines.new() -> Lines needs { marrow.Win } {
+    Lines { idx: marrow.Vein.open(131_072), text: marrow.Vein.open(1_048_576), count: 0 }
+}
+
+@overflow(wrap)
+pub fn Lines.close(l: Lines) needs { marrow.Win } { l.idx.close(); l.text.close() }
+
+@overflow(wrap)
+pub fn Lines.clear(mut l: Lines) { l.idx.len = 0; l.text.len = 0; l.count = 0 }
+
+@overflow(wrap)
+pub fn Lines.add_meta(mut l: Lines, v: marrow.Vein, meta: u32, tag: u32) needs { marrow.Win, std.Unsafe } {
+    let off = l.text.len.to_u32()
+    if v.len > 0 { l.text.append(v) }
+    let at = l.idx.grow(16)
+    l.idx.put32(at, off)
+    l.idx.put32(at + 4, v.len.to_u32())
+    l.idx.put32(at + 8, meta)
+    l.idx.put32(at + 12, tag)
+    l.count += 1
+}
+
+@overflow(wrap)
+pub fn Lines.add(mut l: Lines, v: marrow.Vein) needs { marrow.Win, std.Unsafe } { l.add_meta(v, 0, 0) }
+
+@overflow(wrap)
+pub fn Lines.at(l: Lines, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    l.text.window(l.idx.get32(i * 16).to_u64(), l.idx.get32(i * 16 + 4).to_u64())
+}
+
+@overflow(wrap)
+pub fn Lines.meta(l: Lines, i: u64) -> u32 needs { std.Unsafe } { l.idx.get32(i * 16 + 8) }
+@overflow(wrap)
+pub fn Lines.tag(l: Lines, i: u64) -> u32 needs { std.Unsafe } { l.idx.get32(i * 16 + 12) }
+
+/// Enumerates all mounted logical drives with filesystem, free/total GB, and used percent (`meta` = 0..100).
+@overflow(wrap)
+pub fn list_disks(mut out: Lines) needs { marrow.Win, std.Unsafe, ToolApi } {
+    out.clear()
+    let mask = ToolApi.drives()
+    let root = marrow.Vein.open(64)
+    let label = marrow.Vein.open(256); let _ = label.grow(128)
+    let fs = marrow.Vein.open(128); let _ = fs.grow(64)
+    let line = marrow.Vein.open(512)
+    for d in 0..26u32 {
+        if ((mask >> d) & 1) == 0 { continue }
+        root.len = 0
+        root.ink((65 + d).to_u16()); root.ink(58); root.ink(92); root.ink(0)
+        let avail: u64 = 0; let total: u64 = 0; let free: u64 = 0
+        if ToolApi.disk_space(marrow.addr(root.base), mut avail, mut total, mut free) == 0 { continue }
+        label.put16(0, 0); fs.put16(0, 0)
+        let _ = marrow.Win.volume(marrow.addr(root.base), marrow.addr(label.base), 64, .None, .None, .None, marrow.addr(fs.base), 32)
+        let used_pct: u32 = if total > 0 { ((total - free) * 100 / total).to_u32() } else { 0 }
+        line.len = 0
+        line.ink((65 + d).to_u16()); line.write(":  ")
+        let fl: u64 = 0
+        while fl < 64 && fs.get16(fl) != 0 { line.ink(fs.get16(fl)); fl += 2 }
+        line.write("  |  ")
+        line.write_u64(used_pct.to_u64()); line.write("% used  |  Free ")
+        line.write_u64(free >> 30); line.write(" GB / ")
+        line.write_u64(total >> 30); line.write(" GB")
+        if label.get16(0) != 0 {
+            line.write("  (")
+            let ll: u64 = 0
+            while ll < 128 && label.get16(ll) != 0 { line.ink(label.get16(ll)); ll += 2 }
+            line.ink(41)
+        }
+        out.add_meta(line, used_pct, 1)
+    }
+    root.close(); label.close(); fs.close(); line.close()
+}
+
+/// Enumerates present PnP devices with device class prefix (`[Display] ...`, `[Net] ...`).
+@overflow(wrap)
+pub fn list_devices(mut out: Lines) needs { marrow.Win, std.Unsafe, ToolApi } {
+    out.clear()
+    let set = ToolApi.dev_list(0, 0, 0, 6)
+    if set == 0 || set == 0xFFFF_FFFF_FFFF_FFFF { return }
+    let info = marrow.Vein.open(64); let _ = info.grow(32)
+    let buf = marrow.Vein.open(1024); let _ = buf.grow(512)
+    let cls = marrow.Vein.open(256); let _ = cls.grow(128)
+    let line = marrow.Vein.open(1024)
+    let idx: u32 = 0
+    while idx < 500 {
+        info.put32(0, 32)
+        if ToolApi.dev_enum(set, idx, marrow.addr(info.base)) == 0 { break }
+        idx += 1
+        let kind: u32 = 0; let need: u32 = 0
+        let ok = ToolApi.dev_prop(set, marrow.addr(info.base), 12, mut kind, marrow.addr(buf.base), 512, mut need) != 0
+        if !ok { ok = ToolApi.dev_prop(set, marrow.addr(info.base), 0, mut kind, marrow.addr(buf.base), 512, mut need) != 0 }
+        if ok {
+            let blen: u64 = 0
+            while blen + 2 <= 512 && buf.get16(blen) != 0 { blen += 2 }
+            if blen > 0 {
+                line.len = 0
+                // SPDRP_CLASS = 7
+                if ToolApi.dev_prop(set, marrow.addr(info.base), 7, mut kind, marrow.addr(cls.base), 128, mut need) != 0 {
+                    let clen: u64 = 0
+                    while clen + 2 <= 128 && cls.get16(clen) != 0 { clen += 2 }
+                    if clen > 0 { line.ink(91); line.append(cls.window(0, clen)); line.write("] ") }
+                }
+                line.append(buf.window(0, blen))
+                out.add(line)
+            }
+        }
+    }
+    let _ = ToolApi.dev_close(set)
+    info.close(); buf.close(); cls.close(); line.close()
+}
+
+/// Lists subkeys (`tag=1`) and values (`tag=0`) of a registry key.
+@overflow(wrap)
+pub fn list_reg_keys(root: u64, sub: marrow.Vein, mut out: Lines) needs { marrow.Win, std.Unsafe, ToolApi } {
+    out.clear()
+    let key: u64 = 0
+    let sub_opt: Option<marrow.Addr> = if sub.len == 0 { .None } else { sub.sealed() }
+    if ToolApi.reg_open(root, sub_opt, 0, 0x20019, mut key) != 0 || key == 0 { return }
+    let buf = marrow.Vein.open(1024); let _ = buf.grow(512)
+    let line = marrow.Vein.open(1024)
+    let idx: u32 = 0
+    while idx < 500 {
+        let len: u32 = 256
+        if ToolApi.reg_enum_key(key, idx, marrow.addr(buf.base), mut len, 0, 0, 0, 0) != 0 { break }
+        idx += 1
+        line.len = 0; line.write("[KEY] "); line.append(buf.window(0, len.to_u64() * 2))
+        out.add_meta(line, 0, 1)
+    }
+    let vidx: u32 = 0
+    let dlen_buf = marrow.Vein.open(1024); let _ = dlen_buf.grow(512)
+    while vidx < 500 {
+        let nlen: u32 = 256; let kind: u32 = 0; let dlen: u32 = 512
+        if ToolApi.reg_enum_val(key, vidx, marrow.addr(buf.base), mut nlen, 0, mut kind, marrow.addr(dlen_buf.base), mut dlen) != 0 { break }
+        vidx += 1
+        line.len = 0
+        if nlen == 0 { line.write("(Default)") } else { line.append(buf.window(0, nlen.to_u64() * 2)) }
+        line.write("  =  ")
+        if kind == 1 || kind == 2 {
+            let bl = dlen.to_u64()
+            while bl >= 2 && dlen_buf.get16(bl - 2) == 0 { bl -= 2 }
+            line.append(dlen_buf.window(0, bl))
+        } else if kind == 4 && dlen >= 4 {
+            line.write_u64(dlen_buf.get32(0).to_u64())
+        } else {
+            line.write("(binary ")
+            line.write_u64(dlen.to_u64())
+            line.write(" B)")
+        }
+        out.add_meta(line, 0, 0)
+    }
+    let _ = ToolApi.reg_close(key)
+    buf.close(); dlen_buf.close(); line.close()
+}
+
+/// Reads recent Windows Event Log records via `ReadEventLogW` for `channel` (`0=Application`, `1=System`, `2=Security`).
+@overflow(wrap)
+pub fn list_events_channel(channel: u32, mut out: Lines) needs { marrow.Win, std.Unsafe, ToolApi } {
+    out.clear()
+    let nm = marrow.Vein.open(64)
+    if channel == 0 { nm.write("Application") } else if channel == 1 { nm.write("System") } else { nm.write("Security") }
+    let h = ToolApi.ev_open(.None, nm.sealed())
+    let line = marrow.Vein.open(512)
+    if h == 0 {
+        line.append(nm); line.write(": access denied (run as administrator for Security log)")
+        out.add(line)
+        nm.close(); line.close()
+        return
+    }
+    let total: u32 = 0
+    let _ = ToolApi.ev_count(h, mut total)
+    line.append(nm); line.write(" Log — "); line.write_u64(total.to_u64()); line.write(" total records (showing newest)")
+    out.add_meta(line, 0, 2)
+
+    let buf = marrow.Vein.open(65_536); let _ = buf.grow(65_536)
+    let read_b: u32 = 0; let need_b: u32 = 0
+    // EVENTLOG_BACKWARDS_READ (8) | EVENTLOG_SEQUENTIAL_READ (1) = 9
+    if ToolApi.ev_read(h, 9, 0, marrow.addr(buf.base), 65_536, mut read_b, mut need_b) != 0 && read_b > 0 {
+        let off: u64 = 0
+        let shown: u32 = 0
+        while off + 56 <= read_b.to_u64() && shown < 150 {
+            let rec_len = buf.get32(off).to_u64()
+            if rec_len < 56 || off + rec_len > read_b.to_u64() { break }
+            let rec_no = buf.get32(off + 8)
+            let ev_id = buf.get32(off + 20) & 0xFFFF
+            let ev_type = buf.get16(off + 24) // 1=Error, 2=Warn, 4=Info, 8=AuditSuccess, 16=AuditFail
+            // SourceName null-terminated UTF-16 begins right after 56-byte EVENTLOGRECORD header
+            let slen: u64 = 0
+            while off + 56 + slen + 2 <= off + rec_len && buf.get16(off + 56 + slen) != 0 { slen += 2 }
+            line.len = 0
+            if ev_type == 1 { line.write("[ERR ]  #") }
+            else if ev_type == 2 { line.write("[WARN]  #") }
+            else if ev_type == 16 { line.write("[FAIL]  #") }
+            else { line.write("[INFO]  #") }
+            line.write_u64(rec_no.to_u64()); line.write("  ID="); line.write_u64(ev_id.to_u64())
+            line.write("  ")
+            if slen > 0 { line.append(buf.window(off + 56, slen)) }
+            out.add_meta(line, ev_type.to_u32(), 0)
+            off += rec_len
+            shown += 1
+        }
+    }
+    let _ = ToolApi.ev_close(h)
+    buf.close(); nm.close(); line.close()
+}
+
+/// Backward-compatible default event list (`Application` channel).
+@overflow(wrap)
+pub fn list_events(mut out: Lines) needs { marrow.Win, std.Unsafe, ToolApi } {
+    list_events_channel(0, mut out)
+}

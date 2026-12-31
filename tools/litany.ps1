@@ -1,5 +1,5 @@
 # Packs apps\<name>\litany.txt into a finished program, and checks it against the code: every text the program
-# tells must be there in all fourteen languages with the same {0} and {1}, and nothing else may be.
+# tells must be there in all fourteen languages with the same {0}, {1} and so on, and nothing else may be.
 # -Check only checks. In litany.txt an English text starts its line, and each translation follows on a line of
 # its own after two spaces and its code. \n and \t mean what they do in the code.
 param([Parameter(Mandatory)][string]$App, [string]$Exe, [switch]$Check)
@@ -33,18 +33,18 @@ public static class Litany {
 } }
 '@
 }
-$bad = @(); $texts = [ordered]@{}; $now = $null
+$bad = @(); $now = $null; $texts = New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal)
 foreach ($line in [IO.File]::ReadAllLines("$root\apps\$App\litany.txt")) {
     if (-not $line -or $line[0] -eq '#') { continue }
     if ($line -cmatch '^  ([a-z]{2}) (.+)$') { if ($texts[$now].Contains($Matches[1])) { $bad += "twice in $($Matches[1]): $now" } else { $texts[$now][$Matches[1]] = $Matches[2] } }
     elseif ($line[0] -eq ' ') { $bad += "what is this: $line" }
     elseif ($texts.Contains($line)) { $bad += "twice: $line" } else { $now = $line; $texts[$now] = @{} }
 }
-# What the code tells: literals handed to tell and chant, and to functions marked with "// Tells: name".
+# What the code tells: literals handed to tell, chant and sing, and to functions marked with "// Tells: name".
 $told = New-Object 'Collections.Generic.HashSet[string]'
 $code = (Get-ChildItem "$root\apps\$App", "$root\lib\visage" -Filter *.blood | Where-Object Name -notlike '*_tests.blood' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
 $text = '"((?:[^"\\]|\\.)*)"'
-foreach ($m in [regex]::Matches($code, "\.(?:tell|chant)\((?:mut )?[\w.]+, $text")) { [void]$told.Add($m.Groups[1].Value) }
+foreach ($m in [regex]::Matches($code, "\.(?:tell|chant|sing)\((?:mut )?[\w.]+, $text")) { [void]$told.Add($m.Groups[1].Value) }
 foreach ($mark in [regex]::Matches($code, '// Tells: (\S+) (\d+)')) {
     # Which of the literals in such a call are told, counted from 0.
     foreach ($call in [regex]::Matches($code, "(?<!fn [\w.]*)\b$([regex]::Escape($mark.Groups[1].Value))\((?:[^""()]|\((?:[^""()]|\([^""()]*\))*\)|$text)*\)")) {
@@ -63,7 +63,7 @@ $holes = { param($s) (([regex]::Matches($s, '\{\d\}|\\[nt]') | ForEach-Object Va
 foreach ($k in $texts.Keys) {
     foreach ($c in $codes) { if (-not $texts[$k].Contains($c)) { $bad += "no ${c}: $k" } elseif ((& $holes $k) -ne (& $holes $texts[$k][$c])) { $bad += "other holes in ${c}: $k" } elseif ($texts[$k][$c] -match '[\ud800-\udfff]') { $bad += "a letter rune() can't write in ${c}: $k" } }
 }
-$plain = { param($s) $s.Replace('\n', "`n").Replace('\t', "`t") }
+$plain = { param($s) [regex]::Replace($s, '\\(.)', { param($m) switch -CaseSensitive ($m.Groups[1].Value) { 'n' { "`n" } 't' { "`t" } default { $_ } } }) }
 $marks = @($texts.Keys | ForEach-Object { [Nosferatile.Litany]::Mark((& $plain $_)) })
 if (@($marks | Select-Object -Unique).Count -ne $marks.Count) { $bad += 'two texts have the same mark' }
 if ($bad) { $bad | ForEach-Object { "${App}: $_" }; exit 1 }

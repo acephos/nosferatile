@@ -1,0 +1,370 @@
+/// `%APPDATA%\WinRust\mods\settings\rusty-lyrics.ini`: all 11 settings, comment-preserving atomic writer, and live reload.
+namespace siren
+
+pub const DEFAULTS_INI: str = "# Rusty lyrics: right-click the lyrics for a menu, or change a word here and save.\n\n# on or off. Off ends the program, \"Rusty lyrics: on\" in the search (Alt+Space) starts it again.\n# While it is on, the artist, title and length of each song Spotify plays go to lrclib.net to find the lyrics.\nshow = off\n\n# right (beside the tray) or left (the left end of the bar)\nside = right\n\n# the text leaves after so many seconds of pause. 0: it never does\nhide = 60\n\n# on: the text leaves while a song has no lyrics\nhide_no_lyrics = off\n\n# primary, all or others: the monitors to show it on. The other monitors need a bar of their own.\nmonitors = primary\n\n# on: a card with more of the lyrics opens while the mouse rests on the text\ncard = on\n\n# a left click on the text: nothing, spotify (opens it) or pause (pauses, or plays on)\nclick = nothing\n\n# the text's size in percent\nsize = 100\n\n# the most room it takes on the bar, 200 to 600\nwidth = 360\n\n# 2: the current line and the next one, 1: only the current one\nlines = 2\n\n# in thousandths of a second. 500: the lyrics come half a second earlier, -500: half a second later\noffset = 0\n"
+
+@derive(Copy)
+pub struct Settings {
+    pub show: bool
+    pub left: bool
+    pub hide: u64
+    pub hide_no_lyrics: bool
+    pub monitors: u32
+    pub card: bool
+    pub click: u32
+    pub size: i32
+    pub width: i32
+    pub one: bool
+    pub offset: i64
+}
+
+pub fn Settings.defaults() -> Settings {
+    Settings {
+        show: false,
+        left: false,
+        hide: 60,
+        hide_no_lyrics: false,
+        monitors: MON_PRIMARY,
+        card: true,
+        click: CLICK_NOTHING,
+        size: 100,
+        width: 360,
+        one: false,
+        offset: 0,
+    }
+}
+
+pub fn Settings.eq(a: Settings, b: Settings) -> bool {
+    a.show == b.show && a.left == b.left && a.hide == b.hide
+        && a.hide_no_lyrics == b.hide_no_lyrics && a.monitors == b.monitors
+        && a.card == b.card && a.click == b.click && a.size == b.size
+        && a.width == b.width && a.one == b.one && a.offset == b.offset
+}
+
+/// Parses an unsigned decimal integer in UTF-8 `v`, returning `fallback` on any non-digit or empty input.
+@overflow(wrap)
+priv fn parse_u64_ascii(v: marrow.Vein, fallback: u64) -> u64 needs { std.Unsafe } {
+    if v.len == 0 || v.len > 18 { return fallback }
+    let n: u64 = 0
+    for i in 0..v.len {
+        let b = v.get8(i)
+        if b < 48 || b > 57 { return fallback }
+        n = n * 10 + (b - 48).to_u64()
+    }
+    n
+}
+
+/// Parses a signed decimal integer in UTF-8 `v`, returning `fallback` on any invalid character.
+@overflow(wrap)
+priv fn parse_i64_ascii(v: marrow.Vein, fallback: i64) -> i64 needs { std.Unsafe } {
+    if v.len == 0 || v.len > 18 { return fallback }
+    let neg = false
+    let i: u64 = 0
+    if v.get8(0) == 45 { neg = true; i = 1 }
+    else if v.get8(0) == 43 { i = 1 }
+    if i >= v.len { return fallback }
+    let n: i64 = 0
+    while i < v.len {
+        let b = v.get8(i)
+        if b < 48 || b > 57 { return fallback }
+        n = n * 10 + (b - 48).to_i64()
+        i += 1
+    }
+    if neg { 0 - n } else { n }
+}
+
+/// Finds the trimmed value after the first line whose trimmed key matches `key` (case-insensitive).
+@overflow(wrap)
+priv fn ini_find(ini: marrow.Vein, key: str) -> marrow.Vein needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < ini.len {
+        let line = litany.piece(ini, mut at, 10, 13)
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq < line.len {
+            let k = litany.trim(line.window(0, eq))
+            if litany.reads(k, key) {
+                return litany.trim(line.window(eq + 1, line.len - eq - 1))
+            }
+        }
+    }
+    marrow.Vein.over(0, 0)
+}
+
+/// Parses UTF-8 INI bytes into `out`. Returns `false` for an empty/whitespace-only file (editor mid-write).
+@overflow(wrap)
+pub fn settings_parse(ini: marrow.Vein, mut out: Settings) -> bool needs { std.Unsafe } {
+    if litany.trim(ini).len == 0 { return false }
+    let s = Settings.defaults()
+    s.show = litany.reads(ini_find(ini, "show"), "on")
+    s.left = litany.reads(ini_find(ini, "side"), "left")
+    s.hide = parse_u64_ascii(ini_find(ini, "hide"), 60)
+    s.hide_no_lyrics = litany.reads(ini_find(ini, "hide_no_lyrics"), "on")
+    let mon = ini_find(ini, "monitors")
+    s.monitors = if litany.reads(mon, "all") { MON_ALL } else if litany.reads(mon, "others") { MON_OTHERS } else { MON_PRIMARY }
+    s.card = !litany.reads(ini_find(ini, "card"), "off")
+    let clk = ini_find(ini, "click")
+    s.click = if litany.reads(clk, "spotify") { CLICK_SPOTIFY } else if litany.reads(clk, "pause") { CLICK_PAUSE } else { CLICK_NOTHING }
+    let sz = parse_i64_ascii(ini_find(ini, "size"), 100)
+    s.size = if sz < 60 { 60 } else if sz > 200 { 200 } else { sz.to_i32() }
+    let wd = parse_i64_ascii(ini_find(ini, "width"), 360)
+    s.width = if wd < 200 { 200 } else if wd > 600 { 600 } else { wd.to_i32() }
+    s.one = litany.reads(ini_find(ini, "lines"), "1")
+    let off = parse_i64_ascii(ini_find(ini, "offset"), 0)
+    s.offset = if off < -10_000 { -10_000 } else if off > 10_000 { 10_000 } else { off }
+    out = s
+    true
+}
+
+/// Returns true if `line` has `key = ...` (case-insensitive trimmed key).
+@overflow(wrap)
+priv fn line_is_key(line: marrow.Vein, key: marrow.Vein) -> bool needs { std.Unsafe } {
+    let eq: u64 = 0
+    while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+    if eq >= line.len { return false }
+    let k = litany.trim(line.window(0, eq))
+    litany.alike(k, key)
+}
+
+@overflow(wrap)
+priv fn line_is_key_str(line: marrow.Vein, key: str) -> bool needs { std.Unsafe } {
+    let eq: u64 = 0
+    while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+    if eq >= line.len { return false }
+    let k = litany.trim(line.window(0, eq))
+    litany.reads(k, key)
+}
+
+/// Strips trailing `\r` from a line slice.
+@overflow(wrap)
+priv fn strip_cr(line: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    if line.len > 0 && line.get8(line.len - 1) == 13 { line.window(0, line.len - 1) } else { line }
+}
+
+/// Trims trailing whitespace (spaces, tabs, CR, LF) off the end of `v`.
+@overflow(wrap)
+priv fn trim_end(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let n = v.len
+    while n > 0 && v.get8(n - 1) <= 32 { n -= 1 }
+    v.window(0, n)
+}
+
+/// Writes `ini` with `key = word` updated in place (or appended if missing), keeping all other lines verbatim.
+@overflow(wrap)
+pub fn ini_with(ini: marrow.Vein, key: str, word: str, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let replaced = false
+    let at: u64 = 0
+    while at < ini.len {
+        let raw = litany.piece(ini, mut at, 10, 10)
+        let line = strip_cr(raw)
+        if line_is_key_str(line, key) {
+            litany.scrawl(mut out, key)
+            litany.scrawl(mut out, " = ")
+            litany.scrawl(mut out, word)
+            litany.scrawl(mut out, "\n")
+            replaced = true
+        } else {
+            litany.engrave(mut out, line)
+            litany.scrawl(mut out, "\n")
+        }
+    }
+    if !replaced {
+        litany.scrawl(mut out, key)
+        litany.scrawl(mut out, " = ")
+        litany.scrawl(mut out, word)
+        litany.scrawl(mut out, "\n")
+    }
+}
+
+/// Returns true if any line in `ini` defines `key`.
+@overflow(wrap)
+priv fn ini_has_key(ini: marrow.Vein, key: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < ini.len {
+        let line = strip_cr(litany.piece(ini, mut at, 10, 10))
+        if line_is_key(line, key) { return true }
+    }
+    false
+}
+
+/// Appends any missing setting paragraphs from `DEFAULTS_INI` to `ini`, matching `settings.rs::whole`.
+@overflow(wrap)
+pub fn ini_whole(ini: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    litany.engrave(mut out, ini)
+    let defs = marrow.Vein.open(4096)
+    litany.scrawl(mut defs, DEFAULTS_INI)
+    let at: u64 = 0
+    while at < defs.len {
+        // Find end of paragraph (`\n\n` or EOF)
+        let pstart = at
+        let pend = at
+        while pend < defs.len {
+            if pend + 1 < defs.len && defs.get8(pend) == 10 && defs.get8(pend + 1) == 10 { break }
+            pend += 1
+        }
+        let part = trim_end(defs.window(pstart, pend - pstart))
+        at = if pend + 1 < defs.len { pend + 2 } else { defs.len }
+        // Find last line of paragraph
+        let lstart: u64 = 0
+        for i in 0..part.len { if part.get8(i) == 10 { lstart = i + 1 } }
+        let last = part.window(lstart, part.len - lstart)
+        let eq: u64 = 0
+        while eq < last.len && last.get8(eq) != 61 { eq += 1 }
+        if eq < last.len {
+            let key = litany.trim(last.window(0, eq))
+            if key.len > 0 && key.get8(0) != 35 && !ini_has_key(out, key) {
+                let trimmed = trim_end(out)
+                out.len = trimmed.len
+                litany.scrawl(mut out, "\n\n")
+                litany.engrave(mut out, part)
+                litany.scrawl(mut out, "\n")
+            }
+        }
+    }
+    defs.close()
+}
+
+/// If `ini` is empty/whitespace, initializes it from `DEFAULTS_INI` with `show` set; otherwise copies `ini`.
+@overflow(wrap)
+pub fn ini_begun(ini: marrow.Vein, show: bool, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if litany.trim(ini).len == 0 {
+        let defs = marrow.Vein.open(4096)
+        litany.scrawl(mut defs, DEFAULTS_INI)
+        ini_with(defs, "show", if show { "on" } else { "off" }, mut out)
+        defs.close()
+    } else {
+        litany.engrave(mut out, ini)
+    }
+}
+
+/// Resets all settings except `show` back to their defaults while keeping comments and user-added lines.
+@overflow(wrap)
+pub fn ini_reset(ini: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let cur = marrow.Vein.open(8192)
+    let tmp = marrow.Vein.open(8192)
+    ini_whole(ini, mut cur)
+    ini_with(cur, "side", "right", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "hide", "60", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "hide_no_lyrics", "off", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "monitors", "primary", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "card", "on", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "click", "nothing", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "size", "100", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "width", "360", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "lines", "2", mut tmp); cur.len = 0; litany.engrave(mut cur, tmp)
+    ini_with(cur, "offset", "0", mut out)
+    cur.close(); tmp.close()
+}
+
+/// Writes `%APPDATA%\WinRust\mods\settings\rusty-lyrics.ini` into UTF-16 `out`. Returns false if `APPDATA` is unset.
+@overflow(wrap)
+pub fn settings_path(mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let base = litany.whereabouts("APPDATA")
+    if base.len == 0 { base.close(); return false }
+    out.append(base)
+    base.close()
+    out.write("\\WinRust\\mods\\settings\\rusty-lyrics.ini")
+    true
+}
+
+/// Ensures `%APPDATA%\WinRust\mods\settings` directories exist before atomic writing.
+@overflow(wrap)
+priv fn ensure_settings_dirs() needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = litany.whereabouts("APPDATA")
+    if p.len == 0 { p.close(); return }
+    p.write("\\WinRust"); let _ = marrow.Win.make_folder(p.sealed(), .None)
+    p.write("\\mods"); let _ = marrow.Win.make_folder(p.sealed(), .None)
+    p.write("\\settings"); let _ = marrow.Win.make_folder(p.sealed(), .None)
+    p.close()
+}
+
+/// Reads and parses `%APPDATA%\WinRust\mods\settings\rusty-lyrics.ini`. Returns false if missing or empty.
+@overflow(wrap)
+pub fn settings_read(mut out: Settings) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return false }
+    let raw = litany.read_whole(p)
+    p.close()
+    if raw.base == 0 { return false }
+    let ok = settings_parse(raw, mut out)
+    litany.furl(raw)
+    ok
+}
+
+@overflow(wrap)
+priv fn bytes_equal(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a.get8(i) != b.get8(i) { return false } }
+    true
+}
+
+/// Reads current file (or missing), applies `new_bytes`, and atomically writes only if changed. Returns Win32 error code (0 = ok).
+@overflow(wrap)
+priv fn commit_ini(path: marrow.Vein, old_raw: marrow.Vein, new_bytes: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if old_raw.base != 0 && bytes_equal(old_raw, new_bytes) { return 0 }
+    ensure_settings_dirs()
+    litany.inscribe(path, new_bytes)
+}
+
+/// Creates `.ini` if missing, adds missing default paragraphs, and optionally sets `show = on|off`.
+@overflow(wrap)
+pub fn settings_prepare(has_show: bool, show_val: bool) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return 0 }
+    let old = litany.read_whole(p)
+    let err = if old.base == 0 { marrow.Win.last_error() } else { 0 }
+    // File exists but unreadable (not ERROR_FILE_NOT_FOUND=2 / ERROR_PATH_NOT_FOUND=3): do not overwrite.
+    if old.base == 0 && err != 2 && err != 3 { p.close(); return err }
+    let src = marrow.Vein.open(8192)
+    let w1 = marrow.Vein.open(8192)
+    let w2 = marrow.Vein.open(8192)
+    if old.base != 0 { ini_begun(old, false, mut src) } else { ini_begun(marrow.Vein.over(0, 0), false, mut src) }
+    ini_whole(src, mut w1)
+    let res: u32 = 0
+    if has_show {
+        ini_with(w1, "show", if show_val { "on" } else { "off" }, mut w2)
+        res = commit_ini(p, old, w2)
+    } else {
+        res = commit_ini(p, old, w1)
+    }
+    litany.furl(old); src.close(); w1.close(); w2.close(); p.close()
+    res
+}
+
+/// Atomically sets `key = word` in `%APPDATA%\WinRust\mods\settings\rusty-lyrics.ini`.
+@overflow(wrap)
+pub fn settings_set(show_now: bool, key: str, word: str) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return 0 }
+    let old = litany.read_whole(p)
+    let err = if old.base == 0 { marrow.Win.last_error() } else { 0 }
+    if old.base == 0 && err != 2 && err != 3 { p.close(); return err }
+    let src = marrow.Vein.open(8192)
+    let dst = marrow.Vein.open(8192)
+    if old.base != 0 { ini_begun(old, show_now, mut src) } else { ini_begun(marrow.Vein.over(0, 0), show_now, mut src) }
+    ini_with(src, key, word, mut dst)
+    let res = commit_ini(p, old, dst)
+    litany.furl(old); src.close(); dst.close(); p.close()
+    res
+}
+
+/// Atomically restores default settings (preserving `show`, comments, and user lines).
+@overflow(wrap)
+pub fn settings_restore(show_now: bool) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return 0 }
+    let old = litany.read_whole(p)
+    let err = if old.base == 0 { marrow.Win.last_error() } else { 0 }
+    if old.base == 0 && err != 2 && err != 3 { p.close(); return err }
+    let src = marrow.Vein.open(8192)
+    let dst = marrow.Vein.open(8192)
+    if old.base != 0 { ini_begun(old, show_now, mut src) } else { ini_begun(marrow.Vein.over(0, 0), show_now, mut src) }
+    ini_reset(src, mut dst)
+    let res = commit_ini(p, old, dst)
+    litany.furl(old); src.close(); dst.close(); p.close()
+    res
+}

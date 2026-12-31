@@ -1,0 +1,297 @@
+/// The menus, and the hints at the pointer.
+namespace pulse
+
+priv const CHECKED: u32 = 8
+priv const GREY: u32 = 1
+priv const DOT: u32 = 0x200
+
+// Tells: item 0
+@overflow(wrap)
+priv fn Pulse.item(p: Pulse, m: u64, how: u32, what: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = p.scratch
+    v.len = 0
+    p.v.voice.tell(mut v, s)
+    let _ = visage.Gui.add_item(m, how, what.to_u64(), v.sealed())
+}
+
+// Tells: under 0
+@overflow(wrap)
+priv fn Pulse.under(p: Pulse, m: u64, sub: u64, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = p.scratch
+    v.len = 0
+    p.v.voice.tell(mut v, s)
+    let _ = visage.Gui.add_item(m, 0x10, sub, v.sealed())
+}
+
+@overflow(wrap)
+priv fn part(m: u64) needs { visage.Gui } { let _ = visage.Gui.add_item(m, 0x800, 0, .None) }
+
+@overflow(wrap)
+priv fn tick(on: bool) -> u32 { if on { CHECKED } else { 0 } }
+
+/// Opens a menu and does what is chosen there. `x` and `y` are on the screen.
+@overflow(wrap)
+priv fn Pulse.offer(mut p: Pulse, m: u64, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if p.flesh.light { 3 } else { 2 })
+    p.tip = false
+    p.save()
+    let what = visage.Gui.pop_up(m, 0x102, x, y, 0, p.window, 0)
+    let _ = visage.Gui.drop_menu(m)
+    p.wake()
+    if what > 0 && p.settle() { p.deed(what.to_u32()) }
+}
+
+/// From a place in the window to one on the screen.
+@overflow(wrap)
+priv fn Pulse.offer_at(mut p: Pulse, m: u64, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let v = p.rect
+    v.put32(48, x.to_u32())
+    v.put32(52, y.to_u32())
+    let _ = ActApi.to_screen(p.window, marrow.addr(v.base + 48))
+    p.offer(m, v.get32(48).to_i32(), v.get32(52).to_i32())
+}
+
+/// The five priorities, with a dot at `now`.
+@overflow(wrap)
+priv fn Pulse.classes(p: Pulse, first: u32, now: u32) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let m = visage.Gui.new_menu()
+    let v = p.scratch
+    for k in 0..5u32 {
+        // From the highest.
+        let i = 4 - k
+        v.len = 0
+        write_priority(p.v.voice.words, class_of(i), mut v)
+        let _ = visage.Gui.add_item(m, DOT | tick(class_of(i) == now), (first + i).to_u64(), v.sealed())
+    }
+    m
+}
+
+/// The menu of a row. `aim` is taken.
+@overflow(wrap)
+pub fn Pulse.row_menu(mut p: Pulse, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let a = p.aim
+    if !a.any || a.page == PAGE_HISTORY { return }
+    let m = visage.Gui.new_menu()
+    let file = if a.path.len > 0 { 0 } else { GREY }
+    if a.page == PAGE_SERVICES {
+        p.item(m, if p.can(DO_START) { 0 } else { GREY }, DO_START, "Start service")
+        p.item(m, if p.can(DO_STOP) { 0 } else { GREY }, DO_STOP, "Stop service")
+        p.item(m, if p.can(DO_AGAIN) { 0 } else { GREY }, DO_AGAIN, "Restart")
+        part(m)
+        p.item(m, if a.pid != 0 { 0 } else { GREY }, DO_DETAILS, "Go to details")
+    } else if a.page == PAGE_STARTUP {
+        p.item(m, if p.can(DO_ENABLE) { 0 } else { GREY }, DO_ENABLE, "Enable")
+        p.item(m, if p.can(DO_DISABLE) { 0 } else { GREY }, DO_DISABLE, "Disable")
+        part(m)
+        p.item(m, file, DO_FOLDER, "Open file location")
+        p.item(m, file, DO_FACTS, "Properties")
+    } else if a.page == PAGE_RULES {
+        let r = p.v.cfg.rules.window(a.idx * RULE_ROW, RULE_ROW)
+        if r.get32(RULE_ACT) == ACT_PRIORITY { p.under(m, p.classes(DO_ALWAYS, r.get32(RULE_PRIO)), "Always use priority") }
+        p.item(m, tick(r.get32(RULE_ENABLED) != 0), DO_RULE, "Enabled")
+        p.item(m, 0, DO_DROP, "Delete rule")
+    } else {
+        if a.bag.len == 0 { let _ = visage.Gui.drop_menu(m); return }
+        if (a.flags & RF_EXPANDABLE) != 0 {
+            if p.v.exp.has(a.hash) { p.item(m, 0, DO_OPEN, "Collapse") } else { p.item(m, 0, DO_OPEN, "Expand") }
+            part(m)
+        }
+        if p.is_shell() { p.item(m, 0, DO_SHELL, "Restart") }
+        p.item(m, 0, DO_END, "End task")
+        p.item(m, 0, DO_TREE, "End process tree")
+        p.item(m, tick(p.sparing()), DO_ECO, "Efficiency mode")
+        p.item(m, 0, DO_HOLD, "Suspend")
+        p.item(m, 0, DO_FREE, "Resume")
+        part(m)
+        // What all of them have in common.
+        let class: u32 = 0
+        let cores: u32 = 0
+        process_manners(a.bag.get32(0), a.bag.get64(8), mut class, mut cores)
+        for i in 1..a.bag.len / QUARRY {
+            let other: u32 = 0
+            let half: u32 = 0
+            process_manners(a.bag.get32(i * QUARRY), a.bag.get64(i * QUARRY + 8), mut other, mut half)
+            if other != class { class = 0 }
+            if half != cores { cores = 0 }
+        }
+        p.under(m, p.classes(DO_PRIO, class), "Priority")
+        let sub = visage.Gui.new_menu()
+        p.item(sub, DOT | tick(cores == 1), DO_ALL_CORES, "All cores")
+        p.item(sub, DOT | tick(cores == 2), DO_HALF, "Half of the cores only")
+        p.under(m, sub, "CPU cores")
+        part(m)
+        if a.page != PAGE_DETAILS { p.item(m, 0, DO_DETAILS, "Go to details") }
+        p.item(m, file, DO_FOLDER, "Open file location")
+        p.item(m, 0, DO_LINE, "Copy command line")
+        p.item(m, file, DO_FACTS, "Properties")
+        if p.one_program() {
+            part(m)
+            p.item(m, 0, DO_LOWER, "Rule: lower priority when CPU > 25% for over 60 s")
+            p.item(m, 0, DO_NOTIFY, "Rule: notify when CPU > 25% for over 60 s")
+            let kept: u32 = 0
+            for i in 0..p.v.cfg.rule_count {
+                let r = p.v.cfg.rules.window(i * RULE_ROW, RULE_ROW)
+                if r.get32(RULE_ACT) == ACT_PRIORITY && r.get32(RULE_ENABLED) != 0 && same_ci(p.v.cfg.rule_name(i), a.name) { kept = r.get32(RULE_PRIO) }
+            }
+            p.under(m, p.classes(DO_ALWAYS, kept), "Always use priority")
+        }
+    }
+    p.offer_at(m, x, y)
+}
+
+@overflow(wrap)
+priv fn Pulse.themes(p: Pulse, m: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let now = p.v.cfg.theme
+    p.item(m, DOT | tick(now == 0), DO_THEME, "Light")
+    p.item(m, DOT | tick(now == 1), DO_THEME + 1, "Dark")
+    p.item(m, DOT | tick(now == 2), DO_THEME + 2, "System")
+}
+
+@overflow(wrap)
+pub fn Pulse.themes_menu(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let m = visage.Gui.new_menu()
+    p.themes(m)
+    p.offer_at(m, p.mx, p.my)
+}
+
+@overflow(wrap)
+pub fn Pulse.more_menu(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let m = visage.Gui.new_menu()
+    p.item(m, 0, DO_RUN, "Run new task")
+    p.item(m, 0, DO_EXPORT, "Export to CSV")
+    part(m)
+    let sub = visage.Gui.new_menu()
+    p.themes(sub)
+    p.under(m, sub, "Theme")
+    p.item(m, 0, DO_SETTINGS, "Settings")
+    if !p.admin { part(m); p.item(m, 0, DO_ADMIN, "Restart as administrator") }
+    p.offer_at(m, p.mx, p.my)
+}
+
+@overflow(wrap)
+priv fn Pulse.adapters(p: Pulse, m: u64) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    p.item(m, tick(p.v.cfg.hide_virtual_gpu), DO_VIRTUAL, "Hide virtual GPUs")
+    if p.v.cfg.any_hidden() { p.item(m, 0, DO_HIDDEN, "Show hidden GPUs") }
+}
+
+/// The menu of the Performance page.
+@overflow(wrap)
+pub fn Pulse.perf_menu(mut p: Pulse, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let m = visage.Gui.new_menu()
+    let g = p.v.cfg
+    if p.dev_kind == DEV_CPU {
+        let sub = visage.Gui.new_menu()
+        p.item(sub, DOT | tick(g.cpu_graph != 1), DO_GRAPH, "Overall utilization")
+        p.item(sub, DOT | tick(g.cpu_graph == 1), DO_GRAPH + 1, "Logical processors")
+        p.item(sub, GREY, DO_GRAPH + 9, "NUMA nodes")
+        p.under(m, sub, "Change graph to")
+        p.item(m, tick(g.kernel_times), DO_KERNEL, "Show kernel times")
+        part(m)
+    }
+    if p.dev_kind == DEV_GPU { p.item(m, 0, DO_HIDE_GPU, "Hide this GPU"); p.adapters(m); part(m) }
+    p.item(m, tick(g.summary), DO_SUMMARY, "Graph summary view")
+    let view = visage.Gui.new_menu()
+    p.item(view, 0, DO_REFRESH, "Refresh now")
+    let sub = visage.Gui.new_menu()
+    p.item(sub, DOT | tick(g.speed == SPEED_HIGH), DO_SPEED, "High")
+    p.item(sub, DOT | tick(g.speed == SPEED_NORMAL), DO_SPEED + 1, "Normal")
+    p.item(sub, DOT | tick(g.speed == SPEED_LOW), DO_SPEED + 2, "Low")
+    p.item(sub, DOT | tick(g.speed == SPEED_PAUSED), DO_SPEED + 3, "Paused")
+    p.under(view, sub, "Update speed")
+    p.under(m, view, "View")
+    if p.dev_kind != DEV_GPU { part(m); p.adapters(m) }
+    part(m)
+    p.item(m, 0, DO_COPY, "Copy")
+    p.offer_at(m, x, y)
+}
+
+/// The menu of the heads of the columns: which are shown.
+@overflow(wrap)
+pub fn Pulse.head_menu(mut p: Pulse, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let m = visage.Gui.new_menu()
+    let v = p.scratch
+    let page = p.v.page
+    for at in 0..COLS {
+        let c = p.v.cfg.shown(page, at)
+        if c == 255 { break }
+        v.len = 0
+        write_column(p.v.voice.words, page, c & 0x7F, mut v)
+        let _ = visage.Gui.add_item(m, tick((c & 0x80) == 0) | if (c & 0x7F) == 0 { GREY } else { 0 }, (DO_COLUMN + (c & 0x7F)).to_u64(), v.sealed())
+    }
+    part(m)
+    p.item(m, 0, DO_RESET, "Reset columns")
+    p.offer_at(m, x, y)
+}
+
+/// The menu beside the clock.
+@overflow(wrap)
+pub fn Pulse.tray_menu(mut p: Pulse) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let m = visage.Gui.new_menu()
+    p.item(m, 0, DO_SHOW, "Show window")
+    part(m)
+    p.item(m, tick(p.v.cfg.to_tray), DO_TO_TRAY, "Closing the window minimizes to tray")
+    p.item(m, tick(starts_with_windows(RUN_KEY)), DO_AUTOSTART, "Start with Windows")
+    p.item(m, tick(p.v.cfg.etw && p.admin), DO_NET, "Per-process network (ETW, administrator)")
+    part(m)
+    if !p.admin { p.item(m, 0, DO_ADMIN, "Restart as administrator") }
+    p.item(m, 0, DO_EXIT, "Exit")
+    let at = p.rect
+    let _ = visage.Gui.pointer(marrow.addr(at.base + 48))
+    // Or the menu stays open when somebody clicks elsewhere.
+    p.save()
+    let _ = ActApi.to_front(p.window)
+    p.wake()
+    p.offer(m, at.get32(48).to_i32(), at.get32(52).to_i32())
+}
+
+/// Why a process is odd, or where Windows starts something from.
+@overflow(wrap)
+pub fn Pulse.write_hint(p: Pulse, x: marrow.Vein, c: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let page = p.v.page
+    let o = p.v.voice
+    if page == PAGE_STARTUP && (c == 0 || c == 2) {
+        let from = marrow.Vein.open(4096)
+        let more = marrow.Vein.open(4096)
+        let scope = p.v.s.startup.rows.get32(x.get32(ROW_IDX).to_u64() * START_ROW + START_SCOPE)
+        if scope == SCOPE_USER { o.tell(mut from, "Registry, current user") }
+        else if scope == SCOPE_ALL { o.tell(mut from, "Registry, all users") }
+        else if scope == SCOPE_ALL32 { o.tell(mut from, "Registry, all users (32-bit)") }
+        else if scope == SCOPE_FOLDER { o.tell(mut from, "Startup folder (user)") }
+        else { o.tell(mut from, "Startup folder (all users)") }
+        if !p.admin && scope != SCOPE_USER && scope != SCOPE_FOLDER { more.ink(32); o.tell(mut more, "Administrator rights are needed to change it.") }
+        o.words.chant(mut out, "Source: {0}.{1}", from, more)
+        from.close(); more.close()
+        return
+    }
+    if (page != PAGE_PROCS && page != PAGE_USERS) || c != 7 || x.get32(ROW_WHY) == 0 { return }
+    o.tell(mut out, "Why flagged:")
+    let s = p.v.s.census
+    let group = x.get32(ROW_DEPTH) == 0
+    let told: u32 = 0
+    let left: u64 = 0
+    for bit in 0..WHYS {
+        let why = 1u32 << bit
+        if (x.get32(ROW_WHY) & why) == 0 { continue }
+        if told == 6 { left += 1; continue }
+        told += 1
+        // The first it is true of, and how many there are.
+        let one = x
+        let n: u64 = 0
+        if group {
+            for i in 0..p.v.parts.len / ROW_SIZE {
+                let y = p.v.parts.window(i * ROW_SIZE, ROW_SIZE)
+                if y.get32(ROW_SEAT) != x.get32(ROW_SEAT) || (y.get32(ROW_WHY) & why) == 0 { continue }
+                if n == 0 { one = y }
+                n += 1
+            }
+        }
+        let cell = s.cell(one.get32(ROW_IDX).to_u64())
+        let about = if why == WHY_SVCHOST || why == WHY_LSASS { parent_name(s, cell) } else { p.v.s.roll.path(tag_file(cell.get64(hemogram.TAG))) }
+        out.ink(10)
+        p.v.write_grade(grade(why), mut out)
+        out.write(" — ")
+        write_why(o.words, why, s.name(cell), about, mut out)
+        if n > 1 { out.ink(32); o.tell_n(mut out, "(processes: {0})", n) } else { out.write(" [PID "); out.write_u64(one.get32(ROW_PID).to_u64()); out.ink(93) }
+    }
+    if left > 0 { o.tell_n(mut out, "\n… and {0} more reasons", left) }
+}

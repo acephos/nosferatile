@@ -1,0 +1,40 @@
+/// `heart`: desktop shell supervisor, autostart auditor, RunOnce runner, and hotkey daemon (Vanguard-safe, zero injection).
+Package {
+    name: "heart"
+    version: "0.1.0"
+    entry: "heart.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "RegOpenKeyExW",
+        "RegEnumValueW",
+        "RegSetKeyValueW",
+        "RegDeleteKeyValueW",
+        "RegCloseKey",
+        "CreateMutexW",
+        "Sleep",
+        "SetProcessWorkingSetSize",
+        "RegisterHotKey",
+        "UnregisterHotKey",
+        "GetMessageW",
+        "CreateWindowExW",
+        "PostQuitMessage",
+        "GetTickCount64",
+        "ExpandEnvironmentStringsW",
+        "SearchPathW",
+        "ShellExecuteExW",
+        "CoInitializeEx",
+        "GetSystemMetrics",
+        "FindFirstFileExW",
+        "FindNextFileW",
+        "FindClose",
+        "RegCreateKeyExW",
+        "RegDeleteTreeW",
+        "SetEnvironmentVariableW",
+    ], windows: Link {
+        libs: ["kernel32", "advapi32", "user32", "shell32", "ole32"],
+        ld_flags: ["-Wl,/DELAYLOAD:advapi32.dll", "-Wl,/DELAYLOAD:user32.dll", "-Wl,/DELAYLOAD:shell32.dll", "-Wl,/DELAYLOAD:ole32.dll"],
+    } }
+}

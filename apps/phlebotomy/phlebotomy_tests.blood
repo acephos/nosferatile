@@ -1,0 +1,158 @@
+namespace phlebotomy
+
+test "group parsing, journal validation, security allowlist, hosts round-trip, and live audit" {
+    provide { std.Unsafe, marrow.Win, TweakApi } {
+        let v = marrow.Vein.open(128)
+        v.write("ntfs"); assert parse_group(v) == GRP_NTFS
+        v.len = 0; v.write("updaters"); assert parse_group(v) == GRP_UPDATERS
+        v.len = 0; v.write("background"); assert parse_group(v) == GRP_BACKGROUND
+        v.len = 0; v.write("vbs"); assert parse_group(v) == GRP_VBS
+        v.len = 0; v.write("bogus"); assert parse_group(v) == GRP_BAD
+
+        // Strict journal validation (mirrors debloat's exact test cases including torn last line)
+        let j = marrow.Vein.open(512)
+        litany.scrawl(mut j, "svc|DiagTrack|auto\nreg|HKLM\\Example|Value|-\nhosts|block\n")
+        assert valid_journal(j)
+        j.len = 0; litany.scrawl(mut j, "svc|DiagTrack|auto\nreg|HKLM\\Example|Value|1")
+        assert !valid_journal(j)
+        j.len = 0; litany.scrawl(mut j, "svc|DiagTrack|auto\nunknown|record\n")
+        assert !valid_journal(j)
+        j.len = 0; litany.scrawl(mut j, "reg|HKLM\\Example|Value|invalid\n")
+        assert !valid_journal(j)
+
+        // Security allowlist: allow our entries, reject planted critical system entries
+        let e = marrow.Vein.open(256)
+        litany.scrawl(mut e, "svc|DiagTrack|auto"); assert is_known_entry(e)
+        e.len = 0; litany.scrawl(mut e, "reg|HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection|AllowTelemetry|-"); assert is_known_entry(e)
+        e.len = 0; litany.scrawl(mut e, "reg|HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager|SubscribedContent-338388Value|-"); assert is_known_entry(e)
+        e.len = 0; litany.scrawl(mut e, "newtask|\\WinRust\\Update apps"); assert is_known_entry(e)
+        // Planted entries MUST be refused
+        e.len = 0; litany.scrawl(mut e, "svc|WinDefend|disabled"); assert !is_known_entry(e)
+        e.len = 0; litany.scrawl(mut e, "reg|HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System|EnableLUA|0"); assert !is_known_entry(e)
+        e.len = 0; litany.scrawl(mut e, "newtask|\\Microsoft\\x"); assert !is_known_entry(e)
+
+        // Hosts block add + strip round-trip preserves non-UTF8 bytes and user lines
+        let hosts = marrow.Vein.open(4096)
+        litany.scrawl(mut hosts, "# ")
+        let b = hosts.grow(2); hosts.put8(b, 0xCF); hosts.put8(b + 1, 0xF0)
+        litany.scrawl(mut hosts, "\r\n127.0.0.1 localhost\r\n")
+        let orig_len = hosts.len
+        append_hosts_block(mut hosts)
+        assert hosts.len > orig_len + 500
+        let stripped = marrow.Vein.open(4096)
+        strip_hosts_block(hosts, mut stripped)
+        assert stripped.get8(2) == 0xCF && stripped.get8(3) == 0xF0
+
+        // Live read-only SCM & registry plan across base + updaters + ntfs + background + vbs
+        let out = marrow.Vein.open(65_536)
+        plan_group(GRP_BASE, mut out)
+        plan_group(GRP_UPDATERS, mut out)
+        plan_group(GRP_NTFS, mut out)
+        plan_group(GRP_BACKGROUND, mut out)
+        plan_group(GRP_VBS, mut out)
+        assert out.len > 600
+        v.close(); j.close(); e.close(); hosts.close(); stripped.close(); out.close()
+    }
+}
+
+/// Whether the file at `path` holds exactly `s`.
+@overflow(wrap)
+priv fn file_reads(path: marrow.Vein, s: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = litany.read_whole(path)
+    let same = v.base != 0 && litany.reads(v, s)
+    litany.furl(v)
+    same
+}
+
+test "a second run keeps what the first one noted, and a failed change leaves no trace" {
+    provide { std.Unsafe, marrow.Win, litany.Choir, TweakApi } {
+        let path = litany.whereabouts("TEMP"); path.write("\\nosferatile-journal-test.txt")
+        let _ = TweakApi.del_file(path.sealed())
+        let out = marrow.Vein.open(4096)
+        let failed: u32 = 0
+        // A made-up value in a key that Windows itself forgets at sign-out.
+        let key = "Volatile Environment"
+        let name = "zz-nosferatile-test"
+        let _ = delete_reg_val(HKCU, key, name)
+
+        let one = Journal.open(path); assert one.good()
+        apply_dword(HKCU, "HKCU", key, name, 1, one, mut failed, mut out)
+        let rival = Journal.open(path); assert !rival.good()
+        one.close(path)
+        assert failed == 0 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-nosferatile-test|-\n")
+
+        // Nothing left to change: the undo file has to stay.
+        let two = Journal.open(path)
+        apply_dword(HKCU, "HKCU", key, name, 1, two, mut failed, mut out)
+        two.close(path)
+        assert failed == 0 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-nosferatile-test|-\n")
+
+        // One more change goes behind the first, and one that Windows refuses is taken back.
+        let three = Journal.open(path)
+        apply_dword(0, "HKCU", key, name, 5, three, mut failed, mut out)
+        apply_dword(HKCU, "HKCU", key, name, 7, three, mut failed, mut out)
+        apply_dword(0, "HKCU", key, name, 5, three, mut failed, mut out)
+        three.close(path)
+        assert failed == 2 && file_reads(path, "reg|HKCU\\Volatile Environment|zz-nosferatile-test|-\nreg|HKCU\\Volatile Environment|zz-nosferatile-test|1\n")
+        assert TweakApi.del_file(path.sealed()) != 0
+
+        // When nothing at all was changed there is nothing to undo, so no file either.
+        let four = Journal.open(path)
+        apply_dword(0, "HKCU", key, name, 5, four, mut failed, mut out)
+        four.close(path)
+        assert marrow.Win.attributes(path.sealed()) == std.u32.MAX
+
+        assert delete_reg_val(HKCU, key, name) && read_dword(HKCU, key, name) == 0
+        path.close(); out.close()
+    }
+}
+
+test "taking our block out gives the user's hosts back byte for byte" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(65_536)
+        let back = marrow.Vein.open(65_536)
+        litany.scrawl(mut v, "127.0.0.1 localhost\r\n10.0.0.1 mine\r\n")
+        append_hosts_block(mut v)
+        litany.scrawl(mut v, "10.0.0.2 added later\r\n")
+        strip_hosts_block(v, mut back)
+        assert litany.reads(back, "127.0.0.1 localhost\r\n10.0.0.1 mine\r\n10.0.0.2 added later\r\n")
+
+        // The end mark is gone: nobody knows where our part ends, so all of it stays.
+        v.len = 0
+        litany.scrawl(mut v, "127.0.0.1 localhost\r\n# >>> WinRust DNS block >>>\r\n10.0.0.1 mine\r\n")
+        strip_hosts_block(v, mut back)
+        assert litany.alike(v, back) && back.len == v.len
+
+        v.len = 0
+        append_hosts_block(mut v)
+        assert v.get8(0) == 35
+        strip_hosts_block(v, mut back)
+        assert back.len == 0
+        v.close(); back.close()
+    }
+}
+
+test "a delayed start is told apart from an automatic one" {
+    provide { std.Unsafe, marrow.Win, TweakApi } {
+        assert told_right("sppsvc", "SYSTEM\\CurrentControlSet\\Services\\sppsvc")
+        assert told_right("BITS", "SYSTEM\\CurrentControlSet\\Services\\BITS")
+        assert told_right("DoSvc", "SYSTEM\\CurrentControlSet\\Services\\DoSvc")
+        assert told_right("Schedule", "SYSTEM\\CurrentControlSet\\Services\\Schedule")
+        assert told_right("RpcEptMapper", "SYSTEM\\CurrentControlSet\\Services\\RpcEptMapper")
+        assert svc_start_type("RpcEptMapper") == SVC_AUTO
+        assert svc_start_type("no-such-service-nosferatile") == SVC_NONE
+        // A driver that starts with Windows.
+        assert svc_start_type("disk") == SVC_NONE
+    }
+}
+
+/// Compares with what the registry says about the same service.
+@overflow(wrap)
+priv fn told_right(name: str, key: str) -> bool needs { marrow.Win, std.Unsafe, TweakApi } {
+    let start = read_dword(HKLM, key, "Start")
+    if start == 0 { return svc_start_type(name) == SVC_NONE }
+    let late = read_dword(HKLM, key, "DelayedAutostart")
+    let want = (start & 0xFF).to_u32()
+    if want == SVC_AUTO && late == ((1u64 << 32) | 1) { want = SVC_DELAYED }
+    svc_start_type(name) == want
+}

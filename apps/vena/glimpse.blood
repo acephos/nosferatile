@@ -1,0 +1,377 @@
+/// Looks at files: the pane on the right, the large preview, sizes of folders, and checksums.
+namespace vena
+
+pub const E_GLIMPSE: u32 = 8
+pub const E_SUM: u32 = 9
+/// Adds up the folders `path` names. Each comes by `MSG_SIZED`: `w` the mark of its path, `l` how much is in it.
+pub const E_MEASURE: u32 = 10
+pub const MSG_SIZED: u32 = 0x8005
+priv const MOST_TEXT: u64 = 262_144
+
+/// What was seen in a file.
+@derive(Copy)
+pub struct Glimpse { pub path: marrow.Vein, pub time: u64, pub size: i32, pub picture: u64, pub icon: bool, pub text: marrow.Vein, pub facts: marrow.Vein, pub busy: bool, pub there: bool }
+
+@overflow(wrap)
+pub fn Glimpse.none() -> Glimpse needs { marrow.Win } { Glimpse { path: marrow.Vein.open(140_000), time: 0, size: 0, picture: 0, icon: false, text: nothing(), facts: nothing(), busy: false, there: false } }
+
+/// `path` the file, `how` how large the picture may be. Gives `n` the picture, `m` 1 for a symbol, `out` the text and `shut` the
+/// lines about it, each with a zero behind it.
+@overflow(wrap)
+pub fn Errand.glimpse(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let _ = visage.Gui.com(0, 2)
+    let path = e.path
+    let facts = roomy(64)
+    let there = stat(path, facts)
+    let kind = facts.get32(0)
+    let folder = (kind & 0x10) != 0
+    let away = (kind & 0x44_1000) != 0
+    e.shut = marrow.Vein.open(65_536)
+    e.out = nothing()
+    if there && !folder && !away && !e.hidden && has_picture(path) { e.n = Shell.picture(path.sealed(), e.how.to_i32(), 0) }
+    if there && !folder && !away {
+        let line = roomy(8192)
+        for i in 0..2u32 {
+            line.len = Shell.told(path.sealed(), i, marrow.addr(line.base), 4000).to_u64() * 2
+            e.shut.append(line); e.shut.ink(0)
+        }
+        line.close()
+        if e.n == 0 && facts.get32(28) == 0 && facts.get32(32) > 0 { e.read_text(path) }
+    }
+    if e.n == 0 { e.n = Shell.picture(path.sealed(), if e.how > 96 { 96 } else { e.how.to_i32() }, 1); e.m = 1 }
+    facts.close()
+}
+
+/// The beginning of a file, if it is a text.
+@overflow(wrap)
+priv fn Errand.read_text(mut e: Errand, path: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(140_000)
+    write_long(mut v, path)
+    let t = litany.read_first(v, MOST_TEXT)
+    v.close()
+    if t.base == 0 { return }
+    if t.len >= 2 && t.get16(0) == 0xFEFF {
+        e.out = marrow.Vein.open(t.len + 64)
+        e.out.append(t.window(2, (t.len - 2) & ~1))
+    } else {
+        let ok = t.len > 0
+        for i in 0..std.num.min(t.len, 8192) { let c = t.get8(i); if c == 0 || (c < 32 && c != 9 && c != 10 && c != 13 && c != 12 && c != 27) { ok = false; break } }
+        if ok {
+            let from: u64 = if t.len >= 3 && t.get8(0) == 0xEF && t.get8(1) == 0xBB { 3 } else { 0 }
+            let len = t.len - from
+            // No letter is cut in two at the end.
+            if t.len == MOST_TEXT { while len > 0 && (t.get8(from + len - 1) & 0xC0) == 0x80 { len -= 1 }; if len > 0 && t.get8(from + len - 1) >= 0xC0 { len -= 1 } }
+            e.out = marrow.Vein.open(t.len * 2 + 64)
+            litany.widen(t.window(from, len), mut e.out)
+        }
+    }
+    t.close()
+    // Tabs and the odd half of an ending are drawn as something else.
+    for i in 0..e.out.len / 2 { if e.out.get16(i * 2) == 9 { e.out.put16(i * 2, 32) } }
+}
+
+/// The one file that is chosen, or the folder itself.
+@overflow(wrap)
+priv fn Vena.write_aim(v: Vena, mut out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let n = v.only()
+    if n != NO { if v.at == AT_BIN { out.append(v.r.binned(n)) } else { v.write_path(n, mut out) } } else if v.chosen == 0 && !is_place(v.path) { out.append(v.path) }
+    n
+}
+
+/// Has the chosen file looked at, unless that was done or is being done.
+@overflow(wrap)
+priv fn Vena.look_at(mut v: Vena, path: marrow.Vein, time: u64, size: i32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let g = v.seen
+    if g.busy || (marrow.same(g.path, path) && g.time == time && g.size >= size) { return }
+    v.seen.busy = true
+    v.seen.there = false
+    v.seen.path.len = 0
+    v.seen.path.append(path)
+    v.seen.time = time
+    v.seen.size = size
+    let e = Errand.new(E_GLIMPSE, v.window)
+    e.path = marrow.Vein.open(140_000)
+    e.path.append(path)
+    e.how = size.to_u32()
+    e.hidden = v.k.has(K_ICONS)
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) } else { v.seen.busy = false }
+}
+
+@overflow(wrap)
+pub fn Vena.glimpsed(mut v: Vena, e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.seen.picture != 0 { let _ = visage.Gui.drop_object(v.seen.picture) }
+    litany.furl(v.seen.text); litany.furl(v.seen.facts)
+    v.seen.picture = e.n
+    v.seen.icon = e.m == 1
+    v.seen.text = e.out
+    v.seen.facts = e.shut
+    v.seen.busy = false
+    v.seen.there = true
+    v.peek_at = 0
+    e.path.close()
+    v.spoil()
+}
+
+/// Draws a picture as large as it fits, but no larger than it is.
+@overflow(wrap)
+priv fn Vena.draw_seen(v: Vena, r: Rect) needs { std.Unsafe, visage.Gui, visage.Brushes, Desk } {
+    if v.seen.picture == 0 || r.r <= r.x || r.d <= r.y { return }
+    let b = v.rect.window(512, 40)
+    if Desk.facts(v.seen.picture, 32, marrow.addr(b.base)) == 0 { return }
+    let w = b.get32(4).to_i32()
+    let h = b.get32(8).to_i32()
+    if w <= 0 || h <= 0 { return }
+    let to_w = std.num.min(w, r.r - r.x)
+    let to_h = h * to_w / w
+    if to_h > r.d - r.y { to_h = r.d - r.y; to_w = std.num.max(w * to_h / h, 1) }
+    let _ = visage.Brushes.finish()
+    let old = visage.Gui.select(v.side, v.seen.picture)
+    let _ = Desk.smooth(v.veil.dc, 4)
+    let _ = Desk.blend(v.veil.dc, (r.x + r.r - to_w) / 2, (r.y + r.d - to_h) / 2, to_w, to_h, v.side, 0, 0, w, h, 0x01FF_0000)
+    let _ = visage.Gui.select(v.side, old)
+}
+
+/// One fact of the pane: what it is, small, and below it what it says. Returns where the next one goes.
+// Tells: fact 1
+@overflow(wrap)
+priv fn Vena.fact(v: Vena, y: i32, s: str, t: marrow.Vein) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    if t.len == 0 { return y }
+    let x = v.w - v.pane_w() + v.px(16)
+    let r = v.w - v.px(14)
+    let own = marrow.Vein.open(t.len + 16)
+    own.append(t)
+    v.label(INK_SMALL, v.flesh.quiet, Rect { x, y, r, d: y + v.px(18) }, LEFT, s)
+    let h = std.num.min(v.extent(INK_BODY, own, r - x, WRAP).d, v.px(72))
+    v.text(INK_BODY, v.flesh.text, Rect { x, y: y + v.px(18), r, d: y + v.px(18) + h }, WRAP, own)
+    own.close()
+    y + v.px(28) + h
+}
+
+@overflow(wrap)
+pub fn Vena.draw_pane(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let w = v.pane_w()
+    if w == 0 { return }
+    let f = v.flesh
+    let x = v.w - w
+    let top = v.body_y()
+    let end = v.h - v.px(26)
+    v.veil.block(x, top, v.w, end, visage.mix(f.back, f.card(), 50))
+    v.veil.block(x, top, x + 1, end, f.line)
+    v.touch(Rect { x, y: top, r: v.w, d: end }, HIT_PANE, 0)
+    v.touch(Rect { x: x - v.px(3), y: top, r: x + v.px(4), d: end }, HIT_PANE_EDGE, 0)
+    let _ = visage.Brushes.keep(v.veil.dc)
+    let _ = visage.Brushes.only(v.veil.dc, x, top, v.w, end)
+    let t = marrow.Vein.open(300_000)
+    let y = top + v.px(16)
+    let left = x + v.px(16)
+    let right = v.w - v.px(14)
+    if v.chosen > 1 {
+        let n = marrow.Vein.open(64)
+        n.write_u64(v.chosen)
+        v.glyph(INK_TITLE, f.quiet, Rect { x: left, y, r: right, d: y + v.px(90) }, 0xE8B7)
+        v.words.chant(mut t, "{0} items selected", n, nothing())
+        v.text(INK_BOLD, f.text, Rect { x: left, y: y + v.px(96), r: right, d: y + v.px(120) }, LEFT, t)
+        t.len = 0
+        if v.chosen_bytes > 0 { v.write_size(v.chosen_bytes, mut t) }
+        let _ = v.fact(y + v.px(132), "Size", t)
+        n.close()
+    } else {
+        let n = v.write_aim(mut t)
+        let drive = n != NO && v.r.is(n, F_DRIVE)
+        if t.len > 0 && v.at != AT_ZIP {
+            v.look_at(t, if n == NO { 0 } else { v.r.row(n).get64(R_TIME) + v.r.row(n).get64(R_SIZE) }, 512)
+            let high = std.num.min(w * 7 / 10, v.px(230))
+            if v.seen.there && marrow.same(v.seen.path, t) { v.draw_seen(Rect { x: left, y, r: right, d: y + high }) }
+            y += high + v.px(12)
+        }
+        let name = marrow.Vein.open(140_000)
+        if n == NO { v.write_known(v.path, mut name) } else { name.append(v.r.name(n)) }
+        let h = std.num.min(v.extent(INK_BOLD, name, right - left, WRAP | 0x2000).d, v.px(66))
+        v.text(INK_BOLD, f.text, Rect { x: left, y, r: right, d: y + h }, WRAP | 0x2000, name)
+        y += h + v.px(14)
+        name.close()
+        let s = marrow.Vein.open(4096)
+        if n != NO {
+            v.write_type(n, mut s)
+            y = v.fact(y, "Type", s)
+            let q = v.r.row(n)
+            s.len = 0
+            if drive {
+                if q.get64(R_SIZE) > 0 { v.write_free_of(q.get64(R_TIME), q.get64(R_SIZE), mut s) }
+                y = v.fact(y, "Free space", s)
+            } else {
+                v.write_cell(n, 3, mut s)
+                y = v.fact(y, "Size", s)
+                if v.seen.there && marrow.same(v.seen.path, t) && v.seen.facts.len > 0 {
+                    let at: u64 = 0
+                    let one = next_text(v.seen.facts, mut at)
+                    y = v.fact(y, "Resolution", one)
+                    let two = next_text(v.seen.facts, mut at)
+                    y = v.fact(y, "Length", two)
+                }
+                s.len = 0
+                v.write_when(q.get64(R_TIME), mut s)
+                y = v.fact(y, "Date modified", s)
+                y = v.fact(y, "Location", if v.r.lies(n).len > 0 { v.r.lies(n) } else { v.path })
+            }
+        }
+        s.close()
+        if v.at != AT_ZIP && v.at != AT_BIN && t.len > 0 {
+            s = v.scratch
+            s.len = 0
+            v.words.tell(mut s, "Properties")
+            let b = Rect { x: left, y: y + v.px(4), r: left + v.extent(INK_BODY, s, 500, 0x20).r + v.px(28), d: y + v.px(34) }
+            v.framed(b, 6, f.line, if v.hot == HIT_DO && v.hot_arg == DO_FACTS { f.hover } else { f.card() })
+            v.text(INK_BODY, f.text, b, CENTER, s)
+            v.touch(b, HIT_DO, DO_FACTS)
+        }
+    }
+    let _ = visage.Brushes.back(v.veil.dc, -1)
+    t.close()
+}
+
+/// The large preview over the window.
+@overflow(wrap)
+pub fn Vena.draw_peek(mut v: Vena, r: Rect) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let t = marrow.Vein.open(300_000)
+    let n = v.write_aim(mut t)
+    if n == NO { t.close(); return }
+    let size = std.num.min(std.num.max(r.r - r.x, r.d - r.y), 2048)
+    v.look_at(t, v.r.row(n).get64(R_TIME) + v.r.row(n).get64(R_SIZE), size)
+    let inside = Rect { x: r.x + v.px(16), y: r.y + v.px(52), r: r.r - v.px(16), d: r.d - v.px(42) }
+    v.text(INK_BOLD, f.text, Rect { x: r.x + v.px(18), y: r.y + v.px(8), r: r.r - v.px(50), d: r.y + v.px(44) }, LEFT, v.r.name(n))
+    if v.seen.there && marrow.same(v.seen.path, t) {
+        if v.seen.text.len > 0 {
+            v.fill(inside, 6, visage.mix(f.back, 0, if f.light { 0 } else { 25 }))
+            let _ = visage.Brushes.keep(v.veil.dc)
+            let _ = visage.Brushes.only(v.veil.dc, inside.x, inside.y + v.px(6), inside.r, inside.d - v.px(6))
+            let line = v.px(17)
+            let y = inside.y + v.px(8)
+            let at: u64 = 0
+            let k: i32 = 0
+            while at < v.seen.text.len && y < inside.d {
+                let from = at
+                while at < v.seen.text.len && v.seen.text.get16(at) != 10 { at += 2 }
+                let one = v.seen.text.window(from, std.num.min(at - from, 8000))
+                if one.len > 0 && one.get16(one.len - 2) == 13 { one.len -= 2 }
+                at += 2
+                if k >= v.peek_at { v.text(INK_CODE, f.text, Rect { x: inside.x + v.px(12), y, r: inside.r - v.px(10), d: y + line }, 0x0824, one); y += line }
+                k += 1
+            }
+            let _ = visage.Brushes.back(v.veil.dc, -1)
+        } else { v.draw_seen(inside) }
+    }
+    let s = v.scratch
+    s.len = 0
+    v.write_type(n, mut s)
+    let q = v.r.row(n)
+    if (q.get32(R_FLAGS) & (F_FOLDER | F_SIZED)) != F_FOLDER { s.write("   "); s.ink(0xB7); s.write("   "); v.write_size(q.get64(R_SIZE), mut s) }
+    s.write("   "); s.ink(0xB7); s.write("   ")
+    v.write_when(q.get64(R_TIME), mut s)
+    v.text(INK_SMALL, f.quiet, Rect { x: r.x + v.px(18), y: r.d - v.px(36), r: r.r - v.px(18), d: r.d - v.px(6) }, LEFT, s)
+    t.close()
+}
+
+// ---- sizes of folders ----
+
+@overflow(wrap)
+pub fn Errand.measure(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let _ = Desk.rank(Desk.this_thread(), -1)
+    let at: u64 = 0
+    let long = marrow.Vein.open(140_000)
+    while at < e.path.len && e.current() {
+        let p = next_text(e.path, mut at)
+        if p.len == 0 { continue }
+        long.len = 0
+        write_long(mut long, p)
+        let t = marrow.Tendril.new(false)
+        let sum: u64 = 0
+        let ok = t.go(long) == 0
+        let n: u32 = 0
+        while ok {
+            match t.next() {
+                .File => { if (t.entry.get32(marrow.ENTRY_KIND) & 0x10) == 0 { sum += t.entry.get64(marrow.ENTRY_SIZE) } }
+                .Enter => {}
+                .Leave => {}
+                .Denied { code } => {}
+                .Done => { break }
+            }
+            n += 1
+            if (n & 0x3FF) == 0 && !e.current() { ok = false }
+        }
+        t.close()
+        if ok { let _ = visage.Gui.post(e.window, MSG_SIZED, mark(p), sum) }
+    }
+    long.close()
+}
+
+/// Adds up the chosen folders, or with `all` every one here.
+@overflow(wrap)
+pub fn Vena.measure(mut v: Vena, all: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.at != AT_FOLDER && v.at != AT_FOUND { return }
+    let e = Errand.new(E_MEASURE, v.window)
+    e.path = marrow.Vein.open(1_073_741_824)
+    for i in 0..v.r.shown_count() {
+        let n = v.r.at(i)
+        if n == NO || (!all && !v.is_chosen(i)) || (v.r.row(n).get32(R_FLAGS) & (F_FOLDER | F_SIZED)) != F_FOLDER { continue }
+        v.write_path(n, mut e.path); e.path.ink(0)
+    }
+    if e.path.len == 0 { e.path.close(); return }
+    v.size_live.put64(0, v.size_live.get64(0) + 1)
+    e.turn = v.size_live.get64(0)
+    e.live = v.size_live
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) }
+}
+
+@overflow(wrap)
+pub fn Vena.sized(mut v: Vena, m: u64, bytes: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let p = marrow.Vein.open(140_000)
+    for i in 0..v.r.count {
+        let x = v.r.row(i)
+        if (x.get32(R_FLAGS) & F_FOLDER) == 0 { continue }
+        p.len = 0
+        v.write_path(i, mut p)
+        if mark(p) == m { x.put64(R_SIZE, bytes); x.put32(R_FLAGS, x.get32(R_FLAGS) | F_SIZED); break }
+    }
+    p.close()
+    v.count_chosen()
+    if v.order.col == 3 { let _ = visage.Gui.timer(v.window, TIMER_SORT, 300, 0) }
+    v.spoil()
+}
+
+// ---- checksums ----
+
+/// The SHA-256 of a file of any size, as text.
+@overflow(wrap)
+pub fn Errand.sum(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, e.path)
+    let f = marrow.Win.create_file(long.sealed(), 0x8000_0000, 5, .None, 3, 0x0800_0080, 0)
+    long.close()
+    e.code = 1
+    if f == NO { return }
+    let h: u64 = 0
+    let buf = roomy(1_048_576)
+    if Desk.new_sum(0x41, mut h, 0, 0, 0, 0, 0) == 0 {
+        let ok = true
+        loop {
+            let got: u32 = 0
+            if marrow.Win.read_some(marrow.addr(f), marrow.addr(buf.base), 1_048_576, mut got, .None) == 0 { ok = false; break }
+            if got == 0 { break }
+            if !e.current() || Desk.add_sum(h, marrow.addr(buf.base), got, 0) != 0 { ok = false; break }
+        }
+        if ok && Desk.end_sum(h, marrow.addr(buf.base), 32, 0) == 0 {
+            e.out = marrow.Vein.open(256)
+            for i in 0..32u64 { for k in [buf.get8(i) >> 4, buf.get8(i) & 15] { e.out.ink(if k < 10 { 48 + k.to_u16() } else { 87 + k.to_u16() }) } }
+            e.code = 0
+        }
+        let _ = Desk.drop_sum(h)
+    }
+    buf.close()
+    let _ = marrow.Win.close(f)
+}

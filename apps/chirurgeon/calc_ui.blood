@@ -1,0 +1,903 @@
+/// Interactive Calculator UI for `chirurgeon`: Standard, Scientific, Programmer (live HEX/DEC/OCT/BIN),
+/// and 12-category Unit Converter, with MC/MR/M+/M-, history recall/copy/clear, mode persistence, and full keyboard nav.
+namespace chirurgeon
+
+priv const CALC_HIST_MAX: u64 = 64
+
+@derive(Copy)
+pub struct CalcState {
+    pub sub_mode: u32
+    pub radians: bool
+    pub expr: marrow.Vein
+    pub ans_txt: marrow.Vein
+    pub ans: Num
+    pub has_ans: bool
+    pub err: bool
+    pub has_shown_res: bool
+    pub shown_res: marrow.Vein
+    pub stored: Num
+    pub conv_cat: u32
+    pub conv_from: u32
+    pub conv_to: u32
+    pub hist_disp: Lines
+    pub hist_res: Lines
+    pub hist_sel: i32
+    pub hist_scroll: i32
+}
+
+@overflow(wrap)
+pub fn CalcState.new() -> CalcState needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let mode = calc_load_mode()
+    CalcState {
+        sub_mode: mode,
+        radians: false,
+        expr: marrow.Vein.open(512),
+        ans_txt: marrow.Vein.open(128),
+        ans: Num.zero(),
+        has_ans: false,
+        err: false,
+        has_shown_res: false,
+        shown_res: marrow.Vein.open(128),
+        stored: Num.zero(),
+        conv_cat: 0,
+        conv_from: 3, // km
+        conv_to: 2,   // m
+        hist_disp: Lines.new(),
+        hist_res: Lines.new(),
+        hist_sel: 0,
+        hist_scroll: 0,
+    }
+}
+
+@overflow(wrap)
+pub fn calc_parse_mode_name(v: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let t = litany.trim(v)
+    if litany.reads(t, "scientific") { CALC_MODE_SCIENTIFIC }
+    else if litany.reads(t, "programmer") { CALC_MODE_PROGRAMMER }
+    else if litany.reads(t, "converter") { CALC_MODE_CONVERTER }
+    else { CALC_MODE_STANDARD }
+}
+
+@overflow(wrap)
+pub fn calc_load_mode() -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = litany.whereabouts("LOCALAPPDATA")
+    if p.len == 0 { p.close(); return CALC_MODE_STANDARD }
+    p.write("\\WinRust\\calc-mode.txt")
+    let raw = litany.read_whole(p)
+    p.close()
+    if raw.base == 0 { return CALC_MODE_STANDARD }
+    let m = calc_parse_mode_name(raw)
+    litany.furl(raw)
+    m
+}
+
+@overflow(wrap)
+pub fn calc_save_mode(mode: u32) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let dir = litany.whereabouts("LOCALAPPDATA")
+    if dir.len == 0 { dir.close(); return }
+    dir.write("\\WinRust")
+    let _ = marrow.Win.make_folder(dir.sealed(), .None)
+    let path = marrow.Vein.open(512)
+    path.append(dir)
+    path.write("\\calc-mode.txt")
+    dir.close()
+    let data = marrow.Vein.open(32)
+    if mode == CALC_MODE_SCIENTIFIC { litany.scrawl(mut data, "scientific") }
+    else if mode == CALC_MODE_PROGRAMMER { litany.scrawl(mut data, "programmer") }
+    else if mode == CALC_MODE_CONVERTER { litany.scrawl(mut data, "converter") }
+    else { litany.scrawl(mut data, "standard") }
+    let h = marrow.Win.create_file(path.sealed(), 0x4000_0000, 1, .None, 2, 0x80, 0)
+    if h != 0 && h != 0xFFFF_FFFF_FFFF_FFFF {
+        let nw: u32 = 0
+        let _ = marrow.Win.write_file(marrow.addr(h), marrow.addr(data.base), data.len.to_u32(), mut nw, .None)
+        let _ = marrow.Win.close(h)
+    }
+    data.close()
+    path.close()
+}
+
+@overflow(wrap)
+pub fn CalcState.recalc(mut c: CalcState) needs { marrow.Win, std.Unsafe, CalcMath } {
+    c.ans_txt.len = 0
+    c.err = false
+    if c.expr.len == 0 { c.has_ans = false; c.ans = Num.zero(); return }
+    let n = Num.zero()
+    if calc_eval(c.expr, c.radians, false, mut n) {
+        c.ans = n
+        c.has_ans = true
+        n.show(mut c.ans_txt)
+    } else {
+        c.has_ans = false
+    }
+}
+
+@overflow(wrap)
+pub fn CalcState.put_expr(mut c: CalcState, v: marrow.Vein) needs { marrow.Win, std.Unsafe, CalcMath } {
+    c.has_shown_res = false
+    c.expr.len = 0
+    c.expr.append(v)
+    c.recalc()
+}
+
+@overflow(wrap)
+pub fn CalcState.set_sub_mode(mut c: CalcState, m: u32) needs { marrow.Win, std.Unsafe, CalcMath } {
+    if c.expr.len > 0 {
+        let cleaned = marrow.Vein.open(512)
+        calc_clean(c.expr, m, mut cleaned)
+        if !marrow.same(cleaned, c.expr) {
+            let n = Num.zero()
+            let ok = calc_eval(c.expr, c.radians, false, mut n)
+            c.expr.len = 0
+            if ok { n.show(mut c.expr) }
+            else if c.has_ans { c.ans.show(mut c.expr) }
+        }
+        cleaned.close()
+    }
+    c.sub_mode = m
+    c.recalc()
+}
+
+@overflow(wrap)
+pub fn CalcState.push_history(mut c: CalcState, disp: marrow.Vein, res: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    // Prepend newest item at index 0 by rebuilding compactly (<= 64 entries)
+    let nd = Lines.new()
+    let nr = Lines.new()
+    nd.add(disp)
+    nr.add(res)
+    let keep = std.num.min(c.hist_disp.count, CALC_HIST_MAX - 1)
+    for i in 0..keep {
+        nd.add(c.hist_disp.at(i))
+        nr.add(c.hist_res.at(i))
+    }
+    c.hist_disp.close()
+    c.hist_res.close()
+    c.hist_disp = nd
+    c.hist_res = nr
+    c.hist_sel = 0
+    c.hist_scroll = 0
+}
+
+@overflow(wrap)
+pub fn CalcState.clear_history(mut c: CalcState) {
+    c.hist_disp.clear()
+    c.hist_res.clear()
+    c.hist_sel = 0
+    c.hist_scroll = 0
+}
+
+@overflow(wrap)
+pub fn CalcState.equals(mut c: CalcState) needs { marrow.Win, std.Unsafe, CalcMath } {
+    if c.expr.len == 0 { return }
+    let closed = marrow.Vein.open(512)
+    calc_closed(c.expr, mut closed)
+    let n = Num.zero()
+    if calc_eval(closed, c.radians, false, mut n) {
+        let r = marrow.Vein.open(128)
+        n.show(mut r)
+        if !marrow.same(r, closed) {
+            let line = marrow.Vein.open(640)
+            line.append(closed)
+            line.write(" = ")
+            line.append(r)
+            c.push_history(line, r)
+            line.close()
+        }
+        c.expr.len = 0
+        c.expr.append(r)
+        c.ans = n
+        c.has_ans = true
+        c.ans_txt.len = 0
+        c.ans_txt.append(r)
+        c.err = false
+        c.shown_res.len = 0
+        c.shown_res.append(r)
+        c.has_shown_res = true
+        r.close()
+    } else {
+        c.err = true
+    }
+    closed.close()
+}
+
+@overflow(wrap)
+priv fn CalcState.apply_edit_text(mut c: CalcState, candidate: marrow.Vein) needs { marrow.Win, std.Unsafe, CalcMath } {
+    if c.has_shown_res {
+        let next = marrow.Vein.open(512)
+        if calc_after_result(c.shown_res, candidate, mut next) {
+            c.has_shown_res = false
+            c.expr.len = 0
+            calc_clean(next, c.sub_mode, mut c.expr)
+            next.close()
+            c.recalc()
+            return
+        }
+        next.close()
+        c.has_shown_res = false
+    }
+    c.expr.len = 0
+    calc_clean(candidate, c.sub_mode, mut c.expr)
+    c.recalc()
+}
+
+@overflow(wrap)
+pub fn CalcState.type_str(mut c: CalcState, s: str) needs { marrow.Win, std.Unsafe, CalcMath } {
+    let cand = marrow.Vein.open(512)
+    cand.append(c.expr)
+    cand.write(s)
+    if cand.len <= 480 { c.apply_edit_text(cand) }
+    cand.close()
+}
+
+@overflow(wrap)
+pub fn CalcState.type_char(mut c: CalcState, ch: u16) needs { marrow.Win, std.Unsafe, CalcMath } {
+    if ch == 8 {
+        c.has_shown_res = false
+        if c.expr.len >= 2 { c.expr.len -= 2; c.recalc() }
+        return
+    }
+    if ch == 13 || ch == 61 { c.equals(); return }
+    let cand = marrow.Vein.open(512)
+    cand.append(c.expr)
+    cand.ink(ch)
+    if cand.len <= 480 { c.apply_edit_text(cand) }
+    cand.close()
+}
+
+@overflow(wrap)
+pub fn CalcState.press_key(mut c: CalcState, key_id: u32) needs { marrow.Win, std.Unsafe, CalcMath } {
+    // Base keys 0..23: "(", ")", "%", "C", "sqrt", "^", "<-", "/", "7","8","9","*", "4","5","6","-", "1","2","3","+", "+/-","0",".","="
+    // Memory 24..27: MC, MR, M+, M-
+    // Scientific 30..41: sin, cos, tan, asin, acos, atan, ln, log, exp, pi, e, ! ; 42: DEG/RAD
+    // Programmer 50..61: A, B, C, D, E, F, and, or, xor, ~, <<, >>
+    if key_id == 0 { c.type_str("(") }
+    else if key_id == 1 { c.type_str(")") }
+    else if key_id == 2 { c.type_str("%") }
+    else if key_id == 3 { c.expr.len = 0; c.ans_txt.len = 0; c.has_ans = false; c.err = false; c.has_shown_res = false }
+    else if key_id == 4 { c.type_str("sqrt(") }
+    else if key_id == 5 { c.type_str("^") }
+    else if key_id == 6 { c.type_char(8) }
+    else if key_id == 7 { c.type_str("/") }
+    else if key_id == 8 { c.type_str("7") }
+    else if key_id == 9 { c.type_str("8") }
+    else if key_id == 10 { c.type_str("9") }
+    else if key_id == 11 { c.type_str("*") }
+    else if key_id == 12 { c.type_str("4") }
+    else if key_id == 13 { c.type_str("5") }
+    else if key_id == 14 { c.type_str("6") }
+    else if key_id == 15 { c.type_str("-") }
+    else if key_id == 16 { c.type_str("1") }
+    else if key_id == 17 { c.type_str("2") }
+    else if key_id == 18 { c.type_str("3") }
+    else if key_id == 19 { c.type_str("+") }
+    else if key_id == 20 {
+        let neg = marrow.Vein.open(512)
+        calc_negated(c.expr, mut neg)
+        c.put_expr(neg)
+        neg.close()
+    }
+    else if key_id == 21 { c.type_str("0") }
+    else if key_id == 22 { c.type_str(".") }
+    else if key_id == 23 { c.equals() }
+    else if key_id == 24 { c.stored = Num.zero() } // MC
+    else if key_id == 25 { // MR
+        if c.stored.v != 0.0 {
+            let s = marrow.Vein.open(128)
+            c.stored.show(mut s)
+            let cand = marrow.Vein.open(512)
+            cand.append(c.expr)
+            cand.append(s)
+            c.apply_edit_text(cand)
+            cand.close(); s.close()
+        }
+    }
+    else if key_id == 26 { // M+
+        if c.has_ans { c.stored = calc_memory_step(c.stored, c.ans, true) }
+    }
+    else if key_id == 27 { // M-
+        if c.has_ans { c.stored = calc_memory_step(c.stored, c.ans, false) }
+    }
+    else if key_id == 30 { c.type_str("sin(") }
+    else if key_id == 31 { c.type_str("cos(") }
+    else if key_id == 32 { c.type_str("tan(") }
+    else if key_id == 33 { c.type_str("asin(") }
+    else if key_id == 34 { c.type_str("acos(") }
+    else if key_id == 35 { c.type_str("atan(") }
+    else if key_id == 36 { c.type_str("ln(") }
+    else if key_id == 37 { c.type_str("log(") }
+    else if key_id == 38 { c.type_str("exp(") }
+    else if key_id == 39 { c.type_char(0x03C0) }
+    else if key_id == 40 { c.type_str("e") }
+    else if key_id == 41 { c.type_str("!") }
+    else if key_id == 42 { c.radians = !c.radians; c.recalc() }
+    else if key_id >= 50 && key_id <= 55 {
+        let dig = (97 + (key_id - 50)).to_u16()
+        let cand = marrow.Vein.open(512)
+        calc_with_hex_digit(c.expr, dig, mut cand)
+        c.apply_edit_text(cand)
+        cand.close()
+    }
+    else if key_id == 56 { c.type_str(" and ") }
+    else if key_id == 57 { c.type_str(" or ") }
+    else if key_id == 58 { c.type_str(" xor ") }
+    else if key_id == 59 { c.type_str("~") }
+    else if key_id == 60 { c.type_str("<<") }
+    else if key_id == 61 { c.type_str(">>") }
+}
+
+@overflow(wrap)
+priv fn base_key_label(i: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if i == 0 { out.write("(") } else if i == 1 { out.write(")") } else if i == 2 { out.write("%") } else if i == 3 { out.write("C") }
+    else if i == 4 { out.write("sqrt") } else if i == 5 { out.write("^") } else if i == 6 { out.ink(0x232B) } else if i == 7 { out.write("/") }
+    else if i == 8 { out.write("7") } else if i == 9 { out.write("8") } else if i == 10 { out.write("9") } else if i == 11 { out.write("*") }
+    else if i == 12 { out.write("4") } else if i == 13 { out.write("5") } else if i == 14 { out.write("6") } else if i == 15 { out.write("-") }
+    else if i == 16 { out.write("1") } else if i == 17 { out.write("2") } else if i == 18 { out.write("3") } else if i == 19 { out.write("+") }
+    else if i == 20 { out.ink(0x00B1) } else if i == 21 { out.write("0") } else if i == 22 { out.write(".") } else { out.write("=") }
+}
+
+@overflow(wrap)
+priv fn extra_key_label(prog: bool, i: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if prog {
+        if i == 0 { out.write("A") } else if i == 1 { out.write("B") } else if i == 2 { out.write("C") }
+        else if i == 3 { out.write("D") } else if i == 4 { out.write("E") } else if i == 5 { out.write("F") }
+        else if i == 6 { out.write("and") } else if i == 7 { out.write("or") } else if i == 8 { out.write("xor") }
+        else if i == 9 { out.write("~") } else if i == 10 { out.write("<<") } else { out.write(">>") }
+    } else {
+        if i == 0 { out.write("sin") } else if i == 1 { out.write("cos") } else if i == 2 { out.write("tan") }
+        else if i == 3 { out.write("asin") } else if i == 4 { out.write("acos") } else if i == 5 { out.write("atan") }
+        else if i == 6 { out.write("ln") } else if i == 7 { out.write("log") } else if i == 8 { out.write("exp") }
+        else if i == 9 { out.ink(0x03C0) } else if i == 10 { out.write("e") } else { out.write("!") }
+    }
+}
+
+@overflow(wrap)
+priv fn draw_card_box(a: App, x: i32, y: i32, r: i32, d: i32, bg: u32, border: u32) needs { std.Unsafe, visage.Gui } {
+    a.veil.block(x, y, r, d, bg)
+    a.veil.block(x, y, r, y + 1, border)
+    a.veil.block(x, d - 1, r, d, border)
+    a.veil.block(x, y, x + 1, d, border)
+    a.veil.block(r - 1, y, r, d, border)
+}
+
+@overflow(wrap)
+pub fn App.paint_calc(a: App) needs { marrow.Win, std.Unsafe, visage.Gui, CalcMath } {
+    let th = a.px(44)
+    let pad = a.px(14)
+    let gap = a.px(6)
+    let sub_h = a.px(32)
+    let sub_y = th + a.px(8)
+    let c = a.calc
+
+    // Sub-mode pills: Standard | Scientific | Programmer | Converter
+    let pw = a.px(114)
+    for mi in 0..4u32 {
+        let px0 = pad + mi.to_i32() * (pw + gap)
+        let act = c.sub_mode == mi
+        draw_card_box(a, px0, sub_y, px0 + pw, sub_y + sub_h, if act { a.flesh.accent } else { a.flesh.card() }, if act { a.flesh.accent } else { a.flesh.line })
+        let tc = if act { if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { a.flesh.text }
+        let f: u64 = if act { 3 } else { 2 }
+        if mi == CALC_MODE_STANDARD { a.text_s(f, tc, px0, sub_y, px0 + pw, sub_y + sub_h, DT_CENTER, "Standard") }
+        else if mi == CALC_MODE_SCIENTIFIC { a.text_s(f, tc, px0, sub_y, px0 + pw, sub_y + sub_h, DT_CENTER, "Scientific") }
+        else if mi == CALC_MODE_PROGRAMMER { a.text_s(f, tc, px0, sub_y, px0 + pw, sub_y + sub_h, DT_CENTER, "Programmer") }
+        else { a.text_s(f, tc, px0, sub_y, px0 + pw, sub_y + sub_h, DT_CENTER, "Converter") }
+    }
+
+    // Memory indicator pill on right of sub-mode bar
+    if c.stored.v != 0.0 {
+        let ms = a.scratch; ms.len = 0; ms.write("M = "); c.stored.show(mut ms)
+        a.text_v(2, a.flesh.accent, pad + 4 * (pw + gap) + a.px(6), sub_y, a.w - pad, sub_y + sub_h, DT_RIGHT, ms)
+    } else if c.sub_mode == CALC_MODE_SCIENTIFIC {
+        let ds = a.scratch; ds.len = 0; ds.write(if c.radians { "Angle: RAD" } else { "Angle: DEG" })
+        a.text_v(2, a.flesh.quiet, pad + 4 * (pw + gap) + a.px(6), sub_y, a.w - pad, sub_y + sub_h, DT_RIGHT, ds)
+    }
+
+    let top = sub_y + sub_h + a.px(10)
+
+    if c.sub_mode == CALC_MODE_CONVERTER {
+        a.paint_calc_converter(top, pad, gap)
+        return
+    }
+
+    // Expression & live result card
+    let disp_h = a.px(88)
+    draw_card_box(a, pad, top, a.w - pad, top + disp_h, a.flesh.card(), a.flesh.line)
+    if c.expr.len == 0 {
+        a.text_s(0, a.flesh.quiet, pad + a.px(14), top + a.px(8), a.w - pad - a.px(14), top + a.px(34), DT_RIGHT, "Type or click: (7+3)*4.5, 2^53+1, sin(30)^2, 0xff and 0x0f")
+    } else {
+        a.text_v(0, a.flesh.quiet, pad + a.px(14), top + a.px(8), a.w - pad - a.px(14), top + a.px(34), DT_RIGHT, c.expr)
+    }
+    if c.err {
+        a.text_s(3, 0x0054_34E8, pad + a.px(14), top + a.px(38), a.w - pad - a.px(14), top + disp_h - a.px(8), DT_RIGHT, "Cannot calculate that")
+    } else if c.ans_txt.len > 0 {
+        a.text_v(1, a.flesh.accent, pad + a.px(14), top + a.px(36), a.w - pad - a.px(14), top + disp_h - a.px(6), DT_RIGHT, c.ans_txt)
+    } else {
+        a.text_s(1, a.flesh.text, pad + a.px(14), top + a.px(36), a.w - pad - a.px(14), top + disp_h - a.px(6), DT_RIGHT, "0")
+    }
+
+    let y_body = top + disp_h + a.px(8)
+
+    // Programmer live HEX / DEC / OCT / BIN readout card
+    if c.sub_mode == CALC_MODE_PROGRAMMER {
+        let bh = a.px(88)
+        draw_card_box(a, pad, y_body, a.w - pad, y_body + bh, a.flesh.card(), a.flesh.line)
+        let row_h = bh / 4
+        let has_b = c.has_ans && c.ans.has_bits()
+        let bits: u64 = if has_b { c.ans.w.bits64() } else { 0 }
+        for bi in 0..4i32 {
+            let ry = y_body + bi * row_h
+            let ln = a.scratch; ln.len = 0
+            if bi == 0 { ln.write("HEX  "); if has_b { write_u64_hex_raw(bits, mut ln) } else { ln.write("-") } }
+            else if bi == 1 { ln.write("DEC  "); if has_b { c.ans.w.write_dec(mut ln) } else { ln.write("-") } }
+            else if bi == 2 { ln.write("OCT  "); if has_b { write_u64_oct(bits, mut ln) } else { ln.write("-") } }
+            else { ln.write("BIN  "); if has_b { write_u64_bin(bits, mut ln) } else { ln.write("-") } }
+            a.text_v(4, if has_b { a.flesh.text } else { a.flesh.quiet }, pad + a.px(12), ry, a.w - pad - a.px(12), ry + row_h, DT_LEFT, ln)
+        }
+        y_body += bh + a.px(8)
+    }
+
+    // Split remaining space: Keypad on left, History panel on right
+    let hist_w = std.num.max(a.px(210), (a.w - pad * 2) * 28 / 100)
+    let area_w = std.num.max(a.w - pad * 2 - hist_w - a.px(10), a.px(240))
+    let area_h = std.num.max(a.h - y_body - pad, a.px(180))
+
+    // 7 rows total: 1 memory row + 6 keypad rows
+    let rows: i32 = 7
+    let kh = std.num.max((area_h - gap * (rows - 1)) / rows, a.px(28))
+
+    // Memory bar: MC, MR, M+, M-
+    let mw = (area_w - gap * 3) / 4
+    let mem_on = c.stored.v != 0.0
+    for mi in 0..4i32 {
+        let mx = pad + mi * (mw + gap)
+        let dim = mi < 2 && !mem_on
+        draw_card_box(a, mx, y_body, mx + mw, y_body + kh, a.flesh.card(), a.flesh.line)
+        let tc = if dim { a.flesh.quiet } else { a.flesh.text }
+        if mi == 0 { a.text_s(2, tc, mx, y_body, mx + mw, y_body + kh, DT_CENTER, "MC") }
+        else if mi == 1 { a.text_s(2, tc, mx, y_body, mx + mw, y_body + kh, DT_CENTER, "MR") }
+        else if mi == 2 { a.text_s(2, tc, mx, y_body, mx + mw, y_body + kh, DT_CENTER, "M+") }
+        else { a.text_s(2, tc, mx, y_body, mx + mw, y_body + kh, DT_CENTER, "M-") }
+    }
+
+    let has_extra = c.sub_mode == CALC_MODE_SCIENTIFIC || c.sub_mode == CALC_MODE_PROGRAMMER
+    let cols: i32 = if has_extra { 7 } else { 4 }
+    let kw = (area_w - gap * (cols - 1)) / cols
+    let base_col0: i32 = if has_extra { 3 } else { 0 }
+
+    // Extra 3x4 keypad (Scientific or Programmer) + DEG/RAD toggle
+    if has_extra {
+        let is_prog = c.sub_mode == CALC_MODE_PROGRAMMER
+        for i in 0..12i32 {
+            let col = i % 3
+            let row = i / 3 + 1
+            let kx = pad + col * (kw + gap)
+            let ky = y_body + row * (kh + gap)
+            draw_card_box(a, kx, ky, kx + kw, ky + kh, visage.mix(a.flesh.card(), a.flesh.back, 25), a.flesh.line)
+            let lbl = a.scratch; extra_key_label(is_prog, i.to_u32(), mut lbl)
+            a.text_v(2, a.flesh.text, kx, ky, kx + kw, ky + kh, DT_CENTER, lbl)
+        }
+        if c.sub_mode == CALC_MODE_SCIENTIFIC {
+            let ky = y_body + 5 * (kh + gap)
+            let aw = kw * 3 + gap * 2
+            draw_card_box(a, pad, ky, pad + aw, ky + kh, a.flesh.active, a.flesh.accent)
+            a.text_s(3, a.flesh.accent, pad, ky, pad + aw, ky + kh, DT_CENTER, if c.radians { "RAD" } else { "DEG" })
+        }
+    }
+
+    // Base 4x6 keypad
+    for i in 0..24i32 {
+        let col = base_col0 + (i % 4)
+        let row = i / 4 + 1
+        let kx = pad + col * (kw + gap)
+        let ky = y_body + row * (kh + gap)
+        let is_eq = i == 23
+        let is_op = i < 8 || (i % 4) == 3
+        let bg = if is_eq { a.flesh.accent } else if is_op { visage.mix(a.flesh.card(), a.flesh.active, 35) } else { a.flesh.card() }
+        let tc = if is_eq { if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { a.flesh.text }
+        draw_card_box(a, kx, ky, kx + kw, ky + kh, bg, if is_eq { a.flesh.accent } else { a.flesh.line })
+        let lbl = a.scratch; base_key_label(i.to_u32(), mut lbl)
+        a.text_v(3, tc, kx, ky, kx + kw, ky + kh, DT_CENTER, lbl)
+    }
+
+    // History panel on right
+    let hx = pad + area_w + a.px(10)
+    let hr = a.w - pad
+    let hd = a.h - pad
+    draw_card_box(a, hx, y_body, hr, hd, a.flesh.card(), a.flesh.line)
+    let hdr_h = a.px(32)
+    a.veil.block(hx + 1, y_body + hdr_h - 1, hr - 1, y_body + hdr_h, a.flesh.line)
+    a.text_s(3, a.flesh.text, hx + a.px(10), y_body, hx + a.px(90), y_body + hdr_h, DT_LEFT, "History")
+    // Copy & Clear mini buttons in history header
+    let btn_w = a.px(48)
+    let clr_x = hr - a.px(6) - btn_w
+    let cpy_x = clr_x - a.px(4) - btn_w
+    draw_card_box(a, cpy_x, y_body + a.px(4), cpy_x + btn_w, y_body + hdr_h - a.px(4), a.flesh.back, a.flesh.line)
+    a.text_s(2, if c.hist_disp.count > 0 { a.flesh.text } else { a.flesh.quiet }, cpy_x, y_body + a.px(4), cpy_x + btn_w, y_body + hdr_h - a.px(4), DT_CENTER, "Copy")
+    draw_card_box(a, clr_x, y_body + a.px(4), clr_x + btn_w, y_body + hdr_h - a.px(4), a.flesh.back, a.flesh.line)
+    a.text_s(2, if c.hist_disp.count > 0 { a.flesh.text } else { a.flesh.quiet }, clr_x, y_body + a.px(4), clr_x + btn_w, y_body + hdr_h - a.px(4), DT_CENTER, "Clear")
+
+    let list_y = y_body + hdr_h + a.px(4)
+    let rh = a.px(28)
+    if c.hist_disp.count == 0 {
+        a.text_s(2, a.flesh.quiet, hx + a.px(10), list_y + a.px(8), hr - a.px(10), list_y + a.px(36), DT_LEFT, "Press = to save history")
+    } else {
+        for i in 0..c.hist_disp.count {
+            let ry = list_y + i.to_i32() * rh - c.hist_scroll
+            if ry + rh <= list_y || ry >= hd - a.px(4) { continue }
+            if i.to_i32() == c.hist_sel {
+                a.veil.block(hx + a.px(4), ry, hr - a.px(4), ry + rh, a.flesh.active)
+            }
+            a.text_v(2, a.flesh.text, hx + a.px(10), ry, hr - a.px(10), ry + rh, DT_RIGHT, c.hist_disp.at(i))
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn App.paint_calc_converter(a: App, top: i32, pad: i32, gap: i32) needs { marrow.Win, std.Unsafe, visage.Gui, CalcMath } {
+    let c = a.calc
+    // 12 category pills in 2 rows of 6
+    let cat_w = (a.w - pad * 2 - gap * 5) / 6
+    let cat_h = a.px(30)
+    for ci in 0..CALC_CAT_COUNT {
+        let row = (ci / 6).to_i32()
+        let col = (ci % 6).to_i32()
+        let cx = pad + col * (cat_w + gap)
+        let cy = top + row * (cat_h + gap)
+        let act = c.conv_cat == ci
+        draw_card_box(a, cx, cy, cx + cat_w, cy + cat_h, if act { a.flesh.accent } else { a.flesh.card() }, if act { a.flesh.accent } else { a.flesh.line })
+        let tc = if act { if visage.pale(a.flesh.accent) { 0x0010_1012 } else { 0x00FF_FFFF } } else { a.flesh.text }
+        a.text_s(2, tc, cx, cy, cx + cat_w, cy + cat_h, DT_CENTER, calc_cat_name(ci))
+    }
+
+    // Conversion card: From selector + Input | Swap | To selector + Converted output
+    let y1 = top + 2 * (cat_h + gap) + a.px(6)
+    let box_h = a.px(114)
+    let mid_w = a.px(56)
+    let half_w = (a.w - pad * 2 - mid_w - gap * 2) / 2
+
+    // Left (From) card
+    draw_card_box(a, pad, y1, pad + half_w, y1 + box_h, a.flesh.card(), a.flesh.line)
+    a.text_s(2, a.flesh.quiet, pad + a.px(12), y1 + a.px(6), pad + half_w - a.px(12), y1 + a.px(26), DT_LEFT, "From (click unit to cycle)")
+    // From unit chips row
+    let ucount = calc_unit_count(c.conv_cat)
+    let fnm = a.scratch; fnm.len = 0; calc_write_unit_name(c.conv_cat, c.conv_from, mut fnm)
+    draw_card_box(a, pad + a.px(12), y1 + a.px(28), pad + half_w - a.px(12), y1 + a.px(58), a.flesh.active, a.flesh.accent)
+    a.text_v(3, a.flesh.accent, pad + a.px(12), y1 + a.px(28), pad + half_w - a.px(12), y1 + a.px(58), DT_CENTER, fnm)
+    if c.expr.len > 0 {
+        a.text_v(1, a.flesh.text, pad + a.px(12), y1 + a.px(64), pad + half_w - a.px(12), y1 + box_h - a.px(6), DT_RIGHT, c.expr)
+    } else {
+        a.text_s(1, a.flesh.quiet, pad + a.px(12), y1 + a.px(64), pad + half_w - a.px(12), y1 + box_h - a.px(6), DT_RIGHT, "0")
+    }
+
+    // Center Swap button
+    let sx = pad + half_w + gap
+    draw_card_box(a, sx, y1 + a.px(28), sx + mid_w, y1 + a.px(74), a.flesh.card(), a.flesh.line)
+    a.text_s(3, a.flesh.accent, sx, y1 + a.px(28), sx + mid_w, y1 + a.px(74), DT_CENTER, "<->")
+
+    // Right (To) card
+    let tx = sx + mid_w + gap
+    draw_card_box(a, tx, y1, tx + half_w, y1 + box_h, a.flesh.card(), a.flesh.line)
+    a.text_s(2, a.flesh.quiet, tx + a.px(12), y1 + a.px(6), tx + half_w - a.px(12), y1 + a.px(26), DT_LEFT, "To (click unit to cycle)")
+    let tnm = a.scratch; tnm.len = 0; calc_write_unit_name(c.conv_cat, c.conv_to, mut tnm)
+    draw_card_box(a, tx + a.px(12), y1 + a.px(28), tx + half_w - a.px(12), y1 + a.px(58), a.flesh.active, a.flesh.accent)
+    a.text_v(3, a.flesh.accent, tx + a.px(12), y1 + a.px(28), tx + half_w - a.px(12), y1 + a.px(58), DT_CENTER, tnm)
+    let conv_out = marrow.Vein.open(128)
+    calc_show_converted(c.conv_cat, c.has_ans, c.ans, c.conv_from, c.conv_to, mut conv_out)
+    if conv_out.len > 0 {
+        a.text_v(1, a.flesh.accent, tx + a.px(12), y1 + a.px(64), tx + half_w - a.px(12), y1 + box_h - a.px(6), DT_RIGHT, conv_out)
+    } else {
+        a.text_s(1, a.flesh.quiet, tx + a.px(12), y1 + a.px(64), tx + half_w - a.px(12), y1 + box_h - a.px(6), DT_RIGHT, "0")
+    }
+    conv_out.close()
+
+    // Direct unit selection strips for From & To (click any unit directly!)
+    let y2 = y1 + box_h + a.px(10)
+    let strip_h = a.px(28)
+    let uw = std.num.max((a.w - pad * 2 - a.px(52) - gap * (ucount.to_i32() - 1)) / ucount.to_i32(), a.px(36))
+    a.text_s(2, a.flesh.quiet, pad, y2, pad + a.px(48), y2 + strip_h, DT_LEFT, "From:")
+    for ui in 0..ucount {
+        let ux = pad + a.px(52) + ui.to_i32() * (uw + gap)
+        let act = c.conv_from == ui
+        draw_card_box(a, ux, y2, ux + uw, y2 + strip_h, if act { a.flesh.active } else { a.flesh.card() }, if act { a.flesh.accent } else { a.flesh.line })
+        let un = a.scratch; un.len = 0; calc_write_unit_name(c.conv_cat, ui, mut un)
+        a.text_v(2, if act { a.flesh.accent } else { a.flesh.text }, ux, y2, ux + uw, y2 + strip_h, DT_CENTER, un)
+    }
+    let y3 = y2 + strip_h + gap
+    a.text_s(2, a.flesh.quiet, pad, y3, pad + a.px(48), y3 + strip_h, DT_LEFT, "To:")
+    for ui in 0..ucount {
+        let ux = pad + a.px(52) + ui.to_i32() * (uw + gap)
+        let act = c.conv_to == ui
+        draw_card_box(a, ux, y3, ux + uw, y3 + strip_h, if act { a.flesh.active } else { a.flesh.card() }, if act { a.flesh.accent } else { a.flesh.line })
+        let un = a.scratch; un.len = 0; calc_write_unit_name(c.conv_cat, ui, mut un)
+        a.text_v(2, if act { a.flesh.accent } else { a.flesh.text }, ux, y3, ux + uw, y3 + strip_h, DT_CENTER, un)
+    }
+
+    // Compact numeric pad below for mouse/touch input
+    let y4 = y3 + strip_h + a.px(12)
+    let rem_h = std.num.max(a.h - y4 - pad, a.px(120))
+    let kh = std.num.max((rem_h - gap * 3) / 4, a.px(28))
+    let kw = (a.w - pad * 2 - gap * 4) / 5
+    // 4x5 converter pad: 7 8 9 <- C / 4 5 6 ( ) / 1 2 3 +/- * / 0 . + - /
+    for row in 0..4i32 {
+        for col in 0..5i32 {
+            let kx = pad + col * (kw + gap)
+            let ky = y4 + row * (kh + gap)
+            let idx = row * 5 + col
+            draw_card_box(a, kx, ky, kx + kw, ky + kh, a.flesh.card(), a.flesh.line)
+            let lbl = a.scratch; lbl.len = 0
+            if idx == 0 { lbl.write("7") } else if idx == 1 { lbl.write("8") } else if idx == 2 { lbl.write("9") } else if idx == 3 { lbl.ink(0x232B) } else if idx == 4 { lbl.write("C") }
+            else if idx == 5 { lbl.write("4") } else if idx == 6 { lbl.write("5") } else if idx == 7 { lbl.write("6") } else if idx == 8 { lbl.write("(") } else if idx == 9 { lbl.write(")") }
+            else if idx == 10 { lbl.write("1") } else if idx == 11 { lbl.write("2") } else if idx == 12 { lbl.write("3") } else if idx == 13 { lbl.ink(0x00B1) } else if idx == 14 { lbl.write("*") }
+            else if idx == 15 { lbl.write("0") } else if idx == 16 { lbl.write(".") } else if idx == 17 { lbl.write("+") } else if idx == 18 { lbl.write("-") } else { lbl.write("/") }
+            a.text_v(3, a.flesh.text, kx, ky, kx + kw, ky + kh, DT_CENTER, lbl)
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn App.click_calc(mut a: App, x: i32, y: i32) needs { marrow.Win, std.Unsafe, visage.Gui, CalcMath } {
+    let th = a.px(44)
+    let pad = a.px(14)
+    let gap = a.px(6)
+    let sub_h = a.px(32)
+    let sub_y = th + a.px(8)
+    let pw = a.px(114)
+
+    // Sub-mode pills
+    if y >= sub_y && y < sub_y + sub_h {
+        for mi in 0..4u32 {
+            let px0 = pad + mi.to_i32() * (pw + gap)
+            if x >= px0 && x < px0 + pw {
+                a.calc.set_sub_mode(mi)
+                a.spoil()
+                return
+            }
+        }
+    }
+
+    let top = sub_y + sub_h + a.px(10)
+    if a.calc.sub_mode == CALC_MODE_CONVERTER {
+        a.click_calc_converter(x, y, top, pad, gap)
+        return
+    }
+
+    let disp_h = a.px(88)
+    let y_body = top + disp_h + a.px(8)
+
+    // Programmer bases click-to-copy
+    if a.calc.sub_mode == CALC_MODE_PROGRAMMER {
+        let bh = a.px(88)
+        if y >= y_body && y < y_body + bh && x >= pad && x <= a.w - pad {
+            if a.calc.has_ans && a.calc.ans.has_bits() {
+                let bi = (y - y_body) / std.num.max(bh / 4, 1)
+                let cp = marrow.Vein.open(128)
+                let bits = a.calc.ans.w.bits64()
+                if bi == 0 { write_u64_hex_raw(bits, mut cp) }
+                else if bi == 1 { a.calc.ans.w.write_dec(mut cp) }
+                else if bi == 2 { write_u64_oct(bits, mut cp) }
+                else { write_u64_bin(bits, mut cp) }
+                let _ = CalcMath.copy_wtext(a.window, marrow.addr(cp.base), (cp.len / 2).to_i32())
+                cp.close()
+            }
+            return
+        }
+        y_body += bh + a.px(8)
+    }
+
+    let hist_w = std.num.max(a.px(210), (a.w - pad * 2) * 28 / 100)
+    let area_w = std.num.max(a.w - pad * 2 - hist_w - a.px(10), a.px(240))
+    let area_h = std.num.max(a.h - y_body - pad, a.px(180))
+    let kh = std.num.max((area_h - gap * 6) / 7, a.px(28))
+
+    // History panel clicks
+    let hx = pad + area_w + a.px(10)
+    let hr = a.w - pad
+    if x >= hx && x <= hr && y >= y_body {
+        let hdr_h = a.px(32)
+        if y < y_body + hdr_h {
+            let btn_w = a.px(48)
+            let clr_x = hr - a.px(6) - btn_w
+            let cpy_x = clr_x - a.px(4) - btn_w
+            if x >= clr_x && x < clr_x + btn_w {
+                a.calc.clear_history()
+                a.spoil()
+            } else if x >= cpy_x && x < cpy_x + btn_w && a.calc.hist_res.count > 0 {
+                let si = std.num.max(0, std.num.min(a.calc.hist_sel, a.calc.hist_res.count.to_i32() - 1)).to_u64()
+                let rv = a.calc.hist_res.at(si)
+                let _ = CalcMath.copy_wtext(a.window, marrow.addr(rv.base), (rv.len / 2).to_i32())
+            }
+            return
+        }
+        let list_y = y_body + hdr_h + a.px(4)
+        let rh = a.px(28)
+        let idx = (y - list_y + a.calc.hist_scroll) / rh
+        if idx >= 0 && idx.to_u64() < a.calc.hist_res.count {
+            a.calc.hist_sel = idx
+            let rv = a.calc.hist_res.at(idx.to_u64())
+            a.calc.put_expr(rv)
+            a.spoil()
+        }
+        return
+    }
+
+    if x < pad || x >= pad + area_w || y < y_body { return }
+
+    // Memory row (row 0)
+    if y < y_body + kh {
+        let mw = (area_w - gap * 3) / 4
+        let mi = (x - pad) / (mw + gap)
+        if mi >= 0 && mi < 4 {
+            a.calc.press_key((24 + mi).to_u32())
+            a.spoil()
+        }
+        return
+    }
+
+    let has_extra = a.calc.sub_mode == CALC_MODE_SCIENTIFIC || a.calc.sub_mode == CALC_MODE_PROGRAMMER
+    let cols: i32 = if has_extra { 7 } else { 4 }
+    let kw = (area_w - gap * (cols - 1)) / cols
+    let base_col0: i32 = if has_extra { 3 } else { 0 }
+    let row = (y - y_body) / (kh + gap)
+    let col = (x - pad) / (kw + gap)
+    if row < 1 || row > 6 || col < 0 || col >= cols { return }
+
+    if has_extra && col < 3 {
+        if row <= 4 {
+            let ei = (row - 1) * 3 + col
+            let base_id: u32 = if a.calc.sub_mode == CALC_MODE_PROGRAMMER { 50 } else { 30 }
+            a.calc.press_key(base_id + ei.to_u32())
+            a.spoil()
+        } else if row == 5 && a.calc.sub_mode == CALC_MODE_SCIENTIFIC {
+            a.calc.press_key(42)
+            a.spoil()
+        }
+        return
+    }
+
+    let bcol = col - base_col0
+    let brow = row - 1
+    if bcol >= 0 && bcol < 4 && brow >= 0 && brow < 6 {
+        a.calc.press_key((brow * 4 + bcol).to_u32())
+        a.spoil()
+    }
+}
+
+@overflow(wrap)
+priv fn App.click_calc_converter(mut a: App, x: i32, y: i32, top: i32, pad: i32, gap: i32) needs { marrow.Win, std.Unsafe, visage.Gui, CalcMath } {
+    let cat_w = (a.w - pad * 2 - gap * 5) / 6
+    let cat_h = a.px(30)
+    // Category pills
+    if y >= top && y < top + 2 * (cat_h + gap) {
+        let row = (y - top) / (cat_h + gap)
+        let col = (x - pad) / (cat_w + gap)
+        if row >= 0 && row < 2 && col >= 0 && col < 6 {
+            let ci = (row * 6 + col).to_u32()
+            if ci < CALC_CAT_COUNT {
+                a.calc.conv_cat = ci
+                a.calc.conv_from = 0
+                a.calc.conv_to = if calc_unit_count(ci) > 1 { 1 } else { 0 }
+                a.spoil()
+            }
+        }
+        return
+    }
+
+    let y1 = top + 2 * (cat_h + gap) + a.px(6)
+    let box_h = a.px(114)
+    let mid_w = a.px(56)
+    let half_w = (a.w - pad * 2 - mid_w - gap * 2) / 2
+    let ucount = calc_unit_count(a.calc.conv_cat)
+
+    if y >= y1 && y < y1 + box_h {
+        let sx = pad + half_w + gap
+        let tx = sx + mid_w + gap
+        if x >= sx && x < sx + mid_w {
+            let tmp = a.calc.conv_from
+            a.calc.conv_from = a.calc.conv_to
+            a.calc.conv_to = tmp
+            a.spoil()
+        } else if x >= pad && x < pad + half_w {
+            a.calc.conv_from = (a.calc.conv_from + 1) % ucount
+            a.spoil()
+        } else if x >= tx && x < tx + half_w {
+            a.calc.conv_to = (a.calc.conv_to + 1) % ucount
+            a.spoil()
+        }
+        return
+    }
+
+    let y2 = y1 + box_h + a.px(10)
+    let strip_h = a.px(28)
+    let uw = std.num.max((a.w - pad * 2 - a.px(52) - gap * (ucount.to_i32() - 1)) / ucount.to_i32(), a.px(36))
+    if y >= y2 && y < y2 + strip_h && x >= pad + a.px(52) {
+        let ui = ((x - (pad + a.px(52))) / (uw + gap)).to_u32()
+        if ui < ucount { a.calc.conv_from = ui; a.spoil() }
+        return
+    }
+    let y3 = y2 + strip_h + gap
+    if y >= y3 && y < y3 + strip_h && x >= pad + a.px(52) {
+        let ui = ((x - (pad + a.px(52))) / (uw + gap)).to_u32()
+        if ui < ucount { a.calc.conv_to = ui; a.spoil() }
+        return
+    }
+
+    let y4 = y3 + strip_h + a.px(12)
+    let rem_h = std.num.max(a.h - y4 - pad, a.px(120))
+    let kh = std.num.max((rem_h - gap * 3) / 4, a.px(28))
+    let kw = (a.w - pad * 2 - gap * 4) / 5
+    if y >= y4 && x >= pad && x <= a.w - pad {
+        let row = (y - y4) / (kh + gap)
+        let col = (x - pad) / (kw + gap)
+        if row >= 0 && row < 4 && col >= 0 && col < 5 {
+            let idx = row * 5 + col
+            if idx == 0 { a.calc.press_key(8) }
+            else if idx == 1 { a.calc.press_key(9) }
+            else if idx == 2 { a.calc.press_key(10) }
+            else if idx == 3 { a.calc.press_key(6) }
+            else if idx == 4 { a.calc.press_key(3) }
+            else if idx == 5 { a.calc.press_key(12) }
+            else if idx == 6 { a.calc.press_key(13) }
+            else if idx == 7 { a.calc.press_key(14) }
+            else if idx == 8 { a.calc.press_key(0) }
+            else if idx == 9 { a.calc.press_key(1) }
+            else if idx == 10 { a.calc.press_key(16) }
+            else if idx == 11 { a.calc.press_key(17) }
+            else if idx == 12 { a.calc.press_key(18) }
+            else if idx == 13 { a.calc.press_key(20) }
+            else if idx == 14 { a.calc.press_key(11) }
+            else if idx == 15 { a.calc.press_key(21) }
+            else if idx == 16 { a.calc.press_key(22) }
+            else if idx == 17 { a.calc.press_key(19) }
+            else if idx == 18 { a.calc.press_key(15) }
+            else { a.calc.press_key(7) }
+            a.spoil()
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn App.keydown_calc(mut a: App, vk: u64) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, CalcMath } {
+    let ctrl = (visage.Gui.key(0x11) & -32768) != 0
+    if ctrl {
+        if vk == 49 { a.calc.set_sub_mode(CALC_MODE_STANDARD); a.spoil(); return true }
+        if vk == 50 { a.calc.set_sub_mode(CALC_MODE_SCIENTIFIC); a.spoil(); return true }
+        if vk == 51 { a.calc.set_sub_mode(CALC_MODE_PROGRAMMER); a.spoil(); return true }
+        if vk == 52 { a.calc.set_sub_mode(CALC_MODE_CONVERTER); a.spoil(); return true }
+        if vk == 67 { // Ctrl+C: copy result (or converted output)
+            let cp = marrow.Vein.open(128)
+            if a.calc.sub_mode == CALC_MODE_CONVERTER {
+                calc_show_converted(a.calc.conv_cat, a.calc.has_ans, a.calc.ans, a.calc.conv_from, a.calc.conv_to, mut cp)
+            } else if a.calc.ans_txt.len > 0 {
+                cp.append(a.calc.ans_txt)
+            } else {
+                cp.append(a.calc.expr)
+            }
+            if cp.len > 0 { let _ = CalcMath.copy_wtext(a.window, marrow.addr(cp.base), (cp.len / 2).to_i32()) }
+            cp.close()
+            return true
+        }
+        if vk == 76 { a.calc.clear_history(); a.spoil(); return true } // Ctrl+L
+    }
+    if vk == 0x2E { // Delete -> clear
+        a.calc.press_key(3); a.spoil(); return true
+    }
+    if vk == 0x78 { // F9 -> ±
+        a.calc.press_key(20); a.spoil(); return true
+    }
+    if vk == 9 { // Tab -> cycle calculator sub-modes
+        let shift = (visage.Gui.key(0x10) & -32768) != 0
+        let next = if shift { (a.calc.sub_mode + 3) % 4 } else { (a.calc.sub_mode + 1) % 4 }
+        a.calc.set_sub_mode(next)
+        a.spoil()
+        return true
+    }
+    if vk == 0x26 && a.calc.hist_disp.count > 0 { // Up -> previous history item
+        if a.calc.hist_sel > 0 { a.calc.hist_sel -= 1; a.spoil() }
+        return true
+    }
+    if vk == 0x28 && a.calc.hist_disp.count > 0 { // Down -> next history item
+        if a.calc.hist_sel + 1 < a.calc.hist_disp.count.to_i32() { a.calc.hist_sel += 1; a.spoil() }
+        return true
+    }
+    false
+}

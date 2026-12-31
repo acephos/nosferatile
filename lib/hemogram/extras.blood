@@ -1,0 +1,40 @@
+/// DXGI friendly adapter name/VRAM lookup and ETW per-process network bandwidth consumer.
+namespace hemogram
+
+pub extern service ExtraApi {
+    fn dxgi_name(lo: u32, hi: i32, out_w: Option<marrow.Addr>, cap_chars: u32, mut vram: u64) -> u32 = "hg_dxgi_name"
+    fn etw_start() -> u32 = "hg_etw_start"
+    fn etw_turn() = "hg_etw_turn"
+    fn etw_pid(pid: u32) -> u64 = "hg_etw_pid"
+    fn etw_note(kind: u32, pid: u32, bytes: u32) = "hg_etw_note"
+    fn etw_stop() = "hg_etw_stop"
+}
+
+/// Resolves the DXGI friendly adapter name into UTF-16 `out` and returns dedicated VRAM total bytes (0 if unknown).
+@overflow(wrap)
+pub fn gpu_adapter_info(luid_lo: u32, luid_hi: u32, mut name_out: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, ExtraApi } {
+    name_out.len = 0
+    let _ = name_out.grow(256)
+    let vram: u64 = 0
+    let n = ExtraApi.dxgi_name(luid_lo, luid_hi.to_i32(), marrow.addr(name_out.base), 128, mut vram)
+    name_out.len = n.to_u64() * 2
+    vram
+}
+
+/// Starts to count what each process sends and receives. Returns 0, or Windows' error; it takes administrator rights.
+@overflow(wrap)
+pub fn net_etw_start() -> u32 needs { ExtraApi } { ExtraApi.etw_start() }
+
+/// Gives each process of the newest count its bytes a second over the network, for the `ms` since this was last called.
+@overflow(wrap)
+pub fn share_net(c: Census, ms: u64) needs { std.Unsafe, ExtraApi } {
+    ExtraApi.etw_turn()
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        x.put64(NET, ExtraApi.etw_pid(x.get32(PID)) * 1000 / std.num.max(ms, 1))
+    }
+}
+
+/// Stops counting.
+@overflow(wrap)
+pub fn net_etw_stop() needs { ExtraApi } { ExtraApi.etw_stop() }

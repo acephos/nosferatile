@@ -1,0 +1,207 @@
+namespace philtre
+
+priv fn eq_bytes(a: marrow.Vein, expected: str) -> bool needs { std.Unsafe } {
+    if a.len != expected.len() { return false }
+    for i in 0..a.len {
+        if a.get8(i) != expected.byte(i) { return false }
+    }
+    true
+}
+
+test "glass.txt default and modified serialization match winrust-common byte for byte" {
+    provide { std.Unsafe, marrow.Win } {
+        let def = GlassCfg.defaults()
+        let out = marrow.Vein.open(1024)
+        render_glass(def, mut out)
+        let exact_def = "liquid=1\ntint=35\nclarity=35\nappearance=2\nsearch=1\ntaskview=1\nbell=1\nfill=0\nfloat=0\nshelf=1\nicon=0\ndock=0\nfavorites=1\nrows=2\ndots=1\nseconds=0\nfont=0\nround=60\nrecent=6\nlinks=1991\nstore=0\nlook=2\nmostused=1\nkbd=0\n"
+        assert eq_bytes(out, exact_def)
+
+        // Modified values round-trip cleanly and clamp identically to glass.rs::parse_glass_over
+        let src = marrow.Vein.open(1024)
+        litany.scrawl(mut src, "liquid=0\ntint=150\nclarity=80\nappearance=1\nsearch=2\ntaskview=0\nbell=0\nfill=1\nfloat=1\nshelf=0\nicon=32\ndock=42\nfavorites=0\nrows=9\ndots=0\nseconds=1\nfont=3\nround=75\nrecent=8\nlinks=4194303\nstore=1\nlook=5\nmostused=0\nkbd=2\n")
+        let cfg = GlassCfg.defaults()
+        parse_glass(src, mut cfg)
+        assert !cfg.liquid && cfg.tint == 100 && cfg.clarity == 80 && cfg.appearance == 1 && cfg.search == 2
+        assert !cfg.taskview && !cfg.bell && cfg.fill && cfg.float_bar && !cfg.shelf
+        assert cfg.icon == 32 && cfg.dock == 42 && !cfg.favorites && cfg.rows == 4 && !cfg.dots && cfg.seconds
+        assert cfg.font == 3 && cfg.round == 75 && cfg.recent == 8 && cfg.links == 0x003F_FFFF && cfg.store && cfg.look == 5 && !cfg.mostused && cfg.kbd == 2
+
+        render_glass(cfg, mut out)
+        let exact_mod = "liquid=0\ntint=100\nclarity=80\nappearance=1\nsearch=2\ntaskview=0\nbell=0\nfill=1\nfloat=1\nshelf=0\nicon=32\ndock=42\nfavorites=0\nrows=4\ndots=0\nseconds=1\nfont=3\nround=75\nrecent=8\nlinks=4194303\nstore=1\nlook=5\nmostused=0\nkbd=2\n"
+        assert eq_bytes(out, exact_mod)
+        src.close(); out.close()
+    }
+}
+
+test "colors.txt accent slot preserves other colors and writes uppercase hex byte for byte" {
+    provide { std.Unsafe, marrow.Win } {
+        // Default Blue (0) -> COLOR_UNSET; Purple (1) -> BF5AF2; Red (3) -> FF453A
+        assert accent_colorref(0) == COLOR_UNSET
+        assert accent_colorref(1) == (0xBF | (0x5A << 8) | (0xF2 << 16))
+        assert accent_colorref(3) == (0xFF | (0x45 << 8) | (0x3A << 16))
+        assert accent_index_of(COLOR_UNSET) == 0
+        assert accent_index_of(accent_colorref(1)) == 1
+        assert accent_index_of(0x0056_3412) == ACCENT_COUNT // custom color marks no swatch
+
+        // Setting accent=Purple preserves bg and text in exact COLOR_NAMES order with uppercase hex
+        let src = marrow.Vein.open(256)
+        litany.scrawl(mut src, "text=f5f5f7\nbg=161618\n")
+        let slots = marrow.Vein.open(64)
+        parse_colors(src, mut slots)
+        slots.put32(4 * 4, accent_colorref(1))
+        let out = marrow.Vein.open(256)
+        render_colors(slots, mut out)
+        assert eq_bytes(out, "bg=161618\naccent=BF5AF2\ntext=F5F5F7\n")
+
+        // Setting accent=Blue (0) removes accent key while keeping bg and text
+        slots.put32(4 * 4, accent_colorref(0))
+        render_colors(slots, mut out)
+        assert eq_bytes(out, "bg=161618\ntext=F5F5F7\n")
+        src.close(); slots.close(); out.close()
+    }
+}
+
+test "glass-screens.txt sections match winrust-common/src/style/screens.rs byte for byte" {
+    provide { std.Unsafe, marrow.Win } {
+        let key_a = marrow.Vein.open(64); litany.scrawl(mut key_a, "DISPLAY#A")
+        let key_b = marrow.Vein.open(64); litany.scrawl(mut key_b, "DISPLAY#B")
+        let main = GlassCfg.defaults()
+        let parts_a = ScreenParts { start: false, pins: true, tray: false, clock: true, widgets: false, hide: AUTOHIDE_SMART }
+        let cfg_a = main; cfg_a.tint = 80; cfg_a.dock = 34
+        let buf = marrow.Vein.open(1024)
+        append_screen_section(key_a, true, parts_a, cfg_a, mut buf)
+        let exact_a = "[DISPLAY#A]\nown=1\nstart=0\npins=1\ntray=0\nclock=1\nwidgets=0\nhide=2\nliquid=1\ntint=80\nclarity=35\nappearance=2\nsearch=1\ntaskview=1\nbell=1\nfill=0\nicon=0\ndock=34\ndots=1\nround=60\nlook=2\n"
+        assert eq_bytes(buf, exact_a)
+
+        // Upserting DISPLAY#B preserves DISPLAY#A and appends DISPLAY#B
+        let parts_b = ScreenParts { start: true, pins: true, tray: true, clock: true, widgets: true, hide: AUTOHIDE_ALWAYS }
+        let merged = marrow.Vein.open(2048)
+        upsert_screen_dock(buf, key_b, false, parts_b, main, main, mut merged)
+
+        let out_own = false; let out_p = ScreenParts.defaults(); let out_c = main
+        assert find_screen_dock(merged, key_a, main, mut out_own, mut out_p, mut out_c)
+        assert out_own && !out_p.start && out_p.pins && !out_p.tray && out_p.hide == AUTOHIDE_SMART && out_c.tint == 80 && out_c.dock == 34
+
+        assert find_screen_dock(merged, key_b, main, mut out_own, mut out_p, mut out_c)
+        assert !out_own && out_p.hide == AUTOHIDE_ALWAYS && out_c.tint == 35
+
+        key_a.close(); key_b.close(); buf.close(); merged.close()
+    }
+}
+
+test "dock-apps.txt normalization, welcome sizes, and dock_sizes match oxid-settings" {
+    provide { std.Unsafe, marrow.Win } {
+        // dock-apps.txt: lowercase, trimmed, joined by \n with no trailing newline
+        let raw = marrow.Vein.open(128)
+        litany.scrawl(mut raw, "  Chrome.EXE \r\n\nNotepad.exe\n")
+        let out = marrow.Vein.open(128)
+        normalize_dock_apps(raw, mut out)
+        assert eq_bytes(out, "chrome.exe\nnotepad.exe")
+
+        // Welcome sizes SIZES=[1,2,4] -> 38, 42, 47
+        assert welcome_size_of(34) == 0 && welcome_size_of(38) == 0
+        assert welcome_size_of(42) == 1 && welcome_size_of(44) == 1
+        assert welcome_size_of(47) == 2
+        assert welcome_due_of(false, false) && !welcome_due_of(true, false) && !welcome_due_of(false, true)
+
+        // dock_sizes keeps 7px vertical headroom
+        let oi = 0.0; let od = 0.0
+        dock_sizes(32, 42, 31.6, mut oi, mut od)
+        assert oi == 32.0 && od == 42.0
+        dock_sizes(38, 40, 31.6, mut oi, mut od)
+        assert oi == 33.0 && od == 40.0
+        raw.close(); out.close()
+    }
+}
+
+test "dock-apps add, remove, duplicate guard, and Up/Down reordering produce exact file bytes" {
+    provide { std.Unsafe, marrow.Win } {
+        let list = marrow.Vein.open(256)
+        let e1 = marrow.Vein.open(32); litany.scrawl(mut e1, "Chrome.EXE")
+        let e2 = marrow.Vein.open(32); litany.scrawl(mut e2, "notepad.exe")
+        let e3 = marrow.Vein.open(32); litany.scrawl(mut e3, "code.exe")
+
+        assert dock_apps_add(mut list, e1)
+        assert !dock_apps_add(mut list, e1) // duplicate ignored case-insensitively
+        assert dock_apps_add(mut list, e2)
+        assert dock_apps_add(mut list, e3)
+        assert dock_apps_count(list) == 3
+        assert eq_bytes(list, "chrome.exe\nnotepad.exe\ncode.exe")
+
+        // Move code.exe (index 2) up -> index 1
+        assert dock_apps_move(mut list, 2, true)
+        assert eq_bytes(list, "chrome.exe\ncode.exe\nnotepad.exe")
+        // Moving index 0 up or last index down is a no-op
+        assert !dock_apps_move(mut list, 0, true)
+        assert !dock_apps_move(mut list, 2, false)
+        // Move chrome.exe (index 0) down -> index 1
+        assert dock_apps_move(mut list, 0, false)
+        assert eq_bytes(list, "code.exe\nchrome.exe\nnotepad.exe")
+        // Remove middle item (chrome.exe)
+        assert dock_apps_remove_at(mut list, 1)
+        assert dock_apps_count(list) == 2
+        assert eq_bytes(list, "code.exe\nnotepad.exe")
+
+        list.close(); e1.close(); e2.close(); e3.close()
+    }
+}
+
+test "SaveDebouncer coalescing, seen cadence, appearance dark resolution, and WIC wallpaper decode" {
+    provide { std.Unsafe, marrow.Win, WinExtra } {
+        // SaveDebouncer coalesces rapid edits and preserves accent_dirty across follow-up edits
+        let d = SaveDebouncer.new(140)
+        let acc_out = false
+        d.mark(true, 1000)
+        assert !d.take_ready(1050, mut acc_out)
+        d.mark(false, 1080) // extends deadline to 1220 while keeping accent_dirty = true
+        assert !d.take_ready(1150, mut acc_out)
+        assert d.take_ready(1220, mut acc_out) && acc_out
+        assert !d.take_ready(1500, mut acc_out)
+
+        // Seen cadence: 2000 ms interval, never overlaps in-flight
+        assert should_refresh_seen(false, false, 0, 1000)
+        assert !should_refresh_seen(true, false, 0, 1000)
+        assert !should_refresh_seen(false, true, 1000, 1500)
+        assert should_refresh_seen(false, true, 1000, 3000)
+
+        // Appearance dark resolution (0=Light, 1=Dark, 2=Auto)
+        assert !appearance_is_dark(0, false) && !appearance_is_dark(0, true)
+        assert appearance_is_dark(1, false) && appearance_is_dark(1, true)
+        assert appearance_is_dark(2, false) && !appearance_is_dark(2, true)
+
+        // WIC wallpaper decoder decodes an in-memory 2x2 24bpp BMP into 32bpp BGRA
+        let bmp = marrow.Vein.open(128); let _ = bmp.grow(70)
+        for i in 0..70u64 { bmp.put8(i, 0) }
+        bmp.put8(0, 66); bmp.put8(1, 77)
+        bmp.put32(2, 70); bmp.put32(10, 54); bmp.put32(14, 40)
+        bmp.put32(18, 2); bmp.put32(22, 2); bmp.put16(26, 1); bmp.put16(28, 24)
+        bmp.put8(54, 140); bmp.put8(55, 127); bmp.put8(56, 42); bmp.put8(57, 140); bmp.put8(58, 127); bmp.put8(59, 42)
+        bmp.put8(62, 140); bmp.put8(63, 127); bmp.put8(64, 42); bmp.put8(65, 140); bmp.put8(66, 127); bmp.put8(67, 42)
+        let dec = marrow.Vein.open(64); let _ = dec.grow(64)
+        let dw: u32 = 0; let dh: u32 = 0
+        assert WinExtra.decode_img(marrow.addr(bmp.base), 70, 640, 360, marrow.addr(dec.base), 64, mut dw, mut dh) == 1
+        assert dw == 2 && dh == 2 && dec.get8(0) == 140 && dec.get8(1) == 127 && dec.get8(2) == 42 && dec.get8(3) == 255
+        bmp.close(); dec.close()
+    }
+}
+
+test "Banded double-buffer clips to vertical strip and drops cleanly" {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes } {
+        let b = Band.new(64, 32)
+        assert b.bits != 0 && b.w == 64 && b.h == 32
+        b.y0 = 100
+        b.block(0, 100, 64, 132, 0x0010_2030) // fill band with (R=0x30, G=0x20, B=0x10)
+        // Draw rounded pill spanning y=110..126; pixel at (32, 118) is inside band at local y=18
+        b.round(10.0, 110.0, 44.0, 16.0, 4.0, 0x00FF_840A)
+        let v = marrow.Vein.over(b.bits, 0)
+        let bg = v.get32((2u64 * 64 + 2) * 4)
+        let fg = v.get32((18u64 * 64 + 32) * 4)
+        assert (bg & 255) == 0x10 && ((bg >> 8) & 255) == 0x20 && ((bg >> 16) & 255) == 0x30
+        assert (fg & 255) == 0xFF && ((fg >> 8) & 255) == 0x84 && ((fg >> 16) & 255) == 0x0A
+        // Off-band draw (y=200..220) must not alter band pixels
+        b.block(0, 200, 64, 220, 0x00FF_FFFF)
+        assert v.get32((2u64 * 64 + 2) * 4) == bg
+        b.drop()
+        assert b.bits == 0 && b.dc == 0
+    }
+}

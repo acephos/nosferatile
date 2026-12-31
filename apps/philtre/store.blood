@@ -1,0 +1,873 @@
+/// Byte-for-byte compatible storage for Oxid / Liquid Glass settings:
+/// `%ProgramData%\WinRust\{glass.txt, colors.txt, glass-screens.txt, oxid-welcome.txt, dock-apps.txt, dock-seen.txt, ui-font.txt, icon-size.txt}`.
+namespace philtre
+
+pub const ACCENT_COUNT: u32 = 8
+pub const START_LINK_COUNT: u32 = 22
+pub const START_LINKS_DEFAULT: u32 = 0x07C7 // 0b111_1100_0111
+pub const START_LINKS_MASK: u32 = 0x003F_FFFF // (1 << 22) - 1
+
+pub const AUTOHIDE_OFF: u32 = 0
+pub const AUTOHIDE_ALWAYS: u32 = 1
+pub const AUTOHIDE_SMART: u32 = 2
+
+pub const COLOR_UNSET: u32 = 0xFFFF_FFFF
+pub const MAX_SCREEN_DOCKS: u64 = 8
+pub const SCREEN_KEY_CAP: u64 = 128
+
+/// Exact `DOCK_ICONS` from `winrust-common/src/style/glass.rs` (XS, S, M, L, XL).
+pub fn dock_icon_at(i: u32) -> u32 {
+    if i == 0 { 24 } else if i == 1 { 28 } else if i == 2 { 32 } else if i == 3 { 35 } else { 38 }
+}
+
+/// Exact `DOCK_HEIGHTS` from `winrust-common/src/style/glass.rs` (XS, S, M, L, XL).
+pub fn dock_height_at(i: u32) -> u32 {
+    if i == 0 { 34 } else if i == 1 { 38 } else if i == 2 { 42 } else if i == 3 { 44 } else { 47 }
+}
+
+/// Welcome page 3 sizes (`SIZES = [1, 2, 4]`: Small, Medium, Large).
+pub fn welcome_size_idx(s: u32) -> u32 {
+    if s == 0 { 1 } else if s == 1 { 2 } else { 4 }
+}
+
+/// Exact `nearest_size` over the 5-entry `DOCK_ICONS` or `DOCK_HEIGHTS` table.
+pub fn nearest_dock_icon(v: f64) -> u32 {
+    let best: u32 = 0; let best_d = 9999.0
+    for i in 0..5u32 {
+        let d = std.f64.abs(dock_icon_at(i).to_f64() - v)
+        if d < best_d { best_d = d; best = i }
+    }
+    best
+}
+
+pub fn nearest_dock_height(v: f64) -> u32 {
+    let best: u32 = 0; let best_d = 9999.0
+    for i in 0..5u32 {
+        let d = std.f64.abs(dock_height_at(i).to_f64() - v)
+        if d < best_d { best_d = d; best = i }
+    }
+    best
+}
+
+/// Exact `welcome::size_of(dock)` (nearest of S=38, M=42, XL=47).
+pub fn welcome_size_of(dock: u32) -> u32 {
+    let v = dock.to_f64()
+    let d0 = std.f64.abs(38.0 - v)
+    let d1 = std.f64.abs(42.0 - v)
+    let d2 = std.f64.abs(47.0 - v)
+    if d0 <= d1 && d0 <= d2 { 0 } else if d1 <= d2 { 1 } else { 2 }
+}
+
+/// Exact `dock_sizes(icon, dock, old_icon)` from `glass.rs`.
+pub fn dock_sizes(icon: u32, dock: u32, old_icon: f64, mut out_icon: f64, mut out_dock: f64) {
+    let i = if icon > 0 { icon.to_f64() } else { old_icon }
+    let d = if dock > 0 { dock.to_f64() } else { i + 9.0 }
+    out_icon = if i < d - 7.0 { i } else { d - 7.0 }
+    out_dock = d
+}
+
+/// Exact 24-field `GlassCfg` from `winrust-common/src/style/glass.rs`.
+@derive(Copy)
+pub struct GlassCfg {
+    pub liquid: bool
+    pub tint: u32
+    pub clarity: u32
+    pub appearance: u32
+    pub search: u32
+    pub taskview: bool
+    pub bell: bool
+    pub fill: bool
+    pub float_bar: bool
+    pub shelf: bool
+    pub icon: u32
+    pub dock: u32
+    pub favorites: bool
+    pub rows: u32
+    pub dots: bool
+    pub seconds: bool
+    pub font: u32
+    pub round: u32
+    pub recent: u32
+    pub links: u32
+    pub store: bool
+    pub look: u32
+    pub mostused: bool
+    pub kbd: u32
+}
+
+/// Exact `GLASS_DEFAULT` from `winrust-common/src/style/glass.rs`.
+pub fn GlassCfg.defaults() -> GlassCfg {
+    GlassCfg {
+        liquid: true, tint: 35, clarity: 35, appearance: 2, search: 1,
+        taskview: true, bell: true, fill: false, float_bar: false, shelf: true,
+        icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false,
+        font: 0, round: 60, recent: 6, links: START_LINKS_DEFAULT, store: false,
+        look: 2, mostused: true, kbd: 0,
+    }
+}
+
+/// Exact `Parts` from `winrust-common/src/style/screens.rs`.
+@derive(Copy)
+pub struct ScreenParts {
+    pub start: bool
+    pub pins: bool
+    pub tray: bool
+    pub clock: bool
+    pub widgets: bool
+    pub hide: u32 // 0=Off, 1=Always, 2=Smart
+}
+
+pub fn ScreenParts.defaults() -> ScreenParts {
+    ScreenParts { start: true, pins: true, tray: true, clock: true, widgets: true, hide: AUTOHIDE_OFF }
+}
+
+/// Exact 8 macOS accent RGB values (`0x00RRGGBB`) from `oxid-settings/src/accent.rs`.
+pub fn accent_rgb(idx: u32) -> u32 {
+    if idx == 0 { 0x0A84FF }      // Blue
+    else if idx == 1 { 0xBF5AF2 } // Purple
+    else if idx == 2 { 0xFF375F } // Pink
+    else if idx == 3 { 0xFF453A } // Red
+    else if idx == 4 { 0xFF9F0A } // Orange
+    else if idx == 5 { 0xFFD60A } // Yellow
+    else if idx == 6 { 0x30D158 } // Green
+    else { 0x8E8E93 }             // Graphite
+}
+
+/// Exact Win32 COLORREF (`0x00BBGGRR`) for swatch `idx`.
+@overflow(wrap)
+pub fn accent_color(idx: u32) -> u32 {
+    let rgb = accent_rgb(idx)
+    let r = (rgb >> 16) & 255
+    let g = (rgb >> 8) & 255
+    let b = rgb & 255
+    r | (g << 8) | (b << 16)
+}
+
+/// `accent_colorref` from `accent.rs`: returns `COLOR_UNSET` for index 0 (default Blue) or >= 8.
+@overflow(wrap)
+pub fn accent_colorref(idx: u32) -> u32 {
+    if idx == 0 || idx >= ACCENT_COUNT { COLOR_UNSET } else { accent_color(idx) }
+}
+
+/// Maps stored `colors.txt` accent COLORREF (or `COLOR_UNSET`) to swatch index (`0` if unset, `ACCENT_COUNT` if custom).
+pub fn accent_index_of(colorref: u32) -> u32 {
+    if colorref == COLOR_UNSET { return 0 }
+    for i in 0..ACCENT_COUNT {
+        if accent_color(i) == colorref { return i }
+    }
+    ACCENT_COUNT
+}
+
+/// Writes localized name of `START_LINKS[idx]` (`0..22`) into UTF-16 `out`.
+@overflow(wrap)
+pub fn write_start_link_name(words: litany.Litany, idx: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if idx == 0 { words.tell(mut out, "File Explorer") }
+    else if idx == 1 { words.tell(mut out, "Downloads") }
+    else if idx == 2 { words.tell(mut out, "Documents") }
+    else if idx == 3 { words.tell(mut out, "Pictures") }
+    else if idx == 4 { words.tell(mut out, "Music") }
+    else if idx == 5 { words.tell(mut out, "Videos") }
+    else if idx == 6 { words.tell(mut out, "Settings") }
+    else if idx == 7 { out.write("Microsoft Store") }
+    else if idx == 8 { words.tell(mut out, "Installed apps") }
+    else if idx == 9 { words.tell(mut out, "Terminal") }
+    else if idx == 10 { words.tell(mut out, "Task Manager") }
+    else if idx == 11 { words.tell(mut out, "Control Panel") }
+    else if idx == 12 { words.tell(mut out, "Device Manager") }
+    else if idx == 13 { words.tell(mut out, "Network") }
+    else if idx == 14 { words.tell(mut out, "Power options") }
+    else if idx == 15 { words.tell(mut out, "Disk Management") }
+    else if idx == 16 { words.tell(mut out, "Computer Management") }
+    else if idx == 17 { words.tell(mut out, "Event Viewer") }
+    else if idx == 18 { words.tell(mut out, "About this PC") }
+    else if idx == 19 { words.tell(mut out, "Mobility Center") }
+    else if idx == 20 { words.tell(mut out, "Run") }
+    else { words.tell(mut out, "Recycle Bin") }
+}
+
+/// Exact `COLOR_NAMES` order in `colors.txt`: `["bg", "line", "hover", "active", "accent", "text", "dim", "icon"]`.
+pub fn color_slot_name(slot: u64) -> str {
+    if slot == 0 { "bg" }
+    else if slot == 1 { "line" }
+    else if slot == 2 { "hover" }
+    else if slot == 3 { "active" }
+    else if slot == 4 { "accent" }
+    else if slot == 5 { "text" }
+    else if slot == 6 { "dim" }
+    else { "icon" }
+}
+
+@overflow(wrap)
+priv fn put_b(mut out: marrow.Vein, c: u8) needs { marrow.Win, std.Unsafe } {
+    let at = out.grow(1); out.put8(at, c)
+}
+
+@overflow(wrap)
+priv fn put_num(mut out: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe } {
+    let unit: u64 = 1
+    while n / unit >= 10 { unit *= 10 }
+    while unit > 0 {
+        put_b(mut out, (48 + n / unit % 10).to_u8())
+        unit = unit / 10
+    }
+}
+
+@overflow(wrap)
+priv fn put_hex2_upper(mut out: marrow.Vein, v: u32) needs { marrow.Win, std.Unsafe } {
+    let hi = (v >> 4) & 15
+    let lo = v & 15
+    put_b(mut out, (if hi < 10 { 48 + hi } else { 55 + hi }).to_u8())
+    put_b(mut out, (if lo < 10 { 48 + lo } else { 55 + lo }).to_u8())
+}
+
+@overflow(wrap)
+priv fn kv(mut out: marrow.Vein, k: str, v: u32) needs { marrow.Win, std.Unsafe } {
+    litany.scrawl(mut out, k)
+    put_b(mut out, 61)
+    put_num(mut out, v.to_u64())
+    put_b(mut out, 10)
+}
+
+@overflow(wrap)
+priv fn parse_u32_strict(v: marrow.Vein, mut out: u32) -> bool needs { std.Unsafe } {
+    if v.len == 0 || v.len > 10 { return false }
+    let acc: u64 = 0
+    for i in 0..v.len {
+        let c = v.get8(i)
+        if c < 48 || c > 57 { return false }
+        acc = acc * 10 + (c - 48).to_u64()
+        if acc > 0xFFFF_FFFF { return false }
+    }
+    out = acc.to_u32()
+    true
+}
+
+@overflow(wrap)
+priv fn parse_hex_u32(v: marrow.Vein, mut out: u32) -> bool needs { std.Unsafe } {
+    if v.len == 0 || v.len > 8 { return false }
+    let acc: u64 = 0
+    for i in 0..v.len {
+        let c = v.get8(i)
+        let d: u64 = if c >= 48 && c <= 57 { (c - 48).to_u64() }
+            else if c >= 65 && c <= 70 { (c - 55).to_u64() }
+            else if c >= 97 && c <= 102 { (c - 87).to_u64() }
+            else { return false }
+        acc = (acc << 4) | d
+    }
+    if acc > 0x00FF_FFFF { return false }
+    out = acc.to_u32()
+    true
+}
+
+/// Applies `key=value` lines over `cfg` (exact match to `winrust-common/src/style/glass.rs::parse_glass_over`).
+@overflow(wrap)
+pub fn parse_glass_over(bytes: marrow.Vein, mut cfg: GlassCfg) needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < bytes.len {
+        let line = litany.trim(litany.piece(bytes, mut at, 10, 10))
+        if line.len == 0 { continue }
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq == 0 || eq >= line.len { continue }
+        let k = litany.trim(line.window(0, eq))
+        let v = litany.trim(line.window(eq + 1, line.len - eq - 1))
+        let n: u32 = 0
+        if !parse_u32_strict(v, mut n) { continue }
+        let pct = std.num.min(n, 100)
+        if litany.reads(k, "liquid") { cfg.liquid = n != 0 }
+        else if litany.reads(k, "tint") { cfg.tint = pct }
+        else if litany.reads(k, "clarity") { cfg.clarity = pct }
+        else if litany.reads(k, "appearance") { cfg.appearance = std.num.min(n, 2) }
+        else if litany.reads(k, "search") { cfg.search = std.num.min(n, 2) }
+        else if litany.reads(k, "taskview") { cfg.taskview = n != 0 }
+        else if litany.reads(k, "bell") { cfg.bell = n != 0 }
+        else if litany.reads(k, "fill") { cfg.fill = n != 0 }
+        else if litany.reads(k, "float") { cfg.float_bar = n != 0 }
+        else if litany.reads(k, "shelf") { cfg.shelf = n != 0 }
+        else if litany.reads(k, "icon") { cfg.icon = if n == 0 { 0 } else { std.num.max(20, std.num.min(n, 44)) } }
+        else if litany.reads(k, "dock") { cfg.dock = if n == 0 { 0 } else { std.num.max(30, std.num.min(n, 56)) } }
+        else if litany.reads(k, "favorites") { cfg.favorites = n != 0 }
+        else if litany.reads(k, "rows") { cfg.rows = std.num.max(1, std.num.min(n, 4)) }
+        else if litany.reads(k, "dots") { cfg.dots = n != 0 }
+        else if litany.reads(k, "seconds") { cfg.seconds = n != 0 }
+        else if litany.reads(k, "font") { cfg.font = std.num.min(n, 3) }
+        else if litany.reads(k, "round") { cfg.round = pct }
+        else if litany.reads(k, "recent") { cfg.recent = std.num.min(n, 12) }
+        else if litany.reads(k, "links") { cfg.links = n & START_LINKS_MASK }
+        else if litany.reads(k, "store") { cfg.store = n != 0 }
+        else if litany.reads(k, "look") { cfg.look = std.num.min(n, 10) }
+        else if litany.reads(k, "mostused") { cfg.mostused = n != 0 }
+        else if litany.reads(k, "kbd") { cfg.kbd = std.num.min(n, 2) }
+    }
+}
+
+/// Parses `glass.txt` starting from `GLASS_DEFAULT`.
+@overflow(wrap)
+pub fn parse_glass(bytes: marrow.Vein, mut cfg: GlassCfg) needs { std.Unsafe } {
+    cfg = GlassCfg.defaults()
+    parse_glass_over(bytes, mut cfg)
+}
+
+/// Byte-for-byte identical to `winrust-common/src/style/glass.rs::glass_text`.
+@overflow(wrap)
+pub fn render_glass(c: GlassCfg, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    kv(mut out, "liquid", if c.liquid { 1 } else { 0 })
+    kv(mut out, "tint", c.tint)
+    kv(mut out, "clarity", c.clarity)
+    kv(mut out, "appearance", c.appearance)
+    kv(mut out, "search", c.search)
+    kv(mut out, "taskview", if c.taskview { 1 } else { 0 })
+    kv(mut out, "bell", if c.bell { 1 } else { 0 })
+    kv(mut out, "fill", if c.fill { 1 } else { 0 })
+    kv(mut out, "float", if c.float_bar { 1 } else { 0 })
+    kv(mut out, "shelf", if c.shelf { 1 } else { 0 })
+    kv(mut out, "icon", c.icon)
+    kv(mut out, "dock", c.dock)
+    kv(mut out, "favorites", if c.favorites { 1 } else { 0 })
+    kv(mut out, "rows", c.rows)
+    kv(mut out, "dots", if c.dots { 1 } else { 0 })
+    kv(mut out, "seconds", if c.seconds { 1 } else { 0 })
+    kv(mut out, "font", c.font)
+    kv(mut out, "round", c.round)
+    kv(mut out, "recent", c.recent)
+    kv(mut out, "links", c.links)
+    kv(mut out, "store", if c.store { 1 } else { 0 })
+    kv(mut out, "look", c.look)
+    kv(mut out, "mostused", if c.mostused { 1 } else { 0 })
+    kv(mut out, "kbd", c.kbd)
+}
+
+/// Parses `colors.txt` (`name=RRGGBB` separated by `\n` or `;`) into 8 COLORREF slots (`u32` each in `slots_32B`).
+@overflow(wrap)
+pub fn parse_colors(bytes: marrow.Vein, mut slots: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    slots.len = 0
+    let _ = slots.grow(32)
+    for i in 0..8u64 { slots.put32(i * 4, COLOR_UNSET) }
+    let at: u64 = 0
+    while at < bytes.len {
+        let piece = litany.trim(litany.piece(bytes, mut at, 10, 59)) // '\n' or ';'
+        if piece.len == 0 { continue }
+        let eq: u64 = 0
+        while eq < piece.len && piece.get8(eq) != 61 { eq += 1 }
+        if eq == 0 || eq >= piece.len { continue }
+        let k = litany.trim(piece.window(0, eq))
+        let v = litany.trim(piece.window(eq + 1, piece.len - eq - 1))
+        let rgb: u32 = 0
+        if !parse_hex_u32(v, mut rgb) { continue }
+        for s in 0..8u64 {
+            if litany.reads(k, color_slot_name(s)) {
+                let r = (rgb >> 16) & 255
+                let g = (rgb >> 8) & 255
+                let b = rgb & 255
+                slots.put32(s * 4, r | (g << 8) | (b << 16))
+                break
+            }
+        }
+    }
+}
+
+/// Renders 8 COLORREF slots to `colors.txt` bytes (exact match to `palette.rs::colors_text(&c, "\n")`: UPPERCASE hex!).
+@overflow(wrap)
+pub fn render_colors(slots: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    for i in 0..8u64 {
+        let v = slots.get32(i * 4)
+        if v == COLOR_UNSET { continue }
+        litany.scrawl(mut out, color_slot_name(i))
+        put_b(mut out, 61)
+        put_hex2_upper(mut out, v & 255)
+        put_hex2_upper(mut out, (v >> 8) & 255)
+        put_hex2_upper(mut out, (v >> 16) & 255)
+        put_b(mut out, 10)
+    }
+}
+
+/// True if key `k` is one of the 13 per-screen keys in `screens.rs::NAMES`.
+@overflow(wrap)
+pub fn is_screen_glass_key(k: marrow.Vein) -> bool needs { std.Unsafe } {
+    litany.reads(k, "liquid") || litany.reads(k, "tint") || litany.reads(k, "clarity")
+        || litany.reads(k, "appearance") || litany.reads(k, "search") || litany.reads(k, "taskview")
+        || litany.reads(k, "bell") || litany.reads(k, "fill") || litany.reads(k, "icon")
+        || litany.reads(k, "dock") || litany.reads(k, "dots") || litany.reads(k, "round")
+        || litany.reads(k, "look")
+}
+
+/// Appends one `[key]` section of `glass-screens.txt`, byte-for-byte identical to `screens.rs::text`.
+@overflow(wrap)
+pub fn append_screen_section(key: marrow.Vein, own: bool, parts: ScreenParts, cfg: GlassCfg, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    put_b(mut out, 91) // '['
+    litany.engrave(mut out, key)
+    put_b(mut out, 93); put_b(mut out, 10) // "]\n"
+    kv(mut out, "own", if own { 1 } else { 0 })
+    kv(mut out, "start", if parts.start { 1 } else { 0 })
+    kv(mut out, "pins", if parts.pins { 1 } else { 0 })
+    kv(mut out, "tray", if parts.tray { 1 } else { 0 })
+    kv(mut out, "clock", if parts.clock { 1 } else { 0 })
+    kv(mut out, "widgets", if parts.widgets { 1 } else { 0 })
+    kv(mut out, "hide", parts.hide)
+    // Exact 13 keys from `NAMES` in `glass_text` order:
+    kv(mut out, "liquid", if cfg.liquid { 1 } else { 0 })
+    kv(mut out, "tint", cfg.tint)
+    kv(mut out, "clarity", cfg.clarity)
+    kv(mut out, "appearance", cfg.appearance)
+    kv(mut out, "search", cfg.search)
+    kv(mut out, "taskview", if cfg.taskview { 1 } else { 0 })
+    kv(mut out, "bell", if cfg.bell { 1 } else { 0 })
+    kv(mut out, "fill", if cfg.fill { 1 } else { 0 })
+    kv(mut out, "icon", cfg.icon)
+    kv(mut out, "dock", cfg.dock)
+    kv(mut out, "dots", if cfg.dots { 1 } else { 0 })
+    kv(mut out, "round", cfg.round)
+    kv(mut out, "look", cfg.look)
+}
+
+@overflow(wrap)
+priv fn same_ascii_ci(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    for i in 0..a.len {
+        let x = a.get8(i); let y = b.get8(i)
+        let lx = if x >= 65 && x <= 90 { x + 32 } else { x }
+        let ly = if y >= 65 && y <= 90 { y + 32 } else { y }
+        if lx != ly { return false }
+    }
+    true
+}
+
+/// Looks up monitor `key` in `glass-screens.txt` bytes, applying on top of `main`. Returns true if section exists.
+@overflow(wrap)
+pub fn find_screen_dock(bytes: marrow.Vein, key: marrow.Vein, main: GlassCfg, mut out_own: bool, mut out_parts: ScreenParts, mut out_cfg: GlassCfg) -> bool needs { std.Unsafe } {
+    let found = false
+    let in_target = false
+    let own = true
+    let parts = ScreenParts.defaults()
+    let cfg = main
+    let at: u64 = 0
+    while at < bytes.len {
+        let line = litany.trim(litany.piece(bytes, mut at, 10, 10))
+        if line.len == 0 { continue }
+        if line.len >= 2 && line.get8(0) == 91 && line.get8(line.len - 1) == 93 {
+            let hdr = line.window(1, line.len - 2)
+            if same_ascii_ci(hdr, key) {
+                found = true; in_target = true
+                own = true; parts = ScreenParts.defaults(); cfg = main
+            } else {
+                in_target = false
+            }
+            continue
+        }
+        if !in_target { continue }
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq == 0 || eq >= line.len { continue }
+        let k = litany.trim(line.window(0, eq))
+        let v = litany.trim(line.window(eq + 1, line.len - eq - 1))
+        let on = !litany.reads(v, "0")
+        if litany.reads(k, "own") { own = on }
+        else if litany.reads(k, "start") { parts.start = on }
+        else if litany.reads(k, "pins") { parts.pins = on }
+        else if litany.reads(k, "tray") { parts.tray = on }
+        else if litany.reads(k, "clock") { parts.clock = on }
+        else if litany.reads(k, "widgets") { parts.widgets = on }
+        else if litany.reads(k, "hide") {
+            let hn: u32 = 0
+            if parse_u32_strict(v, mut hn) {
+                parts.hide = if hn == 1 { AUTOHIDE_ALWAYS } else if hn == 2 { AUTOHIDE_SMART } else { AUTOHIDE_OFF }
+            }
+        } else if is_screen_glass_key(k) {
+            parse_glass_over(line, mut cfg)
+        }
+    }
+    if found { out_own = own; out_parts = parts; out_cfg = cfg }
+    found
+}
+
+/// Replaces/appends `[key]` in `glass-screens.txt` bytes while preserving all other `[...]` sections byte-for-byte.
+@overflow(wrap)
+pub fn upsert_screen_dock(old_bytes: marrow.Vein, key: marrow.Vein, own: bool, parts: ScreenParts, cfg: GlassCfg, main: GlassCfg, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let at: u64 = 0
+    let cur_key = marrow.Vein.open(128)
+    let has_cur = false
+    let cur_own = true
+    let cur_parts = ScreenParts.defaults()
+    let cur_cfg = main
+    while at < old_bytes.len {
+        let line = litany.trim(litany.piece(old_bytes, mut at, 10, 10))
+        if line.len == 0 { continue }
+        if line.len >= 2 && line.get8(0) == 91 && line.get8(line.len - 1) == 93 {
+            if has_cur && !same_ascii_ci(cur_key, key) {
+                append_screen_section(cur_key, cur_own, cur_parts, cur_cfg, mut out)
+            }
+            cur_key.len = 0; litany.engrave(mut cur_key, line.window(1, line.len - 2))
+            has_cur = true; cur_own = true; cur_parts = ScreenParts.defaults(); cur_cfg = main
+            continue
+        }
+        if !has_cur { continue }
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq == 0 || eq >= line.len { continue }
+        let k = litany.trim(line.window(0, eq))
+        let v = litany.trim(line.window(eq + 1, line.len - eq - 1))
+        let on = !litany.reads(v, "0")
+        if litany.reads(k, "own") { cur_own = on }
+        else if litany.reads(k, "start") { cur_parts.start = on }
+        else if litany.reads(k, "pins") { cur_parts.pins = on }
+        else if litany.reads(k, "tray") { cur_parts.tray = on }
+        else if litany.reads(k, "clock") { cur_parts.clock = on }
+        else if litany.reads(k, "widgets") { cur_parts.widgets = on }
+        else if litany.reads(k, "hide") {
+            let hn: u32 = 0
+            if parse_u32_strict(v, mut hn) {
+                cur_parts.hide = if hn == 1 { AUTOHIDE_ALWAYS } else if hn == 2 { AUTOHIDE_SMART } else { AUTOHIDE_OFF }
+            }
+        } else if is_screen_glass_key(k) {
+            parse_glass_over(line, mut cur_cfg)
+        }
+    }
+    if has_cur && !same_ascii_ci(cur_key, key) {
+        append_screen_section(cur_key, cur_own, cur_parts, cur_cfg, mut out)
+    }
+    cur_key.close()
+    append_screen_section(key, own, parts, cfg, mut out)
+}
+
+/// Exact `welcome_due_of(shown, chosen)` from `glass.rs`: `!shown && !chosen`.
+pub fn welcome_due_of(shown: bool, chosen: bool) -> bool { !shown && !chosen }
+
+@overflow(wrap)
+priv fn program_data_path(file: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let p = litany.whereabouts("ProgramData")
+    if p.len == 0 { p.close(); return false }
+    out.append(p); p.close()
+    out.write("\\WinRust\\")
+    out.write(file)
+    true
+}
+
+@overflow(wrap)
+priv fn ensure_winrust_dir() needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = litany.whereabouts("ProgramData")
+    if p.len > 0 {
+        p.write("\\WinRust")
+        let _ = marrow.Win.make_folder(p.sealed(), .None)
+    }
+    p.close()
+}
+
+@overflow(wrap)
+priv fn file_exists_pd(file: str) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(512)
+    if !program_data_path(file, mut p) { p.close(); return false }
+    let a = marrow.Win.attributes(p.sealed())
+    p.close()
+    a != 0xFFFF_FFFF && (a & 0x10) == 0
+}
+
+@overflow(wrap)
+pub fn read_pd_file(file: str) -> marrow.Vein needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(512)
+    if !program_data_path(file, mut p) { p.close(); return marrow.Vein.over(0, 0) }
+    let raw = litany.read_whole(p)
+    p.close()
+    raw
+}
+
+@overflow(wrap)
+pub fn write_pd_file(file: str, body: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    ensure_winrust_dir()
+    let p = marrow.Vein.open(512)
+    if program_data_path(file, mut p) {
+        let _ = litany.inscribe(p, body)
+    }
+    p.close()
+}
+
+@overflow(wrap)
+pub fn remove_pd_file(file: str) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(512)
+    if program_data_path(file, mut p) {
+        let _ = marrow.Win.remove_file(p.sealed())
+    }
+    p.close()
+}
+
+/// True when neither `oxid-welcome.txt` nor `glass.txt` exists (`glass.rs::welcome_due`).
+@overflow(wrap)
+pub fn welcome_due() -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    welcome_due_of(file_exists_pd("oxid-welcome.txt"), file_exists_pd("glass.txt"))
+}
+
+/// Writes exact byte `"1"` (no newline) to `%ProgramData%\WinRust\oxid-welcome.txt` if missing (`glass.rs::welcome_seen`).
+@overflow(wrap)
+pub fn mark_welcome_seen() needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if file_exists_pd("oxid-welcome.txt") { return }
+    let b = marrow.Vein.open(8); litany.scrawl(mut b, "1")
+    write_pd_file("oxid-welcome.txt", b)
+    b.close()
+}
+
+/// Reads `%ProgramData%\WinRust\icon-size.txt` (default 60, valid 50..=100 step 10).
+@overflow(wrap)
+pub fn read_icon_size_pct() -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let raw = read_pd_file("icon-size.txt")
+    let out: u32 = 60
+    if raw.base != 0 {
+        let n: u32 = 0
+        if parse_u32_strict(litany.trim(raw), mut n) && n >= 50 && n <= 100 && n % 10 == 0 { out = n }
+        litany.furl(raw)
+    }
+    out
+}
+
+/// Reads custom UI font from `%ProgramData%\WinRust\ui-font.txt` (strips `,charset`, ignores `"Segoe UI"`).
+@overflow(wrap)
+pub fn read_custom_ui_font(mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let raw = read_pd_file("ui-font.txt")
+    if raw.base == 0 { return false }
+    let at: u64 = 0
+    let first = litany.trim(litany.piece(raw, mut at, 44, 10)) // ',' or '\n'
+    let ok = first.len > 0 && !litany.reads(first, "segoe ui")
+    if ok { litany.engrave(mut out, first) }
+    litany.furl(raw)
+    ok
+}
+
+@overflow(wrap)
+pub fn load_glass(mut cfg: GlassCfg) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    cfg = GlassCfg.defaults()
+    let raw = read_pd_file("glass.txt")
+    if raw.base != 0 {
+        parse_glass_over(raw, mut cfg)
+        litany.furl(raw)
+    }
+}
+
+@overflow(wrap)
+pub fn save_glass(cfg: GlassCfg) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let buf = marrow.Vein.open(1024)
+    render_glass(cfg, mut buf)
+    write_pd_file("glass.txt", buf)
+    buf.close()
+}
+
+/// Reads accent swatch index (`0..=8`) from `%ProgramData%\WinRust\colors.txt`.
+@overflow(wrap)
+pub fn load_accent_idx() -> u32 needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let raw = read_pd_file("colors.txt")
+    if raw.base == 0 { return 0 }
+    let slots = marrow.Vein.open(64)
+    parse_colors(raw, mut slots)
+    litany.furl(raw)
+    let idx = accent_index_of(slots.get32(4 * 4))
+    slots.close()
+    idx
+}
+
+/// Writes slot 4 (`accent`) in `%ProgramData%\WinRust\colors.txt` preserving all other 7 color slots (`accent.rs::write_accent`).
+@overflow(wrap)
+pub fn save_accent_idx(idx: u32) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let raw = read_pd_file("colors.txt")
+    let slots = marrow.Vein.open(64)
+    if raw.base != 0 {
+        parse_colors(raw, mut slots)
+        litany.furl(raw)
+    } else {
+        parse_colors(marrow.Vein.over(0, 0), mut slots)
+    }
+    slots.put32(4 * 4, accent_colorref(idx))
+    let out = marrow.Vein.open(256)
+    render_colors(slots, mut out)
+    if out.len > 0 || file_exists_pd("colors.txt") {
+        write_pd_file("colors.txt", out)
+    }
+    out.close(); slots.close()
+}
+
+/// Formats `dock-apps.txt` bytes: lowercase trimmed exe names joined by `\n` (no trailing newline, matching `glass.rs::set_dock_apps`).
+@overflow(wrap)
+pub fn normalize_dock_apps(raw: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let at: u64 = 0
+    let first = true
+    while at < raw.len {
+        let ln = litany.trim(litany.piece(raw, mut at, 10, 10))
+        if ln.len == 0 { continue }
+        if !first { put_b(mut out, 10) }
+        first = false
+        for i in 0..ln.len {
+            let b = ln.get8(i)
+            put_b(mut out, if b >= 65 && b <= 90 { b + 32 } else { b })
+        }
+    }
+}
+
+/// Counts non-empty lines in normalized `dock-apps.txt` bytes.
+@overflow(wrap)
+pub fn dock_apps_count(apps: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let cnt: u64 = 0
+    let at: u64 = 0
+    while at < apps.len {
+        let ln = litany.trim(litany.piece(apps, mut at, 10, 10))
+        if ln.len > 0 { cnt += 1 }
+    }
+    cnt
+}
+
+/// Copies the `idx`-th non-empty entry from `apps` into `out` (ASCII). Returns false if out of bounds.
+@overflow(wrap)
+pub fn dock_apps_at(apps: marrow.Vein, idx: u64, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let cur: u64 = 0
+    let at: u64 = 0
+    while at < apps.len {
+        let ln = litany.trim(litany.piece(apps, mut at, 10, 10))
+        if ln.len == 0 { continue }
+        if cur == idx { litany.engrave(mut out, ln); return true }
+        cur += 1
+    }
+    false
+}
+
+/// True if `exe` (ASCII, case-insensitive) is present in `apps`.
+@overflow(wrap)
+pub fn dock_apps_has(apps: marrow.Vein, exe: marrow.Vein) -> bool needs { std.Unsafe } {
+    let t = litany.trim(exe)
+    if t.len == 0 { return false }
+    let at: u64 = 0
+    while at < apps.len {
+        let ln = litany.trim(litany.piece(apps, mut at, 10, 10))
+        if ln.len > 0 && same_ascii_ci(ln, t) { return true }
+    }
+    false
+}
+
+/// Adds `exe` (trimmed, lowercased) to `apps` if not already present. Returns true if modified.
+@overflow(wrap)
+pub fn dock_apps_add(mut apps: marrow.Vein, exe: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let t = litany.trim(exe)
+    if t.len == 0 || dock_apps_has(apps, t) { return false }
+    let tmp = marrow.Vein.open(apps.len + t.len + 16)
+    normalize_dock_apps(apps, mut tmp)
+    if tmp.len > 0 { put_b(mut tmp, 10) }
+    for i in 0..t.len {
+        let b = t.get8(i)
+        put_b(mut tmp, if b >= 65 && b <= 90 { b + 32 } else { b })
+    }
+    apps.len = 0; litany.engrave(mut apps, tmp)
+    tmp.close()
+    true
+}
+
+/// Removes the `idx`-th entry from `apps`, preserving the order of all other entries. Returns true if modified.
+@overflow(wrap)
+pub fn dock_apps_remove_at(mut apps: marrow.Vein, idx: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let tmp = marrow.Vein.open(apps.len + 16)
+    let cur: u64 = 0; let at: u64 = 0; let removed = false
+    while at < apps.len {
+        let ln = litany.trim(litany.piece(apps, mut at, 10, 10))
+        if ln.len == 0 { continue }
+        if cur == idx { removed = true }
+        else {
+            if tmp.len > 0 { put_b(mut tmp, 10) }
+            for i in 0..ln.len {
+                let b = ln.get8(i)
+                put_b(mut tmp, if b >= 65 && b <= 90 { b + 32 } else { b })
+            }
+        }
+        cur += 1
+    }
+    if removed { apps.len = 0; litany.engrave(mut apps, tmp) }
+    tmp.close()
+    removed
+}
+
+/// Moves entry at `idx` up (`up = true`) or down (`up = false`) by one slot. Returns true if moved.
+@overflow(wrap)
+pub fn dock_apps_move(mut apps: marrow.Vein, idx: u64, up: bool) -> bool needs { marrow.Win, std.Unsafe } {
+    let cnt = dock_apps_count(apps)
+    if cnt < 2 || idx >= cnt { return false }
+    if up && idx == 0 { return false }
+    if !up && idx + 1 >= cnt { return false }
+    let a_idx = if up { idx - 1 } else { idx }
+    let b_idx = a_idx + 1
+    let ea = marrow.Vein.open(128); let eb = marrow.Vein.open(128)
+    let _ = dock_apps_at(apps, a_idx, mut ea)
+    let _ = dock_apps_at(apps, b_idx, mut eb)
+    let tmp = marrow.Vein.open(apps.len + 16)
+    let item = marrow.Vein.open(128)
+    for i in 0..cnt {
+        if tmp.len > 0 { put_b(mut tmp, 10) }
+        if i == a_idx { litany.engrave(mut tmp, eb) }
+        else if i == b_idx { litany.engrave(mut tmp, ea) }
+        else { let _ = dock_apps_at(apps, i, mut item); litany.engrave(mut tmp, item) }
+    }
+    apps.len = 0; litany.engrave(mut apps, tmp)
+    ea.close(); eb.close(); tmp.close(); item.close()
+    true
+}
+
+/// Friendly display name for well-known exes (matching `settings.rs`), else strips `.exe`. Writes UTF-16 into `out`.
+@overflow(wrap)
+pub fn dock_app_label(words: litany.Litany, exe: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if litany.reads(exe, "explorer.exe") { words.tell(mut out, "File Explorer") }
+    else if litany.reads(exe, "chrome.exe") { out.write("Google Chrome") }
+    else if litany.reads(exe, "msedge.exe") { out.write("Microsoft Edge") }
+    else if litany.reads(exe, "notepad.exe") { words.tell(mut out, "Notepad") }
+    else {
+        let n = exe.len
+        if n > 4 && litany.reads(exe.window(n - 4, 4), ".exe") { n -= 4 }
+        for i in 0..n { out.ink(exe.get8(i).to_u16()) }
+    }
+}
+
+@overflow(wrap)
+pub fn load_dock_apps(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let raw = read_pd_file("dock-apps.txt")
+    if raw.base != 0 {
+        normalize_dock_apps(raw, mut out)
+        litany.furl(raw)
+    }
+}
+
+@overflow(wrap)
+pub fn save_dock_apps(apps: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let norm = marrow.Vein.open(std.num.max(apps.len + 16, 64))
+    normalize_dock_apps(apps, mut norm)
+    write_pd_file("dock-apps.txt", norm)
+    norm.close()
+}
+
+@overflow(wrap)
+pub fn load_dock_seen(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let raw = read_pd_file("dock-seen.txt")
+    if raw.base != 0 {
+        litany.engrave(mut out, raw)
+        litany.furl(raw)
+    }
+}
+
+@overflow(wrap)
+pub fn load_screen_dock(key: marrow.Vein, main: GlassCfg, mut out_own: bool, mut out_parts: ScreenParts, mut out_cfg: GlassCfg) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let raw = read_pd_file("glass-screens.txt")
+    if raw.base == 0 { return false }
+    let ok = find_screen_dock(raw, key, main, mut out_own, mut out_parts, mut out_cfg)
+    litany.furl(raw)
+    ok
+}
+
+@overflow(wrap)
+pub fn save_screen_dock(key: marrow.Vein, own: bool, parts: ScreenParts, cfg: GlassCfg, main: GlassCfg) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let raw = read_pd_file("glass-screens.txt")
+    let out = marrow.Vein.open(4096)
+    upsert_screen_dock(if raw.base != 0 { raw } else { marrow.Vein.over(0, 0) }, key, own, parts, cfg, main, mut out)
+    if raw.base != 0 { litany.furl(raw) }
+    write_pd_file("glass-screens.txt", out)
+    out.close()
+}

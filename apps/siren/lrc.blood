@@ -1,0 +1,219 @@
+/// Native LRC (`[mm:ss.xx] text`) timestamped lyrics parser, multi-stamp support, and line-pair resolver.
+namespace siren
+
+/// One lyric line record (16 bytes): `time_ms: u64 @0`, `off: u32 @8`, `len: u32 @12` (UTF-16 bytes in `text`).
+pub const LRC_ROW: u64 = 16
+pub const NOTE_CHAR: u16 = 0x266A // ♪
+
+@derive(Copy)
+pub struct Lyrics {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn Lyrics.new() -> Lyrics needs { marrow.Win } {
+    Lyrics { rows: marrow.Vein.open(65_536), text: marrow.Vein.open(524_288), count: 0 }
+}
+
+@overflow(wrap)
+pub fn Lyrics.close(l: Lyrics) needs { marrow.Win } { l.rows.close(); l.text.close() }
+
+@overflow(wrap)
+pub fn Lyrics.clear(mut l: Lyrics) { l.rows.len = 0; l.text.len = 0; l.count = 0 }
+
+@overflow(wrap)
+pub fn Lyrics.time(l: Lyrics, i: u64) -> u64 needs { std.Unsafe } { l.rows.get64(i * LRC_ROW) }
+
+@overflow(wrap)
+pub fn Lyrics.line(l: Lyrics, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    l.text.window(l.rows.get32(i * LRC_ROW + 8).to_u64(), l.rows.get32(i * LRC_ROW + 12).to_u64())
+}
+
+@overflow(wrap)
+priv fn digit(b: u8) -> u64 { if b >= 48 && b <= 57 { (b - 48).to_u64() } else { 99 } }
+
+/// Parses `"mm:ss"` or `"mm:ss.fff"` (arbitrary minute digits and fraction digits) into milliseconds. Returns `u64.MAX` on error.
+@overflow(wrap)
+priv fn parse_stamp(s: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let colon: u64 = 0
+    while colon < s.len && s.get8(colon) != 58 { colon += 1 }
+    if colon == 0 || colon >= s.len || colon > 7 { return std.u64.MAX }
+    let mins: u64 = 0
+    for i in 0..colon {
+        let d = digit(s.get8(i))
+        if d > 9 { return std.u64.MAX }
+        mins = mins * 10 + d
+    }
+    let pos = colon + 1
+    let dot = pos
+    while dot < s.len && s.get8(dot) != 46 && s.get8(dot) != 58 { dot += 1 }
+    if dot == pos || dot - pos > 6 { return std.u64.MAX }
+    let secs: u64 = 0
+    for i in pos..dot {
+        let d = digit(s.get8(i))
+        if d > 9 { return std.u64.MAX }
+        secs = secs * 10 + d
+    }
+    let ms: u64 = 0
+    if dot < s.len {
+        let fpos = dot + 1
+        if fpos >= s.len { return std.u64.MAX }
+        let mult: u64 = 100
+        for i in fpos..s.len {
+            let d = digit(s.get8(i))
+            if d > 9 { return std.u64.MAX }
+            if mult > 0 { ms += d * mult; mult = mult / 10 }
+        }
+    }
+    (mins * 60 + secs) * 1000 + ms
+}
+
+/// Parses UTF-8 LRC bytes into chronologically sorted lines; supports repeated `[t1][t2]text` and turns empty lines into `♪`.
+@overflow(wrap)
+pub fn parse_lrc(bytes: marrow.Vein, mut out: Lyrics) needs { marrow.Win, std.Unsafe } {
+    out.rows.len = 0; out.text.len = 0; out.count = 0
+    let stamps = marrow.Vein.open(256)
+    let at: u64 = 0
+    while at < bytes.len {
+        let raw = litany.trim(litany.piece(bytes, mut at, 10, 10))
+        stamps.len = 0
+        let pos: u64 = 0
+        while pos < raw.len && raw.get8(pos) == 91 {
+            let close = pos + 1
+            while close < raw.len && raw.get8(close) != 93 { close += 1 }
+            if close >= raw.len { break }
+            let ms = parse_stamp(raw.window(pos + 1, close - pos - 1))
+            if ms == std.u64.MAX { break }
+            let sp = stamps.grow(8); stamps.put64(sp, ms)
+            pos = close + 1
+        }
+        if stamps.len == 0 { continue }
+        let body = litany.trim(raw.window(pos, raw.len - pos))
+        let off = out.text.len.to_u32()
+        if body.len > 0 { litany.widen(body, mut out.text) } else { out.text.ink(NOTE_CHAR) }
+        let blen = out.text.len.to_u32() - off
+        let nst = stamps.len / 8
+        for k in 0..nst {
+            let r = out.rows.grow(LRC_ROW)
+            out.rows.put64(r, stamps.get64(k * 8))
+            out.rows.put32(r + 8, off)
+            out.rows.put32(r + 12, blen)
+            out.count += 1
+        }
+    }
+    stamps.close()
+    // Stable chronological insertion sort
+    let i: u64 = 1
+    while i < out.count {
+        let t0 = out.rows.get64(i * LRC_ROW)
+        let o0 = out.rows.get32(i * LRC_ROW + 8)
+        let l0 = out.rows.get32(i * LRC_ROW + 12)
+        let j = i
+        while j > 0 && out.rows.get64((j - 1) * LRC_ROW) > t0 {
+            out.rows.put64(j * LRC_ROW, out.rows.get64((j - 1) * LRC_ROW))
+            out.rows.put32(j * LRC_ROW + 8, out.rows.get32((j - 1) * LRC_ROW + 8))
+            out.rows.put32(j * LRC_ROW + 12, out.rows.get32((j - 1) * LRC_ROW + 12))
+            j -= 1
+        }
+        out.rows.put64(j * LRC_ROW, t0)
+        out.rows.put32(j * LRC_ROW + 8, o0)
+        out.rows.put32(j * LRC_ROW + 12, l0)
+        i += 1
+    }
+}
+
+/// Returns the index of the active lyric line at `now_ms`, or `0xFFFF_FFFF` if before the first line.
+@overflow(wrap)
+pub fn active_line(l: Lyrics, now_ms: u64) -> u64 needs { std.Unsafe } {
+    if l.count == 0 || now_ms < l.time(0) { return 0xFFFF_FFFF }
+    let lo: u64 = 0
+    let hi = l.count
+    while lo + 1 < hi {
+        let mid = lo + (hi - lo) / 2
+        if l.time(mid) <= now_ms { lo = mid } else { hi = mid }
+    }
+    lo
+}
+
+/// Writes the current and next lines at `pos_ms` into `cur` and `nxt` (UTF-16). Before first line: `♪` and line 0.
+@overflow(wrap)
+pub fn lyric_pair(l: Lyrics, pos_ms: i64, mut cur: marrow.Vein, mut nxt: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    cur.len = 0; nxt.len = 0
+    if l.count == 0 {
+        cur.ink(NOTE_CHAR)
+        return
+    }
+    let idx = if pos_ms < 0 { 0xFFFF_FFFF } else { active_line(l, pos_ms.to_u64()) }
+    if idx == 0xFFFF_FFFF {
+        cur.ink(NOTE_CHAR)
+        nxt.append(l.line(0))
+    } else {
+        cur.append(l.line(idx))
+        if idx + 1 < l.count { nxt.append(l.line(idx + 1)) }
+    }
+}
+
+/// Returns `1` when synced lyrics exist, `0` when NotFound/Offline, `-1` while Loading.
+pub fn lyric_found(state: u32) -> i32 {
+    if state == LYRIC_SYNCED { 1 }
+    else if state == LYRIC_LOADING { -1 }
+    else { 0 }
+}
+
+/// Whether lyrics should be shown given `state`, `hide_no_lyrics`, and whether a strip is already staying visible.
+pub fn should_show_lyrics(state: u32, hide_no_lyrics: bool, staying: bool) -> bool {
+    let f = lyric_found(state)
+    let has = if f == -1 { staying } else { f == 1 }
+    has || !hide_no_lyrics
+}
+
+/// Writes the pair of lines for any `state` (`Loading` -> `♪`, `NotFound`/`Offline` -> localized status message, `Synced` -> lines).
+@overflow(wrap)
+pub fn lyric_state_pair(words: litany.Litany, state: u32, l: Lyrics, pos_ms: i64, mut cur: marrow.Vein, mut nxt: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if state == LYRIC_SYNCED {
+        lyric_pair(l, pos_ms, mut cur, mut nxt)
+        return
+    }
+    cur.len = 0; nxt.len = 0
+    if state == LYRIC_NOT_FOUND {
+        words.tell(mut cur, "(◕︿◕✿) Oh no, no lyrics!")
+        words.tell(mut nxt, "Let's just hum along ♪")
+    } else if state == LYRIC_OFFLINE {
+        words.tell(mut cur, "(◕︿◕✿) No internet, no lyrics")
+        words.tell(mut nxt, "I'll try again in a moment")
+    } else {
+        cur.ink(NOTE_CHAR)
+    }
+}
+
+/// True once playback has been paused for at least `hide_secs` seconds (`0`: never). Resets timer when playing.
+@overflow(wrap)
+pub fn rested(mut paused_since_ms: u64, playing: bool, now_ms: u64, hide_secs: u64) -> bool {
+    if playing {
+        paused_since_ms = 0
+        return false
+    }
+    if paused_since_ms == 0 { paused_since_ms = now_ms }
+    hide_secs > 0 && now_ms >= paused_since_ms && (now_ms - paused_since_ms) >= hide_secs * 1000
+}
+
+/// True when LRCLIB should be queried: once after a track stays 400 ms, and again every 30 s while Offline.
+@overflow(wrap)
+pub fn fetch_due(since_ms: u64, mut asked_ms: u64, state: u32, now_ms: u64) -> bool {
+    let due = if asked_ms == 0 {
+        now_ms >= since_ms && (now_ms - since_ms) >= 400
+    } else {
+        state == LYRIC_OFFLINE && now_ms >= asked_ms && (now_ms - asked_ms) >= 30_000
+    }
+    if due { asked_ms = now_ms }
+    due
+}
+
+/// Resolves a mouse-up message to the configured click action only when the button press began on the strip.
+pub fn resolve_left_click(mut release_msg: u32, up_msg: u32, click_setting: u32) -> u32 {
+    let expected = release_msg
+    release_msg = 0
+    if expected == up_msg { click_setting } else { CLICK_NOTHING }
+}

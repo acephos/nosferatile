@@ -1,0 +1,350 @@
+/// `diadem`: native desktop topbar/taskbar with Start menu, window context menus, Quick Settings/Calendar popup, and live telemetry (100% Vanguard-safe).
+namespace diadem
+
+priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
+priv const DT_LEFT: u32 = 0x8824
+priv const DT_CENTER: u32 = 0x0825
+priv const DT_RIGHT: u32 = 0x0826
+priv const TIMER_BAR: u64 = 1
+priv const MAX_WINS: u64 = 24
+
+pub extern service BarApi {
+    fn mutex(sec: u64, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn find_window(cls: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn to_front(h: u64) -> i32 = "SetForegroundWindow"
+    fn is_small(h: u64) -> i32 = "IsIconic"
+    fn foreground() -> u64 = "GetForegroundWindow"
+    fn local_time(into: Option<marrow.Addr>) = "GetLocalTime"
+    fn power_status(into: Option<marrow.Addr>) -> i32 = "GetSystemPowerStatus"
+    fn metrics(idx: i32) -> i32 = "GetSystemMetrics"
+    fn to_screen(h: u64, pt: Option<marrow.Addr>) -> i32 = "ClientToScreen"
+    fn lock_pc() -> i32 = "LockWorkStation"
+    fn enum_wins(self_h: u64, hwnds: Option<marrow.Addr>, titles: Option<marrow.Addr>, lens: Option<marrow.Addr>, cap: u32) -> u32 = "diadem_enum_windows"
+}
+
+@derive(Copy)
+pub struct Bar {
+    pub home: u64
+    pub window: u64
+    pub dpi: i32
+    pub w: i32
+    pub h: i32
+    pub flesh: visage.Flesh
+    pub fonts: marrow.Vein
+    pub veil: visage.Veil
+    pub rect: marrow.Vein
+    pub scratch: marrow.Vein
+    pub hwnds: marrow.Vein
+    pub titles: marrow.Vein
+    pub lens: marrow.Vein
+    pub win_count: u32
+    pub fg: u64
+    pub census: hemogram.Census
+    pub mem: hemogram.Memory
+    pub bat_pct: u32
+    pub bat_ac: bool
+    pub year: u32
+    pub mon: u32
+    pub day: u32
+    pub hh: u32
+    pub mm: u32
+    pub looks_msg: u32
+}
+
+@overflow(wrap)
+priv fn low16(x: u64) -> i32 { (x & 0xFFFF).to_u16().to_i16().to_i32() }
+@overflow(wrap)
+priv fn hi16(x: u64) -> i32 { ((x >> 16) & 0xFFFF).to_u16().to_i16().to_i32() }
+@overflow(wrap)
+priv fn Bar.px(b: Bar, v: i32) -> i32 { (v * b.dpi + 48) / 96 }
+@overflow(wrap)
+priv fn Bar.spoil(b: Bar) needs { visage.Gui } { let _ = visage.Gui.spoil(b.window, .None, 0) }
+
+@overflow(wrap)
+priv fn Bar.make_fonts(b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    for i in 0..3u64 {
+        if b.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(b.fonts.get64(i * 8)) }
+        let face = b.scratch; face.len = 0
+        b.flesh.write_voice(mut face)
+        let sz: i32 = if i == 0 { 24 } else if i == 1 { 24 } else { 22 }
+        let wt: i32 = if i == 1 { 600 } else { 400 }
+        b.fonts.put64(i * 8, visage.Gui.font(0 - (sz * b.dpi + 96) / 192, 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+}
+
+@overflow(wrap)
+priv fn Bar.text_v(b: Bar, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, v: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.select(b.veil.dc, b.fonts.get64(f * 8))
+    let _ = visage.Gui.text_colour(b.veil.dc, col)
+    b.rect.put32(0, x.to_u32()); b.rect.put32(4, y.to_u32()); b.rect.put32(8, r.to_u32()); b.rect.put32(12, d.to_u32())
+    let _ = visage.Gui.draw_text(b.veil.dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(b.rect.base), how)
+}
+
+@overflow(wrap)
+priv fn Bar.text_s(b: Bar, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = b.scratch; v.len = 0; v.write(s)
+    b.text_v(f, col, x, y, r, d, how, v)
+}
+
+@overflow(wrap)
+pub fn Bar.refresh(mut b: Bar) needs { marrow.Win, std.Unsafe, hemogram.Kernel, hemogram.MemApi, BarApi } {
+    b.win_count = BarApi.enum_wins(b.window, marrow.addr(b.hwnds.base), marrow.addr(b.titles.base), marrow.addr(b.lens.base), MAX_WINS.to_u32())
+    b.fg = BarApi.foreground()
+    let _ = b.census.take(1000)
+    let _ = b.mem.take()
+    // SYSTEMTIME (16 bytes): wYear @0, wMonth @2, wDay @6, wHour @8, wMinute @10
+    BarApi.local_time(marrow.addr(b.rect.base + 64))
+    b.year = b.rect.get16(64).to_u32()
+    b.mon = b.rect.get16(66).to_u32()
+    b.day = b.rect.get16(70).to_u32()
+    b.hh = b.rect.get16(72).to_u32()
+    b.mm = b.rect.get16(74).to_u32()
+    if BarApi.power_status(marrow.addr(b.rect.base + 96)) != 0 {
+        b.bat_ac = b.rect.get8(96) == 1
+        b.bat_pct = b.rect.get8(98).to_u32()
+    }
+}
+
+@overflow(wrap)
+priv fn launch_sibling(name: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let p = marrow.Vein.open(1024); let _ = p.grow(1024)
+    p.len = marrow.Win.program_path(0, marrow.addr(p.base), 512).to_u64() * 2
+    while p.len >= 2 && p.get16(p.len - 2) != 92 { p.len -= 2 }
+    p.write(name)
+    if marrow.Win.attributes(p.sealed()) != 0xFFFF_FFFF {
+        let _ = visage.Gui.run(0, .None, p.sealed(), .None, .None, 1)
+    }
+    p.close()
+}
+
+@overflow(wrap)
+priv fn Bar.popup_start(b: Bar, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+    let menu = visage.Gui.new_menu()
+    if menu == 0 { return }
+    let v = b.scratch
+    v.len = 0; v.write("App Launcher (Familiar)"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
+    v.len = 0; v.write("File Manager (Vena)"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
+    v.len = 0; v.write("Task Manager (Pulse)"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
+    v.len = 0; v.write("Settings (Humours)"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
+    v.len = 0; v.write("Glass & Theme (Philtre)"); let _ = visage.Gui.add_item(menu, 0, 5, v.sealed())
+    v.len = 0; v.write("Accessories (Chirurgeon)"); let _ = visage.Gui.add_item(menu, 0, 6, v.sealed())
+    v.len = 0; v.write("Disk Map (Arteria)"); let _ = visage.Gui.add_item(menu, 0, 7, v.sealed())
+    v.len = 0; v.write("Media Bar (Banshee)"); let _ = visage.Gui.add_item(menu, 0, 8, v.sealed())
+    v.len = 0; v.write("Lyrics Overlay (Siren)"); let _ = visage.Gui.add_item(menu, 0, 9, v.sealed())
+    v.len = 0; v.write("Lock PC"); let _ = visage.Gui.add_item(menu, 0, 10, v.sealed())
+    b.rect.put32(0, x.to_u32()); b.rect.put32(4, b.h.to_u32())
+    let _ = BarApi.to_screen(b.window, marrow.addr(b.rect.base))
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
+    let _ = BarApi.to_front(b.window)
+    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0)
+    let _ = visage.Gui.drop_menu(menu)
+    if pick == 1 { launch_sibling("familiar.exe") }
+    else if pick == 2 { launch_sibling("vena.exe") }
+    else if pick == 3 { launch_sibling("pulse.exe") }
+    else if pick == 4 { launch_sibling("humours.exe") }
+    else if pick == 5 { launch_sibling("philtre.exe") }
+    else if pick == 6 { launch_sibling("chirurgeon.exe") }
+    else if pick == 7 { launch_sibling("arteria.exe") }
+    else if pick == 8 { launch_sibling("banshee.exe") }
+    else if pick == 9 { launch_sibling("siren.exe") }
+    else if pick == 10 { let _ = BarApi.lock_pc() }
+}
+
+@overflow(wrap)
+priv fn Bar.popup_quick(b: Bar, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+    let menu = visage.Gui.new_menu()
+    if menu == 0 { return }
+    let v = b.scratch
+    v.len = 0; v.write("Date: "); v.write_u64(b.year.to_u64()); v.ink(45)
+    if b.mon < 10 { v.ink(48) }; v.write_u64(b.mon.to_u64()); v.ink(45)
+    if b.day < 10 { v.ink(48) }; v.write_u64(b.day.to_u64())
+    let _ = visage.Gui.add_item(menu, 1, 1, v.sealed()) // MF_GRAYED info header
+    v.len = 0; v.write("Open Task Manager (Pulse)"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
+    v.len = 0; v.write("Sound & Display Settings"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
+    v.len = 0; v.write("Glass & Theme Settings"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
+    v.len = 0; v.write("Lock Workstation"); let _ = visage.Gui.add_item(menu, 0, 5, v.sealed())
+    b.rect.put32(0, x.to_u32()); b.rect.put32(4, b.h.to_u32())
+    let _ = BarApi.to_screen(b.window, marrow.addr(b.rect.base))
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
+    let _ = BarApi.to_front(b.window)
+    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0)
+    let _ = visage.Gui.drop_menu(menu)
+    if pick == 2 { launch_sibling("pulse.exe") }
+    else if pick == 3 { launch_sibling("humours.exe") }
+    else if pick == 4 { launch_sibling("philtre.exe") }
+    else if pick == 5 { let _ = BarApi.lock_pc() }
+}
+
+@overflow(wrap)
+priv fn Bar.popup_window(b: Bar, wh: u64, x: i32) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+    let menu = visage.Gui.new_menu()
+    if menu == 0 { return }
+    let v = b.scratch
+    v.len = 0; v.write("Switch to"); let _ = visage.Gui.add_item(menu, 0, 1, v.sealed())
+    v.len = 0; v.write("Minimize"); let _ = visage.Gui.add_item(menu, 0, 2, v.sealed())
+    v.len = 0; v.write("Maximize"); let _ = visage.Gui.add_item(menu, 0, 3, v.sealed())
+    v.len = 0; v.write("Close window"); let _ = visage.Gui.add_item(menu, 0, 4, v.sealed())
+    b.rect.put32(0, x.to_u32()); b.rect.put32(4, b.h.to_u32())
+    let _ = BarApi.to_screen(b.window, marrow.addr(b.rect.base))
+    visage.Gui.gloom(if visage.high_contrast() { 0 } else if b.flesh.light { 3 } else { 2 })
+    let _ = BarApi.to_front(b.window)
+    let pick = visage.Gui.pop_up(menu, 0x102, b.rect.get32(0).to_i32(), b.rect.get32(4).to_i32(), 0, b.window, 0)
+    let _ = visage.Gui.drop_menu(menu)
+    if pick == 1 { if BarApi.is_small(wh) != 0 { let _ = visage.Gui.show(wh, 9) }; let _ = BarApi.to_front(wh) }
+    else if pick == 2 { let _ = visage.Gui.show(wh, 6) }
+    else if pick == 3 { let _ = visage.Gui.show(wh, 3) }
+    else if pick == 4 { let _ = visage.Gui.post(wh, 0x10, 0, 0) }
+}
+
+@overflow(wrap)
+priv fn Bar.paint(mut b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let dc = visage.Gui.begin_paint(b.window, marrow.addr(b.rect.base + 128))
+    if b.w > 0 && b.h > 0 && b.veil.fit(dc, b.w, b.h) {
+        b.veil.block(0, 0, b.w, b.h, b.flesh.back)
+        b.veil.block(0, b.h - 1, b.w, b.h, b.flesh.line)
+        let _ = visage.Gui.see_through(b.veil.dc, 1)
+
+        // Left: Start + quick-launch buttons
+        let pad = b.px(6)
+        let bw = b.px(64)
+        let bh = b.h - pad * 2
+        for k in 0..4i32 {
+            let x = pad + k * (bw + b.px(4))
+            b.veil.round(x.to_f64(), pad.to_f64(), bw.to_f64(), bh.to_f64(), b.px(6).to_f64(), if k == 0 { b.flesh.accent } else { b.flesh.card() })
+            let fg = if k == 0 { if visage.pale(b.flesh.accent) { 0x0011_1111 } else { 0x00FF_FFFF } } else { b.flesh.text }
+            if k == 0 { b.text_s(1, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Start") }
+            else if k == 1 { b.text_s(0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Files") }
+            else if k == 2 { b.text_s(0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Pulse") }
+            else { b.text_s(0, fg, x, pad, x + bw, pad + bh, DT_CENTER, "Prefs") }
+        }
+
+        // Right: live telemetry + battery + clock (click for Quick Settings & Calendar)
+        let right_w = b.px(260)
+        let rx = b.w - right_w - pad
+        let s = b.scratch; s.len = 0
+        s.write("CPU "); s.write_u64((b.census.load / 1000).to_u64()); s.write("%  RAM "); s.write_u64((b.mem.used_pct / 1000).to_u64()); s.write("%")
+        if b.bat_pct <= 100 { s.write("  "); s.write_u64(b.bat_pct.to_u64()); s.write("%") }
+        s.write("   ")
+        if b.hh < 10 { s.ink(48) }; s.write_u64(b.hh.to_u64()); s.ink(58)
+        if b.mm < 10 { s.ink(48) }; s.write_u64(b.mm.to_u64())
+        b.text_v(1, b.flesh.text, rx, 0, b.w - pad, b.h, DT_RIGHT, s)
+
+        // Center: open window pills
+        let cx = pad + 4 * (bw + b.px(4)) + b.px(8)
+        let avail = std.num.max(rx - cx - b.px(8), 0)
+        let pw = b.px(140)
+        let max_show = std.num.min(b.win_count.to_i32(), avail / (pw + b.px(4)))
+        for i in 0..max_show {
+            let x = cx + i * (pw + b.px(4))
+            let wh = b.hwnds.get64(i.to_u64() * 8)
+            let act = wh == b.fg
+            b.veil.round(x.to_f64(), pad.to_f64(), pw.to_f64(), bh.to_f64(), b.px(6).to_f64(), if act { b.flesh.active } else { b.flesh.card() })
+            if act { b.veil.block(x + b.px(12), b.h - b.px(4), x + pw - b.px(12), b.h - b.px(2), b.flesh.accent) }
+            let title = b.titles.window(i.to_u64() * 128, b.lens.get32(i.to_u64() * 4).to_u64())
+            b.text_v(if act { 1 } else { 0 }, if act { b.flesh.text } else { b.flesh.quiet }, x + b.px(8), pad, x + pw - b.px(8), pad + bh, DT_LEFT, title)
+        }
+
+        let _ = visage.Brushes.copy_over(dc, 0, 0, b.w, b.h, b.veil.dc, 0, 0, 0x00CC_0020)
+    }
+    let _ = visage.Gui.end_paint(b.window, marrow.addr(b.rect.base + 128))
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, litany.Choir, hemogram.Kernel, hemogram.MemApi, BarApi } {
+        if m == 0x14 { return 1 }
+        if m == 2 { visage.Gui.quit(0); return 0 }
+        let at = visage.Gui.get_long(h, -21)
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<Bar>(at)
+        let b = home.read()
+        let out: u64 = USUALLY
+        if m == 5 { b.w = low16(l); b.h = hi16(l); b.spoil(); out = 0 }
+        else if m == 15 { b.paint(); out = 0 }
+        else if m == 0x113 && w == TIMER_BAR { b.refresh(); b.spoil(); out = 0 }
+        else if m == 0x201 || m == 0x204 {
+            let x = low16(l)
+            let right = m == 0x204
+            let pad = b.px(6); let bw = b.px(64)
+            let right_w = b.px(260); let rx = b.w - right_w - pad
+            if x >= rx {
+                b.popup_quick(x)
+            } else if x < pad + 4 * (bw + b.px(4)) {
+                let k = (x - pad) / (bw + b.px(4))
+                if k == 0 { b.popup_start(pad) }
+                else if k == 1 { launch_sibling("vena.exe") }
+                else if k == 2 { launch_sibling("pulse.exe") }
+                else if k == 3 { launch_sibling("humours.exe") }
+            } else {
+                let cx = pad + 4 * (bw + b.px(4)) + b.px(8)
+                let pw = b.px(140)
+                let idx = (x - cx) / (pw + b.px(4))
+                if idx >= 0 && idx.to_u32() < b.win_count {
+                    let wh = b.hwnds.get64(idx.to_u64() * 8)
+                    if right {
+                        b.popup_window(wh, x)
+                    } else {
+                        if BarApi.is_small(wh) != 0 { let _ = visage.Gui.show(wh, 9) }
+                        let _ = BarApi.to_front(wh)
+                    }
+                }
+            }
+            out = 0
+        } else if m == 0x100 && w == 27 { let _ = visage.Gui.destroy(h); out = 0 }
+        else if m == b.looks_msg && b.looks_msg != 0 { b.flesh = visage.Flesh.wear(); b.make_fonts(); b.spoil(); out = 0 }
+        home.write(b)
+        if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, hemogram.Kernel, hemogram.MemApi, BarApi } {
+        let mn = marrow.Vein.open(64); mn.write("Local\\NosferatileDiadem")
+        let _ = BarApi.mutex(0, 0, mn.sealed())
+        let exists = marrow.Win.last_error() == 183
+        mn.close()
+        if exists { return 0 }
+
+        let _ = visage.Gui.dpi_aware(0xFFFF_FFFF_FFFF_FFFC)
+        let cls = marrow.Vein.open(64); cls.write("Diadem")
+        let module = visage.Gui.module(.None)
+        let _ = visage.Gui.register(visage.Class { style: 0, proc: visage.Gui.proc_at(), extra: 0, window_extra: 0, module, icon: visage.Gui.icon(module, 1), cursor: visage.Gui.cursor(0, 32_512), brush: 0, menu: 0, name: cls.base })
+        let sw = BarApi.metrics(0)
+        let h = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, 0, 0, sw, 40, 0, 0, module, 0)
+        cls.close()
+        if h == 0 { return 1 }
+
+        let dpi = visage.Gui.dpi(h).to_i32()
+        let bar_h = (40 * dpi + 48) / 96
+        let _ = visage.Gui.set_pos(h, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, sw, bar_h, 0x40)
+
+        let home_v = marrow.Vein.open(4096); let _ = home_v.grow(4096)
+        let rect_v = marrow.Vein.open(4096); let _ = rect_v.grow(256)
+        let fonts_v = marrow.Vein.open(64); let _ = fonts_v.grow(64)
+        let hwnds = marrow.Vein.open(512); let _ = hwnds.grow(MAX_WINS * 8)
+        let titles = marrow.Vein.open(4096); let _ = titles.grow(MAX_WINS * 128)
+        let lens = marrow.Vein.open(256); let _ = lens.grow(MAX_WINS * 4)
+
+        let b = Bar {
+            home: home_v.base, window: h, dpi, w: sw, h: bar_h,
+            flesh: visage.Flesh.wear(), fonts: fonts_v, veil: visage.Veil.none(),
+            rect: rect_v, scratch: marrow.Vein.open(16_384),
+            hwnds, titles, lens, win_count: 0, fg: 0,
+            census: hemogram.Census.new(), mem: hemogram.Memory.new(),
+            bat_pct: 255, bat_ac: true, year: 2026, mon: 1, day: 1, hh: 0, mm: 0,
+            looks_msg: visage.omen(h, "WinRustStyleChanged"),
+        }
+        visage.inherit()
+        b.make_fonts()
+        b.refresh()
+        std.ffi.MutPtr.from_raw<Bar>(b.home).write(b)
+        let _ = visage.Gui.set_long(h, -21, b.home)
+        let _ = visage.Gui.timer(h, TIMER_BAR, 1000, 0)
+        let _ = visage.Gui.show(h, 4)
+        let _ = visage.Gui.paint_now(h)
+        visage.live()
+        0
+    }
+}

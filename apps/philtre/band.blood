@@ -1,0 +1,118 @@
+/// Banded software double-buffer (`w x band_h` 32bpp DIB, <= 512 KB peak, freed right after `WM_PAINT`).
+namespace philtre
+
+pub const BAND_H: i32 = 128
+
+@derive(Copy)
+pub struct Band {
+    pub dc: u64
+    pub bmp: u64
+    pub old: u64
+    pub bits: u64
+    pub w: i32
+    pub h: i32
+    pub y0: i32
+}
+
+pub fn Band.none() -> Band { Band { dc: 0, bmp: 0, old: 0, bits: 0, w: 0, h: 0, y0: 0 } }
+
+@overflow(wrap)
+pub fn Band.new(w: i32, h: i32) -> Band needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if w <= 0 || h <= 0 { return Band.none() }
+    let info = marrow.Vein.open(64); let _ = info.grow(40)
+    info.put32(0, 40); info.put32(4, w.to_u32()); info.put32(8, (0 - h).to_u32()); info.put32(12, 0x0020_0001)
+    let bits: u64 = 0
+    let bmp = visage.Brushes.new_picture(0, marrow.addr(info.base), 0, mut bits, 0, 0)
+    info.close()
+    if bmp == 0 || bits == 0 { return Band.none() }
+    let dc = visage.Brushes.new_dc(0)
+    if dc == 0 { let _ = visage.Gui.drop_object(bmp); return Band.none() }
+    let old = visage.Gui.select(dc, bmp)
+    Band { dc, bmp, old, bits, w, h, y0: 0 }
+}
+
+@overflow(wrap)
+pub fn Band.drop(mut b: Band) needs { visage.Gui, visage.Brushes } {
+    if b.old != 0 { let _ = visage.Gui.select(b.dc, b.old) }
+    if b.bmp != 0 { let _ = visage.Gui.drop_object(b.bmp) }
+    if b.dc != 0 { let _ = visage.Brushes.drop_dc(b.dc) }
+    b = Band.none()
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn cref_to_bgra(c: u32) -> u32 {
+    0xFF00_0000 | ((c & 255) << 16) | (c & 0x0000_FF00) | ((c >> 16) & 255)
+}
+
+/// Solid rectangle in window coordinates, automatically clipped to `[b.y0, b.y0 + b.h)`.
+@overflow(wrap)
+pub fn Band.block(b: Band, x: i32, y: i32, r: i32, d: i32, col: u32) needs { std.Unsafe } {
+    if b.bits == 0 { return }
+    let x0 = std.num.max(x, 0); let x1 = std.num.min(r, b.w)
+    let ly0 = std.num.max(y - b.y0, 0); let ly1 = std.num.min(d - b.y0, b.h)
+    if x1 <= x0 || ly1 <= ly0 { return }
+    let px = cref_to_bgra(col)
+    let v = marrow.Vein.over(b.bits, 0)
+    for py in ly0..ly1 {
+        let row = (py * b.w).to_u64()
+        for px_i in x0..x1 {
+            v.put32((row + px_i.to_u64()) * 4, px)
+        }
+    }
+}
+
+/// Antialiased filled rounded rectangle in window coordinates, clipped to `[b.y0, b.y0 + b.h)`.
+@overflow(wrap)
+pub fn Band.round(b: Band, x: f64, y: f64, rw: f64, rh: f64, radius: f64, col: u32) needs { std.Unsafe } {
+    if b.bits == 0 || rw <= 0.0 || rh <= 0.0 { return }
+    let ix0 = std.num.max(std.f64.floor(x).to_i32(), 0)
+    let ix1 = std.num.min(std.f64.ceil(x + rw).to_i32(), b.w)
+    let ly0 = std.num.max(std.f64.floor(y).to_i32() - b.y0, 0)
+    let ly1 = std.num.min(std.f64.ceil(y + rh).to_i32() - b.y0, b.h)
+    if ix1 <= ix0 || ly1 <= ly0 { return }
+    let hw = rw * 0.5; let hh = rh * 0.5
+    let rad = if radius > hw { hw } else if radius > hh { hh } else if radius < 0.0 { 0.0 } else { radius }
+    let cx = x + hw; let cy = y + hh
+    let sr = (col & 255).to_f64(); let sg = ((col >> 8) & 255).to_f64(); let sb = ((col >> 16) & 255).to_f64()
+    let solid = cref_to_bgra(col)
+    let v = marrow.Vein.over(b.bits, 0)
+    for py in ly0..ly1 {
+        let wy = (py + b.y0).to_f64() + 0.5
+        let dy = std.f64.abs(wy - cy) - hh + rad
+        let row = (py * b.w).to_u64()
+        for px_i in ix0..ix1 {
+            let wx = px_i.to_f64() + 0.5
+            let dx = std.f64.abs(wx - cx) - hw + rad
+            let ox = if dx > 0.0 { dx } else { 0.0 }
+            let oy = if dy > 0.0 { dy } else { 0.0 }
+            let m = if dx > dy { dx } else { dy }
+            let inside = if m < 0.0 { m } else { 0.0 }
+            let dist = std.f64.sqrt(ox * ox + oy * oy) + inside - rad
+            if dist >= 0.5 { continue }
+            let off = (row + px_i.to_u64()) * 4
+            if dist <= -0.5 {
+                v.put32(off, solid)
+            } else {
+                let cov = 0.5 - dist
+                let inv = 1.0 - cov
+                let under = v.get32(off)
+                let ur = ((under >> 16) & 255).to_f64()
+                let ug = ((under >> 8) & 255).to_f64()
+                let ub = (under & 255).to_f64()
+                let fr = (sr * cov + ur * inv + 0.5).to_u32()
+                let fg = (sg * cov + ug * inv + 0.5).to_u32()
+                let fb = (sb * cov + ub * inv + 0.5).to_u32()
+                v.put32(off, 0xFF00_0000 | (std.num.min(fr, 255) << 16) | (std.num.min(fg, 255) << 8) | std.num.min(fb, 255))
+            }
+        }
+    }
+}
+
+/// Blits the top `rows` lines of this band onto `dst_dc` at `(0, b.y0)`.
+@overflow(wrap)
+pub fn Band.blit_to(b: Band, dst_dc: u64, rows: i32) needs { visage.Brushes } {
+    if b.dc == 0 || rows <= 0 { return }
+    let n = std.num.min(rows, b.h)
+    let _ = visage.Brushes.copy_over(dst_dc, 0, b.y0, b.w, n, b.dc, 0, 0, 0x00CC_0020)
+}

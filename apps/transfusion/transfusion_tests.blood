@@ -1,0 +1,39 @@
+namespace transfusion
+
+test "SHA-256 NIST vector, strict dev-download ID parsing, JSON field extraction, and newline-sanitized status format" {
+    provide { std.Unsafe, marrow.Win, signet.Wax } {
+        let msg = marrow.Vein.open(64)
+        litany.scrawl(mut msg, "abc")
+        let dig = marrow.Vein.open(64)
+        assert signet.digest(msg, false, mut dig)
+        let hex = marrow.Vein.open(256)
+        hex_digest(dig, mut hex)
+        assert marrow.is(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+        // Strict positive u64 parsing (rejects 0, negatives, alpha)
+        let w = marrow.Vein.open(64)
+        w.write("42"); assert parse_pos_u64(w) == 42
+        w.len = 0; w.write("0"); assert parse_pos_u64(w) == 0
+        w.len = 0; w.write("12x"); assert parse_pos_u64(w) == 0
+
+        // Status format sanitizes embedded newlines into spaces (matches winrust-dev-dl test)
+        let empty = marrow.Vein.open(8)
+        let err = marrow.Vein.open(64); litany.scrawl(mut err, "line1\nline2")
+        let st = marrow.Vein.open(512)
+        format_status_full(true, false, 10, 20, empty, empty, err, mut st)
+        assert st.len > 60
+        // Verify newline inside err became space (no `line2\n` on its own line; exact 7 lines)
+        let nl_count: u32 = 0
+        for i in 0..st.len { if st.get8(i) == 10 { nl_count += 1 } }
+        assert nl_count == 7
+
+        // JSON field extractor
+        let js = marrow.Vein.open(256)
+        litany.scrawl(mut js, "{\"head_sha\":\"deadbeef1234\",\"archive_download_url\":\"https://api.github.com/zip\"}")
+        let val = marrow.Vein.open(128)
+        assert json_str_field(js, "head_sha", mut val)
+        assert litany.reads(val, "deadbeef1234")
+
+        msg.close(); dig.close(); hex.close(); w.close(); empty.close(); err.close(); st.close(); js.close(); val.close()
+    }
+}

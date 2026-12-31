@@ -1,0 +1,332 @@
+/// Every process, from one call. The kernel lists them in the order they were started, so this list and the one before
+/// are matched by walking both side by side: no table to look things up in, and nothing to allocate.
+namespace hemogram
+
+pub extern service Kernel {
+    fn ask(class: u32, into: Option<marrow.Addr>, len: u32, mut need: u32) -> i32 = "NtQuerySystemInformation"
+}
+
+/// What is kept of each process. The rates are since the count before.
+pub const CELL: u64 = 112
+pub const PID: u64 = 0
+pub const PARENT: u64 = 4
+/// When it was started, in 100 ns since 1601; tells a number used again from the process that had it before.
+pub const BORN: u64 = 8
+/// Kernel and user time since then, in 100 ns.
+pub const TIME: u64 = 16
+/// Bytes read and written since then.
+pub const MOVED: u64 = 24
+/// Private working set, in bytes: what Windows' own Task Manager calls memory.
+pub const MEMORY: u64 = 32
+pub const COMMIT: u64 = 40
+/// Where the name is in `names`, and its length in bytes.
+pub const NAME: u64 = 48
+pub const NAME_LEN: u64 = 52
+/// Thousandths of a percent of all processors, and its average over about 15 seconds.
+pub const LOAD: u64 = 56
+pub const CALM: u64 = 60
+/// Bytes a second.
+pub const FLOW: u64 = 64
+pub const THREADS: u64 = 72
+pub const HANDLES: u64 = 76
+pub const SESSION: u64 = 80
+/// Not zero for one that wasn't there the last time.
+pub const FRESH: u64 = 84
+/// Left alone here, and carried from count to count: the program may keep what it likes in it.
+pub const TAG: u64 = 88
+/// Bytes a second over the network. 0 here; `share_net` fills it in.
+pub const NET: u64 = 96
+/// Not zero when all its threads are held, as after "Suspend" or when Windows puts a Store app to sleep.
+pub const STILL: u64 = 104
+/// The kernel's number for its priority: 4 low, 6 below normal, 8 normal, 10 above normal, 13 high, 24 real time.
+pub const PRIORITY: u64 = 108
+
+// The kernel's record of a process, without the threads that follow it.
+priv const RAW: u64 = 256
+priv const RAW_THREADS: u64 = 4
+priv const RAW_MEMORY: u64 = 8
+priv const RAW_BORN: u64 = 32
+priv const RAW_USER: u64 = 40
+priv const RAW_KERNEL: u64 = 48
+priv const RAW_NAME_LEN: u64 = 56
+priv const RAW_NAME: u64 = 64
+priv const RAW_PRIORITY: u64 = 72
+priv const RAW_PID: u64 = 80
+priv const RAW_PARENT: u64 = 88
+priv const RAW_HANDLES: u64 = 96
+priv const RAW_SESSION: u64 = 100
+priv const RAW_COMMIT: u64 = 184
+priv const RAW_READ: u64 = 232
+priv const RAW_WRITTEN: u64 = 240
+/// One of the threads that follow: what it does, and what it waits for.
+priv const THREAD: u64 = 80
+priv const THREAD_STATE: u64 = 68
+priv const THREAD_WAITS: u64 = 72
+
+/// One processor's times in 100 ns: idle, kernel with idle in it, user, deferred calls, interrupts.
+priv const CORE: u64 = 48
+priv const CORES: u64 = 64
+
+@derive(Copy)
+pub struct Census {
+    /// The newest count, one `CELL` after another.
+    pub cells: marrow.Vein
+    priv last: marrow.Vein
+    /// The names, never moved while a program may be reading them.
+    pub names: marrow.Vein
+    priv names_spare: marrow.Vein
+    priv raw: marrow.Vein
+    /// The processors' times now, and before.
+    priv cores: marrow.Vein
+    priv cores_last: marrow.Vein
+    pub cores_count: u64
+    /// All processors together, in thousandths of a percent: busy, and in the kernel, in deferred calls, in interrupts.
+    pub load: u32
+    pub kernel: u32
+    pub calls: u32
+    pub interrupts: u32
+    pub threads: u32
+    pub handles: u32
+    /// Is there a count before this one to compare with?
+    pub settled: bool
+}
+
+@overflow(wrap)
+pub fn Census.new() -> Census needs { marrow.Win } {
+    let cores = marrow.Vein.open(CORE * CORES)
+    let cores_last = marrow.Vein.open(CORE * CORES)
+    let _ = cores.grow(CORE * CORES)
+    let _ = cores_last.grow(CORE * CORES)
+    // Address space for 87,000 processes; memory only for those there are.
+    Census { cells: marrow.Vein.open(8_388_608), last: marrow.Vein.open(8_388_608), names: marrow.Vein.open(67_108_864), names_spare: marrow.Vein.open(67_108_864), raw: marrow.Vein.open(268_435_456), cores, cores_last, cores_count: 0, load: 0, kernel: 0, calls: 0, interrupts: 0, threads: 0, handles: 0, settled: false }
+}
+
+@overflow(wrap)
+pub fn Census.close(c: Census) needs { marrow.Win } {
+    for v in [c.cells, c.last, c.names, c.names_spare, c.raw, c.cores, c.cores_last] { v.close() }
+}
+
+/// True when dead process names have accumulated enough that `compact()` is worthwhile.
+@overflow(wrap)
+pub fn Census.should_compact(c: Census) -> bool { c.names.len > 262_144 }
+
+/// Rebuilds `names` to hold only the names referenced by the current snapshot (`cells`).
+/// Must be called when no reader holds offsets into the previous `names` buffer.
+@overflow(wrap)
+pub fn Census.compact(mut c: Census) needs { marrow.Win, std.Unsafe } {
+    c.names_spare.len = 0
+    let n = c.count()
+    let prev_off: u32 = 0
+    let prev_len: u32 = 0
+    for i in 0..n {
+        let x = c.cell(i)
+        let cur_len = x.get32(NAME_LEN)
+        if cur_len == 0 {
+            x.put32(NAME, 0)
+            continue
+        }
+        let nm = c.name(x)
+        if i > 0 && prev_len == cur_len && marrow.same(c.names_spare.window(prev_off.to_u64(), prev_len.to_u64()), nm) {
+            x.put32(NAME, prev_off)
+            continue
+        }
+        let dst = c.names_spare.len.to_u32()
+        c.names_spare.append(nm)
+        x.put32(NAME, dst)
+        prev_off = dst
+        prev_len = cur_len
+    }
+    let old = c.names
+    c.names = c.names_spare
+    c.names_spare = old
+    c.names_spare.len = 0
+}
+
+@overflow(wrap)
+pub fn Census.count(c: Census) -> u64 { c.cells.len / CELL }
+
+@inline(always)
+@overflow(wrap)
+pub fn Census.cell(c: Census, i: u64) -> marrow.Vein { c.cells.window(i * CELL, CELL) }
+
+@overflow(wrap)
+pub fn Census.name(c: Census, cell: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    c.names.window(cell.get32(NAME).to_u64(), cell.get32(NAME_LEN).to_u64())
+}
+
+/// `part` of `whole` in thousandths of a percent.
+@overflow(wrap)
+priv fn share(part: u64, whole: u64) -> u32 {
+    if whole == 0 || part == 0 { return 0 }
+    if part >= whole { return 100_000 }
+    let v = if part < 180_000_000_000_000 { part * 100_000 / whole } else { part / (whole / 100_000 + 1) }
+    std.num.min(v, 100_000).to_u32()
+}
+
+@overflow(wrap)
+priv fn since(now: u64, was: u64) -> u64 { if now > was { now - was } else { 0 } }
+
+/// The share of one processor's time that it was busy, or busy in the kernel, since the count before.
+@overflow(wrap)
+pub fn Census.core(c: Census, i: u64, kernel: bool) -> u32 needs { std.Unsafe } {
+    if !c.settled || i >= c.cores_count { return 0 }
+    let idle = c.passed(i, 0)
+    let inside = c.passed(i, 8)
+    let whole = inside + c.passed(i, 16)
+    share(since(if kernel { inside } else { whole }, idle), whole)
+}
+
+@overflow(wrap)
+priv fn Census.passed(c: Census, i: u64, field: u64) -> u64 needs { std.Unsafe } {
+    since(c.cores.get64(i * CORE + field), c.cores_last.get64(i * CORE + field))
+}
+
+/// The processors' times. Returns how much time passed on all of them together.
+@overflow(wrap)
+priv fn Census.look_at_cores(mut c: Census) -> u64 needs { marrow.Win, std.Unsafe, Kernel } {
+    let before = c.cores
+    c.cores = c.cores_last
+    c.cores_last = before
+    let got: u32 = 0
+    if Kernel.ask(8, marrow.addr(c.cores.base), (CORE * CORES).to_u32(), mut got) < 0 {
+        c.settled = false
+        return 0
+    }
+    c.cores_count = got.to_u64() / CORE
+    let idle: u64 = 0
+    let inside: u64 = 0
+    let whole: u64 = 0
+    let calls: u64 = 0
+    let interrupts: u64 = 0
+    for i in 0..c.cores_count {
+        idle += c.passed(i, 0)
+        inside += c.passed(i, 8)
+        whole += c.passed(i, 16)
+        calls += c.passed(i, 24)
+        interrupts += c.passed(i, 32)
+    }
+    whole += inside
+    if c.settled {
+        c.load = share(since(whole, idle), whole)
+        c.kernel = share(since(inside, idle), whole)
+        c.calls = share(calls, whole)
+        c.interrupts = share(interrupts, whole)
+    }
+    whole
+}
+
+/// Counts everything again. `ms` is how long ago the last count was; false when the kernel didn't answer, and then the last
+/// count still stands.
+@overflow(wrap)
+pub fn Census.take(mut c: Census, ms: u64) -> bool needs { marrow.Win, std.Unsafe, Kernel } {
+    if c.raw.len == 0 { let _ = c.raw.grow(262_144) }
+    let need: u32 = 0
+    let tries: u32 = 0
+    loop {
+        let answer = Kernel.ask(5, marrow.addr(c.raw.base), c.raw.len.to_u32(), mut need)
+        if answer >= 0 { break }
+        tries += 1
+        // Too small. More may start before the next try.
+        if answer != -1_073_741_820 || tries == 5 { return false }
+        let _ = c.raw.grow(need.to_u64() + 32_768 - std.num.min(c.raw.len, need.to_u64()))
+    }
+    let whole = c.look_at_cores()
+    c.read_raw(if c.settled { whole } else { 0 }, ms)
+    c.settled = c.cores_count > 0
+    true
+}
+
+/// Turns the kernel's list in `raw` into cells. `whole` is the time that passed on all processors, 0 for the first count.
+@overflow(wrap)
+pub fn Census.read_raw(mut c: Census, whole: u64, ms: u64) needs { marrow.Win, std.Unsafe } {
+    let last = c.cells
+    c.cells = c.last
+    c.last = last
+    c.cells.len = 0
+    c.threads = 0
+    c.handles = 0
+    // How much of the average the newest load makes up: 1 - e^(-t/15 s), in 65,536ths.
+    let t = (std.num.min(ms, 5000) * 65_536 / 15_000).to_i64()
+    let part = t - t * t / 131_072 + t * t / 65_536 * t / 393_216
+    let at: u64 = 0
+    let old: u64 = 0
+    loop {
+        let r = c.raw.window(at, RAW)
+        let pid = r.get64(RAW_PID).to_u32()
+        let born = r.get64(RAW_BORN)
+        let to = c.cells.grow(CELL)
+        let x = c.cells.window(to, CELL)
+        let time = r.get64(RAW_USER) + r.get64(RAW_KERNEL)
+        let moved = r.get64(RAW_READ) + r.get64(RAW_WRITTEN)
+        x.put32(PID, pid)
+        x.put32(PARENT, r.get64(RAW_PARENT).to_u32())
+        x.put64(BORN, born)
+        x.put64(TIME, time)
+        x.put64(MOVED, moved)
+        x.put64(MEMORY, r.get64(RAW_MEMORY))
+        x.put64(COMMIT, r.get64(RAW_COMMIT))
+        x.put32(THREADS, r.get32(RAW_THREADS))
+        x.put32(HANDLES, r.get32(RAW_HANDLES))
+        x.put32(SESSION, r.get32(RAW_SESSION))
+        x.put64(NET, 0)
+        x.put32(STILL, if c.is_still(at, r.get32(RAW_THREADS)) { 1 } else { 0 })
+        x.put32(PRIORITY, r.get32(RAW_PRIORITY))
+        c.threads += r.get32(RAW_THREADS)
+        c.handles += r.get32(RAW_HANDLES)
+        // Those in between have ended. A new one is searched for once in vain, but new ones come last.
+        let same = old
+        while same < last.len && (last.get32(same + PID) != pid || last.get64(same + BORN) != born) { same += CELL }
+        if same < last.len {
+            old = same + CELL
+            let w = last.window(same, CELL)
+            x.put64(NAME, w.get64(NAME))
+            x.put64(TAG, w.get64(TAG))
+            // Process 0 is the time the processors had nothing to do.
+            let load: u32 = if pid == 0 { 0 } else { share(since(time, w.get64(TIME)), whole) }
+            let calm = w.get32(CALM).to_i64()
+            x.put32(LOAD, load)
+            x.put32(CALM, (calm + (load.to_i64() - calm) * part / 65_536).to_u32())
+            x.put64(FLOW, since(moved, w.get64(MOVED)) * 1000 / std.num.max(ms, 1))
+            x.put32(FRESH, 0)
+        } else {
+            c.call_it(x, marrow.Vein.over(r.get64(RAW_NAME), r.get16(RAW_NAME_LEN).to_u64()))
+            x.put32(LOAD, 0)
+            x.put32(CALM, 0)
+            x.put64(TAG, 0)
+            x.put32(FRESH, 1)
+            // What it read before the first count is nobody's news, but for one that started since then it is.
+            x.put64(FLOW, if last.len > 0 { moved * 1000 / std.num.max(ms, 1) } else { 0 })
+        }
+        let step = r.get32(0).to_u64()
+        if step == 0 { break }
+        at += step
+    }
+}
+
+/// Whether every thread is held. The first one already tells for nearly all processes.
+@overflow(wrap)
+priv fn Census.is_still(c: Census, at: u64, threads: u32) -> bool needs { std.Unsafe } {
+    let from = at + RAW
+    if threads == 0 || from + threads.to_u64() * THREAD > c.raw.len { return false }
+    for i in 0..threads.to_u64() {
+        let t = c.raw.window(from + i * THREAD, THREAD)
+        let why = t.get32(THREAD_WAITS)
+        if t.get32(THREAD_STATE) != 5 || (why != 5 && why != 12) { return false }
+    }
+    true
+}
+
+/// Files the name, once for all processes that have it if they come one after another, as those of a browser do.
+@overflow(wrap)
+priv fn Census.call_it(mut c: Census, x: marrow.Vein, name: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if x.base > c.cells.base {
+        let before = c.cells.window(x.base - c.cells.base - CELL, CELL)
+        if name.len > 0 && marrow.same(c.name(before), name) {
+            x.put64(NAME, before.get64(NAME))
+            return
+        }
+    }
+    x.put32(NAME, c.names.len.to_u32())
+    x.put32(NAME_LEN, name.len.to_u32())
+    if name.len > 0 { c.names.append(name) }
+}

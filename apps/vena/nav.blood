@@ -1,0 +1,220 @@
+/// The pane on the left: the folders somebody wants at hand, the drives, and the network.
+namespace vena
+
+pub const NAV_HEAD: u32 = 0
+pub const NAV_PLACE: u32 = 1
+pub const NAV_DRIVE: u32 = 2
+pub const NAV_DO: u32 = 3
+pub const SHUT_QUICK: u32 = 1
+pub const SHUT_LABELS: u32 = 2
+pub const SHUT_DRIVES: u32 = 4
+pub const SHUT_NET: u32 = 8
+
+/// Puts a line there whose text has been written from `from` on; the path follows it.
+@overflow(wrap)
+priv fn Vena.nav_line(mut v: Vena, what: u32, sign: u16, from: u64, path: marrow.Vein, arg: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let at = v.nav.grow(NAV)
+    let q = v.nav.window(at, NAV)
+    q.put32(N_WHAT, what)
+    q.put32(N_SIGN, sign.to_u32())
+    q.put32(N_TEXT, from.to_u32())
+    q.put32(N_TEXT_LEN, (v.nav_text.len - from).to_u32())
+    q.put32(N_PATH, v.nav_text.len.to_u32())
+    q.put32(N_PATH_LEN, path.len.to_u32())
+    v.nav_text.append(path)
+    q.put32(N_HUE, HUE_COUNT)
+    q.put32(N_ARG, arg)
+    q.put64(N_FREE, 0)
+    q.put64(N_ALL, 0)
+    q
+}
+
+// Tells: nav_word 3
+@overflow(wrap)
+priv fn Vena.nav_word(mut v: Vena, what: u32, sign: u16, path: str, arg: u32, s: str) needs { marrow.Win, std.Unsafe } {
+    let from = v.nav_text.len
+    v.words.tell(mut v.nav_text, s)
+    let p = v.scratch
+    p.len = 0
+    p.write(path)
+    let _ = v.nav_line(what, sign, from, p, arg)
+}
+
+/// Which of the six folders everybody has this is, or 6.
+@overflow(wrap)
+pub fn Vena.known_as(v: Vena, path: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    let i: u32 = 0
+    while at < v.known.len { if marrow.same(next_text(v.known, mut at), path) { return i }; i += 1 }
+    6
+}
+
+@overflow(wrap)
+pub fn known_sign(i: u32) -> u16 { if i == 0 { 0xE7F4 } else if i == 1 { 0xE896 } else if i == 2 { 0xE8A5 } else if i == 3 { 0xE91B } else if i == 4 { 0xE8D6 } else if i == 5 { 0xE714 } else { 0xE8B7 } }
+
+/// Writes what a folder is called here: Windows' own have a name in every language.
+@overflow(wrap)
+pub fn Vena.write_known(v: Vena, path: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i = v.known_as(path)
+    if i == 0 { v.words.tell(mut out, "Desktop") } else if i == 1 { v.words.tell(mut out, "Downloads") } else if i == 2 { v.words.tell(mut out, "Documents") }
+    else if i == 3 { v.words.tell(mut out, "Pictures") } else if i == 4 { v.words.tell(mut out, "Music") } else if i == 5 { v.words.tell(mut out, "Videos") } else { v.write_place(path, mut out) }
+}
+
+/// Works out all of its lines again.
+@overflow(wrap)
+pub fn Vena.build_nav(mut v: Vena) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    v.nav.len = 0
+    v.nav_text.len = 0
+    v.nav_word(NAV_HEAD, 0, "", SHUT_QUICK, "Quick access")
+    if (v.nav_shut & SHUT_QUICK) == 0 {
+        v.nav_word(NAV_PLACE, 0xE80F, PLACE_HOME, 0, "Home")
+        let pins = marrow.Vein.open(4_194_304)
+        v.k.list_pins(v.known, mut pins)
+        let at: u64 = 0
+        while at < pins.len {
+            let p = next_text(pins, mut at)
+            let from = v.nav_text.len
+            let t = v.nav_text; v.write_known(p, mut t); v.nav_text = t
+            let q = v.nav_line(NAV_PLACE, known_sign(v.known_as(p)), from, p, 1)
+            q.put32(N_HUE, v.k.label_of(p))
+        }
+        pins.close()
+        if !v.k.has(K_NO_CLOUD) {
+            let c = litany.whereabouts("OneDrive")
+            if c.len > 0 { let from = v.nav_text.len; v.nav_text.write("OneDrive"); let _ = v.nav_line(NAV_PLACE, 0xE753, from, c, 0) }
+            c.close()
+        }
+        v.nav_word(NAV_PLACE, 0xE823, PLACE_RECENT, 0, "Recent files")
+        v.nav_word(NAV_PLACE, 0xE74D, PLACE_BIN, 0, "Recycle Bin")
+        v.nav_word(NAV_PLACE, 0xE7F4, PLACE_PC, 0, "This PC")
+    }
+    let list = marrow.Vein.open(4_194_304)
+    v.k.list_labels(mut list)
+    if list.len > 0 {
+        v.nav_word(NAV_HEAD, 0, "", SHUT_LABELS, "Favorites")
+        let at: u64 = 0
+        while at < list.len && !v.k.has(K_LABELS_SHUT) {
+            let p = next_text(list, mut at)
+            let from = v.nav_text.len
+            let t = v.nav_text; v.write_known(p, mut t); v.nav_text = t
+            let q = v.nav_line(NAV_PLACE, 0xE8B7, from, p, 2)
+            q.put32(N_HUE, v.k.label_of(p))
+        }
+    }
+    list.close()
+    v.nav_word(NAV_HEAD, 0, "", SHUT_DRIVES, "Drives")
+    if (v.nav_shut & SHUT_DRIVES) == 0 { v.nav_drives(false) }
+    v.nav_word(NAV_HEAD, 0, "", SHUT_NET, "Network")
+    if (v.nav_shut & SHUT_NET) == 0 {
+        v.nav_drives(true)
+        v.nav_word(NAV_DO, 0xE710, "", DO_MAP, "Map network drive…")
+    }
+}
+
+@overflow(wrap)
+priv fn Vena.nav_drives(mut v: Vena, far: bool) needs { marrow.Win, std.Unsafe } {
+    for i in 0..v.drives.count {
+        let x = v.drives.row(i)
+        if (x.get32(R_TAG) == 4) != far { continue }
+        let from = v.nav_text.len
+        v.nav_text.append(v.drives.name(i))
+        let q = v.nav_line(NAV_DRIVE, if far { 0xE8CE } else if x.get32(R_TAG) == 5 { 0xE958 } else if x.get32(R_TAG) == 2 { 0xE88E } else { 0xEDA2 }, from, v.drives.lies(i), x.get32(R_TAG))
+        q.put64(N_FREE, x.get64(R_TIME))
+        q.put64(N_ALL, x.get64(R_SIZE))
+    }
+}
+
+@overflow(wrap)
+pub fn Vena.nav_path(v: Vena, i: u64) -> marrow.Vein needs { std.Unsafe } { let q = v.nav.window(i * NAV, NAV); v.nav_text.window(q.get32(N_PATH).to_u64(), q.get32(N_PATH_LEN).to_u64()) }
+
+@overflow(wrap)
+priv fn Vena.nav_h(v: Vena, q: marrow.Vein) -> i32 needs { std.Unsafe } {
+    let what = q.get32(N_WHAT)
+    v.px(if what == NAV_HEAD { 32 } else if what == NAV_DRIVE && q.get64(N_ALL) > 0 { 52 } else { 34 })
+}
+
+@overflow(wrap)
+pub fn Vena.draw_nav(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let w = v.nav_w()
+    if w == 0 { return }
+    let f = v.flesh
+    let top = v.body_y()
+    let end = v.h - v.px(26)
+    v.veil.block(0, top, w, end, visage.mix(f.back, f.card(), 50))
+    v.veil.block(w - 1, top, w, end, f.line)
+    let tall: i32 = v.px(16)
+    for i in 0..v.nav.len / NAV { tall += v.nav_h(v.nav.window(i * NAV, NAV)) }
+    v.nav_tall = tall
+    v.nav_scroll = std.num.max(std.num.min(v.nav_scroll, tall - (end - top)), 0)
+    let _ = visage.Brushes.keep(v.veil.dc)
+    let _ = visage.Brushes.only(v.veil.dc, 0, top, w, end)
+    let y = top + v.px(8) - v.nav_scroll
+    let pad = v.px(8)
+    let s = v.scratch
+    // The place itself, or the drive it is on, is marked.
+    let here = NO
+    let near: u64 = 0
+    for i in 0..v.nav.len / NAV {
+        let p = v.nav_path(i)
+        if p.len == 0 || p.len < near { continue }
+        if marrow.same(p, v.path) || (v.nav.get32(i * NAV + N_WHAT) == NAV_DRIVE && !is_place(v.path) && within(v.path, p)) { if p.len > near { here = i; near = p.len } }
+    }
+    for i in 0..v.nav.len / NAV {
+        let q = v.nav.window(i * NAV, NAV)
+        let high = v.nav_h(q)
+        let d = y + high
+        q.put32(N_Y, y.to_u32())
+        let what = q.get32(N_WHAT)
+        let hot = v.hot == HIT_NAV && v.hot_arg.to_u64() == i
+        let text = v.nav_text.window(q.get32(N_TEXT).to_u64(), q.get32(N_TEXT_LEN).to_u64())
+        if d > top && y < end {
+            let r = Rect { x: pad, y: y + 1, r: w - pad, d: d - 1 }
+            v.touch(Rect { x: 0, y: std.num.max(y, top), r: w - v.px(4), d: std.num.min(d, end) }, HIT_NAV, i.to_u32())
+            if what == NAV_HEAD {
+                v.text(INK_HEAD, if hot { f.text } else { f.quiet }, Rect { x: v.px(18), y: y + v.px(6), r: r.r - v.px(20), d }, LEFT, text)
+                if hot { v.glyph(INK_MARK, f.quiet, Rect { x: r.r - v.px(22), y: y + v.px(6), r: r.r - v.px(4), d }, if v.is_shut(q.get32(N_ARG)) { 0xE76C } else { 0xE70D }) }
+            } else {
+                if i == here {
+                    v.fill(r, 8, f.active)
+                    v.fill(Rect { x: r.x, y: r.y + v.px(8), r: r.x + v.px(3), d: r.d - v.px(8) }, 3, f.accent)
+                } else if hot || (v.drop_kind == HIT_NAV && v.drop_arg.to_u64() == i) { v.fill(r, 8, f.hover) }
+                let line = Rect { x: r.x + v.px(48), y: r.y, r: r.r - v.px(6), d: r.y + v.px(32) }
+                let hue = q.get32(N_HUE)
+                let sign = q.get32(N_SIGN)
+                let ink = if v.k.has(K_COLOURS) { nav_colour(sign) } else if i == here { f.accent } else { f.quiet }
+                v.glyph(INK_SIGN, ink, Rect { x: r.x + v.px(10), y: r.y, r: r.x + v.px(40), d: line.d }, sign.to_u16())
+                if hue < HUE_COUNT { v.fill(Rect { x: r.r - v.px(16), y: r.y + v.px(12), r: r.r - v.px(8), d: r.y + v.px(20) }, 8, bgr_of(hue)); line.r -= v.px(14) }
+                v.text(INK_BODY, if i == here || hot { f.text } else { visage.mix(f.quiet, f.text, 55) }, line, LEFT, text)
+                let all = q.get64(N_ALL)
+                if what == NAV_DRIVE && all > 0 {
+                    let free = q.get64(N_FREE)
+                    let b = Rect { x: line.x, y: r.y + v.px(29), r: r.r - v.px(14), d: r.y + v.px(33) }
+                    v.fill(b, 4, f.line)
+                    let used = ((all - std.num.min(free, all)) / 1024 * 1000 / std.num.max(all / 1024, 1)).to_i32()
+                    v.fill(Rect { x: b.x, y: b.y, r: b.x + std.num.max((b.r - b.x) * used / 1000, v.px(4)), d: b.d }, 4, if used > 920 { RED } else { f.accent })
+                    s.len = 0
+                    v.write_free_of(free, all, mut s)
+                    v.text(INK_TINY, f.quiet, Rect { x: line.x, y: r.y + v.px(33), r: r.r - v.px(4), d: r.d }, LEFT, s)
+                }
+            }
+        }
+        y = d
+    }
+    let _ = visage.Brushes.back(v.veil.dc, -1)
+    if tall > end - top && v.hot != HIT_NONE && v.mx < w {
+        let room = end - top
+        let long = std.num.max(room * room / tall, v.px(30))
+        let at = top + (room - long) * v.nav_scroll / std.num.max(tall - room, 1)
+        v.fill(Rect { x: w - v.px(6), y: at, r: w - v.px(3), d: at + long }, 3, visage.mix(f.back, f.quiet, 60))
+    }
+    v.touch(Rect { x: w - v.px(4), y: top, r: w + v.px(3), d: end }, HIT_NAV_EDGE, 0)
+}
+
+@overflow(wrap)
+pub fn Vena.is_shut(v: Vena, which: u32) -> bool { if which == SHUT_LABELS { v.k.has(K_LABELS_SHUT) } else { (v.nav_shut & which) != 0 } }
+
+@overflow(wrap)
+priv fn nav_colour(sign: u32) -> u32 {
+    if sign == 0xE80F || sign == 0xE7F4 { 0xF0A040 } else if sign == 0xE896 { 0x60C060 } else if sign == 0xE8A5 { 0xE0A070 } else if sign == 0xE91B { 0xE09040 } else if sign == 0xE8D6 { 0x7060F0 } else if sign == 0xE714 { 0xD060B0 }
+    else if sign == 0xE8B7 { 0x40C0F8 } else if sign == 0xE823 { 0x50B0E0 } else if sign == 0xE753 { 0xF0A030 } else { 0xB0A090 }
+}

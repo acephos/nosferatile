@@ -1,0 +1,243 @@
+/// Interactive hover preview card (`280x150` DIP) with large cover art, 2-line title, artist, album, clock, and 5 transport buttons.
+namespace banshee
+
+pub const CARD_W_DIP: f64 = 280.0
+pub const CARD_H_DIP: f64 = 150.0
+
+pub const CARD_BTN_NONE: u32 = 0
+pub const CARD_BTN_SHUFFLE: u32 = 1
+pub const CARD_BTN_PREV: u32 = 2
+pub const CARD_BTN_PLAY: u32 = 3
+pub const CARD_BTN_NEXT: u32 = 4
+pub const CARD_BTN_REPEAT: u32 = 5
+
+/// Formats `ms` into `m:ss` (or `h:mm:ss` when >= 1 hour) as UTF-16 into `out`.
+@overflow(wrap)
+pub fn format_clock_ms(ms: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let secs = ms / 1000
+    let h = secs / 3600
+    let m = (secs % 3600) / 60
+    let s = secs % 60
+    if h > 0 {
+        out.write_u64(h)
+        out.write(":")
+        if m < 10 { out.write("0") }
+        out.write_u64(m)
+    } else {
+        out.write_u64(m)
+    }
+    out.write(":")
+    if s < 10 { out.write("0") }
+    out.write_u64(s)
+}
+
+/// Hit-tests card logical DIP coordinates `(lx, ly)` against the 5 bottom transport buttons.
+pub fn card_hit_dip(lx: f64, ly: f64) -> u32 {
+    let x = lx - 11.0
+    if ly < 114.0 || ly >= 142.0 || x < 0.0 || x >= 258.0 { return CARD_BTN_NONE }
+    let idx = (x / 51.6).to_i32()
+    if idx < 0 || idx > 4 { return CARD_BTN_NONE }
+    let rem = x - idx.to_f64() * 51.6
+    if std.f64.abs(rem - 25.8) > 13.0 { return CARD_BTN_NONE }
+    (idx + 1).to_u32()
+}
+
+@derive(Copy)
+pub struct Card {
+    pub hwnd: u64
+    pub owner: u64
+    pub canvas: Canvas
+    pub x: i32
+    pub y: i32
+    pub scale: f64
+    pub fade: Anim
+    pub hover: bool
+    pub hot: u32
+    pub down: u32
+    pub cover_big: Pic
+    pub cover_gen: u64
+    pub track_gen: u64
+    pub title_m: Mask
+    pub artist_m: Mask
+    pub album_m: Mask
+    pub shuf_m: Mask
+    pub rep_m: Mask
+    pub one_m: Mask
+    pub glyph_scale_i: i32
+}
+
+pub fn Card.new(hwnd: u64) -> Card {
+    Card {
+        hwnd, owner: std.u64.MAX, canvas: Canvas.none(),
+        x: 0, y: 0, scale: 1.0, fade: Anim.at(0.0),
+        hover: false, hot: CARD_BTN_NONE, down: CARD_BTN_NONE,
+        cover_big: Pic.none(), cover_gen: 0, track_gen: 0,
+        title_m: Mask.empty(0), artist_m: Mask.empty(0), album_m: Mask.empty(0),
+        shuf_m: Mask.empty(0), rep_m: Mask.empty(0), one_m: Mask.empty(0),
+        glyph_scale_i: 0,
+    }
+}
+
+pub fn Card.is_open(c: Card) -> bool { c.owner != std.u64.MAX }
+
+@overflow(wrap)
+pub fn Card.place(mut c: Card, owner: u64, pill: Area, scale: f64, top: bool, screen: Area, instant: bool, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let cw = (CARD_W_DIP * scale + 0.5).to_i32()
+    let ch = (CARD_H_DIP * scale + 0.5).to_i32()
+    let gap = (6.0 * scale + 0.5).to_i32()
+    let raw_x = pill.x + pill.w - cw
+    let raw_y = if top { pill.y + pill.h + gap } else { pill.y - ch - gap }
+    let max_x = std.num.max(screen.x + screen.w - cw, screen.x)
+    let max_y = std.num.max(screen.y + screen.h - ch, screen.y)
+    c.x = std.num.max(screen.x, std.num.min(raw_x, max_x))
+    c.y = std.num.max(screen.y, std.num.min(raw_y, max_y))
+    if c.owner == owner && c.canvas.w == cw && c.canvas.h == ch && c.canvas.bits != 0 { return }
+    c.owner = owner
+    c.scale = scale
+    c.track_gen = 0
+    c.canvas.drop()
+    c.canvas = Canvas.new(cw, ch)
+    if instant {
+        c.fade = Anim.at(1.0)
+    } else {
+        c.fade = Anim.at(0.0)
+        c.fade.go(1.0, 150, 0, now_ms)
+    }
+}
+
+@overflow(wrap)
+pub fn Card.close(mut c: Card) needs { marrow.Win, visage.Gui, visage.Brushes } {
+    if c.owner == std.u64.MAX { return }
+    c.owner = std.u64.MAX
+    c.hover = false; c.hot = CARD_BTN_NONE; c.down = CARD_BTN_NONE
+    let _ = visage.Gui.show(c.hwnd, 0)
+    c.canvas.drop()
+    c.cover_big.drop(); c.cover_gen = 0
+    c.title_m.drop(); c.artist_m.drop(); c.album_m.drop()
+}
+
+pub fn Card.hit(c: Card, px: i32, py: i32) -> u32 {
+    if c.scale <= 0.0 { return CARD_BTN_NONE }
+    card_hit_dip(px.to_f64() / c.scale, py.to_f64() / c.scale)
+}
+
+@overflow(wrap)
+priv fn Card.ensure_glyphs(mut c: Card) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    let sc_i = (c.scale * 100.0 + 0.5).to_i32()
+    if c.glyph_scale_i == sc_i && c.shuf_m.ink.base != 0 { return }
+    c.glyph_scale_i = sc_i
+    c.shuf_m.drop(); c.rep_m.drop(); c.one_m.drop()
+    let sign = marrow.Vein.open(128); visage.write_sign_face(mut sign)
+    let gp = std.num.max((13.0 * c.scale + 0.5).to_i32(), 8)
+    let gh = std.num.max((18.0 * c.scale + 0.5).to_i32(), 12)
+    let v = marrow.Vein.open(8)
+    v.ink(0xE8B1); c.shuf_m = Mask.line(v, sign, gp, 400, gh * 2, gh, false)
+    v.len = 0; v.ink(0xE8EE); c.rep_m = Mask.line(v, sign, gp, 400, gh * 2, gh, false)
+    v.len = 0; v.ink(0xE8ED); c.one_m = Mask.line(v, sign, gp, 400, gh * 2, gh, false)
+    v.close(); sign.close()
+}
+
+@overflow(wrap)
+pub fn Card.draw(mut c: Card, flesh: visage.Flesh, accent: u32, cover: Pic, cover_gen: u64, title: marrow.Vein, artist: marrow.Vein, album: marrow.Vein, track_gen: u64, playing: bool, shuffle: bool, repeat: u32, caps: u32, pos_ms: u64, dur_ms: u64, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    if c.owner == std.u64.MAX || c.canvas.bits == 0 { return }
+    let sc = c.scale
+    let face = marrow.Vein.open(128); flesh.write_voice(mut face)
+    c.ensure_glyphs()
+
+    if c.track_gen != track_gen {
+        c.track_gen = track_gen
+        c.title_m.drop(); c.artist_m.drop(); c.album_m.drop()
+        let col_w = (150.0 * sc + 0.5).to_i32()
+        c.title_m = Mask.block(title, face, (13.0 * sc + 0.5).to_i32(), 600, col_w, (36.0 * sc + 0.5).to_i32())
+        c.artist_m = Mask.line(artist, face, (11.5 * sc + 0.5).to_i32(), 400, col_w, (16.0 * sc + 0.5).to_i32(), true)
+        c.album_m = Mask.line(album, face, (11.0 * sc + 0.5).to_i32(), 400, col_w, (15.0 * sc + 0.5).to_i32(), true)
+    }
+
+    let big_px = std.num.max((96.0 * sc + 0.5).to_i32(), 24)
+    if cover.px.base != 0 {
+        if c.cover_gen != cover_gen || c.cover_big.w != big_px {
+            c.cover_big.drop()
+            c.cover_big = pic_small(cover, big_px)
+            c.cover_gen = cover_gen
+        }
+    } else if c.cover_big.px.base != 0 {
+        c.cover_big.drop(); c.cover_gen = 0
+    }
+
+    let all = Area { x: 0, y: 0, w: c.canvas.w, h: c.canvas.h }
+    let r_px = if flesh.square { 0.0 } else { 10.0 * sc }
+    c.canvas.clear()
+    c.canvas.round(all, r_px, flesh.back, 1.0)
+    c.canvas.round_border(all, r_px, std.num.max(1.0 * sc, 1.0), flesh.line, 1.0, all)
+
+    // Cover art 96x96 DIP at (11, 11)
+    let bx = (11.0 * sc + 0.5).to_i32()
+    let by = (11.0 * sc + 0.5).to_i32()
+    let br = if flesh.square { 0.0 } else { 6.0 * sc }
+    if c.cover_big.px.base != 0 {
+        c.canvas.put_pic(c.cover_big, bx, by, br, 1.0, all)
+    } else {
+        c.canvas.round(Area { x: bx, y: by, w: big_px, h: big_px }, br, flesh.hover, 1.0)
+        let inner = big_px / 2
+        c.canvas.round(Area { x: bx + (big_px - inner) / 2, y: by + (big_px - inner) / 2, w: inner, h: inner }, inner.to_f64() * 0.5, accent, 0.75)
+        let hole = inner / 3
+        c.canvas.round(Area { x: bx + (big_px - hole) / 2, y: by + (big_px - hole) / 2, w: hole, h: hole }, hole.to_f64() * 0.5, flesh.back, 1.0)
+    }
+
+    // Metadata column at x=119 DIP
+    let tx = 119.0 * sc
+    let ty = 11.0 * sc
+    c.canvas.put_plain(c.title_m, tx, ty, flesh.text, 1.0)
+    ty = ty + (if c.title_m.h > 0 { c.title_m.h.to_f64() } else { 17.0 * sc }) + 3.0 * sc
+    c.canvas.put_plain(c.artist_m, tx, ty, flesh.text, 0.85)
+    ty = ty + (if c.artist_m.h > 0 { c.artist_m.h.to_f64() } else { 14.0 * sc }) + 2.0 * sc
+    c.canvas.put_plain(c.album_m, tx, ty, flesh.quiet, 1.0)
+
+    // Elapsed & total clock aligned at bottom of cover (y = 107 DIP)
+    let cur_v = marrow.Vein.open(32); format_clock_ms(pos_ms, mut cur_v)
+    let end_v = marrow.Vein.open(32); format_clock_ms(dur_ms, mut end_v)
+    let clk_px = (10.5 * sc + 0.5).to_i32()
+    let clk_h = (14.0 * sc + 0.5).to_i32()
+    let cur_m = Mask.line(cur_v, face, clk_px, 400, (80.0 * sc).to_i32(), clk_h, false)
+    let end_m = Mask.line(end_v, face, clk_px, 400, (80.0 * sc).to_i32(), clk_h, false)
+    let clk_y = 107.0 * sc - clk_h.to_f64()
+    c.canvas.put_plain(cur_m, tx, clk_y, accent, 1.0)
+    c.canvas.put_plain(end_m, 269.0 * sc - end_m.w.to_f64(), clk_y, flesh.quiet, 1.0)
+    cur_m.drop(); end_m.drop(); cur_v.close(); end_v.close(); face.close()
+
+    // 5 interactive transport buttons along y = 128 DIP
+    let mid_y = 128.0 * sc
+    for i in 0..5u64 {
+        let btn = (i + 1).to_u32()
+        let cx = (11.0 + 51.6 * (i.to_f64() + 0.5)) * sc
+        let on = (btn == CARD_BTN_SHUFFLE && shuffle) || (btn == CARD_BTN_REPEAT && repeat != REPEAT_OFF)
+        let can = if btn == CARD_BTN_SHUFFLE { (caps & CAP_SHUFFLE) != 0 }
+            else if btn == CARD_BTN_PREV { (caps & CAP_PREV) != 0 }
+            else if btn == CARD_BTN_NEXT { (caps & CAP_NEXT) != 0 }
+            else if btn == CARD_BTN_REPEAT { (caps & CAP_REPEAT) != 0 }
+            else { true }
+        let is_hot = c.hot == btn
+        let col = if on || (is_hot && can) { accent } else { flesh.text }
+        let a = if !can { 0.3 } else if on || is_hot { 1.0 } else { 0.75 }
+        if is_hot && can {
+            let hr = (14.0 * sc + 0.5).to_i32()
+            c.canvas.round(Area { x: cx.to_i32() - hr, y: mid_y.to_i32() - hr, w: hr * 2, h: hr * 2 }, hr.to_f64(), flesh.hover, 0.7)
+        }
+        if btn == CARD_BTN_PREV { c.canvas.draw_transport(0, cx, mid_y, sc, col, a) }
+        else if btn == CARD_BTN_PLAY { c.canvas.draw_transport(if playing { 2 } else { 1 }, cx, mid_y, sc, col, a) }
+        else if btn == CARD_BTN_NEXT { c.canvas.draw_transport(3, cx, mid_y, sc, col, a) }
+        else if btn == CARD_BTN_SHUFFLE {
+            c.canvas.put_plain(c.shuf_m, cx - c.shuf_m.w.to_f64() * 0.5, mid_y - c.shuf_m.h.to_f64() * 0.5, col, a)
+        } else {
+            let rm = if repeat == REPEAT_ONE { c.one_m } else { c.rep_m }
+            c.canvas.put_plain(rm, cx - rm.w.to_f64() * 0.5, mid_y - rm.h.to_f64() * 0.5, col, a)
+        }
+    }
+
+    c.canvas.show(c.hwnd, c.x, c.y, c.fade.now(now_ms))
+    if BarApi.is_visible(c.hwnd) == 0 {
+        let _ = visage.Gui.show(c.hwnd, 4) // SW_SHOWNOACTIVATE
+        let _ = visage.Gui.set_pos(c.hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0013)
+    }
+}

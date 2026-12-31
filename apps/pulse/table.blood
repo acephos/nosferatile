@@ -1,0 +1,762 @@
+/// The tables: which columns a page has, what stands in them, and in which order the rows come. Drawing, sorting, copying
+/// and exporting all ask here.
+namespace pulse
+
+/// Everything that is known since the last count. The one who counts and the window hand it to each other.
+@derive(Copy)
+pub struct Vial {
+    pub census: hemogram.Census
+    pub mem: hemogram.Memory
+    pub disks: hemogram.Disks
+    pub net: hemogram.Network
+    pub gpu: hemogram.Graphics
+    pub svcs: Services
+    pub startup: StartupList
+    pub diary: Diary
+    pub roll: Roll
+    pub folk: Folk
+    pub lines: Lines
+    pub burden: Burden
+    pub facts: Facts
+    /// The windows on the screen, see `FACE`.
+    pub faces: marrow.Vein
+    /// Whether the traffic of each process is being counted.
+    pub etw: bool
+}
+
+@overflow(wrap)
+pub fn Vial.new(icon: u32) -> Vial needs { marrow.Win, std.Unsafe, hemogram.PerfApi } {
+    Vial {
+        census: hemogram.Census.new(), mem: hemogram.Memory.new(), disks: hemogram.Disks.new(), net: hemogram.Network.new(), gpu: hemogram.Graphics.new(),
+        svcs: Services.new(), startup: StartupList.new(), diary: Diary.new(), roll: Roll.new(icon), folk: Folk.new(), lines: Lines.new(), burden: Burden.new(), facts: Facts.new(),
+        faces: marrow.Vein.open(FACE * FACES), etw: false,
+    }
+}
+
+@overflow(wrap)
+pub fn Vial.close(s: Vial) needs { marrow.Win, std.Unsafe, hemogram.PerfApi } {
+    s.census.close(); s.mem.close(); s.disks.close(); s.net.close(); s.gpu.close(); s.svcs.close(); s.startup.close()
+    s.diary.close(); s.roll.close(); s.folk.close(); s.lines.close(); s.burden.close(); s.facts.close(); s.faces.close()
+}
+
+/// A window: whose it is, whether it still answers, and its title. Written by `pulse_faces`.
+pub const FACE: u64 = 272
+pub const FACES: u64 = 256
+pub const FACE_PID: u64 = 0
+pub const FACE_HUNG: u64 = 4
+pub const FACE_LEN: u64 = 8
+pub const FACE_TEXT: u64 = 16
+
+/// The window of process `pid`, or an empty vein.
+@overflow(wrap)
+pub fn Vial.face(s: Vial, pid: u32) -> marrow.Vein needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < s.faces.len {
+        if s.faces.get32(at) == pid { return s.faces.window(at, FACE) }
+        at += FACE
+    }
+    marrow.Vein.over(0, 0)
+}
+
+/// One row (96 bytes).
+pub const ROW_SIZE: u64 = 96
+/// Which process, service and so on it is about; for a group the first of it.
+pub const ROW_IDX: u64 = 0
+pub const ROW_PID: u64 = 4
+pub const ROW_COUNT: u64 = 8
+pub const ROW_DEPTH: u64 = 12
+pub const ROW_CPU: u64 = 16
+pub const ROW_GPU: u64 = 20
+pub const ROW_MEM: u64 = 24
+pub const ROW_COMMIT: u64 = 32
+pub const ROW_DISK: u64 = 40
+pub const ROW_NET: u64 = 48
+pub const ROW_HASH: u64 = 56
+pub const ROW_FLAGS: u64 = 60
+pub const ROW_BORN: u64 = 64
+/// What is odd about it, see `WHY_FAKE`.
+pub const ROW_WHY: u64 = 72
+pub const ROW_STATE: u64 = 76
+/// 0: has a window. 1: works in the background.
+pub const ROW_PART: u64 = 80
+/// Which group it belongs to.
+pub const ROW_SEAT: u64 = 84
+/// How many of a group a search found, and how many there are to find.
+pub const ROW_FOUND: u64 = 88
+
+pub const RF_EXPANDABLE: u32 = 1
+pub const RF_EXPANDED: u32 = 2
+pub const RF_HEADING: u32 = 4
+pub const RF_FOUND: u32 = 8
+
+pub const STATE_HELD: u32 = 1
+pub const STATE_ECO: u32 = 2
+
+/// Every column's name, after the letter that stands for it below.
+// Tells every second of these.
+priv const TITLES: str = "a|Name|b|Status|c|CPU|d|Memory|e|Disk|f|Network|g|GPU|h|Suspicious|i|User|j|Processes|k|PID|l|Commit size|m|Command line|n|Description|o|Publisher|p|Slows boot by|q|Command|r|Time|s|CPU %|t|Memory %|u|I/O KB/s|v|Network KB/s|w|Top consumer|x|Process|y|Condition|z|Action|A|Times triggered"
+/// The columns of all tables: letter, width, and l for left, r for right, h for right and warm where there is much. No width: all
+/// that is left. Processes, users, details, services, startup, history, rules.
+priv const SPEC: str = "a270lb112lc084hd084he084hf120hg084hh140li270lj112rc084hd084he084hf120hg084ha220lk070rb100lc070rd110rl110re100rm000la200lk070rn360lb110la240lo180lb100lp150rq000lr150ls080rt090ru130rv110rw000lx220ly280lz200lA130r"
+
+/// Where a page's columns begin, and how many there are.
+@overflow(wrap)
+priv fn spec_of(page: u32, mut n: u32) -> u64 {
+    let at: u64 = 0
+    n = 0
+    if page == PAGE_PROCS { n = 8 }
+    else if page == PAGE_USERS { at = 8; n = 7 }
+    else if page == PAGE_DETAILS { at = 15; n = 8 }
+    else if page == PAGE_SERVICES { at = 23; n = 4 }
+    else if page == PAGE_STARTUP { at = 27; n = 5 }
+    else if page == PAGE_HISTORY { at = 32; n = 6 }
+    else if page == PAGE_RULES { at = 38; n = 4 }
+    at * 5
+}
+
+/// How many columns a page has. 0: it is no table.
+@overflow(wrap)
+pub fn columns(page: u32) -> u32 {
+    let n: u32 = 0
+    let _ = spec_of(page, mut n)
+    n
+}
+
+/// How wide a column is by itself, and how it stands: `l`, `r` or `h`.
+@overflow(wrap)
+pub fn column(page: u32, c: u32, mut how: u8) -> i32 {
+    let n: u32 = 0
+    let at = spec_of(page, mut n) + c.to_u64() * 5
+    how = SPEC.byte(at + 4)
+    let w: i32 = 0
+    for i in 1..4u64 { w = w * 10 + (SPEC.byte(at + i) - 48).to_i32() }
+    w
+}
+
+/// The column that nothing is known for yet: how much a program slows the start of Windows.
+@overflow(wrap)
+pub fn unknown_column(page: u32, c: u32) -> bool { page == PAGE_STARTUP && c == 3 }
+
+@overflow(wrap)
+pub fn write_column(l: litany.Litany, page: u32, c: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let n: u32 = 0
+    let sign = SPEC.byte(spec_of(page, mut n) + c.to_u64() * 5)
+    let at: u64 = 0
+    while at < TITLES.len() {
+        let end = marrow.until(TITLES, at + 2, 124)
+        if TITLES.byte(at) == sign { let none = marrow.Vein.over(0, 0); l.recite(mut out, TITLES, at + 2, end, none, none); return }
+        at = end + 1
+    }
+}
+
+/// A page with everything that decides what it shows.
+@derive(Copy)
+pub struct View {
+    pub s: Vial
+    pub cfg: Settings
+    pub voice: Voice
+    pub page: u32
+    pub sort_col: u32
+    pub sort_desc: bool
+    /// Rows stay where they are while the pointer is on them.
+    pub hold: bool
+    pub query: marrow.Vein
+    pub exp: Expanded
+    pub rows: marrow.Vein
+    pub count: u64
+    /// Everything a group is made of, also what isn't shown.
+    pub parts: marrow.Vein
+    priv before: marrow.Vein
+    priv before_count: u64
+    priv before_page: u32
+    priv heads: marrow.Vein
+    priv kids: marrow.Vein
+    priv seats: marrow.Vein
+    priv keys: marrow.Vein
+    priv text: marrow.Vein
+    priv order: marrow.Vein
+    priv kid_order: marrow.Vein
+    priv spare: marrow.Vein
+}
+
+priv const SEATS: u64 = 4096
+priv const ROOM: u64 = 8_388_608
+
+@overflow(wrap)
+pub fn View.new(s: Vial, cfg: Settings, voice: Voice) -> View needs { marrow.Win } {
+    View {
+        s, cfg, voice, page: 0, sort_col: 2, sort_desc: true, hold: false, query: marrow.Vein.open(4096), exp: Expanded.new(),
+        rows: marrow.Vein.open(ROOM), count: 0, parts: marrow.Vein.open(ROOM), before: marrow.Vein.open(ROOM), before_count: 0, before_page: 99,
+        heads: marrow.Vein.open(ROOM), kids: marrow.Vein.open(ROOM), seats: roomy(SEATS * 4), keys: marrow.Vein.open(ROOM), text: marrow.Vein.open(ROOM),
+        order: marrow.Vein.open(1_048_576), kid_order: marrow.Vein.open(1_048_576), spare: marrow.Vein.open(1_048_576),
+    }
+}
+
+@overflow(wrap)
+pub fn View.close(v: View) needs { marrow.Win } {
+    for x in [v.query, v.rows, v.parts, v.before, v.heads, v.kids, v.seats, v.keys, v.text, v.order, v.kid_order, v.spare] { x.close() }
+    v.exp.close()
+}
+
+@overflow(wrap)
+pub fn View.row(v: View, i: u64) -> marrow.Vein { v.rows.window(i * ROW_SIZE, ROW_SIZE) }
+
+/// How a page is sorted when it is opened.
+@overflow(wrap)
+pub fn View.sort_usually(mut v: View) {
+    v.sort_col = if v.page == PAGE_PROCS || v.page == PAGE_USERS { 2 } else if v.page == PAGE_DETAILS { 3 } else { 0 }
+    v.sort_desc = v.sort_col != 0 || v.page == PAGE_HISTORY
+}
+
+/// Adds an empty row.
+@overflow(wrap)
+priv fn fresh_row(mut to: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let at = to.grow(ROW_SIZE)
+    let x = to.window(at, ROW_SIZE)
+    for i in 0..ROW_SIZE / 8 { x.put64(i * 8, 0) }
+    x
+}
+
+@overflow(wrap)
+priv fn copy_row(from: marrow.Vein, to: marrow.Vein) needs { std.Unsafe } { for i in 0..ROW_SIZE / 8 { to.put64(i * 8, from.get64(i * 8)) } }
+
+/// Works out the rows of the page.
+@overflow(wrap)
+pub fn View.build(mut v: View) needs { marrow.Win, std.Unsafe } {
+    let old = v.before
+    v.before = v.rows
+    v.before_count = v.count
+    v.rows = old
+    v.rows.len = 0
+    v.count = 0
+    v.parts.len = 0
+    let q = trim16(v.query)
+    let hold = v.hold && v.before_page == v.page && v.before_count > 0
+    if v.page == PAGE_PROCS || v.page == PAGE_USERS { v.build_groups(q, hold) } else if columns(v.page) > 0 { v.build_list(q, hold && v.page == PAGE_DETAILS) }
+    v.before_page = v.page
+}
+
+@overflow(wrap)
+priv fn trim16(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let from: u64 = 0
+    let end = v.len
+    while from < end && v.get16(from) <= 32 { from += 2 }
+    while end > from && v.get16(end - 2) <= 32 { end -= 2 }
+    v.window(from, end - from)
+}
+
+/// Whether two processes are such as show web pages inside another program.
+@overflow(wrap)
+priv fn is_web(name: marrow.Vein) -> bool needs { std.Unsafe } { name.len == 36 && marrow.one_of(name, "msedgewebview2.exe") }
+
+@overflow(wrap)
+priv fn is_host(name: marrow.Vein) -> bool needs { std.Unsafe } { name.len == 22 && marrow.one_of(name, "svchost.exe") }
+
+/// The process a row about web pages is counted with: the program that shows them.
+@overflow(wrap)
+priv fn View.host_of(v: View, i: u64) -> u64 needs { std.Unsafe } {
+    let c = v.s.census
+    let at = i
+    for _ in 0..8u32 {
+        if !is_web(c.name(c.cell(at))) { return at }
+        let up = parent_of(c, c.cell(at))
+        if up == std.u64.MAX { return at }
+        at = up
+    }
+    at
+}
+
+@overflow(wrap)
+priv fn add32(x: marrow.Vein, at: u64, n: u32) needs { std.Unsafe } { x.put32(at, x.get32(at) + n) }
+@overflow(wrap)
+priv fn add64(x: marrow.Vein, at: u64, n: u64) needs { std.Unsafe } { x.put64(at, x.get64(at) + n) }
+
+@overflow(wrap)
+priv fn View.build_groups(mut v: View, q: marrow.Vein, hold: bool) needs { marrow.Win, std.Unsafe } {
+    let c = v.s.census
+    let procs = v.page == PAGE_PROCS
+    v.heads.len = 0
+    for i in 0..SEATS / 2 { v.seats.put64(i * 8, 0) }
+    let marks = v.label_hits(q)
+    for i in 0..c.count() {
+        let cell = c.cell(i)
+        let pid = cell.get32(hemogram.PID)
+        if pid == 0 { continue }
+        let tag = cell.get64(hemogram.TAG)
+        let lead = if procs { v.host_of(i) } else { i }
+        let folk = tag_folk(tag)
+        let hash = if procs { name_hash(c.name(c.cell(lead))) } else { folk + 1 }
+        // Its group, or a place for a new one.
+        let slot = (hash * 2_654_435_769 >> 20).to_u64()
+        let seat: u32 = 0
+        loop {
+            seat = v.seats.get32(slot * 4)
+            if seat == 0 { break }
+            let h = v.heads.window((seat - 1).to_u64() * ROW_SIZE, ROW_SIZE)
+            if h.get32(ROW_HASH) == hash && (!procs || same_ci(c.name(c.cell(h.get32(ROW_COMMIT).to_u64())), c.name(c.cell(lead)))) { break }
+            slot = (slot + 1) % SEATS
+        }
+        if seat == 0 {
+            if v.heads.len / ROW_SIZE >= SEATS - 1 { continue }
+            seat = (v.heads.len / ROW_SIZE + 1).to_u32()
+            v.seats.put32(slot * 4, seat)
+            let h = fresh_row(mut v.heads)
+            h.put32(ROW_IDX, i.to_u32())
+            h.put32(ROW_PID, pid)
+            h.put32(ROW_HASH, hash)
+            h.put64(ROW_BORN, cell.get64(hemogram.BORN))
+            h.put32(ROW_STATE, STATE_HELD | STATE_ECO)
+            h.put32(ROW_PART, if procs { 1 } else { 0 })
+            h.put32(ROW_SEAT, seat)
+            // Until the group is whole: a process with the name it goes by.
+            h.put32(ROW_COMMIT, lead.to_u32())
+        }
+        let h = v.heads.window((seat - 1).to_u64() * ROW_SIZE, ROW_SIZE)
+        let x = fresh_row(mut v.parts)
+        v.fill_row(x, i)
+        x.put32(ROW_DEPTH, 1)
+        x.put32(ROW_HASH, hash)
+        x.put32(ROW_SEAT, seat)
+        let web = is_web(c.name(cell))
+        if !web && is_web(c.name(c.cell(h.get32(ROW_IDX).to_u64()))) {
+            h.put32(ROW_IDX, i.to_u32())
+            h.put32(ROW_PID, pid)
+            h.put64(ROW_BORN, cell.get64(hemogram.BORN))
+        }
+        add32(h, ROW_COUNT, 1)
+        add32(h, ROW_CPU, x.get32(ROW_CPU))
+        h.put32(ROW_GPU, std.num.max(h.get32(ROW_GPU), x.get32(ROW_GPU)))
+        add64(h, ROW_MEM, x.get64(ROW_MEM))
+        add64(h, ROW_DISK, x.get64(ROW_DISK))
+        add64(h, ROW_NET, x.get64(ROW_NET))
+        h.put32(ROW_WHY, h.get32(ROW_WHY) | x.get32(ROW_WHY))
+        h.put32(ROW_STATE, h.get32(ROW_STATE) & x.get32(ROW_STATE))
+        if procs && v.s.face(pid).len > 0 { h.put32(ROW_PART, 0) }
+        let found = q.len == 0 || v.finds(q, cell) || (marks >> grade(x.get32(ROW_WHY)) & 1) != 0 || (!procs && contains_ci(v.s.folk.name(folk), q))
+        if found { x.put32(ROW_FLAGS, RF_FOUND) }
+        // The web pages come with their program, so a search needn't find them.
+        add64(h, ROW_FOUND, if web { if found { 0x1_0000_0000_0000 } else { 0x1_0000_0000 } } else { if found { 0x1_0000 } else { 1 } })
+    }
+    // Those a search left, moved together.
+    let n: u64 = 0
+    let shown: u32 = 0
+    for i in 0..v.heads.len / ROW_SIZE {
+        let h = v.heads.window(i * ROW_SIZE, ROW_SIZE)
+        let f = h.get64(ROW_FOUND)
+        if (f & 0xFFFF_0000_FFFF_0000) == 0 { continue }
+        // Some of it was found and some wasn't: it opens and shows which.
+        let some = if (f & 0xFFFF_FFFF) != 0 { (f & 0xFFFF) != 0 } else { (f >> 32 & 0xFFFF) != 0 }
+        let open = v.exp.has(h.get32(ROW_HASH))
+        let can = !procs || h.get32(ROW_COUNT) > 1
+        h.put32(ROW_FLAGS, if !can { 0 } else if open || some { RF_EXPANDABLE | RF_EXPANDED } else { RF_EXPANDABLE })
+        h.put64(ROW_FOUND, if some { 1 } else { 0 })
+        h.put64(ROW_COMMIT, 0)
+        copy_row(h, v.heads.window(n * ROW_SIZE, ROW_SIZE))
+        if h.get32(ROW_PART) == 0 { shown += 1 }
+        n += 1
+    }
+    v.order = v.arrange(v.heads, n, hold, v.order)
+    let part: u32 = 99
+    for k in 0..n {
+        let h = v.heads.window(v.order.get32(k * 4).to_u64() * ROW_SIZE, ROW_SIZE)
+        if procs && h.get32(ROW_PART) != part {
+            part = h.get32(ROW_PART)
+            let x = fresh_row(mut v.rows)
+            x.put32(ROW_FLAGS, RF_HEADING)
+            x.put32(ROW_PART, part)
+            x.put32(ROW_COUNT, if part == 0 { shown } else { n.to_u32() - shown })
+        }
+        copy_row(h, fresh_row(mut v.rows))
+        if (h.get32(ROW_FLAGS) & RF_EXPANDED) == 0 { continue }
+        let all = v.exp.has(h.get32(ROW_HASH))
+        v.kids.len = 0
+        for i in 0..v.parts.len / ROW_SIZE {
+            let x = v.parts.window(i * ROW_SIZE, ROW_SIZE)
+            if x.get32(ROW_SEAT) == h.get32(ROW_SEAT) && (all || (x.get32(ROW_FLAGS) & RF_FOUND) != 0) { copy_row(x, fresh_row(mut v.kids)) }
+        }
+        let m = v.kids.len / ROW_SIZE
+        v.kid_order = v.arrange(v.kids, m, hold, v.kid_order)
+        for i in 0..m { copy_row(v.kids.window(v.kid_order.get32(i * 4).to_u64() * ROW_SIZE, ROW_SIZE), fresh_row(mut v.rows)) }
+    }
+    v.count = v.rows.len / ROW_SIZE
+}
+
+/// What a row says about process `i`.
+@overflow(wrap)
+priv fn View.fill_row(v: View, x: marrow.Vein, i: u64) needs { std.Unsafe } {
+    let cell = v.s.census.cell(i)
+    let tag = cell.get64(hemogram.TAG)
+    let pid = cell.get32(hemogram.PID)
+    x.put32(ROW_IDX, i.to_u32())
+    x.put32(ROW_PID, pid)
+    x.put32(ROW_COUNT, 1)
+    x.put32(ROW_CPU, cell.get32(hemogram.LOAD))
+    x.put32(ROW_GPU, v.s.gpu.pid_load(pid))
+    x.put64(ROW_MEM, cell.get64(hemogram.MEMORY))
+    x.put64(ROW_COMMIT, cell.get64(hemogram.COMMIT))
+    x.put64(ROW_DISK, cell.get64(hemogram.FLOW))
+    x.put64(ROW_NET, cell.get64(hemogram.NET))
+    x.put64(ROW_BORN, cell.get64(hemogram.BORN))
+    x.put32(ROW_WHY, tag_why(tag))
+    x.put32(ROW_STATE, if cell.get32(hemogram.STILL) != 0 { STATE_HELD } else { 0 } | if (tag & TAG_ECO) != 0 { STATE_ECO } else { 0 })
+}
+
+/// Which of the three labels a search finds, one bit each.
+@overflow(wrap)
+priv fn View.label_hits(v: View, q: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    if q.len == 0 { return 0 }
+    let hits: u32 = 0
+    let out = v.text
+    for g in 1..4u32 {
+        out.len = 0
+        v.write_grade(g, mut out)
+        if contains_ci(out, q) { hits |= 1 << g }
+    }
+    hits
+}
+
+@overflow(wrap)
+pub fn View.write_grade(v: View, g: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if g == RISK_HIGH { v.voice.tell(mut out, "⚠ High") } else if g == RISK_MED { v.voice.tell(mut out, "▲ Medium") } else if g == RISK_LOW { v.voice.tell(mut out, "● Low") }
+}
+
+/// Whether a search finds this process: by its name, number, description, maker, window or services, or by its path if it looks like one.
+@overflow(wrap)
+priv fn View.finds(v: View, q: marrow.Vein, cell: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let name = v.s.census.name(cell)
+    if contains_ci(name, q) { return true }
+    let pid = cell.get32(hemogram.PID)
+    let n = v.voice.b
+    n.len = 0
+    n.write_u64(pid.to_u64())
+    if same_ci(n, q) { return true }
+    let file = tag_file(cell.get64(hemogram.TAG))
+    if contains_ci(v.s.roll.what(file), q) || contains_ci(v.s.roll.maker(file), q) { return true }
+    let face = v.s.face(pid)
+    if face.len > 0 && contains_ci(face.window(FACE_TEXT, face.get32(FACE_LEN).to_u64()), q) { return true }
+    if is_host(name) {
+        n.len = 0
+        v.voice.tell(mut n, "Service host")
+        if contains_ci(n, q) { return true }
+        for i in 0..v.s.svcs.count { if v.s.svcs.rows.get32(i * SVC_ROW + SVC_PID) == pid && (contains_ci(v.s.svcs.name(i), q) || contains_ci(v.s.svcs.desc(i), q)) { return true } }
+    }
+    marrow.holds(q, "\\") && contains_ci(v.s.roll.path(file), q)
+}
+
+/// The name of a file without its folder's part of it, `.exe`.
+@overflow(wrap)
+pub fn plain_name(name: marrow.Vein) -> marrow.Vein needs { std.Unsafe } { if marrow.ends(name, ".exe") { name.window(0, name.len - 8) } else { name } }
+
+/// What a process is called: what its file says it is, or else its name.
+@overflow(wrap)
+pub fn View.write_friendly(v: View, cell: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let what = v.s.roll.what(tag_file(cell.get64(hemogram.TAG)))
+    out.append(if what.len > 0 { what } else { plain_name(v.s.census.name(cell)) })
+}
+
+/// One of a group: the service it runs, the title of its window, or what it is.
+@overflow(wrap)
+priv fn View.write_single(v: View, cell: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let pid = cell.get32(hemogram.PID)
+    if is_host(v.s.census.name(cell)) {
+        for i in 0..v.s.svcs.count {
+            if v.s.svcs.rows.get32(i * SVC_ROW + SVC_PID) != pid { continue }
+            let d = v.s.svcs.desc(i)
+            v.voice.words.chant(mut out, "Service host: {0}", d, d)
+            return
+        }
+    }
+    let face = v.s.face(pid)
+    if face.len > 0 { out.append(face.window(FACE_TEXT, face.get32(FACE_LEN).to_u64())) } else { v.write_friendly(cell, mut out) }
+}
+
+/// Writes what stands in column `c` of a row.
+@overflow(wrap)
+pub fn View.cell(v: View, x: marrow.Vein, c: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let i = x.get32(ROW_IDX).to_u64()
+    let o = v.voice
+    let n = x.get32(ROW_COUNT)
+    if (x.get32(ROW_FLAGS) & RF_HEADING) != 0 {
+        if c != 0 { return }
+        if x.get32(ROW_PART) == 0 { o.tell(mut out, "Current windows") } else { o.tell(mut out, "Background processes") }
+        out.write(" ("); out.write_u64(n.to_u64()); out.ink(41)
+        return
+    }
+    if v.page == PAGE_PROCS || v.page == PAGE_USERS {
+        let head = x.get32(ROW_DEPTH) == 0
+        if c == 0 {
+            let cell = v.s.census.cell(i)
+            if head && v.page == PAGE_USERS { out.append(v.s.folk.name(x.get32(ROW_HASH) - 1)); return }
+            if !head || (n == 1 && is_host(v.s.census.name(cell))) { v.write_single(cell, mut out); return }
+            if is_host(v.s.census.name(cell)) { o.tell(mut out, "Service host") } else { v.write_friendly(cell, mut out) }
+            if n > 1 { out.write(" ("); out.write_u64(n.to_u64()); out.ink(41) }
+        } else if c == 1 {
+            let st = x.get32(ROW_STATE)
+            if head && v.page == PAGE_USERS { out.write_u64(n.to_u64()) }
+            else if (st & STATE_HELD) != 0 { o.tell(mut out, "Suspended") }
+            else if (st & STATE_ECO) != 0 { o.tell(mut out, "Efficiency") }
+        } else if c == 2 { o.pct(x.get32(ROW_CPU), mut out) }
+        else if c == 3 { o.mem(x.get64(ROW_MEM), mut out) }
+        else if c == 4 { o.rate(x.get64(ROW_DISK), mut out) }
+        else if c == 5 { if v.s.etw { o.net(x.get64(ROW_NET), mut out) } else { out.ink(0x2014) } }
+        else if c == 6 { o.whole_pct(x.get32(ROW_GPU), mut out) }
+        else { v.write_grade(grade(x.get32(ROW_WHY)), mut out) }
+    } else if v.page == PAGE_DETAILS {
+        let cell = v.s.census.cell(i)
+        if c == 0 { out.append(v.s.census.name(cell)) }
+        else if c == 1 { out.write_u64(x.get32(ROW_PID).to_u64()) }
+        else if c == 2 { if (x.get32(ROW_STATE) & STATE_HELD) != 0 { o.tell(mut out, "Suspended") } else { o.tell(mut out, "Running") } }
+        else if c == 3 { o.pct(x.get32(ROW_CPU), mut out) }
+        else if c == 4 { o.mem(x.get64(ROW_MEM), mut out) }
+        else if c == 5 { o.mem(x.get64(ROW_COMMIT), mut out) }
+        else if c == 6 { o.rate(x.get64(ROW_DISK), mut out) }
+        else { out.append(v.s.lines.at(tag_line(cell.get64(hemogram.TAG)))) }
+    } else if v.page == PAGE_SERVICES {
+        if c == 0 { out.append(v.s.svcs.name(i)) }
+        else if c == 1 { if x.get32(ROW_PID) != 0 { out.write_u64(x.get32(ROW_PID).to_u64()) } }
+        else if c == 2 { out.append(v.s.svcs.desc(i)) }
+        else {
+            let st = x.get32(ROW_STATE)
+            if st == 4 { o.tell(mut out, "Running") } else if st == 7 { o.tell(mut out, "Paused") } else if st == 1 { o.tell(mut out, "Stopped") } else { o.tell(mut out, "Running…") }
+        }
+    } else if v.page == PAGE_STARTUP {
+        if c == 0 { out.append(v.s.startup.name(i)) }
+        else if c == 1 { out.append(v.s.roll.maker(v.s.startup.rows.get32(i * START_ROW + START_FILE))) }
+        else if c == 2 { if x.get32(ROW_STATE) != 0 { o.tell(mut out, "Enabled") } else { o.tell(mut out, "Disabled") } }
+        else if c == 4 { out.append(v.s.startup.cmd(i)) }
+    } else if v.page == PAGE_HISTORY { litany.widen(v.s.diary.cell(i, c), mut out) }
+    else if v.page == PAGE_RULES {
+        let r = v.cfg.rules.window(i * RULE_ROW, RULE_ROW)
+        let act = r.get32(RULE_ACT)
+        if c == 0 {
+            let name = v.cfg.rule_name(i)
+            if marrow.is(name, "*") { o.tell(mut out, "any") } else { out.append(name) }
+        } else if c == 1 {
+            if r.get32(RULE_ENABLED) == 0 { o.tell(mut out, "Disabled") }
+            else if act == ACT_PRIORITY { o.tell(mut out, "While the process is running") }
+            else { o.tell_nn(mut out, "CPU > {0}% for over {1} s", ((r.get32(RULE_CPU) + 500) / 1000).to_u64(), r.get32(RULE_SECS).to_u64()) }
+        } else if c == 2 {
+            if act == ACT_LOWER { o.tell(mut out, "Lower priority") } else if act == ACT_NOTIFY { o.tell(mut out, "Notify") } else { write_priority(o.words, r.get32(RULE_PRIO), mut out) }
+        } else { out.write_u64(r.get32(RULE_HITS).to_u64()) }
+    }
+}
+
+@overflow(wrap)
+pub fn write_priority(l: litany.Litany, class: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if class == 0x40 { l.tell(mut out, "Low") } else if class == 0x4000 { l.tell(mut out, "Below normal") } else if class == 0x20 { l.tell(mut out, "Normal") } else if class == 0x8000 { l.tell(mut out, "Above normal") } else { l.tell(mut out, "High") }
+}
+
+/// The number a cell is sorted by, rounded as it is shown: what reads the same must not change places all the time.
+/// False: it is sorted as text. `u64.MAX`: nobody knows, so it comes last either way.
+@overflow(wrap)
+priv fn View.number(v: View, x: marrow.Vein, mut n: u64) -> bool needs { std.Unsafe } {
+    let c = v.sort_col
+    n = 0
+    if v.page == PAGE_PROCS || v.page == PAGE_USERS {
+        if c == 1 && v.page == PAGE_USERS { n = x.get32(ROW_COUNT).to_u64() }
+        else if c < 2 { return false }
+        else if c == 2 { n = ((x.get32(ROW_CPU) + 50) / 100).to_u64() }
+        else if c == 3 { n = shown_mem(x.get64(ROW_MEM)) }
+        else if c == 4 { n = (x.get64(ROW_DISK) * 10 + 524_288) / 1_048_576 }
+        else if c == 5 { n = (x.get64(ROW_NET) * 8 + 50_000) / 100_000 }
+        else if c == 6 { n = ((x.get32(ROW_GPU) + 500) / 1000).to_u64() }
+        else { n = grade(x.get32(ROW_WHY)).to_u64() }
+        return true
+    }
+    if v.page == PAGE_DETAILS {
+        if c == 1 { n = x.get32(ROW_PID).to_u64() }
+        else if c == 3 { n = ((x.get32(ROW_CPU) + 50) / 100).to_u64() }
+        else if c == 4 { n = shown_mem(x.get64(ROW_MEM)) }
+        else if c == 5 { n = shown_mem(x.get64(ROW_COMMIT)) }
+        else if c == 6 { n = (x.get64(ROW_DISK) * 10 + 524_288) / 1_048_576 }
+        else { return false }
+        return true
+    }
+    if v.page == PAGE_SERVICES && c == 1 { n = if x.get32(ROW_PID) == 0 { std.u64.MAX } else { x.get32(ROW_PID).to_u64() }; return true }
+    if v.page == PAGE_HISTORY && c >= 1 && c <= 4 { n = parse_u64_ascii(v.s.diary.cell(x.get32(ROW_IDX).to_u64(), c)); return true }
+    if v.page == PAGE_RULES && c == 3 { n = v.cfg.rules.get32(x.get32(ROW_IDX).to_u64() * RULE_ROW + RULE_HITS).to_u64(); return true }
+    false
+}
+
+@overflow(wrap)
+priv fn shown_mem(bytes: u64) -> u64 {
+    let n = (bytes * 10 + 524_288) / 1_048_576
+    if n >= 1000 { n / 10 * 10 } else { n }
+}
+
+// What a row is sorted by (40 bytes).
+priv const KEY: u64 = 40
+priv const KEY_NUMBER: u64 = 0
+priv const KEY_PART: u64 = 8
+priv const KEY_IS_TEXT: u64 = 12
+priv const KEY_TEXT: u64 = 16
+priv const KEY_TEXT_LEN: u64 = 20
+priv const KEY_NAME: u64 = 24
+priv const KEY_NAME_LEN: u64 = 28
+priv const KEY_PID: u64 = 32
+
+/// Finds the order of `n` rows, writes it into `order`, four bytes each, and returns that. Where two are equal the name
+/// decides, and then the number.
+@overflow(wrap)
+priv fn View.arrange(mut v: View, rows: marrow.Vein, n: u64, hold: bool, order: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    v.keys.len = 0
+    v.text.len = 0
+    let _ = v.keys.grow(n * KEY)
+    let from = order
+    let to = v.spare
+    from.len = 0; to.len = 0
+    let _ = from.grow(n * 4)
+    let _ = to.grow(n * 4)
+    for i in 0..n {
+        from.put32(i * 4, i.to_u32())
+        let x = rows.window(i * ROW_SIZE, ROW_SIZE)
+        let k = v.keys.window(i * KEY, KEY)
+        let num: u64 = 0
+        let is_text = false
+        if hold {
+            // Where it was. New ones come last.
+            num = v.place_before(x)
+        } else { is_text = !v.number(x, mut num) }
+        k.put64(KEY_NUMBER, num)
+        k.put32(KEY_PART, x.get32(ROW_PART))
+        k.put32(KEY_IS_TEXT, if is_text { 1 } else { 0 })
+        k.put32(KEY_PID, x.get32(ROW_PID))
+        k.put32(KEY_TEXT, v.text.len.to_u32())
+        // By way of a copy: `cell` reads the rest of `v`.
+        let text = v.text
+        if is_text { v.cell(x, v.sort_col, mut text) }
+        v.text = text
+        k.put32(KEY_TEXT_LEN, v.text.len.to_u32() - k.get32(KEY_TEXT))
+        k.put32(KEY_NAME, v.text.len.to_u32())
+        if v.page != PAGE_HISTORY && v.page != PAGE_RULES { v.cell(x, 0, mut text) }
+        v.text = text
+        k.put32(KEY_NAME_LEN, v.text.len.to_u32() - k.get32(KEY_NAME))
+    }
+    let desc = v.sort_desc && !hold
+    let width: u64 = 1
+    while width < n {
+        let at: u64 = 0
+        while at < n {
+            let mid = std.num.min(at + width, n)
+            let end = std.num.min(at + width * 2, n)
+            let a = at
+            let b = mid
+            for k in at..end {
+                let left = b >= end || (a < mid && v.ahead(from.get32(a * 4), from.get32(b * 4), desc))
+                if left { to.put32(k * 4, from.get32(a * 4)); a += 1 } else { to.put32(k * 4, from.get32(b * 4)); b += 1 }
+            }
+            at = end
+        }
+        let done = to
+        to = from
+        from = done
+        width *= 2
+    }
+    v.spare = to
+    from
+}
+
+/// Whether row `a` may stay in front of row `b`.
+@overflow(wrap)
+priv fn View.ahead(v: View, a: u32, b: u32, desc: bool) -> bool needs { std.Unsafe } {
+    let x = v.keys.window(a.to_u64() * KEY, KEY)
+    let y = v.keys.window(b.to_u64() * KEY, KEY)
+    if x.get32(KEY_PART) != y.get32(KEY_PART) { return x.get32(KEY_PART) < y.get32(KEY_PART) }
+    if x.get32(KEY_IS_TEXT) != 0 {
+        let o = cmp_ci(v.text.window(x.get32(KEY_TEXT).to_u64(), x.get32(KEY_TEXT_LEN).to_u64()), v.text.window(y.get32(KEY_TEXT).to_u64(), y.get32(KEY_TEXT_LEN).to_u64()))
+        if o != 0 { return if desc { o > 0 } else { o < 0 } }
+    } else {
+        let p = x.get64(KEY_NUMBER)
+        let q = y.get64(KEY_NUMBER)
+        if p != q { return if p == std.u64.MAX { false } else if q == std.u64.MAX { true } else if desc { p > q } else { p < q } }
+    }
+    let o = cmp_ci(v.text.window(x.get32(KEY_NAME).to_u64(), x.get32(KEY_NAME_LEN).to_u64()), v.text.window(y.get32(KEY_NAME).to_u64(), y.get32(KEY_NAME_LEN).to_u64()))
+    if o != 0 { return o < 0 }
+    if v.page == PAGE_HISTORY || v.page == PAGE_RULES { return true }
+    x.get32(KEY_PID) <= y.get32(KEY_PID)
+}
+
+/// Where this row was before, or `u64.MAX`.
+@overflow(wrap)
+priv fn View.place_before(v: View, x: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let i = find_mark(v.before, v.before_count, v.page, mark_of(x))
+    if i < 0 { std.u64.MAX } else { i.to_u64() }
+}
+
+@overflow(wrap)
+priv fn View.build_list(mut v: View, q: marrow.Vein, hold: bool) needs { marrow.Win, std.Unsafe } {
+    let page = v.page
+    let total = if page == PAGE_DETAILS { v.s.census.count() } else if page == PAGE_SERVICES { v.s.svcs.count } else if page == PAGE_STARTUP { v.s.startup.count } else if page == PAGE_HISTORY { v.s.diary.count() } else { v.cfg.rule_count }
+    let out = v.text
+    for i in 0..total {
+        if page == PAGE_DETAILS {
+            let cell = v.s.census.cell(i)
+            if cell.get32(hemogram.PID) == 0 { continue }
+            if q.len > 0 && !v.finds(q, cell) && !contains_ci(arguments(v.s.lines.at(tag_line(cell.get64(hemogram.TAG)))), q) { continue }
+            let x = fresh_row(mut v.parts)
+            v.fill_row(x, i)
+            x.put32(ROW_HASH, name_hash(v.s.census.name(cell)))
+            continue
+        }
+        let x = fresh_row(mut v.parts)
+        x.put32(ROW_IDX, i.to_u32())
+        x.put32(ROW_COUNT, 1)
+        if page == PAGE_SERVICES {
+            let s = v.s.svcs.rows.window(i * SVC_ROW, SVC_ROW)
+            x.put32(ROW_PID, s.get32(SVC_PID))
+            x.put32(ROW_STATE, s.get32(SVC_STATE))
+            x.put32(ROW_HASH, name_hash(v.s.svcs.name(i)))
+        } else if page == PAGE_STARTUP {
+            let s = v.s.startup.rows.window(i * START_ROW, START_ROW)
+            x.put32(ROW_STATE, s.get32(START_ENABLED))
+            x.put32(ROW_HASH, name_hash(v.s.startup.name(i)) + s.get32(START_SCOPE))
+        } else if page == PAGE_HISTORY { x.put32(ROW_HASH, i.to_u32()) }
+        else {
+            let r = v.cfg.rules.window(i * RULE_ROW, RULE_ROW)
+            x.put32(ROW_HASH, name_hash(v.cfg.rule_name(i)) + r.get32(RULE_ACT) * 31 + r.get32(RULE_CPU) * 7 + r.get32(RULE_SECS))
+        }
+        if q.len == 0 { continue }
+        // What a search looks through: name, number and description; name, maker and command; everything.
+        let hit = false
+        for c in 0..columns(page) {
+            if (page == PAGE_SERVICES && c == 3) || (page == PAGE_STARTUP && (c == 2 || c == 3)) { continue }
+            out.len = 0
+            v.cell(x, c, mut out)
+            if if page == PAGE_SERVICES && c == 1 { same_ci(out, q) } else { contains_ci(out, q) } { hit = true; break }
+        }
+        if !hit { v.parts.len -= ROW_SIZE }
+    }
+    let n = v.parts.len / ROW_SIZE
+    v.order = v.arrange(v.parts, n, hold, v.order)
+    for i in 0..n { copy_row(v.parts.window(v.order.get32(i * 4).to_u64() * ROW_SIZE, ROW_SIZE), fresh_row(mut v.rows)) }
+    v.count = n
+}
+
+/// A command line without the program it starts.
+@overflow(wrap)
+priv fn arguments(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    if v.len == 0 { return v }
+    let quoted = v.get16(0) == 34
+    let at: u64 = if quoted { 2 } else { 0 }
+    while at < v.len && v.get16(at) != if quoted { 34 } else { 32 } { at += 2 }
+    v.window(at, v.len - at)
+}
+
+/// What a row stands for, to find it again after the next count.
+@derive(Copy)
+pub struct Mark { pub hash: u32, pub pid: u32, pub depth: u32, pub born: u64 }
+
+@overflow(wrap)
+pub fn mark_of(x: marrow.Vein) -> Mark needs { std.Unsafe } { Mark { hash: x.get32(ROW_HASH), pid: x.get32(ROW_PID), depth: x.get32(ROW_DEPTH), born: x.get64(ROW_BORN) } }
+
+/// Where the row is that stands for the same as `m`, or -1. A group is known by its name, a process by its number and its start.
+@overflow(wrap)
+pub fn find_mark(rows: marrow.Vein, count: u64, page: u32, m: Mark) -> i32 needs { std.Unsafe } {
+    let single = m.depth != 0 || page == PAGE_DETAILS
+    for i in 0..count {
+        let x = rows.window(i * ROW_SIZE, ROW_SIZE)
+        if x.get32(ROW_HASH) != m.hash || x.get32(ROW_DEPTH) != m.depth || (x.get32(ROW_FLAGS) & RF_HEADING) != 0 { continue }
+        if !single || (x.get32(ROW_PID) == m.pid && x.get64(ROW_BORN) == m.born) { return i.to_i32() }
+    }
+    -1
+}

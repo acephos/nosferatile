@@ -1,0 +1,529 @@
+/// `chirurgeon`: full Windows accessories suite (calc, notepad, regedit, events, devices, disks, notify) in one binary.
+namespace chirurgeon
+
+priv const USUALLY: u64 = 0xFFFF_FFFF_FFFF_FFF1
+pub const DT_LEFT: u32 = 0x8824
+pub const DT_CENTER: u32 = 0x0825
+pub const DT_RIGHT: u32 = 0x0826
+priv const TIMER_TOAST: u64 = 1
+
+pub const MODE_CALC: u32 = 0
+pub const MODE_NOTEPAD: u32 = 1
+pub const MODE_REGEDIT: u32 = 2
+pub const MODE_DISKS: u32 = 3
+pub const MODE_DEVICES: u32 = 4
+pub const MODE_EVENTS: u32 = 5
+pub const MODE_NOTIFY: u32 = 6
+priv const TAB_COUNT: u32 = 6
+
+priv const HKCR: u64 = 0xFFFF_FFFF_8000_0000
+priv const HKCU: u64 = 0xFFFF_FFFF_8000_0001
+priv const HKLM: u64 = 0xFFFF_FFFF_8000_0002
+priv const HKU: u64 = 0xFFFF_FFFF_8000_0003
+
+@derive(Copy)
+pub struct App {
+    pub home: u64
+    pub window: u64
+    pub edit_hwnd: u64
+    pub style_msg: u32
+    pub dpi: i32
+    pub w: i32
+    pub h: i32
+    pub flesh: visage.Flesh
+    pub fonts: marrow.Vein
+    pub veil: visage.Veil
+    pub rect: marrow.Vein
+    pub scratch: marrow.Vein
+    pub mode: u32
+    pub calc: CalcState
+    pub note_path: marrow.Vein
+    pub reg_root: u64
+    pub reg_path: marrow.Vein
+    pub ev_chan: u32
+    pub lines: Lines
+    pub scroll: i32
+    pub toast_title: marrow.Vein
+    pub toast_body: marrow.Vein
+}
+
+@overflow(wrap)
+priv fn low16(x: u64) -> i32 { (x & 0xFFFF).to_u16().to_i16().to_i32() }
+@overflow(wrap)
+priv fn hi16(x: u64) -> i32 { ((x >> 16) & 0xFFFF).to_u16().to_i16().to_i32() }
+@overflow(wrap)
+pub fn App.px(a: App, v: i32) -> i32 { (v * a.dpi + 48) / 96 }
+@overflow(wrap)
+pub fn App.spoil(a: App) needs { visage.Gui } { let _ = visage.Gui.spoil(a.window, .None, 0) }
+
+@overflow(wrap)
+priv fn App.make_fonts(a: App) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    for i in 0..5u64 {
+        if a.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(a.fonts.get64(i * 8)) }
+        let face = a.scratch; face.len = 0
+        if i == 4 { face.write("Consolas") } else { a.flesh.write_voice(mut face) }
+        let sz: i32 = if i == 0 { 26 } else if i == 1 { 42 } else if i == 2 { 22 } else if i == 3 { 25 } else { 21 }
+        let wt: i32 = if i == 1 || i == 3 { 600 } else { 400 }
+        a.fonts.put64(i * 8, visage.Gui.font(0 - (sz * a.dpi + 96) / 192, 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+}
+
+@overflow(wrap)
+pub fn App.text_v(a: App, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, v: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    let _ = visage.Gui.select(a.veil.dc, a.fonts.get64(f * 8))
+    let _ = visage.Gui.text_colour(a.veil.dc, col)
+    a.rect.put32(0, x.to_u32()); a.rect.put32(4, y.to_u32()); a.rect.put32(8, r.to_u32()); a.rect.put32(12, d.to_u32())
+    let _ = visage.Gui.draw_text(a.veil.dc, marrow.addr(v.base), (v.len / 2).to_i32(), marrow.addr(a.rect.base), how)
+}
+
+@overflow(wrap)
+pub fn App.text_s(a: App, f: u64, col: u32, x: i32, y: i32, r: i32, d: i32, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = a.scratch; v.len = 0; v.write(s)
+    a.text_v(f, col, x, y, r, d, how, v)
+}
+
+@overflow(wrap)
+priv fn App.sync_edit(a: App) needs { visage.Gui, ToolApi } {
+    if a.edit_hwnd == 0 { return }
+    let show = a.mode == MODE_NOTEPAD
+    let _ = visage.Gui.show(a.edit_hwnd, if show { 5 } else { 0 })
+    if show {
+        let top = a.px(80)
+        let bot = a.px(26)
+        let _ = ToolApi.move_win(a.edit_hwnd, 0, top, a.w, std.num.max(a.h - top - bot, 10), 1)
+        let _ = ToolApi.focus(a.edit_hwnd)
+    }
+}
+
+@overflow(wrap)
+priv fn App.load_note(mut a: App, path: marrow.Vein) needs { marrow.Win, std.Unsafe, ToolApi } {
+    let p = marrow.Vein.open(1024); p.append(path)
+    let raw = litany.read_whole(p)
+    p.close()
+    if raw.base == 0 { return }
+    let w = marrow.Vein.open(std.num.max(raw.len * 2 + 16, 4096))
+    litany.widen(raw, mut w)
+    litany.furl(raw)
+    let _ = ToolApi.set_text(a.edit_hwnd, w.sealed())
+    w.close()
+    a.note_path.len = 0
+    a.note_path.append(path)
+}
+
+@overflow(wrap)
+priv fn App.save_note(a: App, path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, ToolApi } {
+    if path.len == 0 { return false }
+    let nchars = ToolApi.text_len(a.edit_hwnd)
+    let w = marrow.Vein.open(std.num.max((nchars + 4).to_u64() * 2, 1024))
+    let _ = w.grow((nchars + 2).to_u64() * 2)
+    let got = ToolApi.get_text(a.edit_hwnd, marrow.addr(w.base), nchars + 1)
+    let utf8 = marrow.Vein.open(std.num.max(got.to_u64() * 3 + 16, 1024))
+    for i in 0..got.to_u64() {
+        let ch = w.get16(i * 2)
+        if ch < 128 {
+            let p = utf8.grow(1); utf8.put8(p, ch.to_u8())
+        } else if ch < 0x800 {
+            let p = utf8.grow(2)
+            utf8.put8(p, (0xC0 | (ch >> 6)).to_u8())
+            utf8.put8(p + 1, (0x80 | (ch & 0x3F)).to_u8())
+        } else {
+            let p = utf8.grow(3)
+            utf8.put8(p, (0xE0 | (ch >> 12)).to_u8())
+            utf8.put8(p + 1, (0x80 | ((ch >> 6) & 0x3F)).to_u8())
+            utf8.put8(p + 2, (0x80 | (ch & 0x3F)).to_u8())
+        }
+    }
+    w.close()
+    let fp = marrow.Vein.open(1024); fp.append(path)
+    let h = marrow.Win.create_file(fp.sealed(), 0x4000_0000, 1, .None, 2, 0x80, 0)
+    fp.close()
+    let ok = false
+    if h != 0 && h != 0xFFFF_FFFF_FFFF_FFFF {
+        let nw: u32 = 0
+        ok = marrow.Win.write_file(marrow.addr(h), marrow.addr(utf8.base), utf8.len.to_u32(), mut nw, .None) != 0
+        let _ = marrow.Win.close(h)
+    }
+    utf8.close()
+    ok
+}
+
+@overflow(wrap)
+priv fn App.pick_file(a: App, save: bool, mut out_path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, ToolApi } {
+    out_path.len = 0
+    let buf = marrow.Vein.open(2048); let _ = buf.grow(1024); buf.put16(0, 0)
+    let ofn = marrow.Vein.open(256); let _ = ofn.grow(152)
+    for k in 0..19u64 { ofn.put64(k * 8, 0) }
+    ofn.put32(0, 152)
+    ofn.put64(8, a.window)
+    ofn.put64(48, buf.base)
+    ofn.put32(56, 512)
+    ofn.put32(92, if save { 0x0000_0002 } else { 0x0000_1800 })
+    let ok = if save { ToolApi.save_dlg(marrow.addr(ofn.base)) != 0 } else { ToolApi.open_dlg(marrow.addr(ofn.base)) != 0 }
+    if ok {
+        let i: u64 = 0
+        while i + 2 <= 1024 && buf.get16(i) != 0 { out_path.ink(buf.get16(i)); i += 2 }
+    }
+    ofn.close(); buf.close()
+    ok && out_path.len > 0
+}
+
+@overflow(wrap)
+priv fn App.switch_mode(mut a: App, m: u32) needs { marrow.Win, std.Unsafe, visage.Gui, ToolApi } {
+    a.mode = m
+    a.scroll = 0
+    if m == MODE_DISKS { list_disks(mut a.lines) }
+    else if m == MODE_DEVICES { list_devices(mut a.lines) }
+    else if m == MODE_REGEDIT { list_reg_keys(a.reg_root, a.reg_path, mut a.lines) }
+    else if m == MODE_EVENTS { list_events_channel(a.ev_chan, mut a.lines) }
+    a.sync_edit()
+    a.spoil()
+}
+
+@overflow(wrap)
+priv fn App.paint(mut a: App) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, ToolApi, CalcMath } {
+    let dc = visage.Gui.begin_paint(a.window, marrow.addr(a.rect.base + 128))
+    if a.w > 0 && a.h > 0 && a.veil.fit(dc, a.w, a.h) {
+        a.veil.block(0, 0, a.w, a.h, a.flesh.back)
+        let _ = visage.Gui.see_through(a.veil.dc, 1)
+
+        if a.mode == MODE_NOTIFY {
+            a.text_v(3, a.flesh.accent, a.px(16), a.px(14), a.w - a.px(16), a.px(40), DT_LEFT, a.toast_title)
+            a.text_v(0, a.flesh.text, a.px(16), a.px(42), a.w - a.px(16), a.h - a.px(12), DT_LEFT, a.toast_body)
+            let _ = visage.Brushes.copy_over(dc, 0, 0, a.w, a.h, a.veil.dc, 0, 0, 0x00CC_0020)
+            let _ = visage.Gui.end_paint(a.window, marrow.addr(a.rect.base + 128))
+            return
+        }
+
+        // Top mode tabs
+        let th = a.px(44)
+        a.veil.block(0, 0, a.w, th, a.flesh.card())
+        a.veil.block(0, th - 1, a.w, th, a.flesh.line)
+        let tw = a.px(108)
+        for i in 0..TAB_COUNT {
+            let tx = a.px(8) + i.to_i32() * tw
+            if i == a.mode { a.veil.block(tx, th - a.px(3), tx + tw - a.px(8), th, a.flesh.accent) }
+            let col = if i == a.mode { a.flesh.text } else { a.flesh.quiet }
+            let f: u64 = if i == a.mode { 3 } else { 0 }
+            if i == MODE_CALC { a.text_s(f, col, tx, 0, tx + tw - a.px(8), th, DT_CENTER, "Calc") }
+            else if i == MODE_NOTEPAD { a.text_s(f, col, tx, 0, tx + tw - a.px(8), th, DT_CENTER, "Notepad") }
+            else if i == MODE_REGEDIT { a.text_s(f, col, tx, 0, tx + tw - a.px(8), th, DT_CENTER, "Regedit") }
+            else if i == MODE_DISKS { a.text_s(f, col, tx, 0, tx + tw - a.px(8), th, DT_CENTER, "Disks") }
+            else if i == MODE_DEVICES { a.text_s(f, col, tx, 0, tx + tw - a.px(8), th, DT_CENTER, "Devices") }
+            else { a.text_s(f, col, tx, 0, tx + tw - a.px(8), th, DT_CENTER, "Events") }
+        }
+
+        if a.mode == MODE_NOTEPAD {
+            let bar_d = a.px(80)
+            a.veil.block(0, th, a.w, bar_d, a.flesh.back)
+            a.veil.block(0, bar_d - 1, a.w, bar_d, a.flesh.line)
+            for bi in 0..3i32 {
+                let bx = a.px(10) + bi * a.px(76)
+                a.veil.block(bx, th + a.px(6), bx + a.px(68), bar_d - a.px(6), a.flesh.card())
+                if bi == 0 { a.text_s(2, a.flesh.text, bx, th + a.px(6), bx + a.px(68), bar_d - a.px(6), DT_CENTER, "New") }
+                else if bi == 1 { a.text_s(2, a.flesh.text, bx, th + a.px(6), bx + a.px(68), bar_d - a.px(6), DT_CENTER, "Open") }
+                else { a.text_s(2, a.flesh.accent, bx, th + a.px(6), bx + a.px(68), bar_d - a.px(6), DT_CENTER, "Save") }
+            }
+            if a.note_path.len > 0 {
+                a.text_v(2, a.flesh.quiet, a.px(250), th + a.px(6), a.w - a.px(12), bar_d - a.px(6), DT_LEFT, a.note_path)
+            } else {
+                a.text_s(2, a.flesh.quiet, a.px(250), th + a.px(6), a.w - a.px(12), bar_d - a.px(6), DT_LEFT, "Untitled (UTF-8)")
+            }
+            let sy = a.h - a.px(26)
+            a.veil.block(0, sy, a.w, a.h, a.flesh.card())
+            let s = a.scratch; s.len = 0
+            s.write("Chars: "); s.write_u64(ToolApi.text_len(a.edit_hwnd).to_u64()); s.write("   |   UTF-8")
+            a.text_v(2, a.flesh.quiet, a.px(12), sy, a.w - a.px(12), a.h, DT_LEFT, s)
+        } else if a.mode == MODE_CALC {
+            a.paint_calc()
+        } else {
+            let y0 = th + a.px(8)
+            if a.mode == MODE_REGEDIT {
+                let bd = th + a.px(36)
+                a.veil.block(0, th, a.w, bd, a.flesh.back)
+                a.veil.block(0, bd - 1, a.w, bd, a.flesh.line)
+                for hi in 0..5i32 {
+                    let hx = a.px(10) + hi * a.px(70)
+                    let act = (hi == 0 && a.reg_root == HKCU) || (hi == 1 && a.reg_root == HKLM) || (hi == 2 && a.reg_root == HKCR) || (hi == 3 && a.reg_root == HKU)
+                    a.veil.block(hx, th + a.px(4), hx + a.px(62), bd - a.px(4), if act { a.flesh.active } else { a.flesh.card() })
+                    if hi == 0 { a.text_s(2, a.flesh.text, hx, th + a.px(4), hx + a.px(62), bd - a.px(4), DT_CENTER, "HKCU") }
+                    else if hi == 1 { a.text_s(2, a.flesh.text, hx, th + a.px(4), hx + a.px(62), bd - a.px(4), DT_CENTER, "HKLM") }
+                    else if hi == 2 { a.text_s(2, a.flesh.text, hx, th + a.px(4), hx + a.px(62), bd - a.px(4), DT_CENTER, "HKCR") }
+                    else if hi == 3 { a.text_s(2, a.flesh.text, hx, th + a.px(4), hx + a.px(62), bd - a.px(4), DT_CENTER, "HKU") }
+                    else { a.text_s(2, a.flesh.accent, hx, th + a.px(4), hx + a.px(62), bd - a.px(4), DT_CENTER, "Up ..") }
+                }
+                a.text_v(2, a.flesh.quiet, a.px(370), th + a.px(4), a.w - a.px(12), bd - a.px(4), DT_LEFT, a.reg_path)
+                y0 = bd + a.px(4)
+            } else if a.mode == MODE_EVENTS {
+                let bd = th + a.px(36)
+                a.veil.block(0, th, a.w, bd, a.flesh.back)
+                a.veil.block(0, bd - 1, a.w, bd, a.flesh.line)
+                for ci in 0..3u32 {
+                    let cx = a.px(10) + ci.to_i32() * a.px(110)
+                    a.veil.block(cx, th + a.px(4), cx + a.px(102), bd - a.px(4), if a.ev_chan == ci { a.flesh.active } else { a.flesh.card() })
+                    if ci == 0 { a.text_s(2, a.flesh.text, cx, th + a.px(4), cx + a.px(102), bd - a.px(4), DT_CENTER, "Application") }
+                    else if ci == 1 { a.text_s(2, a.flesh.text, cx, th + a.px(4), cx + a.px(102), bd - a.px(4), DT_CENTER, "System") }
+                    else { a.text_s(2, a.flesh.text, cx, th + a.px(4), cx + a.px(102), bd - a.px(4), DT_CENTER, "Security") }
+                }
+                y0 = bd + a.px(4)
+            }
+            let rh = if a.mode == MODE_DISKS { a.px(42) } else { a.px(28) }
+            let first = (a.scroll / rh).to_u64()
+            let vis = (std.num.max(a.h - y0, 0) / rh + 2).to_u64()
+            let end = std.num.min(first + vis, a.lines.count)
+            for i in first..end {
+                let y = y0 + i.to_i32() * rh - a.scroll
+                if y + rh <= y0 || y >= a.h { continue }
+                if (i & 1) == 1 { a.veil.block(0, y, a.w, y + rh, visage.mix(a.flesh.back, a.flesh.card(), 40)) }
+                if a.mode == MODE_DISKS {
+                    a.text_v(0, a.flesh.text, a.px(16), y + a.px(2), a.w - a.px(16), y + a.px(24), DT_LEFT, a.lines.at(i))
+                    let pct = a.lines.meta(i)
+                    let bx = a.px(16); let bw = a.w - a.px(32); let by = y + a.px(28); let bh = a.px(8)
+                    a.veil.block(bx, by, bx + bw, by + bh, a.flesh.card())
+                    let fw = bw * pct.to_i32() / 100
+                    if fw > 0 { a.veil.block(bx, by, bx + fw, by + bh, a.flesh.accent) }
+                } else {
+                    let is_key = a.mode == MODE_REGEDIT && a.lines.tag(i) == 1
+                    let col = if is_key { a.flesh.accent } else { a.flesh.text }
+                    a.text_v(0, col, a.px(16), y, a.w - a.px(16), y + rh, DT_LEFT, a.lines.at(i))
+                }
+            }
+        }
+        let _ = visage.Brushes.copy_over(dc, 0, 0, a.w, a.h, a.veil.dc, 0, 0, 0x00CC_0020)
+    }
+    let _ = visage.Gui.end_paint(a.window, marrow.addr(a.rect.base + 128))
+}
+
+@c_fn("nf_proc")
+@overflow(wrap)
+pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes, litany.Choir, ToolApi, CalcMath } {
+        if m == 0x14 { return 1 }
+        let at = visage.Gui.get_long(h, -21)
+        if m == 2 {
+            if at != 0 {
+                let a = std.ffi.MutPtr.from_raw<App>(at).read()
+                calc_save_mode(a.calc.sub_mode)
+            }
+            visage.remember(h, "Chirurgeon")
+            visage.Gui.quit(0)
+            return 0
+        }
+        if at == 0 { return visage.Gui.usual(h, m, w, l) }
+        let home = std.ffi.MutPtr.from_raw<App>(at)
+        let a = home.read()
+        let out: u64 = USUALLY
+        if a.style_msg != 0 && m == a.style_msg {
+            a.flesh = visage.Flesh.wear()
+            a.flesh.frame(h)
+            a.make_fonts()
+            a.spoil()
+            out = 0
+        } else if m == 0x2E0 {
+            a.dpi = (w & 0xFFFF).to_i32()
+            a.make_fonts()
+            visage.rescale(h, l)
+            a.spoil()
+            out = 0
+        } else if m == 5 { a.w = low16(l); a.h = hi16(l); a.sync_edit(); a.spoil(); out = 0 }
+        else if m == 15 { a.paint(); out = 0 }
+        else if m == 0x113 && w == TIMER_TOAST { let _ = visage.Gui.destroy(h); out = 0 }
+        else if m == 0x201 {
+            let x = low16(l); let y = hi16(l)
+            let th = a.px(44)
+            if a.mode == MODE_NOTIFY { let _ = visage.Gui.destroy(h); out = 0 }
+            else if y < th {
+                let idx = (x - a.px(8)) / a.px(108)
+                if idx >= 0 && idx.to_u32() < TAB_COUNT { a.switch_mode(idx.to_u32()) }
+                out = 0
+            } else if a.mode == MODE_NOTEPAD && y < a.px(80) {
+                let bi = (x - a.px(10)) / a.px(76)
+                if bi == 0 {
+                    let e = marrow.Vein.open(8); e.ink(0)
+                    let _ = ToolApi.set_text(a.edit_hwnd, marrow.addr(e.base)); e.close()
+                    a.note_path.len = 0; a.spoil()
+                } else if bi == 1 {
+                    let np = marrow.Vein.open(1024)
+                    if a.pick_file(false, mut np) { a.load_note(np); a.spoil() }
+                    np.close()
+                } else if bi == 2 {
+                    if a.note_path.len > 0 { let _ = a.save_note(a.note_path) }
+                    else {
+                        let np = marrow.Vein.open(1024)
+                        if a.pick_file(true, mut np) { if a.save_note(np) { a.note_path.len = 0; a.note_path.append(np); a.spoil() } }
+                        np.close()
+                    }
+                }
+                out = 0
+            } else if a.mode == MODE_CALC {
+                a.click_calc(x, y)
+                out = 0
+            } else if a.mode == MODE_REGEDIT {
+                let bd = th + a.px(36)
+                if y < bd {
+                    let hi = (x - a.px(10)) / a.px(70)
+                    if hi == 0 { a.reg_root = HKCU; a.reg_path.len = 0; a.switch_mode(MODE_REGEDIT) }
+                    else if hi == 1 { a.reg_root = HKLM; a.reg_path.len = 0; a.switch_mode(MODE_REGEDIT) }
+                    else if hi == 2 { a.reg_root = HKCR; a.reg_path.len = 0; a.switch_mode(MODE_REGEDIT) }
+                    else if hi == 3 { a.reg_root = HKU; a.reg_path.len = 0; a.switch_mode(MODE_REGEDIT) }
+                    else if hi == 4 {
+                        while a.reg_path.len >= 2 && a.reg_path.get16(a.reg_path.len - 2) != 92 { a.reg_path.len -= 2 }
+                        if a.reg_path.len >= 2 { a.reg_path.len -= 2 }
+                        a.switch_mode(MODE_REGEDIT)
+                    }
+                } else {
+                    let ridx = ((y - bd - a.px(4) + a.scroll) / a.px(28)).to_u64()
+                    if ridx < a.lines.count && a.lines.tag(ridx) == 1 {
+                        let ln = a.lines.at(ridx)
+                        if ln.len > 12 {
+                            if a.reg_path.len > 0 { a.reg_path.ink(92) }
+                            a.reg_path.append(ln.window(12, ln.len - 12))
+                            a.switch_mode(MODE_REGEDIT)
+                        }
+                    }
+                }
+                out = 0
+            } else if a.mode == MODE_EVENTS && y < th + a.px(36) {
+                let ci = (x - a.px(10)) / a.px(110)
+                if ci >= 0 && ci < 3 { a.ev_chan = ci.to_u32(); a.switch_mode(MODE_EVENTS) }
+                out = 0
+            }
+        } else if m == 0x20A {
+            let delta = hi16(w)
+            if a.mode == MODE_CALC {
+                let rh = a.px(28)
+                let max_s = std.num.max(a.calc.hist_disp.count.to_i32() * rh - a.px(200), 0)
+                a.calc.hist_scroll = std.num.max(std.num.min(a.calc.hist_scroll - delta * rh / 120, max_s), 0)
+                a.spoil(); out = 0
+            } else {
+                let rh = if a.mode == MODE_DISKS { a.px(42) } else { a.px(28) }
+                let max_s = std.num.max(a.lines.count.to_i32() * rh - std.num.max(a.h - a.px(88), 0), 0)
+                a.scroll = std.num.max(std.num.min(a.scroll - delta * rh * 3 / 120, max_s), 0)
+                a.spoil(); out = 0
+            }
+        } else if m == 0x100 {
+            if w == 27 {
+                if a.mode == MODE_CALC && a.calc.expr.len > 0 { a.calc.press_key(3); a.spoil() }
+                else { let _ = visage.Gui.destroy(h) }
+                out = 0
+            } else if a.mode == MODE_CALC {
+                if a.keydown_calc(w) { out = 0 }
+            }
+        } else if m == 0x102 && a.mode == MODE_CALC {
+            let ch = (w & 0xFFFF).to_u16()
+            if ch == 8 || ch == 13 || ch == 61 || (ch >= 32 && ch < 127) {
+                a.calc.type_char(ch)
+                a.spoil()
+            }
+            out = 0
+        }
+        home.write(a)
+        if out == USUALLY { visage.Gui.usual(h, m, w, l) } else { out }
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, visage.Gui, litany.Choir, ToolApi, CalcMath } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let cmd = marrow.next_word(line, mut at)
+        let arg1 = marrow.next_word(line, mut at)
+        let arg2 = marrow.next_word(line, mut at)
+
+        let mode = MODE_CALC
+        let force_calc_sub: i32 = -1
+        if marrow.one_of(cmd, "notepad") { mode = MODE_NOTEPAD }
+        else if marrow.one_of(cmd, "regedit") { mode = MODE_REGEDIT }
+        else if marrow.one_of(cmd, "disks") { mode = MODE_DISKS }
+        else if marrow.one_of(cmd, "devices") { mode = MODE_DEVICES }
+        else if marrow.one_of(cmd, "events") { mode = MODE_EVENTS }
+        else if marrow.one_of(cmd, "notify") { mode = MODE_NOTIFY }
+        else if marrow.one_of(cmd, "calc-standard") { mode = MODE_CALC; force_calc_sub = 0 }
+        else if marrow.one_of(cmd, "calc-scientific") { mode = MODE_CALC; force_calc_sub = 1 }
+        else if marrow.one_of(cmd, "calc-programmer") { mode = MODE_CALC; force_calc_sub = 2 }
+        else if marrow.one_of(cmd, "calc-converter") { mode = MODE_CALC; force_calc_sub = 3 }
+
+        let h = visage.conjure("Chirurgeon", 0)
+        if h == 0 { return 1 }
+        let how = if mode == MODE_NOTIFY {
+            let _ = visage.Gui.set_pos(h, 0, 60, 60, 380, 110, 4)
+            let _ = visage.Gui.timer(h, TIMER_TOAST, 4000, 0)
+            1
+        } else { visage.size_up(h, "Chirurgeon", 860, 600) }
+
+        let home_v = marrow.Vein.open(4096); let _ = home_v.grow(4096)
+        let rect_v = marrow.Vein.open(4096); let _ = rect_v.grow(256)
+        let fonts_v = marrow.Vein.open(64); let _ = fonts_v.grow(64)
+        let edit_cls = marrow.Vein.open(32); edit_cls.write("EDIT")
+        let empty = marrow.Vein.open(16); empty.ink(0)
+        let edit_h = visage.Gui.create(0, edit_cls.sealed(), marrow.addr(empty.base), 0x4020_0044, 0, 80, 800, 480, h, 0, visage.Gui.module(.None), 0)
+        edit_cls.close(); empty.close()
+
+        let reg_path = marrow.Vein.open(512); reg_path.write("Software")
+        let ttitle = marrow.Vein.open(256); if arg1.len > 0 { ttitle.append(arg1) } else { ttitle.write("Chirurgeon") }
+        let tbody = marrow.Vein.open(1024); if arg2.len > 0 { tbody.append(arg2) }
+
+        let om = marrow.Vein.open(64); om.write("WinRustStyleChanged")
+        let style_msg = visage.Gui.omen(om.sealed())
+        om.close()
+        let _ = visage.Gui.let_in(h, style_msg, 1, 0)
+
+        let calc = CalcState.new()
+        if force_calc_sub >= 0 {
+            calc.sub_mode = force_calc_sub.to_u32()
+            if force_calc_sub == 0 {
+                let d1 = marrow.Vein.open(64); d1.write("(7+3)*4.5")
+                calc.put_expr(d1); calc.equals()
+                d1.len = 0; d1.write("2^53+1")
+                calc.put_expr(d1); calc.equals()
+                d1.close()
+                calc.press_key(26) // M+
+            } else if force_calc_sub == 1 {
+                let d1 = marrow.Vein.open(64); d1.write("sin(30)^2 + cos(60)")
+                calc.put_expr(d1); calc.equals()
+                d1.close()
+            } else if force_calc_sub == 2 {
+                let d1 = marrow.Vein.open(64); d1.write("0xdeadbeef xor 0xff00")
+                calc.put_expr(d1)
+                d1.close()
+            } else if force_calc_sub == 3 {
+                calc.conv_cat = 5 // Temperature
+                calc.conv_from = 0 // °C
+                calc.conv_to = 1   // °F
+                let d1 = marrow.Vein.open(64); d1.write("100")
+                calc.put_expr(d1)
+                d1.close()
+            }
+        }
+
+        let a = App {
+            home: home_v.base, window: h, edit_hwnd: edit_h, style_msg,
+            dpi: visage.Gui.dpi(h).to_i32(), w: 0, h: 0,
+            flesh: visage.Flesh.wear(), fonts: fonts_v, veil: visage.Veil.none(),
+            rect: rect_v, scratch: marrow.Vein.open(16_384),
+            mode, calc,
+            note_path: marrow.Vein.open(1024),
+            reg_root: HKCU, reg_path, ev_chan: 0, lines: Lines.new(), scroll: 0,
+            toast_title: ttitle, toast_body: tbody,
+        }
+        visage.inherit()
+        a.make_fonts()
+        let t = a.scratch; t.len = 0; t.write("Chirurgeon")
+        let _ = visage.Gui.title(h, t.sealed())
+        a.flesh.frame(h)
+        if mode == MODE_NOTEPAD && arg1.len > 0 { a.load_note(arg1) }
+        a.switch_mode(mode)
+        std.ffi.MutPtr.from_raw<App>(a.home).write(a)
+        let _ = visage.Gui.set_long(h, -21, a.home)
+        let _ = visage.Gui.show(h, how)
+        let _ = visage.Gui.paint_now(h)
+        let msg = marrow.Vein.open(64); let _ = msg.grow(64)
+        let to = marrow.addr(msg.base)
+        while visage.Gui.next_message(to, 0, 0, 0) > 0 {
+            let _ = ToolApi.translate(to)
+            let _ = visage.Gui.dispatch(to)
+        }
+        0
+    }
+}

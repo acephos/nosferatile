@@ -1,0 +1,541 @@
+/// Exact 128-bit integer (`I128`) and hybrid exact/f64 calculator number (`Num`).
+namespace chirurgeon
+
+pub extern service CalcMath {
+    fn op1(op: i32, x: f64) -> f64 = "chir_math1"
+    fn op2(op: i32, a: f64, b: f64) -> f64 = "chir_math2"
+    fn cls(x: f64) -> i32 = "chir_f64_class"
+    fn parse_f64(s: Option<marrow.Addr>, len: i32, mut out: f64) -> i32 = "chir_parse_f64"
+    fn fmt_f64(v: f64, buf: Option<marrow.Addr>, cap: i32) -> i32 = "chir_fmt_f64"
+    fn copy_wtext(hwnd: u64, wstr: Option<marrow.Addr>, wlen: i32) -> i32 = "chir_copy_wtext"
+}
+
+pub const MATH_SQRT: i32 = 0
+pub const MATH_SIN: i32 = 1
+pub const MATH_COS: i32 = 2
+pub const MATH_TAN: i32 = 3
+pub const MATH_ASIN: i32 = 4
+pub const MATH_ACOS: i32 = 5
+pub const MATH_ATAN: i32 = 6
+pub const MATH_LOG10: i32 = 7
+pub const MATH_LN: i32 = 8
+pub const MATH_EXP: i32 = 9
+pub const MATH_FLOOR: i32 = 10
+pub const MATH_TRUNC: i32 = 11
+pub const MATH_ROUND: i32 = 12
+pub const MATH_ABS: i32 = 13
+
+pub const MATH2_POW: i32 = 0
+pub const MATH2_FMOD: i32 = 1
+
+pub const CALC_PI: f64 = 3.14159265358979323846
+pub const CALC_E: f64 = 2.71828182845904523536
+priv const SIGN_BIT_U64: u64 = 0x8000_0000_0000_0000
+
+/// Signed 128-bit integer stored in sign + magnitude, strictly constrained to `[-2^127, 2^127 - 1]`.
+@derive(Copy)
+pub struct I128 {
+    pub neg: bool
+    pub hi: u64
+    pub lo: u64
+}
+
+@overflow(wrap)
+pub fn I128.zero() -> I128 { I128 { neg: false, hi: 0, lo: 0 } }
+
+@overflow(wrap)
+pub fn I128.from_u64(v: u64) -> I128 { I128 { neg: false, hi: 0, lo: v } }
+
+@overflow(wrap)
+pub fn I128.from_i64(v: i64) -> I128 {
+    if v >= 0 { I128 { neg: false, hi: 0, lo: v.to_u64() } }
+    else { I128 { neg: true, hi: 0, lo: 0u64 - v.to_u64() } }
+}
+
+@overflow(wrap)
+priv fn i128_valid(neg: bool, hi: u64, lo: u64) -> bool {
+    if !neg { hi < SIGN_BIT_U64 }
+    else { hi < SIGN_BIT_U64 || (hi == SIGN_BIT_U64 && lo == 0) }
+}
+
+@overflow(wrap)
+priv fn i128_norm(neg: bool, hi: u64, lo: u64) -> I128 {
+    if hi == 0 && lo == 0 { I128 { neg: false, hi: 0, lo: 0 } }
+    else { I128 { neg, hi, lo } }
+}
+
+@overflow(wrap)
+priv fn u128_cmp(ah: u64, al: u64, bh: u64, bl: u64) -> i32 {
+    if ah < bh { -1 } else if ah > bh { 1 }
+    else if al < bl { -1 } else if al > bl { 1 }
+    else { 0 }
+}
+
+@overflow(wrap)
+priv fn u128_add(ah: u64, al: u64, bh: u64, bl: u64, mut oh: u64, mut ol: u64) -> bool {
+    let sl = al + bl
+    let carry: u64 = if sl < al { 1 } else { 0 }
+    let sh1 = ah + bh
+    if sh1 < ah { return false }
+    let sh = sh1 + carry
+    if sh < sh1 { return false }
+    oh = sh; ol = sl
+    true
+}
+
+@overflow(wrap)
+priv fn u128_sub(ah: u64, al: u64, bh: u64, bl: u64, mut oh: u64, mut ol: u64) {
+    let borrow: u64 = if al < bl { 1 } else { 0 }
+    ol = al - bl
+    oh = ah - bh - borrow
+}
+
+/// Exact 128-bit unsigned multiplication with overflow check.
+@overflow(wrap)
+priv fn u128_mul(ah: u64, al: u64, bh: u64, bl: u64, mut oh: u64, mut ol: u64) -> bool {
+    if (ah == 0 && al == 0) || (bh == 0 && bl == 0) { oh = 0; ol = 0; return true }
+    if ah != 0 && bh != 0 { return false }
+    // Split al and bl into 32-bit halves
+    let a0 = al & 0xFFFF_FFFF
+    let a1 = al >> 32
+    let b0 = bl & 0xFFFF_FFFF
+    let b1 = bl >> 32
+    let p00 = a0 * b0
+    let p01 = a0 * b1
+    let p10 = a1 * b0
+    let p11 = a1 * b1
+    let mid = (p00 >> 32) + (p01 & 0xFFFF_FFFF) + (p10 & 0xFFFF_FFFF)
+    let lo = (p00 & 0xFFFF_FFFF) | ((mid & 0xFFFF_FFFF) << 32)
+    let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32)
+    // Add ah * bl + al * bh into hi (at most one of ah, bh is non-zero)
+    let cross_a = if ah != 0 { ah } else { bh }
+    let cross_b = if ah != 0 { bl } else { al }
+    if cross_a != 0 {
+        // Check cross_a * cross_b fits in u64 without overflow
+        let ca0 = cross_a & 0xFFFF_FFFF; let ca1 = cross_a >> 32
+        let cb0 = cross_b & 0xFFFF_FFFF; let cb1 = cross_b >> 32
+        if ca1 != 0 && cb1 != 0 { return false }
+        let cp00 = ca0 * cb0
+        let cp01 = ca0 * cb1
+        let cp10 = ca1 * cb0
+        let cmid = (cp00 >> 32) + (cp01 & 0xFFFF_FFFF) + (cp10 & 0xFFFF_FFFF)
+        if (cp01 >> 32) + (cp10 >> 32) + (cmid >> 32) != 0 { return false }
+        let prod = (cp00 & 0xFFFF_FFFF) | ((cmid & 0xFFFF_FFFF) << 32)
+        let nh = hi + prod
+        if nh < hi { return false }
+        hi = nh
+    }
+    oh = hi; ol = lo
+    true
+}
+
+/// Exact 128-bit unsigned restoring division (`b > 0`).
+@overflow(wrap)
+priv fn u128_divmod(ah: u64, al: u64, bh: u64, bl: u64, mut qh: u64, mut ql: u64, mut rh: u64, mut rl: u64) {
+    qh = 0; ql = 0; rh = 0; rl = 0
+    for i in 0..128u32 {
+        let bit_idx = 127 - i
+        let bit: u64 = if bit_idx >= 64 { (ah >> (bit_idx - 64).to_u64()) & 1 } else { (al >> bit_idx.to_u64()) & 1 }
+        // r = (r << 1) | bit
+        rh = (rh << 1) | (rl >> 63)
+        rl = (rl << 1) | bit
+        if u128_cmp(rh, rl, bh, bl) >= 0 {
+            let nh: u64 = 0; let nl: u64 = 0
+            u128_sub(rh, rl, bh, bl, mut nh, mut nl)
+            rh = nh; rl = nl
+            if bit_idx >= 64 { qh |= 1u64 << (bit_idx - 64).to_u64() }
+            else { ql |= 1u64 << bit_idx.to_u64() }
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn I128.is_zero(a: I128) -> bool { a.hi == 0 && a.lo == 0 }
+
+@overflow(wrap)
+pub fn I128.neg(a: I128, mut out: I128) -> bool {
+    if a.hi == 0 && a.lo == 0 { out = I128.zero(); return true }
+    let nn = !a.neg
+    if !i128_valid(nn, a.hi, a.lo) { return false }
+    out = I128 { neg: nn, hi: a.hi, lo: a.lo }
+    true
+}
+
+@overflow(wrap)
+pub fn I128.abs(a: I128, mut out: I128) -> bool {
+    if !i128_valid(false, a.hi, a.lo) { return false }
+    out = I128 { neg: false, hi: a.hi, lo: a.lo }
+    true
+}
+
+@overflow(wrap)
+pub fn I128.add(a: I128, b: I128, mut out: I128) -> bool {
+    if a.neg == b.neg {
+        let oh: u64 = 0; let ol: u64 = 0
+        if !u128_add(a.hi, a.lo, b.hi, b.lo, mut oh, mut ol) { return false }
+        if !i128_valid(a.neg, oh, ol) { return false }
+        out = i128_norm(a.neg, oh, ol)
+        return true
+    }
+    let c = u128_cmp(a.hi, a.lo, b.hi, b.lo)
+    if c == 0 { out = I128.zero(); return true }
+    let oh: u64 = 0; let ol: u64 = 0
+    if c > 0 {
+        u128_sub(a.hi, a.lo, b.hi, b.lo, mut oh, mut ol)
+        out = i128_norm(a.neg, oh, ol)
+    } else {
+        u128_sub(b.hi, b.lo, a.hi, a.lo, mut oh, mut ol)
+        out = i128_norm(b.neg, oh, ol)
+    }
+    true
+}
+
+@overflow(wrap)
+pub fn I128.sub(a: I128, b: I128, mut out: I128) -> bool {
+    // Handle b == i128::MIN carefully without negating b first
+    let bn = I128 { neg: !b.neg, hi: b.hi, lo: b.lo }
+    if a.neg == bn.neg {
+        let oh: u64 = 0; let ol: u64 = 0
+        if !u128_add(a.hi, a.lo, bn.hi, bn.lo, mut oh, mut ol) { return false }
+        if !i128_valid(a.neg, oh, ol) { return false }
+        out = i128_norm(a.neg, oh, ol)
+        return true
+    }
+    let c = u128_cmp(a.hi, a.lo, bn.hi, bn.lo)
+    if c == 0 { out = I128.zero(); return true }
+    let oh: u64 = 0; let ol: u64 = 0
+    if c > 0 {
+        u128_sub(a.hi, a.lo, bn.hi, bn.lo, mut oh, mut ol)
+        if !i128_valid(a.neg, oh, ol) { return false }
+        out = i128_norm(a.neg, oh, ol)
+    } else {
+        u128_sub(bn.hi, bn.lo, a.hi, a.lo, mut oh, mut ol)
+        if !i128_valid(bn.neg, oh, ol) { return false }
+        out = i128_norm(bn.neg, oh, ol)
+    }
+    true
+}
+
+@overflow(wrap)
+pub fn I128.mul(a: I128, b: I128, mut out: I128) -> bool {
+    if a.is_zero() || b.is_zero() { out = I128.zero(); return true }
+    let oh: u64 = 0; let ol: u64 = 0
+    if !u128_mul(a.hi, a.lo, b.hi, b.lo, mut oh, mut ol) { return false }
+    let neg = a.neg != b.neg
+    if !i128_valid(neg, oh, ol) { return false }
+    out = i128_norm(neg, oh, ol)
+    true
+}
+
+@overflow(wrap)
+pub fn I128.div_exact(a: I128, b: I128, mut out: I128) -> bool {
+    if b.is_zero() { return false }
+    let qh: u64 = 0; let ql: u64 = 0; let rh: u64 = 0; let rl: u64 = 0
+    u128_divmod(a.hi, a.lo, b.hi, b.lo, mut qh, mut ql, mut rh, mut rl)
+    if rh != 0 || rl != 0 { return false }
+    let neg = a.neg != b.neg
+    if !i128_valid(neg, qh, ql) { return false }
+    out = i128_norm(neg, qh, ql)
+    true
+}
+
+@overflow(wrap)
+pub fn I128.rem(a: I128, b: I128, mut out: I128) -> bool {
+    if b.is_zero() { return false }
+    // i128::MIN % -1 overflows in Rust checked_rem
+    if a.neg && a.hi == SIGN_BIT_U64 && a.lo == 0 && b.neg && b.hi == 0 && b.lo == 1 { return false }
+    let qh: u64 = 0; let ql: u64 = 0; let rh: u64 = 0; let rl: u64 = 0
+    u128_divmod(a.hi, a.lo, b.hi, b.lo, mut qh, mut ql, mut rh, mut rl)
+    out = i128_norm(a.neg, rh, rl)
+    true
+}
+
+@overflow(wrap)
+pub fn I128.pow(base: I128, exp: u32, mut out: I128) -> bool {
+    let acc = I128.from_u64(1)
+    let b = base
+    let e = exp
+    while e > 0 {
+        if (e & 1) != 0 {
+            let nxt = I128.zero()
+            if !acc.mul(b, mut nxt) { return false }
+            acc = nxt
+        }
+        e = e >> 1
+        if e > 0 {
+            let sq = I128.zero()
+            if !b.mul(b, mut sq) { return false }
+            b = sq
+        }
+    }
+    out = acc
+    true
+}
+
+@overflow(wrap)
+pub fn I128.to_f64(a: I128) -> f64 {
+    let mag = a.hi.to_f64() * 18446744073709551616.0 + a.lo.to_f64()
+    if a.neg { 0.0 - mag } else { mag }
+}
+
+/// True iff `a` lies in `[i64::MIN, u64::MAX]`.
+@overflow(wrap)
+pub fn I128.in_bits64(a: I128) -> bool {
+    if a.hi != 0 { return false }
+    if a.neg { a.lo <= SIGN_BIT_U64 } else { true }
+}
+
+/// Two's complement 64-bit representation (valid when `in_bits64` is true).
+@overflow(wrap)
+pub fn I128.bits64(a: I128) -> u64 {
+    if a.neg { 0u64 - a.lo } else { a.lo }
+}
+
+/// Bitwise OR/XOR/AND on 64-bit signed-or-unsigned values, matching Rust `i128` semantics (`bits()` in `i64::MIN..=u64::MAX`).
+@overflow(wrap)
+pub fn I128.from_twos128(hi: u64, lo: u64) -> I128 {
+    if (hi & SIGN_BIT_U64) != 0 {
+        let nl = 0u64 - lo
+        let nh = (0u64 - hi) - (if lo != 0 { 1u64 } else { 0u64 })
+        I128 { neg: true, hi: nh, lo: nl }
+    } else {
+        i128_norm(false, hi, lo)
+    }
+}
+
+@overflow(wrap)
+pub fn I128.to_twos128(a: I128, mut hi: u64, mut lo: u64) {
+    if a.neg {
+        lo = 0u64 - a.lo
+        hi = (0u64 - a.hi) - (if a.lo != 0 { 1u64 } else { 0u64 })
+    } else {
+        hi = a.hi
+        lo = a.lo
+    }
+}
+
+/// Parses unsigned ASCII decimal digits into `I128`.
+@overflow(wrap)
+pub fn I128.parse_dec(s: marrow.Vein, start: u64, len: u64, mut out: I128) -> bool needs { std.Unsafe } {
+    if len == 0 { return false }
+    let acc = I128.zero()
+    let ten = I128.from_u64(10)
+    for i in 0..len {
+        let b = s.get8(start + i)
+        if b < 48 || b > 57 { return false }
+        let t1 = I128.zero()
+        if !acc.mul(ten, mut t1) { return false }
+        let t2 = I128.zero()
+        if !t1.add(I128.from_u64((b - 48).to_u64()), mut t2) { return false }
+        acc = t2
+    }
+    out = acc
+    true
+}
+
+/// Appends decimal UTF-16 representation of `a` (exact for up to 39 digits).
+@overflow(wrap)
+pub fn I128.write_dec(a: I128, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if a.is_zero() { out.ink(48); return }
+    if a.neg { out.ink(45) }
+    if a.hi == 0 { out.write_u64(a.lo); return }
+    // Repeatedly divide by 10^9 to extract 9-digit chunks
+    let chunks = marrow.Vein.open(64)
+    let ch = a.hi; let cl = a.lo
+    while ch != 0 || cl != 0 {
+        let qh: u64 = 0; let ql: u64 = 0; let rh: u64 = 0; let rl: u64 = 0
+        u128_divmod(ch, cl, 0, 1_000_000_000, mut qh, mut ql, mut rh, mut rl)
+        let p = chunks.grow(4); chunks.put32(p, rl.to_u32())
+        ch = qh; cl = ql
+    }
+    let n = chunks.len / 4
+    let i = n
+    while i > 0 {
+        i -= 1
+        let val = chunks.get32(i * 4).to_u64()
+        if i == n - 1 {
+            out.write_u64(val)
+        } else {
+            // Pad to 9 digits
+            let div: u64 = 100_000_000
+            let rem = val
+            while div > 0 {
+                out.ink((48 + rem / div).to_u16())
+                rem = rem % div
+                div = div / 10
+            }
+        }
+    }
+    chunks.close()
+}
+
+/// Hybrid calculator number: always `f64`, plus exact `I128` whenever whole and within range.
+@derive(Copy)
+pub struct Num {
+    pub v: f64
+    pub has_whole: bool
+    pub w: I128
+}
+
+@overflow(wrap)
+pub fn Num.zero() -> Num { Num { v: 0.0, has_whole: true, w: I128.zero() } }
+
+@overflow(wrap)
+pub fn Num.from_i128(w: I128) -> Num { Num { v: w.to_f64(), has_whole: true, w } }
+
+@overflow(wrap)
+pub fn Num.from_u64(v: u64) -> Num { Num.from_i128(I128.from_u64(v)) }
+
+@overflow(wrap)
+pub fn Num.from_i64(v: i64) -> Num { Num.from_i128(I128.from_i64(v)) }
+
+@overflow(wrap)
+pub fn Num.from_f64(v: f64) -> Num needs { CalcMath } {
+    if CalcMath.cls(v) != 0 && CalcMath.op1(MATH_TRUNC, v) == v && CalcMath.op1(MATH_ABS, v) < 9e15 {
+        return Num { v, has_whole: true, w: I128.from_i64(v.to_i64()) }
+    }
+    Num { v, has_whole: false, w: I128.zero() }
+}
+
+@overflow(wrap)
+pub fn Num.add(a: Num, b: Num) -> Num needs { CalcMath } {
+    if a.has_whole && b.has_whole {
+        let w = I128.zero()
+        if a.w.add(b.w, mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(a.v + b.v)
+}
+
+@overflow(wrap)
+pub fn Num.sub(a: Num, b: Num) -> Num needs { CalcMath } {
+    if a.has_whole && b.has_whole {
+        let w = I128.zero()
+        if a.w.sub(b.w, mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(a.v - b.v)
+}
+
+@overflow(wrap)
+pub fn Num.mul(a: Num, b: Num) -> Num needs { CalcMath } {
+    if a.has_whole && b.has_whole {
+        let w = I128.zero()
+        if a.w.mul(b.w, mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(a.v * b.v)
+}
+
+@overflow(wrap)
+pub fn Num.div(a: Num, b: Num) -> Num needs { CalcMath } {
+    if a.has_whole && b.has_whole {
+        let w = I128.zero()
+        if a.w.div_exact(b.w, mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(a.v / b.v)
+}
+
+@overflow(wrap)
+priv fn rem_f64(a: f64, b: f64) -> f64 needs { CalcMath } {
+    let r = CalcMath.op2(MATH2_FMOD, a, b)
+    let aa = CalcMath.op1(MATH_ABS, a)
+    let ab = CalcMath.op1(MATH_ABS, b)
+    let ar = CalcMath.op1(MATH_ABS, r)
+    // f64::EPSILON = 2^-52 ~= 2.220446049250313e-16
+    let slack = aa * 2.220446049250313e-16
+    if slack < ab * 1e-3 && (ar <= slack || ab - ar <= slack) { 0.0 } else { r }
+}
+
+@overflow(wrap)
+pub fn Num.rem(a: Num, b: Num) -> Num needs { CalcMath } {
+    if a.has_whole && b.has_whole {
+        let w = I128.zero()
+        if a.w.rem(b.w, mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(rem_f64(a.v, b.v))
+}
+
+@overflow(wrap)
+pub fn Num.pow(a: Num, b: Num) -> Num needs { CalcMath } {
+    if a.has_whole && b.has_whole && !b.w.neg && b.w.hi == 0 && b.w.lo <= 0xFFFF_FFFF {
+        let w = I128.zero()
+        if a.w.pow(b.w.lo.to_u32(), mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(CalcMath.op2(MATH2_POW, a.v, b.v))
+}
+
+@overflow(wrap)
+pub fn Num.abs(a: Num) -> Num needs { CalcMath } {
+    if a.has_whole {
+        let w = I128.zero()
+        if a.w.abs(mut w) { return Num.from_i128(w) }
+    }
+    Num.from_f64(CalcMath.op1(MATH_ABS, a.v))
+}
+
+/// True iff `a` is an exact whole number in `[i64::MIN, u64::MAX]`.
+@overflow(wrap)
+pub fn Num.has_bits(a: Num) -> bool { a.has_whole && a.w.in_bits64() }
+
+/// Formats `f64` matching `wintools` precision and re-evaluability.
+@overflow(wrap)
+pub fn show_f64(v: f64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, CalcMath } {
+    let tmp = marrow.Vein.open(128)
+    let _ = tmp.grow(96)
+    let n = CalcMath.fmt_f64(v, marrow.addr(tmp.base), 96)
+    for i in 0..n.to_u64() { out.ink(tmp.get8(i).to_u16()) }
+    tmp.close()
+}
+
+/// Formats `Num` to UTF-16: exact decimal if 64-bit whole, otherwise `show_f64`.
+@overflow(wrap)
+pub fn Num.show(a: Num, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, CalcMath } {
+    if a.has_bits() { a.w.write_dec(mut out) }
+    else { show_f64(a.v, mut out) }
+}
+
+/// Formats two's complement 64-bit unsigned value in uppercase hex (no prefix).
+@overflow(wrap)
+pub fn write_u64_hex_raw(n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let started = false
+    let sh: u32 = 60
+    loop {
+        let d = ((n >> sh.to_u64()) & 15).to_u8()
+        if d != 0 || started || sh == 0 {
+            out.ink(if d < 10 { (48 + d).to_u16() } else { (55 + d).to_u16() })
+            started = true
+        }
+        if sh == 0 { break }
+        sh -= 4
+    }
+}
+
+/// Formats two's complement 64-bit unsigned value in octal.
+@overflow(wrap)
+pub fn write_u64_oct(n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let started = false
+    let sh: u32 = 63
+    loop {
+        let d = ((n >> sh.to_u64()) & 7).to_u8()
+        if d != 0 || started || sh == 0 {
+            out.ink((48 + d).to_u16())
+            started = true
+        }
+        if sh == 0 { break }
+        sh -= 3
+    }
+}
+
+/// Formats two's complement 64-bit unsigned value in binary.
+@overflow(wrap)
+pub fn write_u64_bin(n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let started = false
+    let sh: u32 = 63
+    loop {
+        let d = ((n >> sh.to_u64()) & 1).to_u8()
+        if d != 0 || started || sh == 0 {
+            out.ink((48 + d).to_u16())
+            started = true
+        }
+        if sh == 0 { break }
+        sh -= 1
+    }
+}

@@ -145,7 +145,31 @@ pub fn Litany.chant(l: Litany, mut out: marrow.Vein, s: str, a: marrow.Vein, b: 
 
 /// The same for the text that stands from `from` up to `to` in a list of them.
 @overflow(wrap)
-pub fn Litany.recite(l: Litany, mut out: marrow.Vein, s: str, from: u64, to: u64, a: marrow.Vein, b: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+pub fn Litany.recite(l: Litany, mut out: marrow.Vein, s: str, from: u64, to: u64, a: marrow.Vein, b: marrow.Vein) needs { marrow.Win, std.Unsafe } { l.utter(mut out, s, from, to, a, b, false) }
+
+/// The same for texts with up to ten holes. `fill` has what goes into them one after another, each with a zero after it.
+@overflow(wrap)
+pub fn Litany.sing(l: Litany, mut out: marrow.Vein, s: str, fill: marrow.Vein) needs { marrow.Win, std.Unsafe } { l.utter(mut out, s, 0, s.len(), fill, fill, true) }
+
+/// Text `n` of those in `fill`.
+@overflow(wrap)
+priv fn filling(fill: marrow.Vein, n: u32) -> marrow.Vein needs { std.Unsafe } {
+    let from: u64 = 0
+    let left = n
+    let at: u64 = 0
+    while at < fill.len {
+        if fill.get16(at) == 0 {
+            if left == 0 { return fill.window(from, at - from) }
+            left -= 1
+            from = at + 2
+        }
+        at += 2
+    }
+    marrow.Vein.over(0, 0)
+}
+
+@overflow(wrap)
+priv fn Litany.utter(l: Litany, mut out: marrow.Vein, s: str, from: u64, to: u64, a: marrow.Vein, b: marrow.Vein, many: bool) needs { marrow.Win, std.Unsafe } {
     let at: u64 = 0
     if l.count > 0 {
         let want = mark(s, from, to)
@@ -166,8 +190,8 @@ pub fn Litany.recite(l: Litany, mut out: marrow.Vein, s: str, from: u64, to: u64
         if c == 0 { return }
         // A hole, unless it is a bracket that somebody means.
         let which: u8 = if c != 123 { 0 } else if at != 0 { l.words.get8(at + i + 1) } else if from + i + 1 < to { s.byte(from + i + 1) } else { 0 }
-        if which == 48 || which == 49 {
-            out.append(if which == 48 { a } else { b })
+        if which >= 48 && which <= if many { 57 } else { 49 } {
+            out.append(if many { filling(a, (which - 48).to_u32()) } else if which == 48 { a } else { b })
             i += 3
         } else if c < 128 {
             out.ink(c.to_u16())

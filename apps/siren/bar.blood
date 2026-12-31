@@ -1,0 +1,520 @@
+/// Bar detection, right/left strip placement, View Bar Spotify avoidance, monitor selection, and Z-order raising.
+namespace siren
+
+pub const GAP: i32 = 16
+pub const DIVIDER: i32 = 5
+pub const STRIP_PAD: i32 = 8
+pub const STRIP_MARGIN: i32 = 3
+pub const INSET: i32 = 4
+
+pub const MON_PRIMARY: u32 = 0
+pub const MON_ALL: u32 = 1
+pub const MON_OTHERS: u32 = 2
+
+pub const CLICK_NOTHING: u32 = 0
+pub const CLICK_SPOTIFY: u32 = 1
+pub const CLICK_PAUSE: u32 = 2
+
+pub const MAX_VIEWS: u64 = 8
+
+/// Whether monitor index `i` (0 = primary, 1.. = others) should display lyrics given `others_count`.
+pub fn monitors_has(mode: u32, i: u64, others_count: u64) -> bool {
+    if mode == MON_PRIMARY { i == 0 }
+    else if mode == MON_ALL { true }
+    else { i > 0 || others_count == 0 }
+}
+
+@derive(Copy)
+pub struct Spot {
+    pub area: Area
+    pub dpi: i32
+    pub left: bool
+    pub top: bool
+    pub flesh: visage.Flesh
+    pub size: i32
+    pub one: bool
+}
+
+pub fn Spot.zero() -> Spot {
+    Spot { area: Area.zero(), dpi: 96, left: false, top: false, flesh: visage.Flesh.bare(), size: 100, one: false }
+}
+
+pub fn Spot.eq(a: Spot, b: Spot) -> bool {
+    Area.eq(a.area, b.area) && a.dpi == b.dpi && a.left == b.left && a.top == b.top
+        && a.size == b.size && a.one == b.one
+        && a.flesh.back == b.flesh.back && a.flesh.line == b.flesh.line
+        && a.flesh.hover == b.flesh.hover && a.flesh.text == b.flesh.text
+        && a.flesh.quiet == b.flesh.quiet && a.flesh.square == b.flesh.square
+        && a.flesh.voice == b.flesh.voice
+}
+
+/// True when `to` only changed horizontal position (`area.x`) along the bar.
+pub fn Spot.slid(a: Spot, to: Spot) -> bool {
+    if Spot.eq(a, to) { return false }
+    let shifted = Spot { area: Area { x: to.area.x, y: a.area.y, w: a.area.w, h: a.area.h }, dpi: a.dpi, left: a.left, top: a.top, flesh: a.flesh, size: a.size, one: a.one }
+    Spot.eq(shifted, to)
+}
+
+@overflow(wrap)
+pub fn Spot.px(s: Spot, logical: i32) -> i32 { logical * s.dpi / 96 }
+
+@overflow(wrap)
+pub fn Spot.text_px(s: Spot, logical: i32) -> i32 { logical * s.dpi * s.size / 9600 }
+
+@overflow(wrap)
+pub fn Spot.radius(s: Spot, logical: i32) -> i32 { if s.flesh.square { 0 } else { s.px(logical) } }
+
+@overflow(wrap)
+pub fn Spot.air(s: Spot) -> i32 { s.px(GAP) - (if s.left { 0 } else { s.px(DIVIDER) }) }
+
+@overflow(wrap)
+pub fn Spot.room(s: Spot) -> i32 { std.num.max(s.area.w - s.air() - s.px(STRIP_PAD), 1) }
+
+@overflow(wrap)
+pub fn Spot.frame(s: Spot, text_w: i32) -> Area {
+    let out = s.air() - s.px(STRIP_PAD)
+    let w = text_w + 2 * s.px(STRIP_PAD)
+    let m = s.px(STRIP_MARGIN)
+    let fx = if s.left { out } else { s.area.w - out - w }
+    Area { x: fx, y: m, w, h: s.area.h - 2 * m }
+}
+
+/// Strip window rectangle on `bar`, up to `width` logical px wide, leaving room before `tray`.
+@overflow(wrap)
+pub fn span(bar: Area, tray: i32, dpi: i32, left: bool, width: i32) -> Area {
+    let room = GAP * dpi / 96 + width * dpi / 96 + STRIP_PAD * dpi / 96
+    let end = tray - DIVIDER * dpi / 96
+    let x = if left { bar.x } else { std.num.max(tray - room, bar.x) }
+    let right = if left { std.num.min(bar.x + room, end) } else { end }
+    Area { x, y: bar.y, w: right - x, h: bar.h }
+}
+
+/// Right-side placement that shifts left when `View Bar Spotify` / `banshee` overlaps the strip.
+@overflow(wrap)
+pub fn beside(bar: Area, tray: i32, has_widget: bool, widget: Area, dpi: i32, width: i32) -> Area {
+    let r = span(bar, tray, dpi, false, width)
+    if has_widget && Area.meets(widget, r) {
+        let limit = std.num.min(widget.x + (INSET + DIVIDER) * dpi / 96, tray)
+        return span(bar, limit, dpi, false, width)
+    }
+    r
+}
+
+/// Binary search for the first x in `from..=to` where `at_x` hits `target_hwnd` (exposed for tests).
+@overflow(wrap)
+pub fn first_in_range(from: i32, to: i32, cutoff: i32) -> i32 {
+    let a = from
+    let b = to
+    while a < b {
+        let mid = a + (b - a) / 2
+        if mid >= cutoff { b = mid } else { a = mid + 1 }
+    }
+    if b >= cutoff { b } else { -1 }
+}
+
+@overflow(wrap)
+pub fn win_area(h: u64, mut out: Area) -> bool needs { marrow.Win, std.Unsafe, LayerApi } {
+    if h == 0 { return false }
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    let ok = LayerApi.win_rect(h, marrow.addr(rc.base)) != 0
+    if ok {
+        let l = rc.get32(0).to_i32()
+        let t = rc.get32(4).to_i32()
+        let r = rc.get32(8).to_i32()
+        let b = rc.get32(12).to_i32()
+        out = Area { x: l, y: t, w: r - l, h: b - t }
+    }
+    rc.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn monitor_areas(mon: u64, mut full: Area, mut work: Area) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let mi = marrow.Vein.open(64); let _ = mi.grow(40)
+    mi.put32(0, 40)
+    if visage.Gui.monitor_facts(mon, marrow.addr(mi.base)) != 0 {
+        let fl = mi.get32(4).to_i32(); let ft = mi.get32(8).to_i32()
+        let fr = mi.get32(12).to_i32(); let fb = mi.get32(16).to_i32()
+        full = Area { x: fl, y: ft, w: fr - fl, h: fb - ft }
+        let wl = mi.get32(20).to_i32(); let wt = mi.get32(24).to_i32()
+        let wr = mi.get32(28).to_i32(); let wb = mi.get32(32).to_i32()
+        work = Area { x: wl, y: wt, w: wr - wl, h: wb - wt }
+    }
+    mi.close()
+}
+
+@overflow(wrap)
+pub fn is_full_bar(bar_hwnd: u64, b: Area) -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let mon = visage.Gui.monitor(bar_hwnd, 2)
+    let full = Area.zero(); let work = Area.zero()
+    monitor_areas(mon, mut full, mut work)
+    full.w > 0 && b.w * 10 >= full.w * 9
+}
+
+@overflow(wrap)
+pub fn bar_is_top() -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let st = litany.unroll("ProgramData", "style.txt")
+    let tiling = st.base != 0 && litany.reads(litany.trim(st), "tiling")
+    litany.furl(st)
+    if tiling { return true }
+    let sd = litany.unroll("ProgramData", "bar-side.txt")
+    let top = sd.base != 0 && litany.reads(litany.trim(sd), "top")
+    litany.furl(sd)
+    top
+}
+
+@overflow(wrap)
+priv fn win_pid(h: u64) -> u32 needs { LayerApi } {
+    let pid: u32 = 0
+    let _ = LayerApi.win_pid(h, mut pid)
+    pid
+}
+
+@overflow(wrap)
+priv fn pack_pt(x: i32, y: i32) -> u64 {
+    (x.to_u32().to_u64()) | ((y.to_u32().to_u64()) << 32)
+}
+
+/// Finds `topbar` (WinRust bar) and its `TrayNotifyWnd` X coordinate; falls back to Windows `Shell_TrayWnd` if no `topbar`.
+@overflow(wrap)
+pub fn find_main_bar(mut bar_out: u64, mut tray_x: i32) -> bool needs { marrow.Win, std.Unsafe, LayerApi } {
+    let c_top = marrow.Vein.open(32); c_top.write("topbar")
+    let c_shell = marrow.Vein.open(64); c_shell.write("Shell_TrayWnd")
+    let c_tray = marrow.Vein.open(64); c_tray.write("TrayNotifyWnd")
+    let bar = LayerApi.find_ex(0, 0, c_top.sealed(), .None)
+    let found = false
+    if bar != 0 {
+        let bpid = win_pid(bar)
+        let host = LayerApi.find_ex(0, 0, c_shell.sealed(), .None)
+        while host != 0 {
+            if win_pid(host) == bpid {
+                let tn = LayerApi.find_ex(host, 0, c_tray.sealed(), .None)
+                let ta = Area.zero()
+                if tn != 0 && win_area(tn, mut ta) {
+                    bar_out = bar
+                    tray_x = ta.x
+                    found = true
+                    break
+                }
+            }
+            host = LayerApi.find_ex(0, host, c_shell.sealed(), .None)
+        }
+    } else {
+        // Plain Windows taskbar fallback when WinRust bar is not running.
+        let host = LayerApi.find_ex(0, 0, c_shell.sealed(), .None)
+        if host != 0 {
+            let tn = LayerApi.find_ex(host, 0, c_tray.sealed(), .None)
+            let ta = Area.zero()
+            if tn != 0 && win_area(tn, mut ta) {
+                bar_out = host
+                tray_x = ta.x
+                found = true
+            }
+        }
+    }
+    c_top.close(); c_shell.close(); c_tray.close()
+    found
+}
+
+/// Fills `out_hwnds` (array of u64) with secondary bar windows (`topbar_second` or `Shell_SecondaryTrayWnd`), sorted left-to-right.
+@overflow(wrap)
+pub fn find_other_bars(mut out_hwnds: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe, LayerApi } {
+    out_hwnds.len = 0
+    let c_top = marrow.Vein.open(32); c_top.write("topbar")
+    let has_topbar = LayerApi.find_ex(0, 0, c_top.sealed(), .None) != 0
+    c_top.close()
+    let cls = marrow.Vein.open(64)
+    if has_topbar { cls.write("topbar_second") } else { cls.write("Shell_SecondaryTrayWnd") }
+    let xs = marrow.Vein.open(128)
+    let ys = marrow.Vein.open(128)
+    let n: u64 = 0
+    let h = LayerApi.find_ex(0, 0, cls.sealed(), .None)
+    while h != 0 && n < MAX_VIEWS - 1 {
+        let a = Area.zero()
+        if win_area(h, mut a) {
+            let p = out_hwnds.grow(8); out_hwnds.put64(p, h)
+            let px = xs.grow(4); xs.put32(px, a.x.to_u32())
+            let py = ys.grow(4); ys.put32(py, a.y.to_u32())
+            n += 1
+        }
+        h = LayerApi.find_ex(0, h, cls.sealed(), .None)
+    }
+    cls.close()
+    // Insertion sort by (x, y)
+    let i: u64 = 1
+    while i < n {
+        let kh = out_hwnds.get64(i * 8)
+        let kx = xs.get32(i * 4).to_i32()
+        let ky = ys.get32(i * 4).to_i32()
+        let j = i
+        while j > 0 {
+            let px = xs.get32((j - 1) * 4).to_i32()
+            let py = ys.get32((j - 1) * 4).to_i32()
+            if px > kx || (px == kx && py > ky) {
+                out_hwnds.put64(j * 8, out_hwnds.get64((j - 1) * 8))
+                xs.put32(j * 4, px.to_u32())
+                ys.put32(j * 4, py.to_u32())
+                j -= 1
+            } else { break }
+        }
+        out_hwnds.put64(j * 8, kh)
+        xs.put32(j * 4, kx.to_u32())
+        ys.put32(j * 4, ky.to_u32())
+        i += 1
+    }
+    xs.close(); ys.close()
+    n
+}
+
+/// Detects the View Bar Spotify / Banshee widget on `bar` and finds where its visible drawn edge begins.
+@overflow(wrap)
+pub fn find_view_bar(bar: u64, own: u64, on: Area, mut last_x: i32, mut out: Area) -> bool needs { marrow.Win, std.Unsafe, LayerApi } {
+    let cls = marrow.Vein.open(64); cls.write("ViewBarSpotify")
+    let ttl = marrow.Vein.open(64); ttl.write("View Bar Spotify")
+    let h = LayerApi.find_ex(0, 0, cls.sealed(), ttl.sealed())
+    let found = false
+    let vh: u64 = 0
+    let va = Area.zero()
+    while h != 0 {
+        if LayerApi.is_visible(h) != 0 && win_area(h, mut va) && Area.meets(va, on) {
+            vh = h; found = true; break
+        }
+        h = LayerApi.find_ex(0, h, cls.sealed(), ttl.sealed())
+    }
+    cls.close(); ttl.close()
+    if !found { return false }
+    let end = va.x + va.w
+    let mid_y = va.y + va.h / 2
+    // Binary search for the first pixel hitting vh
+    let a = va.x
+    let b = end - 1
+    while a < b {
+        let mid = a + (b - a) / 2
+        if LayerApi.from_point(pack_pt(mid, mid_y)) == vh { b = mid } else { a = mid + 1 }
+    }
+    if LayerApi.from_point(pack_pt(b, mid_y)) == vh {
+        let ok_left = b == va.x
+        if !ok_left {
+            let root = LayerApi.ancestor(LayerApi.from_point(pack_pt(b - 1, mid_y)), 2)
+            ok_left = root == bar || root == own
+        }
+        if ok_left { last_x = b }
+    }
+    let rx = std.num.max(va.x, std.num.min(last_x, end))
+    out = Area { x: rx, y: va.y, w: end - rx, h: va.h }
+    true
+}
+
+/// Luminance helper for tray-edge detection (`0..255`).
+@inline(always)
+@overflow(wrap)
+priv fn luma(p: u32) -> i32 {
+    (((p & 255) * 29 + ((p >> 8) & 255) * 150 + ((p >> 16) & 255) * 77) >> 8).to_i32()
+}
+
+/// Finds where the right-end group (clock/tray/widgets) starts in a `w x h` BGRA picture of a secondary bar.
+/// Returns `-1` if no empty gap wider than `gap` columns is found.
+@overflow(wrap)
+pub fn tray_group(bits: u64, w: i32, h: i32, gap: i32, fine: i32, skip_lo: i32, skip_hi: i32) -> i32 needs { marrow.Win, std.Unsafe } {
+    if bits == 0 || w <= 0 || h <= 6 || fine <= 0 { return -1 }
+    let skip_y = h / 6
+    let nr = h - 2 * skip_y
+    if nr <= 0 { return -1 }
+    let px = marrow.Vein.over(bits, (w * h).to_u64() * 4)
+    let lum = marrow.Vein.open((w * nr).to_u64() * 4)
+    let _ = lum.grow((w * nr).to_u64() * 4)
+    let meds = marrow.Vein.open(nr.to_u64() * 4)
+    let _ = meds.grow(nr.to_u64() * 4)
+    let hist = marrow.Vein.open(1024); let _ = hist.grow(1024)
+    for r in 0..nr {
+        for b in 0..256u64 { hist.put32(b * 4, 0) }
+        let row_y = skip_y + r
+        for x in 0..w {
+            let l = luma(px.get32(((row_y * w + x).to_u64()) * 4))
+            lum.put32(((r * w + x).to_u64()) * 4, l.to_u32())
+            let bi = std.num.max(0, std.num.min(l, 255)).to_u64()
+            hist.put32(bi * 4, hist.get32(bi * 4) + 1)
+        }
+        // Median via 256-bin histogram (O(w), zero sorting allocation!)
+        let half = w / 2
+        let acc = 0
+        let med = 0
+        for b in 0..256u64 {
+            acc += hist.get32(b * 4).to_i32()
+            if acc > half { med = b.to_i32(); break }
+        }
+        meds.put32(r.to_u64() * 4, med.to_u32())
+    }
+    hist.close()
+
+    let thresh = h / fine
+    let begin: i32 = w
+    let empty: i32 = 0
+    let found: i32 = -1
+    let x: i32 = w - 1
+    while x >= 0 {
+        let is_ours = skip_lo < skip_hi && x >= skip_lo && x < skip_hi
+        let used = false
+        if !is_ours {
+            let lo: i32 = 999
+            let hi: i32 = -1
+            let diff_cnt: i32 = 0
+            for r in 0..nr {
+                let v = lum.get32(((r * w + x).to_u64()) * 4).to_i32()
+                if v < lo { lo = v }
+                if v > hi { hi = v }
+                let m = meds.get32(r.to_u64() * 4).to_i32()
+                let d = if v > m { v - m } else { m - v }
+                if d > 30 { diff_cnt += 1 }
+            }
+            if hi > lo + 30 && diff_cnt > thresh { used = true }
+        }
+        if used { begin = x; empty = 0 } else { empty += 1 }
+        if empty > gap { found = begin; break }
+        x -= 1
+    }
+    lum.close(); meds.close()
+    found
+}
+
+/// Cached secondary-monitor tray detector state.
+@derive(Copy)
+pub struct Seen {
+    pub widget_x: i32
+    pub tray_bar: Area
+    pub has_begin: bool
+    pub begin: i32
+    pub has_next: bool
+    pub next: i32
+    pub last_scan_ms: u64
+}
+
+pub fn Seen.empty() -> Seen {
+    Seen { widget_x: 0, tray_bar: Area.zero(), has_begin: false, begin: 0, has_next: false, next: 0, last_scan_ms: 0 }
+}
+
+@overflow(wrap)
+pub fn Seen.tray_look(mut s: Seen, bar: Area, dpi: i32, now_ms: u64, own_area: Area, has_own: bool) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if !Area.eq(s.tray_bar, bar) {
+        s.tray_bar = bar
+        s.has_begin = false; s.has_next = false; s.last_scan_ms = 0
+    }
+    let wait: u64 = if s.has_begin && s.has_next && s.next == s.begin { 1000 } else { 150 }
+    if s.last_scan_ms == 0 || (now_ms >= s.last_scan_ms && now_ms - s.last_scan_ms >= wait) {
+        s.last_scan_ms = now_ms
+        let half = Area { x: bar.x + bar.w / 2, y: bar.y, w: bar.w - bar.w / 2, h: bar.h }
+        let cap = Canvas.of_screen(half)
+        if cap.bits != 0 {
+            let gap = 40 * dpi / 96
+            let skip_lo = if has_own { own_area.x - half.x } else { 0 }
+            let skip_hi = if has_own { own_area.x + own_area.w - (GAP - DIVIDER) * dpi / 96 - half.x } else { 0 }
+            let b = tray_group(cap.bits, half.w, half.h, gap, 36, skip_lo, skip_hi)
+            if b < 0 { b = tray_group(cap.bits, half.w, half.h, gap, 12, skip_lo, skip_hi) }
+            if b < 0 { b = tray_group(cap.bits, half.w, half.h, gap, 5, skip_lo, skip_hi) }
+            cap.drop()
+            if b >= 0 {
+                let candidate = half.x + b - 6 * dpi / 96
+                if s.has_next && s.next == candidate { s.begin = candidate; s.has_begin = true }
+                s.next = candidate; s.has_next = true
+            } else {
+                s.has_next = false
+            }
+        }
+    }
+    if s.has_begin { s.begin } else { bar.x + bar.w - 120 * dpi / 96 }
+}
+
+/// Computes the strip's `Spot` on bar `i` (`0` = primary, `1..` = others). Returns false if no suitable bar exists.
+@overflow(wrap)
+pub fn place_on_bar(i: u64, set: Settings, own: u64, mut seen: Seen, now_ms: u64, demo_fallback: bool, mut bar_out: u64, mut spot_out: Spot) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let bar: u64 = 0
+    let tray_x: i32 = 0
+    let has_tray = false
+    if i == 0 {
+        if find_main_bar(mut bar, mut tray_x) { has_tray = true }
+    } else {
+        let others = marrow.Vein.open(128)
+        let cnt = find_other_bars(mut others)
+        if i - 1 < cnt { bar = others.get64((i - 1) * 8) }
+        others.close()
+    }
+    if bar == 0 {
+        if demo_fallback && i == 0 {
+            // Standalone `.lrc` preview when no bar exists (e.g., hidden test desktop): anchor onto monitor edge.
+            let mon = visage.Gui.monitor(own, 2)
+            let full = Area.zero(); let work = Area.zero()
+            monitor_areas(mon, mut full, mut work)
+            if full.w <= 0 { full = Area { x: 0, y: 0, w: 1280, h: 720 } }
+            let dpi = visage.Gui.dpi(own).to_i32()
+            if dpi <= 0 { dpi = 96 }
+            let bh = 48 * dpi / 96
+            let top = bar_is_top()
+            let vbar = Area { x: full.x, y: if top { full.y } else { full.y + full.h - bh }, w: full.w, h: bh }
+            let vtray = full.x + full.w - 220 * dpi / 96
+            let a = span(vbar, vtray, dpi, set.left, set.width)
+            if a.w <= 0 { return false }
+            bar_out = 0
+            spot_out = Spot { area: a, dpi, left: set.left, top, flesh: visage.Flesh.wear(), size: set.size, one: set.one }
+            return true
+        }
+        return false
+    }
+    let b = Area.zero()
+    if !win_area(bar, mut b) { return false }
+    if LayerApi.is_visible(bar) == 0 || b.w <= b.h || b.h <= 0 || !is_full_bar(bar, b) { return false }
+    let dpi = visage.Gui.dpi(bar).to_i32()
+    if dpi <= 0 { dpi = 96 }
+    if !has_tray {
+        let oa = Area.zero()
+        let has_own = own != 0 && LayerApi.is_visible(own) != 0 && win_area(own, mut oa)
+        tray_x = seen.tray_look(b, dpi, now_ms, oa, has_own)
+    }
+    let a = Area.zero()
+    if set.left {
+        a = span(b, tray_x, dpi, true, set.width)
+    } else {
+        let wa = Area.zero()
+        let has_w = find_view_bar(bar, own, b, mut seen.widget_x, mut wa)
+        a = beside(b, tray_x, has_w, wa, dpi, set.width)
+    }
+    if a.w <= 0 { return false }
+    bar_out = bar
+    spot_out = Spot { area: a, dpi, left: set.left, top: bar_is_top(), flesh: visage.Flesh.wear(), size: set.size, one: set.one }
+    true
+}
+
+/// True when the cursor is over `frame` inside `spot` and nothing covers the bar there.
+@overflow(wrap)
+pub fn pointed(own: u64, bar: u64, spot: Spot, f: Area) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, LayerApi } {
+    let pt = marrow.Vein.open(16); let _ = pt.grow(8)
+    let ok = visage.Gui.pointer(marrow.addr(pt.base)) != 0
+    let mx = pt.get32(0).to_i32()
+    let my = pt.get32(4).to_i32()
+    pt.close()
+    if !ok { return false }
+    let hit_rect = Area { x: spot.area.x + f.x, y: spot.area.y, w: f.w, h: spot.area.h }
+    if !Area.has(hit_rect, mx, my) { return false }
+    if bar == 0 { return true }
+    let root = LayerApi.ancestor(LayerApi.from_point(pack_pt(mx, my)), 2)
+    root == own || root == bar
+}
+
+/// Places `hwnd` just above `bar` in Z-order (so fullscreen windows & menus cover it like the bar).
+@overflow(wrap)
+pub fn raise_above(hwnd: u64, bar: u64) needs { visage.Gui, LayerApi } {
+    let stay: u32 = 0x0013 // SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+    if LayerApi.is_visible(hwnd) == 0 {
+        let _ = visage.Gui.show(hwnd, 4) // SW_SHOWNOACTIVATE
+    }
+    if bar == 0 {
+        let _ = visage.Gui.set_pos(hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, stay)
+        return
+    }
+    let above = bar
+    loop {
+        above = LayerApi.get_window(above, 3) // GW_HWNDPREV
+        if above == 0 { break }
+        if above == hwnd || visage.Gui.set_pos(hwnd, above, 0, 0, 0, 0, stay) != 0 { return }
+    }
+    let _ = visage.Gui.set_pos(hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, stay)
+}

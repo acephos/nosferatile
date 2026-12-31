@@ -1,0 +1,459 @@
+/// What the files behind the processes say of themselves: what they are, who made them, their icon, and whether they are
+/// signed. Each file is asked once, on a thread of its own that ends when there is nothing left to ask. And who the
+/// processes belong to.
+namespace pulse
+
+pub extern service LoreApi {
+    fn version_size(path: Option<marrow.Addr>, zero: Option<marrow.Addr>) -> u32 = "GetFileVersionInfoSizeW"
+    fn version_read(path: Option<marrow.Addr>, zero: u32, len: u32, into: Option<marrow.Addr>) -> i32 = "GetFileVersionInfoW"
+    fn version_value(block: Option<marrow.Addr>, name: Option<marrow.Addr>, mut at: u64, mut len: u32) -> i32 = "VerQueryValueW"
+    fn icons(path: Option<marrow.Addr>, index: i32, w: i32, h: i32, mut icon: u64, id: Option<marrow.Addr>, n: u32, flags: u32) -> u32 = "PrivateExtractIconsW"
+    fn drop_icon(icon: u64) -> i32 = "DestroyIcon"
+    fn trust(h: u64, action: Option<marrow.Addr>, data: Option<marrow.Addr>) -> i32 = "WinVerifyTrust"
+    fn trust_data(state: u64) -> u64 = "WTHelperProvDataFromStateData"
+    fn trust_signer(data: u64, i: u32, counter: i32, ci: u32) -> u64 = "WTHelperGetProvSignerFromChain"
+    fn trust_cert(signer: u64, i: u32) -> u64 = "WTHelperGetProvCertFromChain"
+    fn cert_name(cert: u64, kind: u32, flags: u32, arg: u64, into: Option<marrow.Addr>, units: u32) -> u32 = "CertGetNameStringW"
+    fn thread_priority(thread: u64, how: i32) -> i32 = "SetThreadPriority"
+}
+
+/// One file (64 bytes). The first one is the head of the list.
+pub const FILE: u64 = 64
+pub const FILE_MARK: u64 = 0
+pub const FILE_PATH: u64 = 8
+pub const FILE_PATH_LEN: u64 = 12
+pub const FILE_WHAT: u64 = 16
+pub const FILE_WHAT_LEN: u64 = 20
+pub const FILE_MAKER: u64 = 24
+pub const FILE_MAKER_LEN: u64 = 28
+pub const FILE_ICON: u64 = 32
+pub const FILE_SIG: u64 = 40
+/// Written last: everything else about it is there.
+pub const FILE_KNOWN: u64 = 44
+pub const FILE_GONE: u64 = 48
+/// Whether its signature matters, as it doesn't for Windows' own.
+pub const FILE_CHECK: u64 = 52
+
+/// In the head: how many there are, how many are known, whether somebody is asking, and how large icons are.
+priv const HEAD_COUNT: u64 = 0
+priv const HEAD_KNOWN: u64 = 4
+priv const HEAD_BUSY: u64 = 8
+priv const HEAD_ICON: u64 = 12
+/// And how far the text of the one who asks has got: only that one may touch it.
+priv const HEAD_LORE: u64 = 16
+priv const FILES: u64 = 4096
+
+/// The one who counts adds files and their paths, the one who asks adds the rest, and the window only reads.
+@derive(Copy)
+pub struct Roll {
+    pub rows: marrow.Vein
+    pub paths: marrow.Vein
+    pub lore: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Roll.new(icon: u32) -> Roll needs { marrow.Win, std.Unsafe } {
+    let rows = marrow.Vein.open(FILES * FILE)
+    let _ = rows.grow(FILE)
+    rows.put32(HEAD_COUNT, 1)
+    rows.put32(HEAD_KNOWN, 1)
+    rows.put32(HEAD_ICON, icon)
+    let r = Roll { rows, paths: marrow.Vein.open(8_388_608), lore: marrow.Vein.open(8_388_608) }
+    std.ffi.MutPtr.from_raw<marrow.Vein>(rows.base + HEAD_LORE).write(r.lore)
+    r
+}
+
+@overflow(wrap)
+pub fn Roll.close(r: Roll) needs { marrow.Win } { for v in [r.rows, r.paths, r.lore] { v.close() } }
+
+@overflow(wrap)
+pub fn Roll.row(r: Roll, i: u32) -> marrow.Vein { r.rows.window(i.to_u64() * FILE, FILE) }
+
+@overflow(wrap)
+pub fn Roll.known(r: Roll, i: u32) -> bool needs { std.Unsafe } { i != 0 && r.row(i).get32(FILE_KNOWN) != 0 }
+
+@overflow(wrap)
+pub fn Roll.path(r: Roll, i: u32) -> marrow.Vein needs { std.Unsafe } {
+    if i == 0 { return marrow.Vein.over(0, 0) }
+    let x = r.row(i)
+    r.paths.window(x.get32(FILE_PATH).to_u64(), x.get32(FILE_PATH_LEN).to_u64())
+}
+
+/// What the file is, or who made it. Empty when it doesn't say, or hasn't yet.
+@overflow(wrap)
+pub fn Roll.what(r: Roll, i: u32) -> marrow.Vein needs { std.Unsafe } {
+    if !r.known(i) { return marrow.Vein.over(0, 0) }
+    let x = r.row(i)
+    r.lore.window(x.get32(FILE_WHAT).to_u64(), x.get32(FILE_WHAT_LEN).to_u64())
+}
+
+@overflow(wrap)
+pub fn Roll.maker(r: Roll, i: u32) -> marrow.Vein needs { std.Unsafe } {
+    if !r.known(i) { return marrow.Vein.over(0, 0) }
+    let x = r.row(i)
+    r.lore.window(x.get32(FILE_MAKER).to_u64(), x.get32(FILE_MAKER_LEN).to_u64())
+}
+
+@overflow(wrap)
+priv fn mark(v: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let h: u64 = 14_695_981_039_346_656_037
+    let i: u64 = 0
+    while i < v.len { h = (h ^ lower16(v.get16(i)).to_u64()) * 1_099_511_628_211; i += 2 }
+    h
+}
+
+/// The number of the file at `path`, which is added when it is new. 0 when there is no room.
+@overflow(wrap)
+pub fn Roll.enter(mut r: Roll, path: marrow.Vein, check: bool) -> u32 needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 || path.len > 2000 { return 0 }
+    let h = mark(path)
+    let n = r.rows.get32(HEAD_COUNT)
+    for i in 1..n { if r.row(i).get64(FILE_MARK) == h && same_ci(r.path(i), path) { return i } }
+    if n.to_u64() >= FILES || r.paths.len + path.len + 2 > 8_388_608 { return 0 }
+    let at = r.rows.grow(FILE)
+    let x = r.rows.window(at, FILE)
+    x.put64(FILE_MARK, h)
+    x.put32(FILE_PATH, r.paths.len.to_u32())
+    x.put32(FILE_PATH_LEN, path.len.to_u32())
+    x.put32(FILE_CHECK, if check { 1 } else { 0 })
+    r.paths.append(path)
+    // The end of the text for Windows.
+    r.paths.ink(0)
+    // A call to Windows in between, so the one who asks finds everything above.
+    marrow.Win.set_error(0)
+    r.rows.put32(HEAD_COUNT, n + 1)
+    n
+}
+
+/// Whether there are files left to ask and nobody does. Then somebody is now.
+@overflow(wrap)
+pub fn Roll.wants_scribe(r: Roll) -> bool needs { std.Unsafe } {
+    if r.rows.get32(HEAD_BUSY) != 0 || r.rows.get32(HEAD_KNOWN) >= r.rows.get32(HEAD_COUNT) { return false }
+    r.rows.put32(HEAD_BUSY, 1)
+    true
+}
+
+/// Asks all files that weren't yet.
+@overflow(wrap)
+pub fn Roll.ask_all(mut r: Roll) needs { marrow.Win, std.Unsafe, LoreApi } {
+    let block = marrow.Vein.open(1_048_576)
+    let name = marrow.Vein.open(4096)
+    let i = r.rows.get32(HEAD_KNOWN)
+    let own = std.ffi.MutPtr.from_raw<marrow.Vein>(r.rows.base + HEAD_LORE)
+    r.lore = own.read()
+    while i < r.rows.get32(HEAD_COUNT) {
+        r.ask(i, mut block, mut name)
+        i += 1
+        r.rows.put32(HEAD_KNOWN, i)
+    }
+    block.close(); name.close()
+    own.write(r.lore)
+    marrow.Win.set_error(0)
+    r.rows.put32(HEAD_BUSY, 0)
+}
+
+@overflow(wrap)
+priv fn Roll.ask(mut r: Roll, i: u32, mut block: marrow.Vein, mut name: marrow.Vein) needs { marrow.Win, std.Unsafe, LoreApi } {
+    let x = r.row(i)
+    let path = marrow.addr(r.paths.base + x.get32(FILE_PATH).to_u64())
+    marrow.Win.set_error(0)
+    if marrow.Win.attributes(path) == 0xFFFF_FFFF {
+        let code = marrow.Win.last_error()
+        // Only when it is certain: no rights to look is no reason.
+        if code == 2 || code == 3 { x.put32(FILE_GONE, 1) }
+    } else {
+        let len = LoreApi.version_size(path, .None)
+        if len > 0 && len < 1_000_000 {
+            block.len = 0
+            let _ = block.grow(len.to_u64() + 8)
+            if LoreApi.version_read(path, 0, len, marrow.addr(block.base)) != 0 {
+                // The first language it speaks.
+                name.len = 0; name.write("\\VarFileInfo\\Translation")
+                let at: u64 = 0
+                let n: u32 = 0
+                let lang: u32 = 0x04B0_0409
+                if LoreApi.version_value(marrow.addr(block.base), name.sealed(), mut at, mut n) != 0 && n >= 4 { lang = marrow.Vein.over(at, 4).get32(0) }
+                r.lift(block, mut name, lang, true, x)
+                r.lift(block, mut name, lang, false, x)
+            }
+        }
+        let icon: u64 = 0
+        let size = r.rows.get32(HEAD_ICON).to_i32()
+        if LoreApi.icons(path, 0, size, size, mut icon, .None, 1, 0) == 1 { x.put64(FILE_ICON, icon) }
+        x.put32(FILE_SIG, if x.get32(FILE_CHECK) != 0 { signature(path, mut name) } else { SIG_UNKNOWN })
+    }
+    // A call to Windows in between, so everything above is there before it is said to be.
+    marrow.Win.set_error(0)
+    x.put32(FILE_KNOWN, 1)
+}
+
+/// Copies one line of the version block: what it is, or who made it.
+@overflow(wrap)
+priv fn Roll.lift(mut r: Roll, block: marrow.Vein, mut name: marrow.Vein, lang: u32, what: bool, x: marrow.Vein) needs { marrow.Win, std.Unsafe, LoreApi } {
+    name.len = 0
+    name.write("\\StringFileInfo\\")
+    for part in [lang & 0xFFFF, lang >> 16] { for k in 0..4u32 { let d = part >> (12 - k * 4) & 15; name.ink((if d < 10 { 48 + d } else { 55 + d }).to_u16()) } }
+    if what { name.write("\\FileDescription") } else { name.write("\\CompanyName") }
+    let at: u64 = 0
+    let n: u32 = 0
+    if LoreApi.version_value(marrow.addr(block.base), name.sealed(), mut at, mut n) == 0 || n == 0 || at == 0 { return }
+    let v = marrow.Vein.over(at, std.num.min(n, 200).to_u64() * 2)
+    let end: u64 = 0
+    while end < v.len && v.get16(end) != 0 { end += 2 }
+    while end > 0 && v.get16(end - 2) <= 32 { end -= 2 }
+    let from: u64 = 0
+    while from < end && v.get16(from) <= 32 { from += 2 }
+    if from == end || r.lore.len + 512 > 8_388_608 { return }
+    x.put32(if what { FILE_WHAT } else { FILE_MAKER }, r.lore.len.to_u32())
+    x.put32(if what { FILE_WHAT_LEN } else { FILE_MAKER_LEN }, (end - from).to_u32())
+    r.lore.append(v.window(from, end - from))
+}
+
+/// Whether a file is signed, and by whom. Nothing is fetched from the network.
+@overflow(wrap)
+pub fn signature(path: Option<marrow.Addr>, mut name: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, LoreApi } {
+    let v = marrow.Vein.open(256)
+    let _ = v.grow(160)
+    // What to check: a file by the usual rules, with no window, and its certificates only as far as they are here.
+    v.put64(0, 0x11D0_CD44_00AA_C56B)
+    v.put64(8, 0xEE95_C24F_C000_C28C)
+    let file = v.window(16, 32)
+    file.put32(0, 32)
+    if path is .Some(at) { file.put64(8, at.number()) }
+    let data = v.window(56, 88)
+    data.put32(0, 88)
+    data.put32(24, 2)
+    data.put32(32, 1)
+    data.put64(40, file.base)
+    data.put32(48, 1)
+    data.put32(72, 0x1010)
+    let code = LoreApi.trust(std.u64.MAX, marrow.addr(v.base), marrow.addr(data.base)).to_u32()
+    let sig = verdict(code)
+    if code == 0 {
+        let facts = LoreApi.trust_data(data.get64(56))
+        let signer = if facts != 0 { LoreApi.trust_signer(facts, 0, 0, 0) } else { 0 }
+        let cert = if signer != 0 { LoreApi.trust_cert(signer, 0) } else { 0 }
+        if cert != 0 {
+            name.len = 0
+            let _ = name.grow(1024)
+            let n = LoreApi.cert_name(marrow.Vein.over(cert, 16).get64(8), 4, 0, 0, marrow.addr(name.base), 500)
+            if n > 1 && marrow.one_of(name.window(0, (n.to_u64() - 1) * 2), "microsoft corporation|microsoft windows|microsoft windows publisher|microsoft windows hardware compatibility publisher|microsoft windows component publisher") { sig = SIG_MICROSOFT }
+        }
+    }
+    data.put32(48, 2)
+    let _ = LoreApi.trust(std.u64.MAX, marrow.addr(v.base), marrow.addr(data.base))
+    v.close()
+    sig
+}
+
+/// What the answer means. A file that can't be read, or can't be signed at all, says nothing.
+@overflow(wrap)
+pub fn verdict(code: u32) -> u32 {
+    if code == 0 { SIG_GOOD } else if code == 0x800B_0100 { SIG_NONE } else if code == 0x800B_0003 || code == 0x800B_0001 || code == 0x8009_2003 || code >> 16 == 0x8007 { SIG_UNKNOWN } else { SIG_BROKEN }
+}
+
+// What a process carries with it from count to count: its file, whose it is, what is odd about it.
+pub const TAG_ECO: u64 = 0x1_0000_0000
+priv const TAG_JUDGED: u64 = 0x2_0000_0000
+priv const TAG_SEEN: u64 = 0x4_0000_0000
+
+@overflow(wrap)
+pub fn tag_file(tag: u64) -> u32 { (tag & 0xFFFF).to_u32() }
+@overflow(wrap)
+pub fn tag_folk(tag: u64) -> u32 { (tag >> 16 & 0xFFFF).to_u32() }
+@overflow(wrap)
+pub fn tag_why(tag: u64) -> u32 { (tag >> 40 & 0x7FF).to_u32() }
+@overflow(wrap)
+pub fn tag_line(tag: u64) -> u32 { (tag >> 51).to_u32() }
+
+/// The command lines of the processes, asked for only while somebody looks at them.
+@derive(Copy)
+pub struct Lines {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Lines.new() -> Lines needs { marrow.Win } {
+    let rows = marrow.Vein.open(65_536)
+    let _ = rows.grow(8)
+    Lines { rows, text: marrow.Vein.open(67_108_864) }
+}
+
+@overflow(wrap)
+pub fn Lines.close(l: Lines) needs { marrow.Win } { l.rows.close(); l.text.close() }
+
+@overflow(wrap)
+pub fn Lines.at(l: Lines, i: u32) -> marrow.Vein needs { std.Unsafe } { l.text.window(l.rows.get32(i.to_u64() * 8).to_u64(), l.rows.get32(i.to_u64() * 8 + 4).to_u64()) }
+
+/// Reads those that are missing. When all numbers are used up, it starts over.
+@overflow(wrap)
+pub fn Lines.learn(mut l: Lines, c: hemogram.Census) needs { marrow.Win, std.Unsafe, hemogram.ProcApi } {
+    if l.rows.len + c.count() * 8 > 65_528 || l.text.len > 60_000_000 {
+        l.rows.len = 8
+        l.text.len = 0
+        for i in 0..c.count() { let x = c.cell(i); x.put64(hemogram.TAG, x.get64(hemogram.TAG) & 0x7_FFFF_FFFF_FFFF) }
+    }
+    let v = marrow.Vein.open(131_072)
+    let room = marrow.Vein.open(131_072)
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        let tag = x.get64(hemogram.TAG)
+        if tag_line(tag) != 0 || l.rows.len >= 65_528 { continue }
+        v.len = 0
+        if x.get32(hemogram.PID) > 4 { let _ = hemogram.process_cmdline(x.get32(hemogram.PID), mut v, mut room) }
+        let at = l.rows.grow(8)
+        l.rows.put32(at, l.text.len.to_u32())
+        l.rows.put32(at + 4, v.len.to_u32())
+        l.text.append(v)
+        x.put64(hemogram.TAG, tag | at / 8 << 51)
+    }
+    v.close(); room.close()
+}
+
+/// The accounts the processes run under.
+@derive(Copy)
+pub struct Folk {
+    /// For each its name's place and length, how long its number is, and the number. The first is nobody.
+    pub rows: marrow.Vein
+    pub names: marrow.Vein
+    pub count: u32
+}
+
+priv const SOUL: u64 = 80
+
+@overflow(wrap)
+pub fn Folk.new() -> Folk needs { marrow.Win } {
+    let rows = marrow.Vein.open(65_536)
+    let _ = rows.grow(SOUL)
+    Folk { rows, names: marrow.Vein.open(262_144), count: 1 }
+}
+
+@overflow(wrap)
+pub fn Folk.close(f: Folk) needs { marrow.Win } { f.rows.close(); f.names.close() }
+
+@overflow(wrap)
+pub fn Folk.name(f: Folk, i: u32) -> marrow.Vein needs { std.Unsafe } {
+    let x = f.rows.window(i.to_u64() * SOUL, SOUL)
+    f.names.window(x.get32(0).to_u64(), x.get32(4).to_u64())
+}
+
+/// The number of the account with this SID.
+@overflow(wrap)
+priv fn Folk.enter(mut f: Folk, sid: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, hemogram.ProcApi, litany.Choir } {
+    for i in 1..f.count {
+        let x = f.rows.window(i.to_u64() * SOUL, SOUL)
+        if x.get32(8).to_u64() != sid.len { continue }
+        let same = true
+        for k in 0..sid.len { if x.get8(12 + k) != sid.get8(k) { same = false; break } }
+        if same { return i }
+    }
+    if f.count >= 700 { return 0 }
+    let v = marrow.Vein.open(4096)
+    let _ = v.grow(2048)
+    let n: u32 = 256
+    let d: u32 = 256
+    let kind: u32 = 0
+    let at = f.rows.grow(SOUL)
+    let x = f.rows.window(at, SOUL)
+    x.put32(0, f.names.len.to_u32())
+    x.put32(8, sid.len.to_u32())
+    for i in 0..sid.len { x.put8(12 + i, sid.get8(i)) }
+    if hemogram.ProcApi.lookup_sid(.None, marrow.addr(sid.base), marrow.addr(v.base), mut n, marrow.addr(v.base + 1024), mut d, mut kind) != 0 {
+        let domain = v.window(1024, d.to_u64() * 2)
+        let here = litany.whereabouts("COMPUTERNAME")
+        // S-1-5 with one number behind it: Windows itself, whatever it calls that in the user's language.
+        let own = same_ci(domain, here) || (sid.get8(1) == 1 && sid.get8(7) == 5) || domain.len == 0
+        here.close()
+        if !own { f.names.append(domain); f.names.ink(92) }
+        f.names.append(v.window(0, n.to_u64() * 2))
+    } else { f.names.write("?") }
+    x.put32(4, f.names.len.to_u32() - x.get32(0))
+    v.close()
+    f.count += 1
+    f.count - 1
+}
+
+/// Whose process `pid` is. Those that nobody but Windows may ask are Windows' own.
+@overflow(wrap)
+priv fn Folk.whose(mut f: Folk, pid: u32, room: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, hemogram.ProcApi, litany.Choir } {
+    let h = if pid > 4 { hemogram.ProcApi.open(0x1000, 0, pid) } else { 0 }
+    let token: u64 = 0
+    let got: u32 = 0
+    let ok = false
+    if h != 0 {
+        if marrow.Win.open_token(h, 8, mut token) != 0 {
+            ok = marrow.Win.token_facts(token, 1, marrow.addr(room.base), 256, mut got) != 0
+            let _ = marrow.Win.close(token)
+        }
+        let _ = marrow.Win.close(h)
+    }
+    if ok {
+        let sid = marrow.Vein.over(room.get64(0), 68)
+        return f.enter(sid.window(0, 8 + sid.get8(1).to_u64() * 4))
+    }
+    // S-1-5-18.
+    room.put64(0, 0x0500_0000_0000_0101)
+    room.put32(8, 18)
+    f.enter(room.window(0, 12))
+}
+
+/// Finds out about the processes that are new since the last count: their file and what is odd about them, and with
+/// `whose` also who they belong to. The answers go into the processes' tags.
+@overflow(wrap)
+pub fn identify(c: hemogram.Census, drives: hemogram.DriveMap, mut roll: Roll, mut folk: Folk, windir: marrow.Vein, whose: bool) needs { marrow.Win, std.Unsafe, hemogram.Kernel, hemogram.ProcApi, litany.Choir } {
+    let path = marrow.Vein.open(4096)
+    let room = marrow.Vein.open(4096)
+    let _ = room.grow(256)
+    let own = roll_own(mut roll, mut room)
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        let tag = x.get64(hemogram.TAG)
+        let pid = x.get32(hemogram.PID)
+        if (tag & TAG_SEEN) == 0 {
+            tag |= TAG_SEEN
+            if pid > 4 && hemogram.process_path(drives, pid, mut path) && path.len > 2 && path.get16(2) == 58 { tag |= roll.enter(path, !in_windows(path, windir)).to_u64() }
+        }
+        if whose && tag_folk(tag) == 0 { tag |= folk.whose(pid, room).to_u64() << 16 }
+        if (tag & TAG_JUDGED) == 0 {
+            let f = tag_file(tag)
+            let known = f == 0 || roll.known(f)
+            let why = suspect(c.name(x), parent_name(c, x), roll.path(f), windir, f != 0 && known && roll.row(f).get32(FILE_GONE) != 0, if f != 0 && known { roll.row(f).get32(FILE_SIG) } else { SIG_ASKED }, f != 0 && f == own)
+            tag = (tag & 0xFFF8_00FF_FFFF_FFFF) | why.to_u64() << 40 | if known { TAG_JUDGED } else { 0 }
+        }
+        x.put64(hemogram.TAG, tag)
+    }
+    path.close(); room.close()
+}
+
+/// This program's own file, which needs no signature.
+@overflow(wrap)
+priv fn roll_own(mut roll: Roll, mut room: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    v.len = marrow.Win.program_path(0, marrow.addr(v.base + v.grow(1040)), 520).to_u64() * 2
+    let own = roll.enter(v, true)
+    v.close()
+    own
+}
+
+/// Where in the list the process is that started this one, or `u64.MAX`. Windows gives numbers out again, so one that
+/// was started later isn't.
+@overflow(wrap)
+pub fn parent_of(c: hemogram.Census, x: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let want = x.get32(hemogram.PARENT)
+    if want == 0 { return std.u64.MAX }
+    // They stand in the order they were started.
+    let i = (x.base - c.cells.base) / hemogram.CELL
+    while i > 0 {
+        i -= 1
+        if c.cell(i).get32(hemogram.PID) == want { return i }
+    }
+    std.u64.MAX
+}
+
+/// What the one is called that started this one, or nothing.
+@overflow(wrap)
+pub fn parent_name(c: hemogram.Census, x: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let up = parent_of(c, x)
+    if up == std.u64.MAX { marrow.Vein.over(0, 0) } else { c.name(c.cell(up)) }
+}

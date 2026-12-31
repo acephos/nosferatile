@@ -1,0 +1,24 @@
+namespace humours
+
+test "URI and CLI page routing maps ms-settings targets" {
+    provide { std.Unsafe, marrow.Win } {
+        let v = marrow.Vein.open(128)
+        v.write("ms-settings:display"); assert page_for(v) == PG_DISPLAY
+        v.len = 0; v.write("network"); assert page_for(v) == PG_NETWORK
+        v.len = 0; v.write("ms-settings:appsfeatures"); assert page_for(v) == PG_APPS
+        v.len = 0; v.write("about"); assert page_for(v) == PG_ABOUT
+        v.close()
+    }
+}
+
+test "live display, power, network, apps, and about readers succeed" {
+    provide { std.Unsafe, marrow.Win, SysApi, hemogram.Kernel, hemogram.MemApi, hemogram.NetApi } {
+        let c = Cards.new()
+        read_displays(mut c); assert c.count >= 1
+        read_power_storage(mut c); assert c.count >= 2
+        read_network(mut c); assert c.count >= 1
+        read_apps(mut c); assert c.count >= 5
+        read_about(mut c); assert c.count >= 4
+        c.close()
+    }
+}

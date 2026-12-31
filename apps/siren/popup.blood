@@ -1,0 +1,510 @@
+/// Themed square popup menu with optional submenu pane, keyboard navigation, and strip right-click menu builder.
+namespace siren
+
+pub const POP_EDGE: i32 = 5
+pub const POP_ROW_H: i32 = 28
+pub const POP_LINE_H: i32 = 9
+pub const POP_DOT: i32 = 6
+pub const POP_TEXT_X: i32 = 27
+pub const POP_AFTER: i32 = 21
+pub const POP_ARROW: i32 = 16
+pub const POP_FONT: i32 = 12
+pub const POP_OVER: i32 = 3
+
+pub const POP_MAX_ROWS: u64 = 20
+pub const POP_ROW_STRIDE: u64 = 160 // text[0..128] UTF-16, tlen@128, id@132, on@136, dim@140, sub_opt@144 (u32, 999=none), word_off@148
+
+pub const KIND_APP: u64 = 1
+pub const KIND_POPUP: u64 = 2
+pub const KIND_SETTINGS: u64 = 3
+
+/// Height of one popup row (`POP_LINE_H` for separator, `POP_ROW_H` for text row).
+pub fn pop_row_high(is_sep: bool) -> i32 { if is_sep { POP_LINE_H } else { POP_ROW_H } }
+
+/// Finds which row contains logical Y `y`, skipping separators. Returns `u64.MAX` if none.
+@overflow(wrap)
+pub fn pop_row_at(rows: marrow.Vein, cnt: u64, y: i32) -> u64 needs { std.Unsafe } {
+    let top = POP_EDGE
+    for i in 0..cnt {
+        let sep = rows.get32(i * POP_ROW_STRIDE + 128) == 0
+        let h = pop_row_high(sep)
+        if y >= top && y < top + h {
+            return if sep { std.u64.MAX } else { i }
+        }
+        top += h
+    }
+    std.u64.MAX
+}
+
+/// Steps cyclically from `from` (`u64.MAX` = none) across `n` items, skipping non-matching items.
+@overflow(wrap)
+pub fn pop_step_rows(rows: marrow.Vein, cnt: u64, from: u64, down: bool) -> u64 needs { std.Unsafe } {
+    if cnt == 0 { return std.u64.MAX }
+    let first = if from == std.u64.MAX { if down { cnt - 1 } else { 0 } } else { from }
+    for k in 1..cnt + 1 {
+        let i = if down { (first + k) % cnt } else { (first + cnt - (k % cnt)) % cnt }
+        if rows.get32(i * POP_ROW_STRIDE + 128) != 0 { return i }
+    }
+    std.u64.MAX
+}
+
+/// Places a popup of size `(w, h)` above `of` (or below if `below`), clamped inside `screen`.
+@overflow(wrap)
+pub fn pop_beside(of: Area, w: i32, h: i32, below: bool, screen: Area) -> Area {
+    let up = of.y - h
+    let down = of.y + of.h
+    let go_down = if below { (down + h <= screen.y + screen.h) || (up < screen.y) } else { up < screen.y }
+    let y0 = if go_down { down } else { up }
+    let x = std.num.max(screen.x, std.num.min(of.x, screen.x + screen.w - w))
+    let y = std.num.max(screen.y, std.num.min(y0, screen.y + screen.h - h))
+    Area { x, y, w, h }
+}
+
+@overflow(wrap)
+pub fn pop_push_row(mut rows: marrow.Vein, mut cnt: u64, text: marrow.Vein, id: u32, on: bool, dim: bool, sub_opt: u32) needs { marrow.Win, std.Unsafe } {
+    if cnt >= POP_MAX_ROWS { return }
+    let base = rows.grow(POP_ROW_STRIDE)
+    let n = std.num.min(text.len, 126)
+    for i in 0..n { rows.put8(base + i, text.get8(i)) }
+    rows.put32(base + 128, n.to_u32())
+    rows.put32(base + 132, id)
+    rows.put32(base + 136, if on { 1 } else { 0 })
+    rows.put32(base + 140, if dim { 1 } else { 0 })
+    rows.put32(base + 144, sub_opt)
+    rows.put32(base + 148, 0)
+    cnt += 1
+}
+
+@overflow(wrap)
+pub fn pop_push_str(mut rows: marrow.Vein, mut cnt: u64, text: str, id: u32, on: bool, dim: bool, sub_opt: u32) needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(128); v.write(text)
+    pop_push_row(mut rows, mut cnt, v, id, on, dim, sub_opt)
+    v.close()
+}
+
+@overflow(wrap)
+pub fn pop_push_sep(mut rows: marrow.Vein, mut cnt: u64) needs { marrow.Win, std.Unsafe } {
+    pop_push_row(mut rows, mut cnt, marrow.Vein.over(0, 0), 0, false, false, 999)
+}
+
+@derive(Copy)
+pub struct PopPane {
+    pub hwnd: u64
+    pub rows: marrow.Vein
+    pub cnt: u64
+    pub x: i32
+    pub y: i32
+    pub w: i32
+    pub h: i32
+    pub hot: u64
+    pub open: u64
+    pub canvas: Canvas
+}
+
+@derive(Copy)
+pub struct PopupState {
+    pub kind: u64
+    pub p0: PopPane
+    pub p1: PopPane
+    pub dpi: i32
+    pub screen: Area
+    pub set: Settings
+    pub words: litany.Litany
+    pub pressed: bool
+    pub picked_id: u32
+    pub closed: bool
+}
+
+@overflow(wrap)
+priv fn pane_px(dpi: i32, v: i32) -> i32 { v * dpi / 96 }
+
+@overflow(wrap)
+priv fn pane_measure_and_draw(mut p: PopPane, dpi: i32, min_w: i32, flesh: visage.Flesh, draw_now: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let face = marrow.Vein.open(128); flesh.write_voice(mut face)
+    let sign = marrow.Vein.open(128); visage.write_sign_face(mut sign)
+    let font_px = pane_px(dpi, POP_FONT)
+    let row_px = pane_px(dpi, POP_ROW_H)
+    let max_tw: i32 = 0
+    let has_sub = false
+    let total_log_h = 2 * POP_EDGE
+    for i in 0..p.cnt {
+        let base = i * POP_ROW_STRIDE
+        let tlen = p.rows.get32(base + 128).to_u64()
+        if tlen == 0 { total_log_h += POP_LINE_H; continue }
+        total_log_h += POP_ROW_H
+        if p.rows.get32(base + 144) != 999 { has_sub = true }
+        let tv = p.rows.window(base, tlen)
+        let m = Mask.line(tv, face, font_px, 400, pane_px(dpi, 500), row_px)
+        if m.w > max_tw { max_tw = m.w }
+        m.drop()
+    }
+    let more = if has_sub { POP_ARROW } else { 0 }
+    p.w = std.num.max(max_tw + pane_px(dpi, POP_TEXT_X + POP_AFTER + more), min_w)
+    p.h = pane_px(dpi, total_log_h)
+
+    if draw_now && p.w > 0 && p.h > 0 {
+        if p.canvas.w != p.w || p.canvas.h != p.h || p.canvas.bits == 0 {
+            p.canvas.drop()
+            p.canvas = Canvas.new(p.w, p.h)
+        }
+        if p.canvas.bits != 0 {
+            p.canvas.clear()
+            p.canvas.frame(Area { x: 0, y: 0, w: p.w, h: p.h }, 0, flesh.line, flesh.back, 1.0)
+            let top = POP_EDGE
+            let arrow_v = marrow.Vein.open(8); arrow_v.ink(0xE76C)
+            let arrow_m = Mask.line(arrow_v, sign, pane_px(dpi, 9), 400, row_px, row_px)
+            arrow_v.close()
+            for i in 0..p.cnt {
+                let base = i * POP_ROW_STRIDE
+                let tlen = p.rows.get32(base + 128).to_u64()
+                let y = pane_px(dpi, top)
+                if tlen == 0 {
+                    top += POP_LINE_H
+                    let ex = pane_px(dpi, POP_EDGE + 4)
+                    p.canvas.round(Area { x: ex, y: y + pane_px(dpi, POP_LINE_H / 2), w: p.w - 2 * ex, h: 1 }, 0.0, flesh.line, 1.0)
+                    continue
+                }
+                top += POP_ROW_H
+                if p.hot == i || p.open == i {
+                    let ex = pane_px(dpi, POP_EDGE)
+                    p.canvas.round(Area { x: ex, y, w: p.w - 2 * ex, h: row_px }, 0.0, flesh.hover, 1.0)
+                }
+                if p.rows.get32(base + 136) != 0 {
+                    let d = pane_px(dpi, POP_DOT)
+                    p.canvas.round(Area { x: pane_px(dpi, 13), y: y + pane_px(dpi, (POP_ROW_H - POP_DOT) / 2), w: d, h: d }, d.to_f64() * 0.5, flesh.accent, 1.0)
+                }
+                let tv = p.rows.window(base, tlen)
+                let tm = Mask.line(tv, face, font_px, 400, pane_px(dpi, 500), row_px)
+                let alpha = if p.rows.get32(base + 140) != 0 { 0.7 } else { 1.0 }
+                p.canvas.put_plain(tm, pane_px(dpi, POP_TEXT_X).to_f64(), y.to_f64(), flesh.text, alpha)
+                tm.drop()
+                if p.rows.get32(base + 144) != 999 {
+                    p.canvas.put_plain(arrow_m, (p.w - pane_px(dpi, POP_EDGE + 10) - arrow_m.w).to_f64(), y.to_f64(), flesh.quiet, 1.0)
+                }
+            }
+            arrow_m.drop()
+            if p.hwnd != 0 { p.canvas.show(p.hwnd, p.x, p.y, 1.0) }
+        }
+    }
+    face.close(); sign.close()
+}
+
+@overflow(wrap)
+priv fn popup_open_sub(mut st: PopupState, row_idx: u64, flesh: visage.Flesh) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let _ = visage.Gui.show(st.p1.hwnd, 0)
+    st.p1.hot = std.u64.MAX
+    st.p1.cnt = 0
+    st.p1.rows.len = 0
+    st.p0.open = std.u64.MAX
+    if row_idx >= st.p0.cnt { return }
+    let sub_opt = st.p0.rows.get32(row_idx * POP_ROW_STRIDE + 144)
+    if sub_opt == 999 { return }
+    st.p0.open = row_idx
+    let picks = marrow.Vein.open(PICK_MAX * PICK_STRIDE)
+    let pcnt = opt_picks(st.words, sub_opt, st.set, mut picks)
+    for k in 0..pcnt {
+        // Submenu item ID encodes (sub_opt + 1) * 100 + k + 1
+        let item_id = (sub_opt + 1) * 100 + k.to_u32() + 1
+        pop_push_row(mut st.p1.rows, mut st.p1.cnt, pick_name(picks, k), item_id, pick_on(picks, k), false, 999)
+    }
+    picks.close()
+    pane_measure_and_draw(mut st.p1, st.dpi, 0, flesh, false)
+    let over = pane_px(st.dpi, POP_OVER)
+    let right = st.p0.x + st.p0.w - over
+    let sx = if right + st.p1.w > st.screen.x + st.screen.w { st.p0.x - st.p1.w + over } else { right }
+    let y_off = 0
+    for j in 0..row_idx {
+        let sep = st.p0.rows.get32(j * POP_ROW_STRIDE + 128) == 0
+        y_off += pop_row_high(sep)
+    }
+    let sy = std.num.min(st.p0.y + pane_px(st.dpi, y_off), st.screen.y + st.screen.h - st.p1.h)
+    st.p1.x = sx; st.p1.y = sy
+    pane_measure_and_draw(mut st.p1, st.dpi, 0, flesh, true)
+    let _ = visage.Gui.set_pos(st.p1.hwnd, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0053)
+}
+
+/// Handles a window message routed to a popup pane (`KIND_POPUP`).
+@overflow(wrap)
+pub fn popup_proc(h: u64, m: u32, w: u64, l: u64, at: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let hp = std.ffi.MutPtr.from_raw<PopupState>(at)
+    let st = hp.read()
+    let is_p1 = h == st.p1.hwnd
+    let out: u64 = 0xFFFF_FFFF_FFFF_FFF1
+    if m == 0x0318 { // WM_PRINTCLIENT
+        let f = visage.Flesh.wear()
+        if is_p1 && st.p1.canvas.bits != 0 { st.p1.canvas.copy_on_bg(w, f.back) }
+        else if !is_p1 && st.p0.canvas.bits != 0 { st.p0.canvas.copy_on_bg(w, f.back) }
+        out = 1
+    } else if m == 0x000F { // WM_PAINT
+        let ps = marrow.Vein.open(128); let _ = ps.grow(72)
+        let dc = visage.Gui.begin_paint(h, marrow.addr(ps.base))
+        let f = visage.Flesh.wear()
+        if is_p1 && st.p1.canvas.bits != 0 { st.p1.canvas.copy_on_bg(dc, f.back) }
+        else if !is_p1 && st.p0.canvas.bits != 0 { st.p0.canvas.copy_on_bg(dc, f.back) }
+        let _ = visage.Gui.end_paint(h, marrow.addr(ps.base))
+        ps.close()
+        out = 0
+    } else if m == 0x0200 { // WM_MOUSEMOVE
+        let ly = (((l >> 16) & 0xFFFF).to_u16().to_i16().to_i32()) * 96 / st.dpi
+        let hot = if is_p1 { pop_row_at(st.p1.rows, st.p1.cnt, ly) } else { pop_row_at(st.p0.rows, st.p0.cnt, ly) }
+        if is_p1 {
+            if hot != st.p1.hot {
+                st.p1.hot = hot
+                pane_measure_and_draw(mut st.p1, st.dpi, 0, visage.Flesh.wear(), true)
+            }
+        } else if hot != std.u64.MAX && hot != st.p0.hot {
+            let f = visage.Flesh.wear()
+            st.p0.hot = hot
+            if st.p0.open != hot { popup_open_sub(mut st, hot, f) }
+            pane_measure_and_draw(mut st.p0, st.dpi, st.p0.w, f, true)
+        }
+        out = 0
+    } else if m == 0x0201 { // WM_LBUTTONDOWN
+        st.pressed = true
+        out = 0
+    } else if m == 0x0202 { // WM_LBUTTONUP
+        if st.pressed {
+            st.pressed = false
+            let ly = (((l >> 16) & 0xFFFF).to_u16().to_i16().to_i32()) * 96 / st.dpi
+            let hit = if is_p1 { pop_row_at(st.p1.rows, st.p1.cnt, ly) } else { pop_row_at(st.p0.rows, st.p0.cnt, ly) }
+            if hit != std.u64.MAX {
+                let id = if is_p1 { st.p1.rows.get32(hit * POP_ROW_STRIDE + 132) } else { st.p0.rows.get32(hit * POP_ROW_STRIDE + 132) }
+                if id > 0 { st.picked_id = id; st.closed = true }
+            }
+        }
+        out = 0
+    } else if m == 0x0100 { // WM_KEYDOWN
+        let vk = (w & 0xFFFF).to_u32()
+        let f = visage.Flesh.wear()
+        let in_sub = st.p1.hot != std.u64.MAX
+        if vk == 27 { st.closed = true } // Escape
+        else if vk == 38 || vk == 40 { // Up / Down
+            let down = vk == 40
+            if in_sub {
+                st.p1.hot = pop_step_rows(st.p1.rows, st.p1.cnt, st.p1.hot, down)
+                pane_measure_and_draw(mut st.p1, st.dpi, 0, f, true)
+            } else {
+                st.p0.hot = pop_step_rows(st.p0.rows, st.p0.cnt, st.p0.hot, down)
+                if st.p0.open != st.p0.hot { popup_open_sub(mut st, st.p0.hot, f) }
+                pane_measure_and_draw(mut st.p0, st.dpi, st.p0.w, f, true)
+            }
+        } else if vk == 37 { // Left
+            if in_sub {
+                st.p1.hot = std.u64.MAX
+                pane_measure_and_draw(mut st.p1, st.dpi, 0, f, true)
+            }
+        } else if (vk == 39 || vk == 13 || vk == 32) && !in_sub && st.p0.open != std.u64.MAX {
+            st.p1.hot = pop_step_rows(st.p1.rows, st.p1.cnt, std.u64.MAX, true)
+            pane_measure_and_draw(mut st.p1, st.dpi, 0, f, true)
+        } else if vk == 13 || vk == 32 { // Enter / Space
+            let hit = if in_sub { st.p1.hot } else { st.p0.hot }
+            if hit != std.u64.MAX {
+                let id = if in_sub { st.p1.rows.get32(hit * POP_ROW_STRIDE + 132) } else { st.p0.rows.get32(hit * POP_ROW_STRIDE + 132) }
+                if id > 0 { st.picked_id = id; st.closed = true }
+            }
+        }
+        out = 0
+    } else if m == 0x0006 { // WM_ACTIVATE
+        if !is_p1 && (w & 0xFFFF) == 0 { st.closed = true }
+        out = 0
+    } else if m == 0x0010 { // WM_CLOSE
+        st.closed = true
+        out = 0
+    } else if m == 0x0113 { // WM_TIMER: outside click detector
+        let down = LayerApi.async_key(1) < 0 || LayerApi.async_key(2) < 0 || LayerApi.async_key(4) < 0
+        if down {
+            let pt = marrow.Vein.open(16); let _ = pt.grow(8)
+            let _ = visage.Gui.pointer(marrow.addr(pt.base))
+            let mx = pt.get32(0).to_i32(); let my = pt.get32(4).to_i32()
+            pt.close()
+            let under = LayerApi.from_point((mx.to_u32().to_u64()) | ((my.to_u32().to_u64()) << 32))
+            if under != st.p0.hwnd && under != st.p1.hwnd { st.closed = true }
+        }
+        out = 0
+    }
+    hp.write(st)
+    out
+}
+
+/// Runs a modal themed popup menu over/below `of` and returns the picked item ID (`0` if cancelled).
+@overflow(wrap)
+pub fn popup_ask(words: litany.Litany, rows: marrow.Vein, cnt: u64, of: Area, dpi: i32, below: bool, set: Settings) -> u32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let cls = marrow.Vein.open(64); cls.write("rusty-lyrics-menu"); let _ = cls.sealed()
+    let module = visage.Gui.module(.None)
+    let _ = visage.Gui.register(visage.Class {
+        style: 0, proc: visage.Gui.proc_at(), extra: 0, window_extra: 0,
+        module, icon: 0, cursor: visage.Gui.cursor(0, 32_512), brush: 0, menu: 0, name: cls.base,
+    })
+
+    let mon = LayerApi.mon_from_pt(((of.x + of.w / 2).to_u32().to_u64()) | (((of.y + of.h / 2).to_u32().to_u64()) << 32), 2)
+    let screen = Area.zero(); let work = Area.zero()
+    monitor_areas(mon, mut screen, mut work)
+    if screen.w <= 0 { screen = Area { x: 0, y: 0, w: 1920, h: 1080 } }
+
+    let h0 = visage.Gui.create(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, cls.sealed(), .None, WS_POPUP, 0, 0, 1, 1, 0, 0, module, 0)
+    let h1 = visage.Gui.create(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, cls.sealed(), .None, WS_POPUP, 0, 0, 1, 1, 0, 0, module, 0)
+    cls.close()
+    if h0 == 0 { if h1 != 0 { let _ = visage.Gui.destroy(h1) }; return 0 }
+
+    let r0 = marrow.Vein.open(POP_MAX_ROWS * POP_ROW_STRIDE)
+    litany.engrave(mut r0, rows)
+    let r1 = marrow.Vein.open(POP_MAX_ROWS * POP_ROW_STRIDE)
+    let on_row = std.u64.MAX
+    if below {
+        for i in 0..cnt {
+            if r0.get32(i * POP_ROW_STRIDE + 136) != 0 { on_row = i; break }
+        }
+    }
+    let st = PopupState {
+        kind: KIND_POPUP,
+        p0: PopPane { hwnd: h0, rows: r0, cnt, x: 0, y: 0, w: 0, h: 0, hot: on_row, open: std.u64.MAX, canvas: Canvas.none() },
+        p1: PopPane { hwnd: h1, rows: r1, cnt: 0, x: 0, y: 0, w: 0, h: 0, hot: std.u64.MAX, open: std.u64.MAX, canvas: Canvas.none() },
+        dpi, screen, set, words, pressed: false, picked_id: 0, closed: false,
+    }
+    let flesh = visage.Flesh.wear()
+    let min_w = if below { of.w } else { 0 }
+    pane_measure_and_draw(mut st.p0, dpi, min_w, flesh, false)
+    let pos = pop_beside(of, st.p0.w, st.p0.h, below, screen)
+    st.p0.x = pos.x; st.p0.y = pos.y
+    pane_measure_and_draw(mut st.p0, dpi, min_w, flesh, true)
+
+    let mem = marrow.Vein.open(1024); let _ = mem.grow(1024)
+    mem.put64(0, KIND_POPUP)
+    std.ffi.MutPtr.from_raw<PopupState>(mem.base + 16).write(st)
+    let _ = visage.Gui.set_long(h0, -21, mem.base)
+    let _ = visage.Gui.set_long(h1, -21, mem.base)
+
+    let _ = LayerApi.async_key(1); let _ = LayerApi.async_key(2); let _ = LayerApi.async_key(4)
+    let front = LayerApi.get_fg()
+    let _ = visage.Gui.set_pos(h0, 0xFFFF_FFFF_FFFF_FFFF, 0, 0, 0, 0, 0x0053)
+    let _ = LayerApi.set_fg(h0)
+    let _ = visage.Gui.timer(h0, 1, 30, 0)
+
+    let msg = marrow.Vein.open(64); let _ = msg.grow(64)
+    loop {
+        if std.ffi.MutPtr.from_raw<PopupState>(mem.base + 16).read().closed { break }
+        let gm = visage.Gui.next_message(marrow.addr(msg.base), 0, 0, 0)
+        if gm <= 0 { visage.Gui.quit(0); break }
+        let _ = visage.Gui.dispatch(marrow.addr(msg.base))
+    }
+    msg.close()
+
+    let fin = std.ffi.MutPtr.from_raw<PopupState>(mem.base + 16).read()
+    let picked = fin.picked_id
+    if LayerApi.get_fg() == h0 && front != 0 { let _ = LayerApi.set_fg(front) }
+    let _ = visage.Gui.set_long(h0, -21, 0)
+    let _ = visage.Gui.set_long(h1, -21, 0)
+    let _ = visage.Gui.destroy(h1)
+    let _ = visage.Gui.destroy(h0)
+    fin.p0.canvas.drop(); fin.p1.canvas.drop()
+    fin.p0.rows.close(); fin.p1.rows.close()
+    mem.close()
+    picked
+}
+
+/// Action IDs returned by the strip right-click menu.
+pub const MENU_CUSTOMIZE: u32 = 9001
+pub const MENU_TOGGLE_NO_LYRICS: u32 = 9002
+pub const MENU_TOGGLE_CARD: u32 = 9003
+pub const MENU_ABOUT: u32 = 9004
+
+/// Builds the exact strip right-click menu rows (`menu.rs` parity).
+@overflow(wrap)
+pub fn build_strip_menu(words: litany.Litany, s: Settings, mut rows: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    rows.len = 0
+    let cnt: u64 = 0
+    let tv = marrow.Vein.open(128)
+    opt_name_into(words, OPT_MONITORS, mut tv); pop_push_row(mut rows, mut cnt, tv, 0, false, false, OPT_MONITORS)
+    opt_name_into(words, OPT_HIDE, mut tv); pop_push_row(mut rows, mut cnt, tv, 0, false, false, OPT_HIDE)
+    opt_name_into(words, OPT_HIDE_NO_LYRICS, mut tv); pop_push_row(mut rows, mut cnt, tv, MENU_TOGGLE_NO_LYRICS, s.hide_no_lyrics, false, 999)
+    opt_name_into(words, OPT_CARD, mut tv); pop_push_row(mut rows, mut cnt, tv, MENU_TOGGLE_CARD, s.card, false, 999)
+    opt_name_into(words, OPT_CLICK, mut tv); pop_push_row(mut rows, mut cnt, tv, 0, false, false, OPT_CLICK)
+    pop_push_sep(mut rows, mut cnt)
+    tv.len = 0; words.tell(mut tv, "Customize…"); pop_push_row(mut rows, mut cnt, tv, MENU_CUSTOMIZE, false, false, 999)
+    pop_push_sep(mut rows, mut cnt)
+    pop_push_str(mut rows, mut cnt, "Siren 0.1.0", MENU_ABOUT, false, true, 999)
+    tv.close()
+    cnt
+}
+
+/// Executes a picked strip menu ID (`set` updated via `.ini`, or launches `--settings`).
+@overflow(wrap)
+pub fn apply_strip_menu_pick(words: litany.Litany, s: Settings, id: u32) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, LayerApi } {
+    if id == 0 || id == MENU_ABOUT { return }
+    if id == MENU_TOGGLE_NO_LYRICS {
+        let _ = settings_set(s.show, "hide_no_lyrics", if s.hide_no_lyrics { "off" } else { "on" })
+        return
+    }
+    if id == MENU_TOGGLE_CARD {
+        let _ = settings_set(s.show, "card", if s.card { "off" } else { "on" })
+        return
+    }
+    if id == MENU_CUSTOMIZE {
+        launch_self("--settings")
+        return
+    }
+    if id >= 100 {
+        let opt_id = id / 100 - 1
+        let pick_idx = (id % 100 - 1).to_u64()
+        let picks = marrow.Vein.open(PICK_MAX * PICK_STRIDE)
+        let pcnt = opt_picks(words, opt_id, s, mut picks)
+        if pick_idx < pcnt {
+            let word_v = pick_word(picks, pick_idx)
+            settings_set_vein(s.show, opt_key(opt_id), word_v)
+        }
+        picks.close()
+    }
+}
+
+/// Helper to set `key = <ASCII vein>` in `.ini` (for dynamically generated number words).
+@overflow(wrap)
+pub fn settings_set_vein(show_now: bool, key: str, word: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return }
+    let old = litany.read_whole(p)
+    let err = if old.base == 0 { marrow.Win.last_error() } else { 0 }
+    if old.base == 0 && err != 2 && err != 3 { p.close(); return }
+    let src = marrow.Vein.open(8192)
+    let dst = marrow.Vein.open(8192)
+    if old.base != 0 { ini_begun(old, show_now, mut src) } else { ini_begun(marrow.Vein.over(0, 0), show_now, mut src) }
+    // Replace key line using dynamic word bytes
+    let replaced = false
+    let at: u64 = 0
+    while at < src.len {
+        let raw = litany.piece(src, mut at, 10, 10)
+        let len = if raw.len > 0 && raw.get8(raw.len - 1) == 13 { raw.len - 1 } else { raw.len }
+        let line = raw.window(0, len)
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq < line.len && litany.reads(litany.trim(line.window(0, eq)), key) {
+            litany.scrawl(mut dst, key)
+            litany.scrawl(mut dst, " = ")
+            litany.engrave(mut dst, word)
+            litany.scrawl(mut dst, "\n")
+            replaced = true
+        } else {
+            litany.engrave(mut dst, line)
+            litany.scrawl(mut dst, "\n")
+        }
+    }
+    if !replaced {
+        litany.scrawl(mut dst, key); litany.scrawl(mut dst, " = ")
+        litany.engrave(mut dst, word); litany.scrawl(mut dst, "\n")
+    }
+    let _ = litany.inscribe(p, dst)
+    litany.furl(old); src.close(); dst.close(); p.close()
+}
+
+/// Launches the current executable with `args` (used for `--settings` and turning `show = on`).
+@overflow(wrap)
+pub fn launch_self(args: str) needs { marrow.Win, std.Unsafe, visage.Gui, LayerApi } {
+    let exe = marrow.Vein.open(1024); let _ = exe.grow(520)
+    let n = LayerApi.mod_path(0, marrow.addr(exe.base), 260)
+    if n > 0 && n < 260 {
+        exe.len = n.to_u64() * 2
+        let av = marrow.Vein.open(128); av.write(args)
+        let _ = visage.Gui.run(0, .None, exe.sealed(), if args.len() > 0 { av.sealed() } else { .None }, .None, 1)
+        av.close()
+    }
+    exe.close()
+}

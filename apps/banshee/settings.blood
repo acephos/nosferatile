@@ -1,0 +1,277 @@
+/// `settings.ini` configuration (`view-bar-spotify` keys) and global hotkey parsing.
+namespace banshee
+
+pub const MOD_ALT: u32 = 1
+pub const MOD_CONTROL: u32 = 2
+pub const MOD_SHIFT: u32 = 4
+pub const MOD_WIN: u32 = 8
+
+@derive(Copy)
+pub struct Settings {
+    pub glass: bool
+    pub cover_color: bool
+    pub preview: bool
+    pub compact: bool
+    pub others: bool
+    pub hotkeys: bool
+    pub hide_after: u64
+    pub place: u32
+    pub has_off0: bool, pub off0: i32
+    pub has_off1: bool, pub off1: i32
+    pub has_off2: bool, pub off2: i32
+    pub has_off3: bool, pub off3: i32
+    pub hk_toggle_mod: u32, pub hk_toggle_vk: u32
+    pub hk_vol_up_mod: u32, pub hk_vol_up_vk: u32
+    pub hk_vol_dn_mod: u32, pub hk_vol_dn_vk: u32
+}
+
+pub fn Settings.defaults() -> Settings {
+    Settings {
+        glass: false,
+        cover_color: true,
+        preview: true,
+        compact: false,
+        others: true,
+        hotkeys: true,
+        hide_after: 30,
+        place: WHERE_ALL,
+        has_off0: false, off0: 0,
+        has_off1: false, off1: 0,
+        has_off2: false, off2: 0,
+        has_off3: false, off3: 0,
+        hk_toggle_mod: MOD_CONTROL | MOD_ALT, hk_toggle_vk: 0x53, // Ctrl+Alt+S
+        hk_vol_up_mod: 0, hk_vol_up_vk: 0, // opt-in
+        hk_vol_dn_mod: 0, hk_vol_dn_vk: 0, // opt-in
+    }
+}
+
+pub fn Settings.get_offset(s: Settings, bar: u64, mut val: i32) -> bool {
+    if bar == 0 { val = s.off0; s.has_off0 }
+    else if bar == 1 { val = s.off1; s.has_off1 }
+    else if bar == 2 { val = s.off2; s.has_off2 }
+    else { val = s.off3; s.has_off3 }
+}
+
+pub fn Settings.set_offset_mem(mut s: Settings, bar: u64, has: bool, val: i32) {
+    if bar == 0 { s.has_off0 = has; s.off0 = val }
+    else if bar == 1 { s.has_off1 = has; s.off1 = val }
+    else if bar == 2 { s.has_off2 = has; s.off2 = val }
+    else if bar == 3 { s.has_off3 = has; s.off3 = val }
+}
+
+/// Parses `"Ctrl+Alt+S"` / `"Ctrl+F5"` into `(mods, vk)`. Returns false if invalid or no modifier.
+@overflow(wrap)
+pub fn parse_hotkey(v: marrow.Vein, mut mods_out: u32, mut vk_out: u32) -> bool needs { std.Unsafe } {
+    let mods: u32 = 0
+    let vk: u32 = 0
+    let at: u64 = 0
+    while at < v.len {
+        let part = litany.trim(litany.piece(v, mut at, 43, 43)) // '+'
+        if part.len == 0 { continue }
+        if litany.reads(part, "alt") { mods |= MOD_ALT }
+        else if litany.reads(part, "ctrl") { mods |= MOD_CONTROL }
+        else if litany.reads(part, "shift") { mods |= MOD_SHIFT }
+        else if litany.reads(part, "win") { mods |= MOD_WIN }
+        else if litany.reads(part, "up") { vk = 0x26 }
+        else if litany.reads(part, "down") { vk = 0x28 }
+        else if litany.reads(part, "left") { vk = 0x25 }
+        else if litany.reads(part, "right") { vk = 0x27 }
+        else if litany.reads(part, "home") { vk = 0x24 }
+        else if litany.reads(part, "end") { vk = 0x23 }
+        else if litany.reads(part, "pageup") { vk = 0x21 }
+        else if litany.reads(part, "pagedown") { vk = 0x22 }
+        else if litany.reads(part, "insert") { vk = 0x2D }
+        else if litany.reads(part, "delete") { vk = 0x2E }
+        else if litany.reads(part, "space") { vk = 0x20 }
+        else if litany.reads(part, "add") { vk = 0x6B }
+        else if litany.reads(part, "subtract") { vk = 0x6D }
+        else if litany.reads(part, "oemplus") { vk = 0xBB }
+        else if litany.reads(part, "oemminus") { vk = 0xBD }
+        else if litany.reads(part, "oemcomma") { vk = 0xBC }
+        else if litany.reads(part, "oemperiod") { vk = 0xBE }
+        else if part.len == 1 {
+            let b = part.get8(0)
+            if b >= 48 && b <= 57 { vk = b.to_u32() }
+            else if b >= 65 && b <= 90 { vk = b.to_u32() }
+            else if b >= 97 && b <= 122 { vk = (b - 32).to_u32() }
+            else { return false }
+        } else if (part.get8(0) == 102 || part.get8(0) == 70) && part.len <= 3 {
+            let n = litany.number(part.window(1, part.len - 1), 0)
+            if n >= 1 && n <= 24 { vk = 0x6F + n } else { return false }
+        } else {
+            return false
+        }
+    }
+    if mods == 0 || vk == 0 { return false }
+    mods_out = mods; vk_out = vk
+    true
+}
+
+@overflow(wrap)
+priv fn parse_i32_v(v: marrow.Vein, mut out: i32) -> bool needs { std.Unsafe } {
+    if v.len == 0 || v.len > 10 { return false }
+    let neg = false; let i: u64 = 0
+    if v.get8(0) == 45 { neg = true; i = 1 }
+    if i >= v.len { return false }
+    let acc: i64 = 0
+    while i < v.len {
+        let b = v.get8(i)
+        if b < 48 || b > 57 { return false }
+        acc = acc * 10 + (b - 48).to_i64()
+        i += 1
+    }
+    out = if neg { (0 - acc).to_i32() } else { acc.to_i32() }
+    true
+}
+
+@overflow(wrap)
+priv fn parse_u64_v(v: marrow.Vein, fallback: u64) -> u64 needs { std.Unsafe } {
+    if v.len == 0 || v.len > 12 { return fallback }
+    let acc: u64 = 0
+    for i in 0..v.len {
+        let b = v.get8(i)
+        if b < 48 || b > 57 { return fallback }
+        acc = acc * 10 + (b - 48).to_u64()
+    }
+    acc
+}
+
+/// Parses `view-bar-spotify` `settings.ini` (`key=value`, last matching key wins) into `Settings`.
+@overflow(wrap)
+pub fn settings_parse(ini: marrow.Vein, default_toggle_vk: u32, mut out: Settings) needs { marrow.Win, std.Unsafe } {
+    let s = Settings.defaults()
+    s.hk_toggle_vk = default_toggle_vk
+    let v = litany.entry(ini, "estilo")
+    if v.base != 0 { s.glass = litany.reads(v, "glass") }
+    v = litany.entry(ini, "cor")
+    if v.base != 0 { s.cover_color = !litany.reads(v, "barra") }
+    v = litany.entry(ini, "previa")
+    if v.base != 0 { s.preview = !litany.reads(v, "nao") }
+    v = litany.entry(ini, "compacto")
+    if v.base != 0 { s.compact = litany.reads(v, "sim") }
+    v = litany.entry(ini, "outros")
+    if v.base != 0 { s.others = !litany.reads(v, "nao") }
+    v = litany.entry(ini, "atalhos")
+    if v.base != 0 { s.hotkeys = !litany.reads(v, "nao") }
+    v = litany.entry(ini, "sumir")
+    if v.base != 0 { s.hide_after = parse_u64_v(v, 30) }
+    v = litany.entry(ini, "monitores")
+    if v.base != 0 {
+        s.place = if litany.reads(v, "principal") { WHERE_PRIMARY } else if litany.reads(v, "outros") { WHERE_OTHERS } else { WHERE_ALL }
+    }
+    let tmp = 0
+    v = litany.entry(ini, "posicao"); if v.base != 0 && parse_i32_v(v, mut tmp) { s.has_off0 = true; s.off0 = tmp }
+    v = litany.entry(ini, "posicao2"); if v.base != 0 && parse_i32_v(v, mut tmp) { s.has_off1 = true; s.off1 = tmp }
+    v = litany.entry(ini, "posicao3"); if v.base != 0 && parse_i32_v(v, mut tmp) { s.has_off2 = true; s.off2 = tmp }
+    v = litany.entry(ini, "posicao4"); if v.base != 0 && parse_i32_v(v, mut tmp) { s.has_off3 = true; s.off3 = tmp }
+
+    let m: u32 = 0; let k: u32 = 0
+    v = litany.entry(ini, "hotkey_toggle")
+    if v.base != 0 {
+        if parse_hotkey(v, mut m, mut k) { s.hk_toggle_mod = m; s.hk_toggle_vk = k }
+        else { s.hk_toggle_mod = 0; s.hk_toggle_vk = 0 }
+    }
+    v = litany.entry(ini, "hotkey_volume_up")
+    if v.base != 0 && parse_hotkey(v, mut m, mut k) { s.hk_vol_up_mod = m; s.hk_vol_up_vk = k }
+    v = litany.entry(ini, "hotkey_volume_down")
+    if v.base != 0 && parse_hotkey(v, mut m, mut k) { s.hk_vol_dn_mod = m; s.hk_vol_dn_vk = k }
+    out = s
+}
+
+/// Writes `%LOCALAPPDATA%\WinRust\spotify-widget\settings.ini` into UTF-16 `out`.
+@overflow(wrap)
+pub fn settings_path(mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    out.len = 0
+    let base = litany.whereabouts("LOCALAPPDATA")
+    if base.len == 0 { base.close(); return false }
+    out.append(base); base.close()
+    out.write("\\WinRust\\spotify-widget\\settings.ini")
+    true
+}
+
+@overflow(wrap)
+pub fn settings_read(default_toggle_vk: u32, mut out: Settings) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return false }
+    let raw = litany.read_whole(p)
+    p.close()
+    if raw.base == 0 { out = Settings.defaults(); out.hk_toggle_vk = default_toggle_vk; return false }
+    settings_parse(raw, default_toggle_vk, mut out)
+    litany.furl(raw)
+    true
+}
+
+/// Updates or deletes `key` in `ini` (`has_val = false` removes key) into `out` (`key=val\r\n` format).
+@overflow(wrap)
+pub fn ini_set_key(ini: marrow.Vein, key: str, has_val: bool, val: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let written = false
+    let at: u64 = 0
+    while at < ini.len {
+        let raw = litany.piece(ini, mut at, 10, 10)
+        let n = if raw.len > 0 && raw.get8(raw.len - 1) == 13 { raw.len - 1 } else { raw.len }
+        let line = raw.window(0, n)
+        if line.len == 0 { continue }
+        let eq: u64 = 0
+        while eq < line.len && line.get8(eq) != 61 { eq += 1 }
+        if eq < line.len && litany.reads(litany.trim(line.window(0, eq)), key) {
+            if has_val && !written {
+                litany.scrawl(mut out, key); litany.scrawl(mut out, "=")
+                litany.engrave(mut out, val); litany.scrawl(mut out, "\r\n")
+                written = true
+            }
+        } else {
+            litany.engrave(mut out, line); litany.scrawl(mut out, "\r\n")
+        }
+    }
+    if has_val && !written {
+        litany.scrawl(mut out, key); litany.scrawl(mut out, "=")
+        litany.engrave(mut out, val); litany.scrawl(mut out, "\r\n")
+    }
+}
+
+@overflow(wrap)
+pub fn settings_save_key(key: str, has_val: bool, val: str) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return }
+    let d = litany.whereabouts("LOCALAPPDATA")
+    if d.len > 0 {
+        d.write("\\WinRust"); let _ = marrow.Win.make_folder(d.sealed(), .None)
+        d.write("\\spotify-widget"); let _ = marrow.Win.make_folder(d.sealed(), .None)
+    }
+    d.close()
+    let old = litany.read_whole(p)
+    let vv = marrow.Vein.open(128); litany.scrawl(mut vv, val)
+    let dst = marrow.Vein.open(4096)
+    ini_set_key(if old.base != 0 { old } else { marrow.Vein.over(0, 0) }, key, has_val, vv, mut dst)
+    let _ = litany.inscribe(p, dst)
+    litany.furl(old); vv.close(); dst.close(); p.close()
+}
+
+@overflow(wrap)
+pub fn settings_save_offset(bar: u64, has_val: bool, offset: i32) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let key = if bar == 0 { "posicao" } else if bar == 1 { "posicao2" } else if bar == 2 { "posicao3" } else { "posicao4" }
+    let p = marrow.Vein.open(4096)
+    if !settings_path(mut p) { p.close(); return }
+    let d = litany.whereabouts("LOCALAPPDATA")
+    if d.len > 0 {
+        d.write("\\WinRust"); let _ = marrow.Win.make_folder(d.sealed(), .None)
+        d.write("\\spotify-widget"); let _ = marrow.Win.make_folder(d.sealed(), .None)
+    }
+    d.close()
+    let old = litany.read_whole(p)
+    let vv = marrow.Vein.open(32)
+    if has_val {
+        let neg = offset < 0
+        let abs = if neg { (0 - offset).to_u64() } else { offset.to_u64() }
+        let tmp = marrow.Vein.open(32); tmp.write_u64(abs)
+        if neg { litany.scrawl(mut vv, "-") }
+        let i: u64 = 0
+        while i < tmp.len { let q = vv.grow(1); vv.put8(q, tmp.get16(i).to_u8()); i += 2 }
+        tmp.close()
+    }
+    let dst = marrow.Vein.open(4096)
+    ini_set_key(if old.base != 0 { old } else { marrow.Vein.over(0, 0) }, key, has_val, vv, mut dst)
+    let _ = litany.inscribe(p, dst)
+    litany.furl(old); vv.close(); dst.close(); p.close()
+}

@@ -1,0 +1,221 @@
+/// Physical disk throughput, active time, and latency via `IOCTL_DISK_PERFORMANCE`.
+namespace hemogram
+
+pub extern service DiskApi {
+    fn logical_drives() -> u32 = "GetLogicalDrives"
+}
+
+/// One physical disk's record in `Disks.rows`.
+pub const DISK_ROW: u64 = 128
+pub const DISK_NUM: u64 = 0
+/// Bitmask of mounted drive letters A..Z belonging to this physical disk.
+pub const DISK_LETTERS: u64 = 4
+/// Active time in thousandths of a percent (0..100_000).
+pub const DISK_ACTIVE: u64 = 8
+/// Average transfer latency in microseconds.
+pub const DISK_LAT_US: u64 = 12
+/// Read and write throughput in bytes/sec.
+pub const DISK_READ_BPS: u64 = 16
+pub const DISK_WRITE_BPS: u64 = 24
+pub const DISK_QUEUE: u64 = 32
+// Internal previous counters + cached device handle:
+priv const DISK_HANDLE: u64 = 40
+priv const DISK_PREV_RD: u64 = 48
+priv const DISK_PREV_WR: u64 = 56
+priv const DISK_PREV_RT: u64 = 64
+priv const DISK_PREV_WT: u64 = 72
+priv const DISK_PREV_IDLE: u64 = 80
+priv const DISK_PREV_CNT: u64 = 88
+priv const DISK_PREV_QT: u64 = 96
+priv const DISK_SEEN: u64 = 104
+
+priv const MAX_DISKS: u64 = 16
+priv const IOCTL_DISK_PERF: u32 = 0x0007_0020
+priv const IOCTL_DEV_NUM: u32 = 0x002D_1080
+priv const BAD_HANDLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+@derive(Copy)
+pub struct Disks {
+    pub rows: marrow.Vein
+    pub count: u64
+    /// Aggregate read/write bytes/sec and busiest disk active % (thousandths of a percent).
+    pub read_bps: u64
+    pub write_bps: u64
+    pub active: u32
+    pub lat_us: u32
+    priv scratch: marrow.Vein
+    priv settled: bool
+}
+
+@overflow(wrap)
+pub fn Disks.new() -> Disks needs { marrow.Win } {
+    let rows = marrow.Vein.open(MAX_DISKS * DISK_ROW)
+    let _ = rows.grow(MAX_DISKS * DISK_ROW)
+    let scratch = marrow.Vein.open(4096)
+    let _ = scratch.grow(512)
+    Disks { rows, count: 0, read_bps: 0, write_bps: 0, active: 0, lat_us: 0, scratch, settled: false }
+}
+
+@overflow(wrap)
+pub fn Disks.close(d: Disks) needs { marrow.Win, std.Unsafe } {
+    for i in 0..d.count {
+        let h = d.rows.get64(i * DISK_ROW + DISK_HANDLE)
+        if h != 0 && h != BAD_HANDLE { let _ = marrow.Win.close(h) }
+    }
+    d.rows.close()
+    d.scratch.close()
+}
+
+@overflow(wrap)
+pub fn Disks.row(d: Disks, i: u64) -> marrow.Vein { d.rows.window(i * DISK_ROW, DISK_ROW) }
+
+/// Writes `\\.\PhysicalDrive<n>` into `v` (UTF-16 NUL-terminated).
+@overflow(wrap)
+priv fn write_drive_path(mut v: marrow.Vein, num: u64) needs { marrow.Win, std.Unsafe } {
+    v.len = 0
+    v.write("\\\\.\\PhysicalDrive")
+    v.write_u64(num)
+    v.ink(0)
+}
+
+/// Refreshes which drive letters (A..Z bitmask) live on each physical disk.
+@overflow(wrap)
+pub fn Disks.refresh_letters(mut d: Disks) needs { marrow.Win, std.Unsafe, DiskApi } {
+    for i in 0..d.count { d.rows.put32(i * DISK_ROW + DISK_LETTERS, 0) }
+    let mask = DiskApi.logical_drives()
+    let path = d.scratch.window(0, 128)
+    let out = d.scratch.window(128, 32)
+    for letter in 0..26u32 {
+        if ((mask >> letter) & 1) == 0 { continue }
+        path.len = 0
+        path.write("\\\\.\\")
+        path.ink((65 + letter).to_u16())
+        path.ink(58) // ':'
+        path.ink(0)
+        let h = marrow.Win.create_file(marrow.addr(path.base), 0, 3, .None, 3, 0, 0)
+        if h == BAD_HANDLE || h == 0 { continue }
+        let got: u32 = 0
+        if marrow.Win.device_io(h, IOCTL_DEV_NUM, .None, 0, marrow.addr(out.base), 12, mut got, .None) != 0 && got >= 8 {
+            let dev_num = out.get32(4)
+            for i in 0..d.count {
+                if d.rows.get32(i * DISK_ROW + DISK_NUM) == dev_num {
+                    let prev = d.rows.get32(i * DISK_ROW + DISK_LETTERS)
+                    d.rows.put32(i * DISK_ROW + DISK_LETTERS, prev | (1u32 << letter))
+                }
+            }
+        }
+        let _ = marrow.Win.close(h)
+    }
+}
+
+/// Opens physical drives 0..15 that respond to `IOCTL_DISK_PERFORMANCE`.
+@overflow(wrap)
+pub fn Disks.discover(mut d: Disks) needs { marrow.Win, std.Unsafe, DiskApi } {
+    for i in 0..d.count {
+        let h = d.rows.get64(i * DISK_ROW + DISK_HANDLE)
+        if h != 0 && h != BAD_HANDLE { let _ = marrow.Win.close(h) }
+    }
+    d.count = 0
+    d.settled = false
+    let path = d.scratch.window(0, 128)
+    let dp = d.scratch.window(128, 128)
+    for num in 0..MAX_DISKS {
+        write_drive_path(mut path, num)
+        let h = marrow.Win.create_file(marrow.addr(path.base), 0, 3, .None, 3, 0, 0)
+        if h == BAD_HANDLE || h == 0 { continue }
+        let got: u32 = 0
+        if marrow.Win.device_io(h, IOCTL_DISK_PERF, .None, 0, marrow.addr(dp.base), 88, mut got, .None) != 0 && got >= 68 {
+            let r = d.rows.window(d.count * DISK_ROW, DISK_ROW)
+            r.put32(DISK_NUM, dp.get32(64))
+            r.put32(DISK_LETTERS, 0)
+            r.put32(DISK_ACTIVE, 0)
+            r.put32(DISK_LAT_US, 0)
+            r.put64(DISK_READ_BPS, 0)
+            r.put64(DISK_WRITE_BPS, 0)
+            r.put32(DISK_QUEUE, dp.get32(48))
+            r.put64(DISK_HANDLE, h)
+            r.put64(DISK_PREV_RD, dp.get64(0))
+            r.put64(DISK_PREV_WR, dp.get64(8))
+            r.put64(DISK_PREV_RT, dp.get64(16))
+            r.put64(DISK_PREV_WT, dp.get64(24))
+            r.put64(DISK_PREV_IDLE, dp.get64(32))
+            r.put64(DISK_PREV_CNT, dp.get32(40).to_u64() + dp.get32(44).to_u64())
+            r.put64(DISK_PREV_QT, dp.get64(56))
+            r.put32(DISK_SEEN, 1)
+            d.count += 1
+        } else {
+            let _ = marrow.Win.close(h)
+        }
+    }
+    d.refresh_letters()
+    d.settled = d.count > 0
+}
+
+/// Samples all discovered physical disks. `ms` is elapsed wall time since last sample (used only as fallback if QueryTime delta is 0).
+@overflow(wrap)
+pub fn Disks.take(mut d: Disks, ms: u64) -> bool needs { marrow.Win, std.Unsafe, DiskApi } {
+    if d.count == 0 {
+        d.discover()
+        return d.count > 0
+    }
+    let dp = d.scratch.window(128, 128)
+    let tot_rd: u64 = 0
+    let tot_wr: u64 = 0
+    let max_act: u32 = 0
+    let tot_io_time: u64 = 0
+    let tot_io_cnt: u64 = 0
+    for i in 0..d.count {
+        let r = d.rows.window(i * DISK_ROW, DISK_ROW)
+        let h = r.get64(DISK_HANDLE)
+        if h == 0 || h == BAD_HANDLE { continue }
+        let got: u32 = 0
+        if marrow.Win.device_io(h, IOCTL_DISK_PERF, .None, 0, marrow.addr(dp.base), 88, mut got, .None) == 0 || got < 68 {
+            continue
+        }
+        let rd = dp.get64(0)
+        let wr = dp.get64(8)
+        let rt = dp.get64(16)
+        let wt = dp.get64(24)
+        let idle = dp.get64(32)
+        let cnt = dp.get32(40).to_u64() + dp.get32(44).to_u64()
+        let qt = dp.get64(56)
+        let dqt = since(qt, r.get64(DISK_PREV_QT))
+        let elapsed_100ns = if dqt > 0 { dqt } else { std.num.max(ms, 1) * 10_000 }
+        let drd = since(rd, r.get64(DISK_PREV_RD))
+        let dwr = since(wr, r.get64(DISK_PREV_WR))
+        let drt = since(rt, r.get64(DISK_PREV_RT))
+        let dwt = since(wt, r.get64(DISK_PREV_WT))
+        let didle = since(idle, r.get64(DISK_PREV_IDLE))
+        let dcnt = since(cnt, r.get64(DISK_PREV_CNT))
+        r.put64(DISK_PREV_RD, rd)
+        r.put64(DISK_PREV_WR, wr)
+        r.put64(DISK_PREV_RT, rt)
+        r.put64(DISK_PREV_WT, wt)
+        r.put64(DISK_PREV_IDLE, idle)
+        r.put64(DISK_PREV_CNT, cnt)
+        r.put64(DISK_PREV_QT, qt)
+        r.put32(DISK_QUEUE, dp.get32(48))
+        if d.settled {
+            let rd_bps = drd * 10_000_000 / elapsed_100ns
+            let wr_bps = dwr * 10_000_000 / elapsed_100ns
+            let busy = since(elapsed_100ns, didle)
+            let act = share(busy, elapsed_100ns)
+            let lat_us = if dcnt > 0 { ((drt + dwt) / (dcnt * 10)).to_u32() } else { 0 }
+            r.put64(DISK_READ_BPS, rd_bps)
+            r.put64(DISK_WRITE_BPS, wr_bps)
+            r.put32(DISK_ACTIVE, act)
+            r.put32(DISK_LAT_US, lat_us)
+            tot_rd += rd_bps
+            tot_wr += wr_bps
+            if act > max_act { max_act = act }
+            tot_io_time += drt + dwt
+            tot_io_cnt += dcnt
+        }
+    }
+    d.read_bps = tot_rd
+    d.write_bps = tot_wr
+    d.active = max_act
+    d.lat_us = if tot_io_cnt > 0 { (tot_io_time / (tot_io_cnt * 10)).to_u32() } else { 0 }
+    d.settled = true
+    true
+}

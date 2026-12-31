@@ -1,0 +1,70 @@
+/// Smooth time-based animations respecting Windows Animation Effects (`SPI_GETCLIENTAREAANIMATION`).
+namespace siren
+
+pub const ROLL_MS: u64 = 400
+pub const SLIDE_MS: u64 = 800
+
+/// Returns whether Windows client-area animations are enabled.
+@overflow(wrap)
+pub fn motion_enabled() -> bool needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let v = marrow.Vein.open(16)
+    let _ = v.grow(8)
+    v.put32(0, 1)
+    let ok = visage.Gui.facts(0x1042, 0, marrow.addr(v.base), 0)
+    let on = ok == 0 || v.get32(0) != 0
+    v.close()
+    on
+}
+
+/// Smoothstep easing: starts and ends gently (`t` and output in `0.0..=1.0`).
+pub fn ease(t: f64) -> f64 {
+    t * t * (3.0 - 2.0 * t)
+}
+
+@derive(Copy)
+pub struct Anim {
+    pub from: f64
+    pub to: f64
+    pub start_ms: u64
+    pub time_ms: u64
+}
+
+pub fn Anim.at(v: f64) -> Anim {
+    Anim { from: v, to: v, start_ms: 0, time_ms: 0 }
+}
+
+/// Starts moving toward `target` from the current interpolated position so motion can reverse mid-flight.
+@overflow(wrap)
+pub fn Anim.go(mut a: Anim, target: f64, dur_ms: u64, now_ms: u64, anim_on: bool) {
+    if a.to == target { return }
+    let cur = a.now(now_ms)
+    a.from = cur
+    a.to = target
+    a.start_ms = now_ms
+    a.time_ms = if anim_on { dur_ms } else { 0 }
+}
+
+@overflow(wrap)
+pub fn Anim.moving(a: Anim, now_ms: u64) -> bool {
+    if a.from == a.to || a.time_ms == 0 { return false }
+    if now_ms < a.start_ms { return true }
+    (now_ms - a.start_ms) < a.time_ms
+}
+
+@overflow(wrap)
+pub fn Anim.now(a: Anim, now_ms: u64) -> f64 {
+    if !a.moving(now_ms) { return a.to }
+    let el = if now_ms >= a.start_ms { now_ms - a.start_ms } else { 0 }
+    let t = el.to_f64() / a.time_ms.to_f64()
+    let tc = if t > 1.0 { 1.0 } else { t }
+    a.from + (a.to - a.from) * tc
+}
+
+@overflow(wrap)
+pub fn Anim.soft(a: Anim, now_ms: u64) -> f64 {
+    if !a.moving(now_ms) { return a.to }
+    let el = if now_ms >= a.start_ms { now_ms - a.start_ms } else { 0 }
+    let t = el.to_f64() / a.time_ms.to_f64()
+    let tc = if t > 1.0 { 1.0 } else { t }
+    a.from + (a.to - a.from) * ease(tc)
+}

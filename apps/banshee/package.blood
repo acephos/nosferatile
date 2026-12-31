@@ -1,0 +1,44 @@
+/// `banshee`: Bar-anchored now-playing media widget on up to 4 monitors with adaptive shrinking and auto-hide.
+Package {
+    name: "banshee"
+    version: "0.1.0"
+    entry: "banshee.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "GetTickCount64",
+        "UpdateLayeredWindow",
+        "FindWindowExW",
+        "FindWindowW",
+        "GetWindowRect",
+        "IsWindowVisible",
+        "GetWindow",
+        "GetForegroundWindow",
+        "SetForegroundWindow",
+        "GetClassNameW",
+        "CreateMutexW",
+        "RegisterHotKey",
+        "UnregisterHotKey",
+        "smtc_poll",
+        "smtc_pick_session",
+        "smtc_command",
+        "smtc_seek",
+        "smtc_set_shuffle",
+        "smtc_set_repeat",
+        "smtc_get_cover",
+        "smtc_decode_cover",
+        "banshee_player_volume",
+        "banshee_focus_process",
+        "nf_proc",
+    ], common: Link { c_sources: ["smtc.c", "volume.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "ole32", "shell32"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:dwmapi.dll",
+            "-Wl,/DELAYLOAD:uxtheme.dll",
+        ],
+    } }
+}

@@ -1,0 +1,469 @@
+namespace siren
+
+priv fn near(a: f64, b: f64, eps: f64) -> bool {
+    let d = a - b
+    d >= (0.0 - eps) && d <= eps
+}
+
+test "LRC parser handles multi-stamp lines, long minutes, empty instrumental gaps, and pairs" {
+    provide { std.Unsafe, marrow.Win } {
+        let src = marrow.Vein.open(1024)
+        litany.scrawl(mut src, "[ar:Test]\n[00:01.50] Hi\n[00:03.5][00:10.050]Yo\n[00:05.00]\n[xx:yy]broken\n[100:00.00][Chorus] Hey\r\n")
+        let l = Lyrics.new()
+        parse_lrc(src, mut l)
+        assert l.count == 5
+        assert l.time(0) == 1_500 && marrow.is(l.line(0), "Hi")
+        assert l.time(1) == 3_500 && marrow.is(l.line(1), "Yo")
+        assert l.time(2) == 5_000 && l.line(2).len == 2 && l.line(2).get16(0) == NOTE_CHAR
+        assert l.time(3) == 10_050 && marrow.is(l.line(3), "Yo")
+        assert l.time(4) == 6_000_000 && marrow.is(l.line(4), "[Chorus] Hey")
+
+        let c0 = marrow.Vein.open(128); let c1 = marrow.Vein.open(128)
+        lyric_pair(l, 0, mut c0, mut c1)
+        assert c0.len == 2 && c0.get16(0) == NOTE_CHAR && marrow.is(c1, "Hi")
+        lyric_pair(l, 1_500, mut c0, mut c1)
+        assert marrow.is(c0, "Hi") && marrow.is(c1, "Yo")
+        lyric_pair(l, 6_000_000, mut c0, mut c1)
+        assert marrow.is(c0, "[Chorus] Hey") && c1.len == 0
+
+        // Invalid timestamps produce nothing
+        let bad = marrow.Vein.open(256)
+        litany.scrawl(mut bad, "[-1:00.00]a\n[00:-5.00]b\n[999999999999999:00.00]c\n[00:01.x]d")
+        l.clear()
+        parse_lrc(bad, mut l)
+        assert l.count == 0
+
+        // URL encoder + JSON extractor
+        let raw = marrow.Vein.open(128); raw.write("Daft Punk & Co")
+        let enc = marrow.Vein.open(256)
+        url_encode_w(raw, mut enc)
+        assert marrow.is(enc, "Daft%20Punk%20%26%20Co")
+        let js = marrow.Vein.open(512)
+        litany.scrawl(mut js, "{\"id\":1,\"syncedLyrics\":\"[00:01.00]Hello\\n[00:05.00]World\"}")
+        let out = marrow.Vein.open(256)
+        assert extract_json_lyrics(js, "syncedLyrics", mut out)
+
+        src.close(); bad.close(); c0.close(); c1.close(); l.close(); raw.close(); enc.close(); js.close(); out.close()
+    }
+}
+
+test "Anim interpolates smoothly, turns back mid-flight, and jumps immediately when motion is off" {
+    let a = Anim { from: 2.0, to: 4.0, start_ms: 1000, time_ms: 1000 }
+    assert near(a.now(1500), 3.0, 0.01) && near(a.soft(1500), 3.0, 0.01)
+    assert a.soft(1200) < a.now(1200) && a.soft(1800) > a.now(1800)
+    assert near(a.now(2000), 4.0, 0.001) && !a.moving(2000)
+    // Reverse mid-flight
+    let b = a
+    b.go(2.0, 1000, 1500, true)
+    assert near(b.from, 3.0, 0.01) && b.to == 2.0 && b.moving(1600)
+    // Motion disabled: snaps immediately
+    let c = Anim.at(0.0)
+    c.go(1.0, 800, 1000, false)
+    assert !c.moving(1000) && c.now(1000) == 1.0
+}
+
+test "Strip pull, light, sway, and rolling match rusty-lyrics math" {
+    provide { std.Unsafe, marrow.Win } {
+        assert near(pull(0.0, 0), 0.0, 0.001) && near(pull(1.0, 0), 1.0, 0.001)
+        assert near(pull(0.0, 1), 0.0, 0.001) && near(pull(1.0, 1), 1.0, 0.001)
+        assert pull(0.3, 0) < 0.0 && pull(0.3, 0) > -0.05
+        assert pull(0.8, 0) > pull(0.8, 1)
+
+        // 1-line and 2-line fade curves
+        assert near(light(-1.0, true), 0.0, 0.001) && near(light(0.0, true), 1.0, 0.001)
+        assert near(light(0.5, true), 0.5, 0.001) && near(light(1.0, true), 0.0, 0.001)
+        assert near(light(0.0, false), 1.0, 0.001) && near(light(1.0, false), NEXT_LINE_ALPHA, 0.001)
+        assert near(light(2.0, false), 0.0, 0.001)
+        assert light(1.5, false) < light(1.0, false) && light(1.0, false) < light(0.5, false)
+
+        // Note sway: 0 at 0ms, 1 at 1200ms, 0 at 2400ms, 0 on row 1
+        assert near(sway(0, 0.0), 0.0, 0.005)
+        assert near(sway(1200, 0.0), 1.0, 0.005)
+        assert near(sway(2400, 0.0), 0.0, 0.005)
+        assert near(sway(1200, 1.0), 0.0, 0.001)
+        assert near(sway(1200, 0.5), 0.5, 0.005)
+
+        // Rolling count: 3 when next becomes current, 4 on jump/new song
+        let va = marrow.Vein.open(32); va.write("b")
+        let vb = marrow.Vein.open(32); vb.write("b")
+        let vc = marrow.Vein.open(32); vc.write("x")
+        assert rolling_count(va, vb) == 3
+        assert rolling_count(va, vc) == 4
+        va.close(); vb.close(); vc.close()
+    }
+}
+
+test "Bar placement handles left/right, short bars, View Bar Spotify avoidance, frames, and monitors" {
+    let bar = Area { x: 0, y: 2088, w: 3840, h: 72 }
+    assert Area.eq(span(bar, 2994, 144, false, 360), Area { x: 2418, y: 2088, w: 569, h: 72 })
+    assert Area.eq(span(bar, 2994, 144, true, 360), Area { x: 0, y: 2088, w: 576, h: 72 })
+    assert Area.eq(span(bar, 2994, 144, true, 200), Area { x: 0, y: 2088, w: 336, h: 72 })
+
+    // Short bar never crosses left edge or tray
+    let short = Area { x: 100, y: 2088, w: 600, h: 72 }
+    assert Area.eq(span(short, 400, 96, false, 360), Area { x: 100, y: 2088, w: 295, h: 72 })
+    assert Area.eq(span(short, 400, 96, true, 360), Area { x: 100, y: 2088, w: 295, h: 72 })
+
+    // View Bar Spotify avoidance only when overlapping
+    let w_near = Area { x: 2655, y: 2088, w: 330, h: 72 }
+    let r = beside(bar, 2994, true, w_near, 144, 360)
+    assert r.x + r.w == 2655 + 6
+    let w_far = Area { x: 900, y: 2088, w: 330, h: 72 }
+    assert Area.eq(beside(bar, 2994, true, w_far, 144, 360), span(bar, 2994, 144, false, 360))
+
+    // Spot.slid detects horizontal-only shift
+    let s = Spot { area: bar, dpi: 96, left: false, top: false, flesh: visage.Flesh.bare(), size: 100, one: false }
+    let shifted = Spot { area: Area { x: 9, y: bar.y, w: bar.w, h: bar.h }, dpi: 96, left: false, top: false, flesh: visage.Flesh.bare(), size: 100, one: false }
+    assert Spot.slid(s, shifted)
+    assert !Spot.slid(s, s)
+    let resized = Spot { area: Area { x: 9, y: bar.y, w: 99, h: bar.h }, dpi: 96, left: false, top: false, flesh: visage.Flesh.bare(), size: 100, one: false }
+    assert !Spot.slid(s, resized)
+
+    // Frame symmetry around text at 96 and 144 DPI on both left and right sides
+    let sp_r = Spot { area: span(bar, 2994, 144, false, 360), dpi: 144, left: false, top: false, flesh: visage.Flesh.bare(), size: 100, one: false }
+    assert sp_r.room() == sp_r.px(360)
+    let fr = sp_r.frame(100)
+    let pad = sp_r.px(STRIP_PAD)
+    let text_x = sp_r.area.w - sp_r.air() - 100
+    assert text_x - fr.x == pad && (fr.x + fr.w - text_x - 100) == pad
+    assert fr.x >= 0 && fr.x + fr.w <= sp_r.area.w
+
+    // Monitor selection rules (Primary / All / Others with 0 or 2 secondary monitors)
+    assert monitors_has(MON_PRIMARY, 0, 2) && !monitors_has(MON_PRIMARY, 1, 2)
+    assert monitors_has(MON_ALL, 0, 2) && monitors_has(MON_ALL, 1, 2)
+    assert !monitors_has(MON_OTHERS, 0, 2) && monitors_has(MON_OTHERS, 1, 2)
+    assert monitors_has(MON_OTHERS, 0, 0) // falls back to primary when only 1 monitor exists
+}
+
+test "Canvas blending, rounded corners, subpixel Mask.put, and secondary-bar tray_group scan" {
+    provide { std.Unsafe, marrow.Win, visage.Gui, visage.Brushes } {
+        // Premultiplied BGRA blending from COLORREF (red in low byte -> red at bits 16..23)
+        assert over(0, 0x0000_00FF, 1.0) == 0xFFFF_0000
+        assert over(0xFFFF_0000, 0x0000_00FF, 0.5) == 0xFFFF_0000
+        assert over(0xFF00_0000, 0x00FF_FFFF, 0.5) == 0xFF80_8080
+        assert over(0x1234_5678, 0x00FF_FFFF, 0.0) == 0x1234_5678
+
+        // Rounded rect has transparent outer corners and opaque center; square rect fills corners
+        let c = Canvas.new(40, 30)
+        assert c.bits != 0
+        c.clear()
+        c.round(Area { x: 5, y: 5, w: 30, h: 20 }, 8.0, 0x00FF_FFFF, 1.0)
+        assert (c.get_px(20, 15) >> 24) == 255
+        assert (c.get_px(5, 5) >> 24) == 0
+        assert (c.get_px(4, 15) >> 24) == 0
+        c.clear()
+        c.round(Area { x: 5, y: 5, w: 30, h: 20 }, 0.0, 0x00FF_FFFF, 1.0)
+        assert (c.get_px(5, 5) >> 24) == 255
+        c.drop()
+
+        // Sub-pixel Mask.put_plain distributes 1x1 pixel at x=0.75 across pixels 0 and 1
+        let ink = marrow.Vein.open(16); let _ = ink.grow(1); ink.put8(0, 255)
+        let m1 = Mask { w: 1, h: 1, ink }
+        let c3 = Canvas.new(3, 3)
+        c3.clear()
+        c3.put_plain(m1, 0.75, 1.0, 0x00FF_FFFF, 1.0)
+        assert (c3.get_px(0, 1) >> 24) == 64
+        assert (c3.get_px(1, 1) >> 24) == 191
+        assert (c3.get_px(2, 1) >> 24) == 0
+        m1.drop(); c3.drop()
+
+        // Secondary-monitor tray_group scanner detects right-end clock/tray group and ignores own window
+        let w = 400; let h = 48
+        let c4 = Canvas.new(w, h)
+        for y in 0..h {
+            for x in 0..w {
+                let p: u32 = if y == 0 { 0x00FF_FFFF } else { ((y / 2).to_u32()) * 0x0001_0101 }
+                c4.set_px(x, y, p)
+            }
+        }
+        assert tray_group(c4.bits, w, h, 40, 36, 0, 0) == w
+        // Draw clock at 340..390, tray icon at 310..325, app at 200..240
+        for y in 16i32..32i32 {
+            let x: i32 = 340; while x < 390 { c4.set_px(x, y, 0x00E0_E0E0); x += 3 }
+            x = 310; while x < 325 { c4.set_px(x, y, 0x00E0_E0E0); x += 3 }
+            x = 200; while x < 240 { c4.set_px(x, y, 0x00E0_E0E0); x += 3 }
+        }
+        assert tray_group(c4.bits, w, h, 40, 36, 0, 0) == 310
+        assert tray_group(c4.bits, w, h, 80, 36, 0, 0) == 200
+        assert tray_group(c4.bits, w, h, 80, 36, 0, 280) == 310 // skips our own strip
+        c4.drop()
+    }
+}
+
+priv fn contains_ascii(hay: marrow.Vein, needle: str) -> bool needs { std.Unsafe } {
+    if needle.len() == 0 { return true }
+    if hay.len < needle.len() { return false }
+    let lim = hay.len - needle.len() + 1
+    for i in 0..lim {
+        let eq = true
+        for k in 0..needle.len() {
+            if hay.get8(i + k) != needle.byte(k) { eq = false; break }
+        }
+        if eq { return true }
+    }
+    false
+}
+
+test "Settings INI parser, writer, migration, range clamping, empty tolerance, and reset match rusty-lyrics" {
+    provide { std.Unsafe, marrow.Win } {
+        let defs = marrow.Vein.open(4096); litany.scrawl(mut defs, DEFAULTS_INI)
+        let s = Settings.defaults()
+        assert settings_parse(defs, mut s) && Settings.eq(s, Settings.defaults()) && !s.show
+
+        // Toggling show on then off round-trips byte-for-byte with DEFAULTS_INI
+        let w1 = marrow.Vein.open(4096); let w2 = marrow.Vein.open(4096)
+        ini_with(defs, "show", "on", mut w1)
+        assert settings_parse(w1, mut s) && s.show
+        ini_with(w1, "show", "off", mut w2)
+        assert w2.len == defs.len && contains_ascii(w2, "show = off\n")
+
+        // Case-insensitive keys, extra user lines preserved, empty file rejected
+        let legacy = marrow.Vein.open(512)
+        litany.scrawl(mut legacy, "# side: right or left\n Show=on\n side = Left \nlanguage = de\n")
+        assert settings_parse(legacy, mut s) && s.show && s.left
+        ini_with(legacy, "show", "off", mut w1)
+        assert contains_ascii(w1, "# side: right or left\nshow = off\n side = Left \nlanguage = de\n")
+        let empty = marrow.Vein.open(32); litany.scrawl(mut empty, " \n")
+        assert !settings_parse(empty, mut s)
+
+        // Older file gets only missing paragraphs, keeps existing Hide = 5
+        let old = marrow.Vein.open(256); litany.scrawl(mut old, "# mine\nshow = on\nHide = 5\n")
+        ini_whole(old, mut w1)
+        assert contains_ascii(w1, "# mine\nshow = on\nHide = 5\n")
+        assert contains_ascii(w1, "\noffset = 0\n")
+        assert !contains_ascii(w1, "hide = 60")
+        assert settings_parse(w1, mut s) && s.show && s.hide == 5
+        // Idempotent on DEFAULTS_INI
+        ini_whole(defs, mut w2)
+        assert w2.len == defs.len
+
+        // Begun on empty file preserves current show state
+        ini_begun(empty, false, mut w1)
+        ini_with(w1, "width", "420", mut w2)
+        assert settings_parse(w2, mut s) && !s.show && s.width == 420
+        ini_begun(empty, true, mut w1)
+        ini_with(w1, "width", "420", mut w2)
+        assert settings_parse(w2, mut s) && s.show && s.width == 420
+
+        // Unknown values fall back to defaults
+        let junk = marrow.Vein.open(512)
+        litany.scrawl(mut junk, "show = on\nhide = soon\nhide_no_lyrics = maybe\nmonitors = 7\ncard =\nclick = ?\nsize = big\nwidth =\nlines = 3\noffset = 1.5")
+        assert settings_parse(junk, mut s)
+        let exp = Settings.defaults(); exp.show = true
+        assert Settings.eq(s, exp)
+
+        // Out-of-range values are clamped
+        let oor = marrow.Vein.open(256)
+        litany.scrawl(mut oor, "size = 1\nwidth = 9999\noffset = -99999")
+        assert settings_parse(oor, mut s) && s.size == 60 && s.width == 600 && s.offset == -10_000
+        let inr = marrow.Vein.open(256)
+        litany.scrawl(mut inr, "size = 130\nwidth = 240\noffset = -500\nmonitors = others\nclick = pause\ncard = off\nlines = 1\nhide_no_lyrics = on")
+        assert settings_parse(inr, mut s)
+        assert s.size == 130 && s.width == 240 && s.offset == -500
+        assert s.monitors == MON_OTHERS && s.click == CLICK_PAUSE && !s.card && s.one && s.hide_no_lyrics
+
+        // Reset restores defaults while preserving show, comments, and custom keys
+        let custom = marrow.Vein.open(256)
+        litany.scrawl(mut custom, "# mine\nshow = on\nside = left\nlanguage = de\nsize = 130\n")
+        ini_reset(custom, mut w1)
+        assert settings_parse(w1, mut s) && Settings.eq(s, exp)
+        assert contains_ascii(w1, "# mine\n") && contains_ascii(w1, "\nlanguage = de\n")
+
+        defs.close(); w1.close(); w2.close(); legacy.close(); empty.close()
+        old.close(); junk.close(); oor.close(); inr.close(); custom.close()
+    }
+}
+
+test "Hover card scroll math, option choices, popup navigation/placement, strip menu, and settings layout" {
+    provide { std.Unsafe, marrow.Win } {
+        // Card scroll clamping: centers current line, no holes at top/bottom, short text centered
+        assert near(card_scrolled(500.0, 1000.0, 200.0), 400.0, 0.001)
+        assert near(card_scrolled(10.0, 1000.0, 200.0), 0.0, 0.001)
+        assert near(card_scrolled(990.0, 1000.0, 200.0), 800.0, 0.001)
+        assert near(card_scrolled(10.0, 60.0, 200.0), -70.0, 0.001)
+
+        // Card middle interpolation between line 0 (top=0, h=20) and line 1 (top=30, h=40)
+        let card = Card.new(0)
+        assert near(card.middle(0.0), 0.0, 0.001)
+        card.lines_mem = marrow.Vein.open(2 * CARD_LINE_STRIDE)
+        let _ = card.lines_mem.grow(2 * CARD_LINE_STRIDE)
+        std.ffi.MutPtr.from_raw<CardLine>(card.lines_mem.base).write(CardLine { top: 0.0, mask: Mask.empty(20) })
+        std.ffi.MutPtr.from_raw<CardLine>(card.lines_mem.base + CARD_LINE_STRIDE).write(CardLine { top: 30.0, mask: Mask.empty(40) })
+        card.line_count = 2
+        assert near(card.middle(-1.0), 10.0, 0.001) && near(card.middle(0.0), 10.0, 0.001)
+        assert near(card.middle(0.5), 30.0, 0.001) && near(card.middle(1.0), 50.0, 0.001)
+        assert near(card.middle(5.0), 50.0, 0.001)
+        card.lines_mem.close(); card.title.close(); card.artist.close()
+
+        // Options: custom number inserted in sorted order, `0` ("Never") always last in hide
+        let words = litany.mute()
+        let picks = marrow.Vein.open(PICK_MAX * PICK_STRIDE)
+        let custom_s = Settings.defaults(); custom_s.hide = 45
+        let n = opt_picks(words, OPT_HIDE, custom_s, mut picks)
+        assert n == 5
+        assert litany.reads(pick_word(picks, 0), "10")
+        assert litany.reads(pick_word(picks, 1), "30")
+        assert litany.reads(pick_word(picks, 2), "45") && pick_on(picks, 2)
+        assert litany.reads(pick_word(picks, 3), "60")
+        assert litany.reads(pick_word(picks, 4), "0") && !pick_on(picks, 4)
+
+        // Offset shift formatting
+        let fv = marrow.Vein.open(64)
+        format_shift(words, 0, mut fv); assert marrow.is(fv, "As timed")
+        format_shift(words, 250, mut fv); assert marrow.is(fv, "0.25 s earlier")
+        format_shift(words, -1500, mut fv); assert marrow.is(fv, "1.5 s later")
+        format_pause(words, 0, mut fv); assert marrow.is(fv, "Never")
+        format_pause(words, 60, mut fv); assert marrow.is(fv, "1 minute")
+        format_pause(words, 30, mut fv); assert marrow.is(fv, "30 seconds")
+        fv.close(); picks.close()
+
+        // Popup hit-testing skips separators, keyboard stepping wraps around separators
+        let rows = marrow.Vein.open(POP_MAX_ROWS * POP_ROW_STRIDE)
+        let rcnt: u64 = 0
+        pop_push_str(mut rows, mut rcnt, "a", 1, false, false, 999)
+        pop_push_sep(mut rows, mut rcnt)
+        pop_push_str(mut rows, mut rcnt, "b", 2, false, false, 999)
+        pop_push_str(mut rows, mut rcnt, "c", 3, false, false, 999)
+        pop_push_sep(mut rows, mut rcnt)
+        assert pop_row_at(rows, rcnt, 0) == std.u64.MAX
+        assert pop_row_at(rows, rcnt, 5) == 0 && pop_row_at(rows, rcnt, 32) == 0
+        assert pop_row_at(rows, rcnt, 33) == std.u64.MAX && pop_row_at(rows, rcnt, 41) == std.u64.MAX
+        assert pop_row_at(rows, rcnt, 42) == 2 && pop_row_at(rows, rcnt, 70) == 3
+        assert pop_step_rows(rows, rcnt, std.u64.MAX, true) == 0
+        assert pop_step_rows(rows, rcnt, 0, true) == 2
+        assert pop_step_rows(rows, rcnt, 3, true) == 0
+        assert pop_step_rows(rows, rcnt, 0, false) == 3
+        assert pop_step_rows(rows, rcnt, 2, false) == 0
+
+        // Popup placement stays on screen (above bar, flipped below for top bar, clamped inside right edge)
+        let scr = Area { x: -1920, y: 0, w: 1920, h: 1080 }
+        let bar = Area { x: -300, y: 1032, w: 200, h: 48 }
+        let p1 = pop_beside(bar, 250, 400, false, scr)
+        assert p1.x == -300 && p1.y == 632
+        let p2 = pop_beside(bar, 350, 400, false, scr)
+        assert p2.x == -350 && p2.y == 632
+        let top_bar = Area { x: -300, y: 0, w: 200, h: 48 }
+        let p3 = pop_beside(top_bar, 250, 400, false, scr)
+        assert p3.x == -300 && p3.y == 48
+
+        // Strip right-click menu structure matches menu.rs (9 rows: 5 options, sep, Customize, sep, dim about)
+        let mcnt = build_strip_menu(words, Settings.defaults(), mut rows)
+        assert mcnt == 9
+        assert rows.get32(0 * POP_ROW_STRIDE + 144) == OPT_MONITORS
+        assert rows.get32(1 * POP_ROW_STRIDE + 144) == OPT_HIDE
+        assert rows.get32(2 * POP_ROW_STRIDE + 132) == MENU_TOGGLE_NO_LYRICS
+        assert rows.get32(3 * POP_ROW_STRIDE + 132) == MENU_TOGGLE_CARD
+        assert rows.get32(4 * POP_ROW_STRIDE + 144) == OPT_CLICK
+        assert rows.get32(5 * POP_ROW_STRIDE + 128) == 0 // separator
+        assert rows.get32(6 * POP_ROW_STRIDE + 132) == MENU_CUSTOMIZE
+        assert rows.get32(7 * POP_ROW_STRIDE + 128) == 0 // separator
+        assert rows.get32(8 * POP_ROW_STRIDE + 140) == 1 // dim author/version row
+        rows.close()
+
+        // Settings window layout: 11 option controls, non-overlapping, all controls fit inside rows, buttons side by side
+        let items = marrow.Vein.open(ITEM_MAX * ITEM_STRIDE)
+        let icnt: u64 = 0
+        let high = settings_layout(mut items, mut icnt)
+        let opt_cnt: u64 = 0
+        let prev_y: i32 = 0
+        for i in 0..icnt - 2 {
+            let a = item_area(items, i)
+            assert a.y >= prev_y && a.h > 0
+            prev_y = a.y + a.h
+            if item_what(items, i) == ITEM_OPT { opt_cnt += 1 }
+            if item_is_control(items, i) {
+                let c = item_control(items, i)
+                assert c.x >= a.x && c.y >= a.y && c.x + c.w <= a.x + a.w && c.y + c.h <= a.y + a.h
+            }
+        }
+        assert opt_cnt == 11
+        let fbtn = item_area(items, icnt - 2)
+        let rbtn = item_area(items, icnt - 1)
+        assert fbtn.y >= prev_y && fbtn.x + fbtn.w < rbtn.x && rbtn.x + rbtn.w == SET_WIDE - SET_PAD && rbtn.y + rbtn.h < high
+        items.close()
+    }
+}
+
+test "Pause hide timer, no-lyrics states, left-click validation, player filter, and LRCLIB duration/artist matching" {
+    provide { std.Unsafe, marrow.Win, LayerApi } {
+        // Pause hide (`rested`): matches app.rs::text_leaves_after_the_chosen_time_of_pause
+        let paused: u64 = 0
+        assert !rested(mut paused, false, 10_000, 60)
+        assert !rested(mut paused, false, 69_000, 60)
+        assert rested(mut paused, false, 70_000, 60)
+        assert !rested(mut paused, true, 71_000, 60) // resets on play
+        assert paused == 0
+        assert !rested(mut paused, false, 72_000, 60) // new pause counts from 72_000
+        assert rested(mut paused, false, 132_000, 60)
+        assert !rested(mut paused, false, 9_999_000, 0) // hide=0 means never hide
+        assert rested(mut paused, false, 82_000, 10) // shorter hide counts from same pause
+
+        // Lyric states: Loading keeps current visibility, NotFound/Offline hidden when hide_no_lyrics=true
+        assert should_show_lyrics(LYRIC_SYNCED, true, false)
+        assert !should_show_lyrics(LYRIC_NOT_FOUND, true, true)
+        assert should_show_lyrics(LYRIC_NOT_FOUND, false, false)
+        assert !should_show_lyrics(LYRIC_OFFLINE, true, true)
+        assert should_show_lyrics(LYRIC_LOADING, true, true)
+        assert !should_show_lyrics(LYRIC_LOADING, true, false)
+
+        // Friendly "no lyrics" / "offline" / loading pairs
+        let words = litany.mute()
+        let l = Lyrics.new()
+        let c0 = marrow.Vein.open(128); let c1 = marrow.Vein.open(128)
+        lyric_state_pair(words, LYRIC_LOADING, l, 0, mut c0, mut c1)
+        assert c0.len == 2 && c0.get16(0) == NOTE_CHAR && c1.len == 0
+        lyric_state_pair(words, LYRIC_NOT_FOUND, l, 0, mut c0, mut c1)
+        assert c0.get16(0) == 40 && c0.get16(2) == 0x25D5 && c1.get16(c1.len - 2) == NOTE_CHAR
+        lyric_state_pair(words, LYRIC_OFFLINE, l, 0, mut c0, mut c1)
+        assert c0.get16(0) == 40 && c0.get16(2) == 0x25D5 && marrow.is(c1, "I'll try again in a moment")
+        l.close(); c0.close(); c1.close()
+
+        // 400ms skip debounce and 30s offline retry (`fetch_due`)
+        let asked: u64 = 0
+        assert !fetch_due(1000, mut asked, LYRIC_LOADING, 1200)
+        assert fetch_due(1000, mut asked, LYRIC_LOADING, 1400) && asked == 1400
+        assert !fetch_due(1000, mut asked, LYRIC_NOT_FOUND, 60_000)
+        assert !fetch_due(1000, mut asked, LYRIC_OFFLINE, 31_000)
+        assert fetch_due(1000, mut asked, LYRIC_OFFLINE, 31_400) && asked == 31_400
+        assert !fetch_due(1000, mut asked, LYRIC_OFFLINE, 32_000)
+
+        // Left-click triggers only if press started on strip
+        let rel: u32 = 0
+        assert resolve_left_click(mut rel, 0x0202, CLICK_SPOTIFY) == CLICK_NOTHING
+        rel = 0x0202
+        assert resolve_left_click(mut rel, 0x0202, CLICK_PAUSE) == CLICK_PAUSE
+        assert rel == 0
+        assert resolve_left_click(mut rel, 0x0202, CLICK_PAUSE) == CLICK_NOTHING
+
+        // Known players filter in smtc.c (Spotify / Mystify only)
+        let pid = marrow.Vein.open(128)
+        pid.write("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify")
+        assert LayerApi.smtc_is_player(marrow.addr(pid.base), (pid.len / 2).to_u32()) == 1
+        pid.len = 0; pid.write("Mystify.exe")
+        assert LayerApi.smtc_is_player(marrow.addr(pid.base), (pid.len / 2).to_u32()) == 1
+        pid.len = 0; pid.write("firefox.exe")
+        assert LayerApi.smtc_is_player(marrow.addr(pid.base), (pid.len / 2).to_u32()) == 0
+        pid.close()
+
+        // First-artist fallback & duration tolerance (+/- 10s)
+        let a1 = marrow.Vein.open(128); a1.write("Tyler, The Creator")
+        let fa = marrow.Vein.open(128)
+        assert first_artist(a1, mut fa) && marrow.is(fa, "Tyler")
+        a1.len = 0; a1.write("Queen")
+        assert !first_artist(a1, mut fa)
+        a1.close(); fa.close()
+
+        let js = marrow.Vein.open(128); litany.scrawl(mut js, "{\"duration\":216.0}")
+        assert json_duration_fits(js, 225_000) // 9s off fits
+        assert !json_duration_fits(js, 275_000) // 59s off rejected
+        assert json_duration_fits(js, 0) // unknown duration fits
+        js.close()
+
+        // UTF-8 percent-encoding for non-ASCII tracks (U+00DC 'Ü' + "ber")
+        let u16s = marrow.Vein.open(64); u16s.ink(0x00DC); u16s.write("ber")
+        let uenc = marrow.Vein.open(128)
+        url_encode_w(u16s, mut uenc)
+        assert marrow.is(uenc, "%C3%9Cber")
+        u16s.close(); uenc.close()
+    }
+}

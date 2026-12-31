@@ -1,0 +1,464 @@
+/// Cards over the window: new names for many files, a new shortcut, a new type of file, a checksum, and the large preview.
+namespace vena
+
+pub const CARD_NONE: u32 = 0
+pub const CARD_NAMES: u32 = 1
+pub const CARD_LINK: u32 = 2
+pub const CARD_SUM: u32 = 3
+pub const CARD_TYPE: u32 = 4
+pub const CARD_PEEK: u32 = 5
+
+@overflow(wrap)
+priv fn Vena.field_at(v: Vena, i: u32) -> marrow.Vein { if i == 0 { v.field_a } else if i == 1 { v.field_b } else { v.field_c } }
+
+@overflow(wrap)
+priv fn Vena.field_count(v: Vena) -> u32 { if v.card == CARD_NAMES { if v.card_mode == 0 { 1 } else { 2 } } else if v.card == CARD_LINK { 3 } else if v.card == CARD_TYPE { 2 } else { 0 } }
+
+@overflow(wrap)
+pub fn Vena.open_card(mut v: Vena, which: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.close_box()
+    v.card = which
+    v.field = 0
+    v.card_mode = 0
+    v.peek_at = 0
+    v.field_a.len = 0; v.field_b.len = 0; v.field_c.len = 0
+    if which == CARD_NAMES {
+        let n = v.r.at(v.focus)
+        if n == NO || !v.r.is(n, F_CHOSEN) { for i in 0..v.r.count { if v.r.is(i, F_CHOSEN) { n = i; break } } }
+        let name = v.r.name(n)
+        v.field_a.append(if v.r.is(n, F_FOLDER) { name } else { name.window(0, ending_at(name)) })
+    }
+    if v.field_count() > 0 { v.to_field(0) }
+    v.spoil()
+}
+
+@overflow(wrap)
+pub fn Vena.close_card(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.close_box()
+    v.card = CARD_NONE
+    if v.sum_live.get64(1 * 8) != 0 { v.sum_live.put64(0, v.sum_live.get64(0) + 1); v.sum_live.put64(8, 0) }
+    v.spoil()
+}
+
+@overflow(wrap)
+pub fn Vena.to_field(mut v: Vena, i: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.field = i
+    let t = v.field_at(i)
+    v.open_box(BOX_CARD, NO, t, t.len)
+}
+
+@overflow(wrap)
+pub fn Vena.card_heard(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let t = v.written()
+    if v.field == 0 { v.field_a.len = 0; v.field_a.append(t) } else if v.field == 1 { v.field_b.len = 0; v.field_b.append(t) } else { v.field_c.len = 0; v.field_c.append(t) }
+    t.close()
+    v.spoil()
+}
+
+@overflow(wrap)
+pub fn Vena.card_key(mut v: Vena, key: u32) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if key == 27 { v.close_card(); return true }
+    if key == 13 { v.deed(DO_CARD_OK); return true }
+    if key == 9 { let n = v.field_count(); if n > 0 { v.to_field((v.field + if (visage.gripped(9) >> 16 & 4) != 0 { n - 1 } else { 1 }) % n) }; return true }
+    false
+}
+
+// ---- new names for many ----
+
+pub const PLAN_FINE: u32 = 0
+pub const PLAN_BAD: u32 = 1
+pub const PLAN_TWICE: u32 = 2
+pub const PLAN_TAKEN: u32 = 3
+
+/// The new name of a file: a common name with a number, or its own with something in it replaced.
+@overflow(wrap)
+pub fn write_new_name(mut out: marrow.Vein, name: marrow.Vein, folder: bool, mode: u32, a: marrow.Vein, b: marrow.Vein, number: u64) needs { marrow.Win, std.Unsafe } {
+    let cut = if folder { name.len } else { ending_at(name) }
+    if mode == 0 { out.append(bare(a)); out.write(" ("); out.write_u64(number); out.write(")") }
+    else {
+        let at: u64 = 0
+        while at < cut {
+            if a.len > 0 && at + a.len <= cut && marrow.same(name.window(at, a.len), a) { out.append(b); at += a.len } else { out.ink(name.get16(at)); at += 2 }
+        }
+    }
+    out.append(name.window(cut, name.len - cut))
+}
+
+/// Works out all new names: pairs of the old path and the new one. Says what stands in the way, and of which file in `which`.
+@overflow(wrap)
+priv fn Vena.plan_names(v: Vena, mut out: marrow.Vein, mut which: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let from = marrow.Vein.open(140_000)
+    let to = marrow.Vein.open(140_000)
+    let name = marrow.Vein.open(140_000)
+    let size: u64 = 64
+    while size < v.chosen * 4 { size *= 2 }
+    let news = roomy(size * 8)
+    let olds = roomy(size * 8)
+    let number: u64 = 0
+    let bad = PLAN_FINE
+    for turn in 0..2u32 {
+        for i in 0..v.r.shown_count() {
+            if !v.is_chosen(i) { continue }
+            let n = v.r.at(i)
+            from.len = 0
+            v.write_path(n, mut from)
+            if turn == 0 {
+                let m = mark(from)
+                let k = m % size
+                while olds.get64(k * 8) != 0 { k = (k + 1) % size }
+                olds.put64(k * 8, m)
+                continue
+            }
+            number += 1
+            name.len = 0
+            write_new_name(mut name, v.r.name(n), v.r.is(n, F_FOLDER), v.card_mode, v.field_a, v.field_b, number)
+            to.len = 0
+            join(mut to, above(from), name)
+            if bad == PLAN_FINE {
+                let m = mark(to)
+                let k = m % size
+                while news.get64(k * 8) != 0 && news.get64(k * 8) != m { k = (k + 1) % size }
+                let j = m % size
+                while olds.get64(j * 8) != 0 && olds.get64(j * 8) != m { j = (j + 1) % size }
+                if bad_name(name) != 0 || name.len > 510 || name.get16(name.len - 2) == 46 || name.get16(name.len - 2) == 32 { bad = PLAN_BAD }
+                else if news.get64(k * 8) == m { bad = PLAN_TWICE }
+                else if olds.get64(j * 8) != m && marrow.Win.attributes(to.sealed()) != 0xFFFF_FFFF { bad = PLAN_TAKEN }
+                news.put64(k * 8, m)
+                if bad != PLAN_FINE { which.len = 0; which.append(name) }
+            }
+            write_pair(mut out, 114, from, to)
+        }
+    }
+    from.close(); to.close(); name.close(); news.close(); olds.close()
+    bad
+}
+
+@overflow(wrap)
+priv fn Vena.rename_all(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let plan = marrow.Vein.open(268_435_456)
+    let which = marrow.Vein.open(140_000)
+    if v.plan_names(mut plan, mut which) != PLAN_FINE { plan.close(); which.close(); let _ = Desk.beep(0x30); return }
+    v.close_card()
+    // All step aside first, so that names can go round in a circle.
+    let log = marrow.Vein.open(268_435_456)
+    let aside = marrow.Vein.open(140_000)
+    let a = nothing()
+    let b = nothing()
+    let code: u32 = 0
+    let done: u64 = 0
+    let all: u64 = 0
+    v.pick.close()
+    v.pick = marrow.Vein.open(8_388_608)
+    for turn in 0..2u32 {
+        let at: u64 = 0
+        let n: u64 = 0
+        while next_pair(plan, mut at, mut a, mut b) != 0 {
+            n += 1
+            aside.len = 0
+            join(mut aside, above(a), nothing())
+            aside.write("~nf-"); aside.write_u64(n)
+            if same_bytes(a, b) { continue }
+            if turn == 0 { all += 1; let bad = move_it(a, aside); if bad != 0 { code = bad } }
+            else {
+                let bad = move_it(aside, b)
+                if bad == 0 { done += 1; write_pair(mut log, 114, a, b); if v.pick.len < 4_000_000 { v.pick.append(leaf(b)); v.pick.ink(0) } } else if bad != 2 { code = bad; let _ = move_it(aside, a) }
+            }
+        }
+    }
+    v.remember_deed(114, log)
+    if code != 0 { v.say_code(code) }
+    plan.close(); which.close(); log.close(); aside.close()
+    if v.at == AT_FOUND { v.end_search() } else { v.again() }
+}
+
+// ---- drawing ----
+
+/// A field with a heading above it. Returns what is below it.
+// Tells: field_box 2
+@overflow(wrap)
+priv fn Vena.field_box(mut v: Vena, i: u32, r: Rect, s: str) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = v.flesh
+    v.label(INK_SMALL, f.quiet, Rect { x: r.x, y: r.y, r: r.r, d: r.y + v.px(18) }, LEFT, s)
+    let b = Rect { x: r.x, y: r.y + v.px(20), r: r.r, d: r.y + v.px(52) }
+    let on = v.field == i && v.box_for == BOX_CARD
+    v.framed(b, 6, if on { f.accent } else { f.line }, visage.mix(f.back, 0, if f.light { 0 } else { 25 }))
+    v.touch(b, HIT_FIELD, i)
+    let inside = Rect { x: b.x + v.px(10), y: b.y + v.px(7), r: b.r - v.px(10), d: b.d - v.px(6) }
+    if on { v.box_seat = inside } else { v.text(INK_BODY, f.text, Rect { x: inside.x, y: b.y, r: inside.r, d: b.d }, LEFT, v.field_at(i)) }
+    b.d + v.px(12)
+}
+
+/// A button with a text, its right end at `right`. Returns where it begins.
+// Tells: push 2
+@overflow(wrap)
+priv fn Vena.push(v: Vena, right: i32, y: i32, s: str, what: u32, main: bool, can: bool) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = v.scratch
+    t.len = 0
+    v.words.tell(mut t, s)
+    v.push_text(right, y, t, what, main, can)
+}
+
+@overflow(wrap)
+priv fn Vena.push_text(v: Vena, right: i32, y: i32, t: marrow.Vein, what: u32, main: bool, can: bool) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let f = v.flesh
+    let w = std.num.max(v.extent(INK_BODY, t, 1000, 0x20).r + v.px(32), v.px(84))
+    let r = Rect { x: right - w, y, r: right, d: y + v.px(32) }
+    let hot = can && v.hot == HIT_DO && v.hot_arg == what
+    let back = if main && can { if hot { visage.mix(f.accent, f.text, 12) } else { f.accent } } else if hot { f.hover } else { f.back }
+    v.framed(r, 6, if main && can { back } else { f.line }, back)
+    v.text(INK_BODY, if !can { visage.mix(f.back, f.quiet, 60) } else if main { if visage.pale(back) { 0 } else { 0xFFFFFF } } else { f.text }, r, CENTER, t)
+    if can { v.touch(r, HIT_DO, what) }
+    r.x - v.px(8)
+}
+
+@overflow(wrap)
+pub fn Vena.draw_card(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.card == CARD_NONE { return }
+    let f = v.flesh
+    v.touch(Rect { x: 0, y: 0, r: v.w, d: v.h }, HIT_SHADE, 0)
+    let w = std.num.min(v.px(560), v.w - v.px(24))
+    let h = v.px(if v.card == CARD_NAMES { 430 } else if v.card == CARD_LINK { 320 } else if v.card == CARD_SUM { 260 } else { 250 })
+    if v.card == CARD_PEEK { w = v.w - v.px(80); h = v.h - v.px(60) }
+    h = std.num.min(h, v.h - v.px(16))
+    let r = Rect { x: (v.w - w) / 2, y: (v.h - h) / 2, r: (v.w + w) / 2, d: (v.h + h) / 2 }
+    v.framed(r, 12, f.line, f.card())
+    v.touch(r, HIT_PANE, 1)
+    let left = r.x + v.px(20)
+    let right = r.r - v.px(20)
+    let x = Rect { x: r.r - v.px(42), y: r.y + v.px(10), r: r.r - v.px(12), d: r.y + v.px(40) }
+    if v.hot == HIT_DO && v.hot_arg == DO_CARD_CLOSE { v.fill(x, 6, f.hover) }
+    v.glyph(INK_MARK, f.quiet, x, 0xE711)
+    v.touch(x, HIT_DO, DO_CARD_CLOSE)
+    if v.card == CARD_PEEK { v.draw_peek(r); return }
+    let title = Rect { x: left, y: r.y + v.px(12), r: right - v.px(30), d: r.y + v.px(42) }
+    let y = r.y + v.px(56)
+    let foot = r.d - v.px(48)
+    let t = marrow.Vein.open(300_000)
+    if v.card == CARD_NAMES {
+        let n = marrow.Vein.open(64)
+        n.write_u64(v.chosen)
+        v.words.chant(mut t, "Rename {0} items", n, nothing())
+        v.text(INK_TITLE, f.text, title, LEFT, t)
+        let half = (right - left) / 2
+        for i in 0..2u32 {
+            let b = Rect { x: left + half * i.to_i32(), y, r: left + half * (i.to_i32() + 1) - v.px(4), d: y + v.px(30) }
+            if v.card_mode == i { v.fill(b, 6, f.active) } else if v.hot == HIT_DO && v.hot_arg == DO_CARD_MODE + i { v.fill(b, 6, f.hover) }
+            if i == 0 { v.label(INK_BODY, f.text, b, CENTER, "Name and number") } else { v.label(INK_BODY, f.text, b, CENTER, "Find and replace") }
+            v.touch(b, HIT_DO, DO_CARD_MODE + i)
+        }
+        y += v.px(42)
+        if v.card_mode == 0 { y = v.field_box(0, Rect { x: left, y, r: right, d: y }, "New name") }
+        else { let _ = v.field_box(0, Rect { x: left, y, r: left + half - v.px(8), d: y }, "Find"); y = v.field_box(1, Rect { x: left + half, y, r: right, d: y }, "Replace with") }
+        let plan = marrow.Vein.open(268_435_456)
+        let which = marrow.Vein.open(140_000)
+        let bad = v.plan_names(mut plan, mut which)
+        let at: u64 = 0
+        let a = nothing()
+        let b = nothing()
+        let k: u64 = 0
+        let differ = false
+        while next_pair(plan, mut at, mut a, mut b) != 0 {
+            if !same_bytes(a, b) { differ = true }
+            if y + v.px(22) <= foot - v.px(46) {
+                v.text(INK_SMALL, f.quiet, Rect { x: left, y, r: left + half - v.px(24), d: y + v.px(22) }, LEFT, leaf(a))
+                v.glyph(INK_MARK, f.quiet, Rect { x: left + half - v.px(24), y, r: left + half, d: y + v.px(22) }, 0xE72A)
+                v.text(INK_SMALL, f.text, Rect { x: left + half, y, r: right, d: y + v.px(22) }, LEFT, leaf(b))
+                y += v.px(22)
+                k += 1
+            }
+        }
+        if k < v.chosen { t.len = 0; n.len = 0; n.write_u64(v.chosen - k); v.words.chant(mut t, "…and {0} more", n, nothing()); v.text(INK_SMALL, f.quiet, Rect { x: left, y, r: right, d: y + v.px(20) }, LEFT, t) }
+        t.len = 0
+        if bad == PLAN_BAD { v.words.tell(mut t, "A file name can't contain any of the following characters:\n\\ / : * ? \" < > |") }
+        else if bad == PLAN_TWICE { v.words.chant(mut t, "Several items would get the same name: {0}", which, nothing()) }
+        else if bad == PLAN_TAKEN { v.words.chant(mut t, "Already exists: {0}", which, nothing()) }
+        v.text(INK_SMALL, RED, Rect { x: left, y: foot - v.px(24), r: right, d: foot - v.px(4) }, LEFT, t)
+        t.len = 0; n.len = 0
+        n.write_u64(v.chosen)
+        v.words.chant(mut t, "Rename {0} items", n, nothing())
+        let to = v.push_text(right, foot, t, DO_CARD_OK, true, bad == PLAN_FINE && differ)
+        let _ = v.push(to, foot, "Cancel", DO_CARD_CLOSE, false, true)
+        plan.close(); which.close(); n.close()
+    } else if v.card == CARD_LINK {
+        v.label(INK_TITLE, f.text, title, LEFT, "New shortcut")
+        let _ = v.push(right, y + v.px(20), "Browse…", DO_CARD_BROWSE, false, true)
+        y = v.field_box(0, Rect { x: left, y, r: right - v.px(110), d: y }, "Location of the file or folder")
+        y = v.field_box(1, Rect { x: left, y, r: right, d: y }, "Arguments (optional)")
+        let _ = v.field_box(2, Rect { x: left, y, r: right, d: y }, "Name of the shortcut (optional)")
+        let to = v.push(right, foot, "Create", DO_CARD_OK, true, bare(v.field_a).len > 0)
+        let _ = v.push(to, foot, "Cancel", DO_CARD_CLOSE, false, true)
+    } else if v.card == CARD_TYPE {
+        v.label(INK_TITLE, f.text, title, LEFT, "New file type")
+        y = v.field_box(0, Rect { x: left, y, r: right, d: y }, "Extension (for example .md)")
+        let _ = v.field_box(1, Rect { x: left, y, r: right, d: y }, "Type name (optional)")
+        let to = v.push(right, foot, "Create", DO_CARD_OK, true, bare(v.field_a).len > 0)
+        let _ = v.push(to, foot, "Cancel", DO_CARD_CLOSE, false, true)
+    } else {
+        v.label(INK_TITLE, f.text, title, LEFT, "SHA-256 checksum")
+        v.text(INK_BODY, f.quiet, Rect { x: left, y, r: right, d: y + v.px(24) }, LEFT, leaf(v.field_b))
+        y += v.px(30)
+        let b = Rect { x: left, y, r: right, d: y + v.px(52) }
+        v.framed(b, 6, f.line, visage.mix(f.back, 0, if f.light { 0 } else { 25 }))
+        let inside = Rect { x: b.x + v.px(12), y: b.y + v.px(9), r: b.r - v.px(10), d: b.d }
+        if v.sum_state == 0 { v.label(INK_BODY, f.quiet, inside, LEFT, "Calculating the checksum…") } else if v.sum_state == 2 { v.label(INK_BODY, f.quiet, inside, LEFT, "The checksum could not be calculated") }
+        else {
+            v.text(INK_CODE, f.text, inside, 0x0810, v.field_a.window(0, 64))
+            inside.y += v.px(17)
+            v.text(INK_CODE, f.text, inside, 0x0810, v.field_a.window(64, 64))
+        }
+        y = b.d + v.px(12)
+        if v.sum_state == 1 {
+            let line = Rect { x: left, y, r: right, d: y + v.px(40) }
+            if v.field_c.len == 0 { v.label(INK_SMALL, f.quiet, line, WRAP, "To check a download, copy the checksum from its site, then choose this command again.") }
+            else if marrow.same(v.field_c, v.field_a) { v.label(INK_BOLD, 0x50B040, line, WRAP, "Matches the checksum on the clipboard") }
+            else { v.label(INK_BOLD, RED, line, WRAP, "Does not match the checksum on the clipboard") }
+        }
+        let _ = v.push(right, foot, "Copy", DO_CARD_OK, true, v.sum_state == 1)
+    }
+    t.close()
+}
+
+// ---- what the buttons do ----
+
+@overflow(wrap)
+pub fn Vena.card_deed(mut v: Vena, what: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if what == DO_CARD_CLOSE { v.close_card(); return }
+    if what == DO_CARD_MODE || what == DO_CARD_MODE + 1 { v.card_mode = what - DO_CARD_MODE; v.field_a.len = 0; v.field_b.len = 0; v.to_field(0); return }
+    if what == DO_CARD_BROWSE {
+        let t = roomy(65_600)
+        v.save()
+        t.len = Shell.pick(v.window, 1, marrow.addr(t.base), 32_000).to_u64() * 2
+        v.wake()
+        if t.len > 0 { v.field_a.len = 0; v.field_a.append(t) }
+        t.close()
+        v.to_field(0)
+        return
+    }
+    if v.card == CARD_NAMES { v.rename_all() }
+    else if v.card == CARD_LINK { v.make_link() }
+    else if v.card == CARD_TYPE { v.make_type() }
+    else if v.card == CARD_SUM && v.sum_state == 1 { v.copy_text(v.field_a) }
+}
+
+@overflow(wrap)
+priv fn Vena.make_link(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let from = marrow.Vein.open(140_000)
+    let t = bare(v.field_a)
+    if t.len >= 4 && t.get16(0) == 34 && t.get16(t.len - 2) == 34 { t = t.window(2, t.len - 4) }
+    let full = roomy(65_600)
+    from.append(t)
+    let n = Desk.expand(from.sealed(), marrow.addr(full.base), 32_000).to_u64()
+    if n > 1 { from.len = 0; from.append(full.window(0, (n - 1) * 2)) }
+    full.close()
+    let facts = roomy(64)
+    let ok = from.len >= 6 && stat(from, facts)
+    facts.close()
+    if !ok { from.close(); v.say_t("Enter the full path of a file or folder"); return }
+    let base = marrow.Vein.open(70_000)
+    let own = bare(v.field_c)
+    if own.len > 0 { base.append(own); if !marrow.ends(own, ".lnk") { base.write(".lnk") } }
+    else { let name = leaf(from); if is_root(from) { base.append(from.window(0, 2)) } else { base.append(name.window(0, ending_at(name))) }; base.write(".lnk") }
+    if bad_name(base) != 0 { base.close(); from.close(); v.say_t("A file name can't contain any of the following characters:\n\\ / : * ? \" < > |"); return }
+    let name = marrow.Vein.open(70_000)
+    let to = marrow.Vein.open(140_000)
+    write_free(mut name, v.path, base, false)
+    join(mut to, v.path, name)
+    let args = marrow.Vein.open(70_000)
+    args.append(bare(v.field_b))
+    let code = Shell.link(from.sealed(), args.sealed(), to.sealed())
+    v.close_card()
+    if code < 0 { v.say_code(code.to_u32() & 0xFFFF) } else { v.was_made(to, false) }
+    base.close(); name.close(); to.close(); from.close(); args.close()
+}
+
+/// Makes a type of file that the menu for new ones has from then on.
+@overflow(wrap)
+priv fn Vena.make_type(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let e = bare(v.field_a)
+    let end = marrow.Vein.open(512)
+    if e.len > 0 && e.get16(0) != 46 { end.ink(46) }
+    end.append(e.window(0, std.num.min(e.len, 64)))
+    if end.len < 4 || bad_name(end) != 0 || marrow.holds(end, " ") { end.close(); v.say_t("Enter a valid extension, for example .md"); return }
+    let path = marrow.Vein.open(2048)
+    path.write("Software\\Classes\\"); path.append(end)
+    let own = path.len
+    path.write("\\ShellNew")
+    let name = marrow.Vein.open(256)
+    name.write("NullFile")
+    let empty = roomy(16)
+    let ok = visage.Gui.keep(USER_KEY, path.sealed(), name.sealed(), 1, marrow.addr(empty.base), 2) == 0
+    let title = bare(v.field_b)
+    if ok && title.len > 0 {
+        // Unless a program has claimed it already.
+        let known = roomy(1024)
+        let len: u32 = 1000
+        if marrow.Win.reg_text(0xFFFF_FFFF_8000_0000, end.sealed(), .None, 2, .None, marrow.addr(known.base), mut len) != 0 {
+            let kind = marrow.Vein.open(1024)
+            kind.write("Nosferatile"); kind.append(end)
+            path.len = own
+            let _ = visage.Gui.keep(USER_KEY, path.sealed(), .None, 1, kind.sealed(), kind.len.to_u32() + 2)
+            path.len = 0
+            path.write("Software\\Classes\\"); path.append(kind)
+            let t = marrow.Vein.open(4096)
+            t.append(title)
+            let _ = visage.Gui.keep(USER_KEY, path.sealed(), .None, 1, t.sealed(), t.len.to_u32() + 2)
+            kind.close(); t.close()
+        }
+        known.close()
+    }
+    path.close(); name.close(); empty.close(); end.close()
+    if ok { v.templates.len = 0; v.close_card(); Shell.changed(.None) } else { v.say_t("Could not write to the registry") }
+}
+
+/// Adds up the chosen file. A checksum on the clipboard is compared with it.
+@overflow(wrap)
+pub fn Vena.start_sum(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let n = v.only()
+    if n == NO || v.r.is(n, F_FOLDER) || v.at == AT_ZIP { return }
+    let p = marrow.Vein.open(140_000)
+    v.write_path(n, mut p)
+    v.open_card(CARD_SUM)
+    v.field_b.append(p)
+    v.sum_state = 0
+    if Desk.has_clip(13) != 0 && Desk.open_clip(v.window) != 0 {
+        let m = Desk.get_clip(13)
+        let q = if m != 0 { Desk.glock(m) } else { 0 }
+        if q != 0 {
+            // 64 of its digits in a row, wherever in the text they stand.
+            let at: u64 = 0
+            let run: u64 = 0
+            while at < 8192 {
+                let c = marrow.Vein.over(q + at, 2).get16(0)
+                let hex = (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 102)
+                if !hex && run == 64 { v.field_c.append(marrow.Vein.over(q + at - 128, 128)); break }
+                run = if hex { run + 1 } else { 0 }
+                if c == 0 { break }
+                at += 2
+            }
+            let _ = Desk.gunlock(m)
+        }
+        let _ = Desk.close_clip()
+    }
+    let e = Errand.new(E_SUM, v.window)
+    e.path = p
+    v.sum_live.put64(0, v.sum_live.get64(0) + 1)
+    v.sum_live.put64(8, 1)
+    e.live = v.sum_live
+    e.turn = v.sum_live.get64(0)
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) } else { v.sum_state = 2 }
+    v.spoil()
+}
+
+@overflow(wrap)
+pub fn Vena.summed(mut v: Vena, e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.card == CARD_SUM && e.turn == v.sum_live.get64(0) {
+        v.sum_live.put64(8, 0)
+        v.sum_state = if e.code == 0 { 1 } else { 2 }
+        v.field_a.len = 0
+        if e.code == 0 { v.field_a.append(e.out) }
+        v.spoil()
+    }
+    e.path.close(); litany.furl(e.out)
+}

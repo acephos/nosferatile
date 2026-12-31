@@ -1,0 +1,167 @@
+/// The one who counts, on a thread of its own, so that the window never waits. The numbers belong to it while it counts and to
+/// the window for the rest of the time.
+namespace pulse
+
+pub const MSG_GATHERED: u32 = 0x8001
+pub const MSG_LEARNED: u32 = 0x8003
+
+/// What the two hand each other.
+@derive(Copy)
+pub struct Mailbox {
+    pub window: u64
+    /// Set by the window: count. Set by the other: done.
+    pub wake: u64
+    pub done: u64
+    pub stop: bool
+    pub turn: u64
+    pub cfg: Settings
+    pub voice: Voice
+    /// What is looked at, and whether anything is.
+    pub page: u32
+    pub device: u32
+    pub hidden: bool
+    /// The rules are others than before; the startup list is wanted; the taskbar has been started again.
+    pub forget: bool
+    pub startup: bool
+    pub anew: bool
+    pub s: Vial
+    /// How long ago the count before was, and what the rules have to tell, in one line.
+    pub ms: u64
+    pub news: marrow.Vein
+    /// Which groups on the Speed page are on, one bit each.
+    pub speed: u32
+    /// Where the one who asks the files finds them.
+    pub scribe: u64
+}
+
+/// Counts whenever it is told to.
+@overflow(wrap)
+pub fn ward(at: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, hemogram.Kernel, hemogram.ProcApi, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, hemogram.ExtraApi, SvcApi, ActApi, LoreApi, ClockApi, HardApi } {
+    let ptr = std.ffi.MutPtr.from_raw<Mailbox>(at)
+    let watch = Watch.new()
+    let tray = Tray.new(ptr.read().window)
+    let drives = hemogram.DriveMap.new()
+    let windir = roomy(1024)
+    windir.len = marrow.Win.windows_folder(marrow.addr(windir.base), 260).to_u64() * 2
+    windir.ink(92)
+    let rate: i64 = 1
+    let _ = marrow.Win.tick_rate(mut rate)
+    let last: i64 = 0
+    // 0: nobody listens to the network. 1: we do. 2: Windows refused.
+    let ear: u32 = 0
+    loop {
+        let _ = marrow.Win.wait_for(ptr.read().wake, 0xFFFF_FFFF)
+        let m = ptr.read()
+        if m.stop { break }
+        let now: i64 = 0
+        let _ = marrow.Win.ticks(mut now)
+        m.ms = if last == 0 { 0 } else { ((now - last) * 1000 / rate).to_u64() }
+        last = now
+        let ms = std.num.max(m.ms, 1)
+        let looks = !m.hidden
+        let s = m.s
+        if s.census.should_compact() { s.census.compact() }
+        let _ = s.census.take(ms)
+        let _ = s.mem.take()
+        let _ = s.disks.take(ms)
+        let _ = s.net.take(ms)
+        if m.cfg.etw && ear == 0 { ear = if hemogram.net_etw_start() == 0 { 1 } else { 2 } }
+        else if !m.cfg.etw { if ear == 1 { hemogram.net_etw_stop() }; ear = 0 }
+        s.etw = ear == 1
+        if s.etw { hemogram.share_net(s.census, ms) }
+        if m.turn % 60 == 0 { drives.refresh() }
+        if looks {
+            let _ = s.gpu.take()
+            s.faces.len = 0
+            let _ = s.faces.grow(FACE * FACES)
+            s.faces.len = ActApi.faces(marrow.addr(s.faces.base), FACES.to_u32()).to_u64() * FACE
+            if m.page == PAGE_SERVICES || m.turn % 5 == 1 { let _ = s.svcs.take() }
+            identify(s.census, drives, mut s.roll, mut s.folk, windir, m.page == PAGE_USERS)
+            mark_sparing(s.census)
+            if m.page == PAGE_DETAILS { s.lines.learn(s.census) }
+            if m.page == PAGE_STARTUP && m.startup { s.startup.take(mut s.roll) }
+            if m.page == PAGE_HISTORY { s.diary.unlock() }
+            if m.page == PAGE_PERF { s.facts.learn(s.disks, s.gpu) }
+            if m.page == PAGE_SPEED {
+                m.speed = 0
+                for i in 0..GROUPS { if group_on(i) { m.speed |= 1u32 << i } }
+            }
+            if m.cfg.gpu_temp_always || (m.page == PAGE_PERF && m.device == DEV_GPU) {
+                for i in 0..s.gpu.adapter_count { let g = s.gpu.adapter(i); g.put32(hemogram.GPU_TEMP, hemogram.gpu_temperature(g.get32(hemogram.GPU_LUID_LO), g.get32(hemogram.GPU_LUID_HI))) }
+            }
+        }
+        m.news.len = 0
+        if m.forget { watch.forget() }
+        // The first count knows no loads yet.
+        if m.ms > 0 && s.census.settled {
+            s.burden.weigh(s.census, ms)
+            watch.enforce(m.cfg, s.census, ms, m.voice, mut m.news)
+            // Zeros stand between them.
+            for i in 0..m.news.len / 2 { if m.news.get16(i * 2) == 0 { m.news.put16(i * 2, if i * 2 + 2 < m.news.len { 0x2022 } else { 32 }) } }
+            if s.diary.note(ms, s.census.load, s.mem.used_pct, s.disks.read_bps + s.disks.write_bps, s.net.rx_bps + s.net.tx_bps) { keep_minute(mut s) }
+        }
+        m.s = s
+        m.forget = false
+        m.startup = false
+        let anew = m.anew
+        m.anew = false
+        let write = s.roll.wants_scribe()
+        if write { std.ffi.MutPtr.from_raw<Roll>(m.scribe).write(s.roll) }
+        ptr.write(m)
+        let _ = ActApi.signal(m.done)
+        let _ = visage.Gui.post(m.window, MSG_GATHERED, m.turn, 0)
+        if write {
+            let t = visage.Gui.thread(0, 0, visage.Gui.errand_at(), at | 1, 0, .None)
+            if t != 0 { let _ = marrow.Win.close(t) }
+        }
+        // From here on nobody waits for it.
+        tray.update(s.census.load, anew, m.news, m.voice)
+    }
+    tray.close()
+    if ear == 1 { hemogram.net_etw_stop() }
+}
+
+/// Asks the new files what they are.
+@overflow(wrap)
+pub fn scribe(at: u64) needs { marrow.Win, std.Unsafe, visage.Gui, LoreApi } {
+    // Behind everything else: -2 stands for this thread.
+    let _ = LoreApi.thread_priority(0xFFFF_FFFF_FFFF_FFFE, -1)
+    let m = std.ffi.MutPtr.from_raw<Mailbox>(at).read()
+    let roll = std.ffi.MutPtr.from_raw<Roll>(m.scribe).read()
+    roll.ask_all()
+    let _ = visage.Gui.post(m.window, MSG_LEARNED, 0, 0)
+}
+
+@overflow(wrap)
+priv fn keep_minute(mut s: Vial) needs { marrow.Win, std.Unsafe, litany.Choir, ClockApi } {
+    let line = marrow.Vein.open(8192)
+    let none = marrow.Vein.over(0, 0)
+    let top = s.burden.most(LOAD_LATELY, none)
+    if top == std.u64.MAX { s.diary.write_minute(none, 0, mut line) }
+    else {
+        let r = s.burden.rows.window(top * LOAD_ROW, LOAD_ROW)
+        s.diary.write_minute(s.census.name(s.census.cell(r.get32(LOAD_IDX).to_u64())), r.get32(LOAD_LATELY), mut line)
+    }
+    s.diary.keep(line)
+    line.close()
+}
+
+/// The groups of the Speed page, by the names `phlebotomy` knows them.
+pub const GROUPS: u32 = 6
+
+@overflow(wrap)
+pub fn write_group(i: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if i == 0 { out.write("updaters") } else if i == 1 { out.write("defender") } else if i == 2 { out.write("ntfs") } else if i == 3 { out.write("dns") } else if i == 4 { out.write("background") } else { out.write("vbs") }
+}
+
+/// Whether a group is on: then there is a file that knows how to undo it.
+@overflow(wrap)
+pub fn group_on(i: u32) -> bool needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let p = litany.whereabouts("ProgramData")
+    p.write("\\winrust-debloat\\undo-")
+    write_group(i, mut p)
+    p.write(".txt")
+    let on = marrow.Win.attributes(p.sealed()) != 0xFFFF_FFFF
+    p.close()
+    on
+}

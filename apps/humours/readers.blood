@@ -1,0 +1,268 @@
+/// Live Windows Settings readers: System/About, Display modes, Power & Storage, Network, Installed Apps.
+namespace humours
+
+pub extern service SysApi {
+    fn attire(h: u64, sub: Option<marrow.Addr>, list: Option<marrow.Addr>) -> i32 = "SetWindowTheme"
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn computer_name(into: Option<marrow.Addr>, mut len: u32) -> i32 = "GetComputerNameW"
+    fn power_status(into: Option<marrow.Addr>) -> i32 = "GetSystemPowerStatus"
+    fn enum_disp(dev: Option<marrow.Addr>, idx: u32, info: Option<marrow.Addr>, flags: u32) -> i32 = "EnumDisplayDevicesW"
+    fn disp_mode(dev: Option<marrow.Addr>, mode: u32, into: Option<marrow.Addr>) -> i32 = "EnumDisplaySettingsW"
+    fn drives() -> u32 = "GetLogicalDrives"
+    fn disk_space(root: Option<marrow.Addr>, mut avail: u64, mut total: u64, mut free: u64) -> i32 = "GetDiskFreeSpaceExW"
+    fn reg_open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_enum_key(key: u64, idx: u32, name: Option<marrow.Addr>, mut len: u32, res: u64, cls: u64, clen: u64, ft: u64) -> i32 = "RegEnumKeyExW"
+    fn reg_close(key: u64) -> i32 = "RegCloseKey"
+    fn get_vol(mut muted: i32) -> i32 = "hum_get_volume"
+    fn set_vol(pct: i32, muted: i32) -> i32 = "hum_set_volume"
+    fn set_nightlight(warm: i32) -> i32 = "hum_set_nightlight"
+    fn get_plan() -> i32 = "hum_get_power_plan"
+    fn set_plan(plan: i32) -> i32 = "hum_set_power_plan"
+}
+
+pub const PG_DISPLAY: u32 = 0
+pub const PG_SOUND: u32 = 1
+pub const PG_POWER: u32 = 2
+pub const PG_NETWORK: u32 = 3
+pub const PG_APPS: u32 = 4
+pub const PG_PERSONAL: u32 = 5
+pub const PG_ABOUT: u32 = 6
+pub const PG_COUNT: u32 = 7
+
+/// Maps CLI argument or `ms-settings:` URI to page index.
+@overflow(wrap)
+pub fn page_for(arg: marrow.Vein) -> u32 needs { std.Unsafe } {
+    if marrow.one_of(arg, "display|ms-settings:display") { return PG_DISPLAY }
+    if marrow.one_of(arg, "sound|audio|ms-settings:sound") { return PG_SOUND }
+    if marrow.one_of(arg, "power|storage|battery|ms-settings:powersleep|ms-settings:storagesense") { return PG_POWER }
+    if marrow.one_of(arg, "network|wifi|ms-settings:network|ms-settings:network-wifi") { return PG_NETWORK }
+    if marrow.one_of(arg, "apps|ms-settings:appsfeatures") { return PG_APPS }
+    if marrow.one_of(arg, "personalization|theme|ms-settings:personalization") { return PG_PERSONAL }
+    if marrow.one_of(arg, "about|system|ms-settings:about") { return PG_ABOUT }
+    PG_DISPLAY
+}
+
+/// Key/value card list: 16 bytes per row (`k_off`, `k_len`, `v_off`, `v_len`) into `text`.
+@derive(Copy)
+pub struct Cards {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn Cards.new() -> Cards needs { marrow.Win } {
+    Cards { rows: marrow.Vein.open(65_536), text: marrow.Vein.open(1_048_576), count: 0 }
+}
+
+@overflow(wrap)
+pub fn Cards.close(c: Cards) needs { marrow.Win } { c.rows.close(); c.text.close() }
+
+@overflow(wrap)
+pub fn Cards.clear(mut c: Cards) { c.rows.len = 0; c.text.len = 0; c.count = 0 }
+
+@overflow(wrap)
+pub fn Cards.push(mut c: Cards, k: marrow.Vein, v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let ko = c.text.len.to_u32(); if k.len > 0 { c.text.append(k) }
+    let vo = c.text.len.to_u32(); if v.len > 0 { c.text.append(v) }
+    let at = c.rows.grow(16)
+    c.rows.put32(at, ko); c.rows.put32(at + 4, k.len.to_u32())
+    c.rows.put32(at + 8, vo); c.rows.put32(at + 12, v.len.to_u32())
+    c.count += 1
+}
+
+@overflow(wrap)
+pub fn Cards.push_s(mut c: Cards, k: str, v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kv = marrow.Vein.open(256); kv.write(k)
+    c.push(kv, v)
+    kv.close()
+}
+
+@overflow(wrap)
+pub fn Cards.key(c: Cards, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    c.text.window(c.rows.get32(i * 16).to_u64(), c.rows.get32(i * 16 + 4).to_u64())
+}
+
+@overflow(wrap)
+pub fn Cards.val(c: Cards, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    c.text.window(c.rows.get32(i * 16 + 8).to_u64(), c.rows.get32(i * 16 + 12).to_u64())
+}
+
+@overflow(wrap)
+priv fn reg_str(root: u64, path: str, val_name: str, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    let pk = marrow.Vein.open(512); pk.write(path)
+    let vn = marrow.Vein.open(128); vn.write(val_name)
+    let buf = marrow.Vein.open(1024); let _ = buf.grow(512)
+    let len: u32 = 512
+    let ok = marrow.Win.reg_text(root, pk.sealed(), vn.sealed(), 2, .None, marrow.addr(buf.base), mut len) == 0
+    if ok && len >= 2 {
+        let bl = len.to_u64()
+        while bl >= 2 && buf.get16(bl - 2) == 0 { bl -= 2 }
+        out.append(buf.window(0, bl))
+    }
+    pk.close(); vn.close(); buf.close()
+    ok && out.len > 0
+}
+
+@overflow(wrap)
+pub fn read_displays(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    // DISPLAY_DEVICEW = 840 bytes (cb @0, DeviceName[32] u16 @4, DeviceString[128] u16 @68, StateFlags @324)
+    let dd = marrow.Vein.open(1024); let _ = dd.grow(840)
+    // DEVMODEW = 220 bytes (dmSize @68, dmBitsPerPel @168, dmPelsWidth @172, dmPelsHeight @176, dmDisplayFrequency @184)
+    let dm = marrow.Vein.open(512); let _ = dm.grow(220)
+    let k = marrow.Vein.open(256); let v = marrow.Vein.open(256)
+    for i in 0..16u32 {
+        dd.put32(0, 840)
+        if SysApi.enum_disp(.None, i, marrow.addr(dd.base), 0) == 0 { break }
+        // DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 1
+        if (dd.get32(324) & 1) == 0 { continue }
+        dm.put16(68, 220)
+        // ENUM_CURRENT_SETTINGS = 0xFFFFFFFF
+        if SysApi.disp_mode(marrow.addr(dd.base + 4), 0xFFFF_FFFF, marrow.addr(dm.base)) == 0 { continue }
+        k.len = 0
+        let u: u64 = 0
+        while u < 128 && dd.get16(68 + u * 2) != 0 { k.ink(dd.get16(68 + u * 2)); u += 1 }
+        v.len = 0
+        v.write_u64(dm.get32(172).to_u64()); v.write(" x "); v.write_u64(dm.get32(176).to_u64())
+        v.write("  @ "); v.write_u64(dm.get32(184).to_u64()); v.write(" Hz  (")
+        v.write_u64(dm.get32(168).to_u64()); v.write("-bit)")
+        out.push(k, v)
+    }
+    dd.close(); dm.close(); k.close(); v.close()
+}
+
+@overflow(wrap)
+pub fn read_sound(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let muted: i32 = 0
+    let vol = SysApi.get_vol(mut muted)
+    let v = marrow.Vein.open(128)
+    if vol >= 0 {
+        v.write_u64(vol.to_u64()); v.write("%  (click to step +10%)")
+        out.push_s("Master output volume", v)
+        v.len = 0; if muted != 0 { v.write("Muted  (click to unmute)") } else { v.write("Active  (click to mute)") }
+        out.push_s("Output mute", v)
+        v.len = 0; v.write("Click to step -10%")
+        out.push_s("Decrease volume", v)
+    } else {
+        v.write("No default audio endpoint")
+        out.push_s("Audio device", v)
+    }
+    v.close()
+}
+
+@overflow(wrap)
+pub fn read_power_storage(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let plan = SysApi.get_plan()
+    let v = marrow.Vein.open(256)
+    if plan == 1 { v.write("High Performance  (click to cycle)") }
+    else if plan == 2 { v.write("Power Saver  (click to cycle)") }
+    else { v.write("Balanced  (click to cycle)") }
+    out.push_s("Active power plan", v)
+
+    let ps = marrow.Vein.open(64); let _ = ps.grow(16)
+    if SysApi.power_status(marrow.addr(ps.base)) != 0 {
+        let ac = ps.get8(0)
+        let pct = ps.get8(2)
+        v.len = 0
+        if ac == 1 { v.write("AC Power") } else if ac == 0 { v.write("On Battery") } else { v.write("Unknown") }
+        if pct <= 100 { v.write("  ("); v.write_u64(pct.to_u64()); v.write("%)") }
+        out.push_s("Power source", v)
+    }
+    ps.close()
+    let mask = SysApi.drives()
+    let root = marrow.Vein.open(32); let k = marrow.Vein.open(64)
+    for d in 0..26u32 {
+        if ((mask >> d) & 1) == 0 { continue }
+        root.len = 0; root.ink((65 + d).to_u16()); root.ink(58); root.ink(92); root.ink(0)
+        let avail: u64 = 0; let total: u64 = 0; let free: u64 = 0
+        if SysApi.disk_space(marrow.addr(root.base), mut avail, mut total, mut free) == 0 { continue }
+        k.len = 0; k.write("Drive "); k.ink((65 + d).to_u16()); k.ink(58)
+        v.len = 0
+        v.write_u64((total - free) >> 30); v.write(" GB used / "); v.write_u64(total >> 30); v.write(" GB total  (")
+        v.write_u64(free >> 30); v.write(" GB free)")
+        out.push(k, v)
+    }
+    root.close(); k.close(); v.close()
+}
+
+@overflow(wrap)
+pub fn read_network(mut out: Cards) needs { marrow.Win, std.Unsafe, hemogram.NetApi } {
+    out.clear()
+    let net = hemogram.Network.new()
+    let _ = net.take(100)
+    let v = marrow.Vein.open(256)
+    for i in 0..net.count {
+        let r = net.row(i)
+        v.len = 0
+        v.write("Connected  |  Link "); v.write_u64(r.get64(hemogram.NIC_SPEED) / 1_000_000); v.write(" Mbps")
+        out.push(net.name(r), v)
+    }
+    if net.count == 0 {
+        v.len = 0; v.write("No active hardware adapters")
+        out.push_s("Network", v)
+    }
+    net.close(); v.close()
+}
+
+@overflow(wrap)
+pub fn read_apps(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
+    out.clear()
+    let sub = marrow.Vein.open(256); sub.write("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall")
+    let key: u64 = 0
+    if SysApi.reg_open(0xFFFF_FFFF_8000_0002, sub.sealed(), 0, 0x20019, mut key) != 0 || key == 0 { sub.close(); return }
+    let name = marrow.Vein.open(512); let _ = name.grow(512)
+    let full = marrow.Vein.open(1024)
+    let dn = marrow.Vein.open(512); let dv = marrow.Vein.open(256)
+    let dn_k = marrow.Vein.open(64); dn_k.write("DisplayName")
+    let dv_k = marrow.Vein.open(64); dv_k.write("DisplayVersion")
+    let idx: u32 = 0
+    while idx < 400 {
+        let len: u32 = 256
+        if SysApi.reg_enum_key(key, idx, marrow.addr(name.base), mut len, 0, 0, 0, 0) != 0 { break }
+        idx += 1
+        full.len = 0; full.append(sub); full.ink(92); full.append(name.window(0, len.to_u64() * 2))
+        let l1: u32 = 512; let _ = dn.grow(512 - std.num.min(dn.len, 512))
+        if marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, full.sealed(), dn_k.sealed(), 2, .None, marrow.addr(dn.base), mut l1) == 0 && l1 >= 4 {
+            let bl1 = l1.to_u64(); while bl1 >= 2 && dn.get16(bl1 - 2) == 0 { bl1 -= 2 }
+            let l2: u32 = 256; let _ = dv.grow(256 - std.num.min(dv.len, 256))
+            let bl2: u64 = 0
+            if marrow.Win.reg_text(0xFFFF_FFFF_8000_0002, full.sealed(), dv_k.sealed(), 2, .None, marrow.addr(dv.base), mut l2) == 0 && l2 >= 2 {
+                bl2 = l2.to_u64(); while bl2 >= 2 && dv.get16(bl2 - 2) == 0 { bl2 -= 2 }
+            }
+            out.push(dn.window(0, bl1), dv.window(0, bl2))
+        }
+    }
+    let _ = SysApi.reg_close(key)
+    sub.close(); name.close(); full.close(); dn.close(); dv.close(); dn_k.close(); dv_k.close()
+}
+
+@overflow(wrap)
+pub fn read_about(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi, hemogram.Kernel, hemogram.MemApi } {
+    out.clear()
+    let v = marrow.Vein.open(512); let _ = v.grow(256)
+    let clen: u32 = 128
+    if SysApi.computer_name(marrow.addr(v.base), mut clen) != 0 && clen > 0 {
+        out.push_s("Device name", v.window(0, clen.to_u64() * 2))
+    }
+    if reg_str(0xFFFF_FFFF_8000_0002, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString", mut v) {
+        out.push_s("Processor", v)
+    }
+    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "ProductName", mut v) {
+        out.push_s("Windows edition", v)
+    }
+    if reg_str(0xFFFF_FFFF_8000_0002, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber", mut v) {
+        out.push_s("OS build", v)
+    }
+    let mem = hemogram.Memory.new()
+    if mem.take() {
+        v.len = 0
+        v.write_u64((mem.phys_total + 536_870_912) >> 30); v.write(" GB total  (")
+        v.write_u64(mem.phys_avail >> 30); v.write(" GB available)")
+        out.push_s("Installed RAM", v)
+    }
+    mem.close(); v.close()
+}

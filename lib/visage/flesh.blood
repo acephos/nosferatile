@@ -90,6 +90,20 @@ pub fn Flesh.wear() -> Flesh needs { marrow.Win, std.Unsafe, litany.Choir } {
     f
 }
 
+/// The same, but light or dark as wanted. Styles that are more than colours stay as they are.
+@overflow(wrap)
+pub fn Flesh.turned(f: Flesh, light: bool) -> Flesh needs { marrow.Win, std.Unsafe } {
+    if f.light == light || f.square || (f.voice != V_PLAIN && f.voice != V_OXID) { return f }
+    let p = marrow.Vein.open(4096)
+    let _ = p.grow(PALETTE)
+    let style = marrow.Vein.open(4096)
+    let _ = palette(if light { relearn(mut style, "win11-light") } else { relearn(mut style, "normal") }, p)
+    let out = Flesh { back: p.get32(0), line: p.get32(4), hover: p.get32(8), active: p.get32(12), accent: p.get32(16), text: p.get32(20), quiet: p.get32(24), light, square: false, voice: f.voice }
+    p.close()
+    style.close()
+    out
+}
+
 priv const PALETTE: u64 = 28
 
 /// What lies on the back, such as the rows of a list.

@@ -1,0 +1,689 @@
+/// What is done to files: on a thread of its own by Windows, whose window shows how far it is and asks what it has to. All
+/// that was done is noted, so that it can be undone.
+namespace vena
+
+/// An operation; see `vn_operate`. `path` the files, `more` where to, `shut` the new name, `out` what was done.
+pub const E_OPERATE: u32 = 3
+/// Undoes what `path` says was done. `out` is how that is undone again.
+pub const E_UNDO: u32 = 4
+/// The two lists of what can be undone and done again: base, length, letter and time of each (32 bytes).
+pub const DEED: u64 = 32
+pub const MOST_DEEDS: u64 = 64
+
+/// Sends an operation off. `list` ends in two zeros.
+@overflow(wrap)
+pub fn Vena.send_off(mut v: Vena, what: u32, list: marrow.Vein, target: marrow.Vein, name: marrow.Vein, flags: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let e = Errand.new(E_OPERATE, v.window)
+    e.n = what.to_u64()
+    e.path = marrow.Vein.open(list.len + 16)
+    e.path.append(list)
+    e.path.ink(0); e.path.ink(0)
+    e.more = marrow.Vein.open(140_000)
+    e.more.append(target)
+    e.shut = marrow.Vein.open(140_000)
+    e.shut.append(name)
+    e.how = flags
+    v.busy += 1
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) } else { v.busy -= 1 }
+}
+
+@overflow(wrap)
+priv fn count_texts(list: marrow.Vein) -> u64 needs { std.Unsafe } { let n: u64 = 0; let at: u64 = 0; while at < list.len && list.get16(at) != 0 { let _ = next_text(list, mut at); n += 1 }; n }
+
+@overflow(wrap)
+pub fn Errand.operate(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } { e.out = operate_now(e.window, e.n.to_u32(), e.path, e.more, e.shut, e.how, mut e.code, mut e.m) }
+
+/// Does it, and returns what was done.
+@overflow(wrap)
+priv fn operate_now(window: u64, what: u32, list: marrow.Vein, target: marrow.Vein, name: marrow.Vein, flags: u32, mut code: u32, mut failed: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let most = list.len * 2 + count_texts(list) * (target.len + name.len + 800) + 4096
+    let out = marrow.Vein.open(most)
+    let _ = out.grow(most)
+    let used: u32 = 0
+    let bad: u32 = 0
+    let into = marrow.Vein.open(target.len + 16)
+    into.append(target)
+    let called = marrow.Vein.open(name.len + 16)
+    called.append(name)
+    code = Shell.operate(window, what, marrow.addr(list.base), if into.len > 0 { into.sealed() } else { .None }, if called.len > 0 { called.sealed() } else { .None }, flags, marrow.addr(out.base), (most / 2).to_u32(), mut used, mut bad)
+    into.close(); called.close()
+    failed = bad.to_u64()
+    out.len = used.to_u64() * 2
+    out
+}
+
+/// Notes one thing done: a letter, what it was and what it is now.
+@overflow(wrap)
+pub fn write_pair(mut out: marrow.Vein, letter: u16, from: marrow.Vein, to: marrow.Vein) needs { marrow.Win, std.Unsafe } { out.ink(letter); out.append(from); out.ink(0); out.append(to); out.ink(0) }
+
+@overflow(wrap)
+pub fn next_pair(log: marrow.Vein, mut at: u64, mut from: marrow.Vein, mut to: marrow.Vein) -> u16 needs { std.Unsafe } {
+    if at + 2 > log.len { return 0 }
+    let letter = log.get16(at)
+    at += 2
+    from = next_text(log, mut at)
+    to = next_text(log, mut at)
+    letter
+}
+
+@overflow(wrap)
+priv fn push_deed(list: marrow.Vein, mut count: u64, letter: u32, log: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if count == MOST_DEEDS {
+        marrow.Vein.over(list.get64(0), 1).close()
+        for i in 0..(MOST_DEEDS - 1) * 4 { list.put64(i * 8, list.get64(i * 8 + DEED)) }
+        count -= 1
+    }
+    let own = marrow.Vein.open(log.len + 16)
+    own.append(log)
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    let q = list.window(count * DEED, DEED)
+    q.put64(0, own.base); q.put64(8, own.len); q.put64(16, letter.to_u64()); q.put64(24, now)
+    count += 1
+}
+
+/// Notes a deed that can be undone. Whatever was undone before can't be done again after it.
+@overflow(wrap)
+pub fn Vena.remember_deed(mut v: Vena, letter: u32, log: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if log.len == 0 { return }
+    push_deed(v.undos, mut v.undo_count, letter, log)
+    while v.redo_count > 0 { v.redo_count -= 1; marrow.Vein.over(v.redos.get64(v.redo_count * DEED), 1).close() }
+}
+
+/// Undoes the last deed, or does the last undone one again.
+@overflow(wrap)
+pub fn Vena.turn_back(mut v: Vena, again: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let n = if again { v.redo_count } else { v.undo_count }
+    if n == 0 { return }
+    if v.busy > 0 { v.say_t("Wait for the current file operation to finish"); return }
+    let q = (if again { v.redos } else { v.undos }).window((n - 1) * DEED, DEED)
+    let e = Errand.new(E_UNDO, v.window)
+    let log = marrow.Vein.over(q.get64(0), q.get64(8))
+    e.path = log
+    e.n = q.get64(16)
+    e.turn = q.get64(24)
+    e.how = if again { 1 } else { 0 }
+    if again { v.redo_count -= 1 } else { v.undo_count -= 1 }
+    v.busy += 1
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) } else { v.busy -= 1 }
+}
+
+/// Whether nothing in a file or folder was changed after a time.
+@overflow(wrap)
+pub fn untouched(path: marrow.Vein, since: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let facts = roomy(64)
+    if !stat(path, facts) { facts.close(); return false }
+    let folder = (facts.get32(0) & 0x410) == 0x10
+    let late = facts.get64(20) > since
+    facts.close()
+    if !folder { return !late }
+    let t = marrow.Tendril.new(false)
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, path)
+    let ok = t.go(long) == 0
+    while ok {
+        match t.next() {
+            .File => { if t.entry.get64(marrow.ENTRY_WRITTEN) > since || t.entry.get64(marrow.ENTRY_MADE) > since { ok = false } }
+            .Enter => {}
+            .Leave => {}
+            .Denied { code } => { ok = false }
+            .Done => { break }
+        }
+    }
+    t.close(); long.close()
+    ok
+}
+
+@overflow(wrap)
+pub fn Errand.undo(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let letter = e.n.to_u32()
+    let from = nothing()
+    let to = nothing()
+    let list = marrow.Vein.open(e.path.len + 65_536)
+    let at: u64 = 0
+    if letter == 110 || letter == 99 {
+        // New things and copies go to the bin, unless somebody has worked on them since.
+        while next_pair(e.path, mut at, mut from, mut to) != 0 {
+            // A second is what drives with old file systems may be off.
+            if untouched(to, e.turn + 20_000_000) { list.append(to); list.ink(0) } else { e.m += 1; e.shut = to }
+        }
+        list.ink(0)
+        if e.m > 0 || list.len < 4 { e.code = 1; list.close(); return }
+        e.out = operate_now(e.window, 3, list, nothing(), nothing(), 0, mut e.code, mut e.m)
+        e.order.col = 100
+        list.close()
+        return
+    }
+    e.out = marrow.Vein.open(e.path.len * 2 + 4_194_304)
+    // Back to where it was, the last one first: a folder may have been renamed after what lies in it.
+    let marks = marrow.Vein.open(8_388_608)
+    loop { let was = at; if next_pair(e.path, mut at, mut from, mut to) == 0 { break }; let k = marks.grow(8); marks.put64(k, was) }
+    let i = marks.len / 8
+    let done: u64 = 0
+    let late = marrow.Vein.open(8_388_608)
+    while i > 0 {
+        i -= 1
+        at = marks.get64(i * 8)
+        let _ = next_pair(e.path, mut at, mut from, mut to)
+        let code: u32 = 0
+        if marrow.Win.attributes(from.sealed()) != 0xFFFF_FFFF && !marrow.same(from, to) {
+            // What has its old name now may be about to get another one: it waits.
+            let aside = marrow.Vein.open(140_000)
+            aside.append(from); aside.write(".~nf")
+            if letter == 114 && move_it(to, aside) == 0 { late.append(from); late.ink(0); late.append(to); late.ink(0); aside.close(); continue }
+            aside.close()
+            code = 183
+        } else { code = move_it(to, from) }
+        if code == 17 {
+            // Between drives Windows copies it and deletes it.
+            list.len = 0
+            list.append(to); list.ink(0); list.ink(0)
+            let bad: u64 = 0
+            let more: u32 = 0
+            let log = operate_now(e.window, 2, list, above(from), nothing(), 0, mut more, mut bad)
+            code = more
+            if code == 0 && bad != 0 { code = 5 }
+            log.close()
+        }
+        if code != 0 { e.m += 1; e.code = code; e.shut = from; continue }
+        done += 1
+        if letter == 100 {
+            // What says where it came from goes with it.
+            let k = last_part(to)
+            if k + 4 < to.len && to.get16(k) == 36 && (to.get16(k + 2) == 82 || to.get16(k + 2) == 114) { to.put16(k + 2, 73); let _ = marrow.Win.remove_file(to.sealed()); to.put16(k + 2, 82) }
+            write_pair(mut e.out, 110, from, from)
+        } else { write_pair(mut e.out, letter.to_u16(), to, from) }
+    }
+    at = 0
+    while at < late.len {
+        from = next_text(late, mut at)
+        to = next_text(late, mut at)
+        let aside = marrow.Vein.open(140_000)
+        aside.append(from); aside.write(".~nf")
+        let code = move_it(aside, from)
+        if code == 0 { done += 1; write_pair(mut e.out, letter.to_u16(), to, from) } else { let _ = move_it(aside, to); e.m += 1; e.code = code; let own = marrow.Vein.open(140_000); own.append(from); e.shut = own }
+        aside.close()
+    }
+    late.close()
+    e.order.col = if letter == 100 { 110 } else { letter }
+    marks.close(); list.close()
+    if done > 0 && letter == 100 { Shell.changed(.None) }
+}
+
+/// An operation is done, or undone.
+@overflow(wrap)
+pub fn Vena.settle(mut v: Vena, e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.busy -= 1
+    let from = nothing()
+    let to = nothing()
+    let at: u64 = 0
+    if e.what == E_OPERATE {
+        let letter = next_pair(e.out, mut at, mut from, mut to)
+        if letter != 0 && e.n != 4 { v.remember_deed(letter.to_u32(), e.out) }
+        // What was cut is where it was pasted now.
+        if e.n == 2 && e.how == 4 && e.code == 0 { v.forget_clip() }
+        if e.code > 1 { v.say_code(if (e.code >> 16) == 0x8007 { e.code & 0xFFFF } else { e.code }) }
+    } else {
+        if e.out.len > 0 { if e.how == 1 { push_deed(v.undos, mut v.undo_count, e.order.col, e.out) } else { push_deed(v.redos, mut v.redo_count, e.order.col, e.out) } }
+        if e.m > 0 {
+            if e.code == 1 { v.say_with("The file {0} has been changed", leaf(e.shut), nothing()) } else if e.code == 183 { v.say_with("Already exists: {0}", leaf(e.shut), nothing()) } else { v.say_code(e.code) }
+        }
+    }
+    // What came into this folder is chosen.
+    at = 0
+    v.pick.len = 0
+    let into = marrow.Vein.open(8_388_608)
+    while next_pair(e.out, mut at, mut from, mut to) != 0 && into.len < 4_000_000 {
+        if e.what == E_OPERATE && e.n >= 3 && e.n != 5 { break }
+        if marrow.same(above(to), v.path) { into.append(leaf(to)); into.ink(0) }
+    }
+    if v.at != AT_FOUND || e.n == 3 || e.n == 4 {
+        if v.at == AT_FOUND { v.drop_missing() }
+        else {
+            if into.len > 0 { v.pick.close(); v.pick = into; into = nothing() }
+            v.again()
+        }
+    }
+    litany.furl(into)
+    e.path.close(); litany.furl(e.more); litany.furl(e.out)
+    // An undo that went wrong points into its own path here.
+    if e.what == E_OPERATE { litany.furl(e.shut) }
+}
+
+/// Takes out of a search's results what is no longer there.
+@overflow(wrap)
+priv fn Vena.drop_missing(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let p = marrow.Vein.open(140_000)
+    let gone: u64 = 0
+    for i in 0..v.r.count {
+        let x = v.r.row(i)
+        if (x.get32(R_FLAGS) & F_CHOSEN) == 0 { continue }
+        p.len = 0
+        let q = marrow.Vein.open(140_000)
+        v.write_path(i, mut q)
+        write_long(mut p, q)
+        q.close()
+        if marrow.Win.attributes(p.sealed()) == 0xFFFF_FFFF { x.put32(R_FLAGS, F_HIDDEN | F_SYSTEM); gone += 1 }
+    }
+    p.close()
+    if gone > 0 { v.arrange() }
+}
+
+// ---- the clipboard ----
+
+@overflow(wrap)
+priv fn clip_name(s: str) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
+    let t = marrow.Vein.open(64)
+    t.write(s)
+    let n = Desk.clip_kind(t.sealed())
+    t.close()
+    n
+}
+
+/// Puts bytes on the clipboard, which is open.
+@overflow(wrap)
+priv fn put_clip(kind: u32, from: marrow.Vein) needs { std.Unsafe, Desk } {
+    let m = Desk.galloc(2, from.len)
+    if m == 0 { return }
+    let to = marrow.Vein.over(Desk.glock(m), from.len)
+    for i in 0..from.len / 2 { to.put16(i * 2, from.get16(i * 2)) }
+    let _ = Desk.gunlock(m)
+    let _ = Desk.set_clip(kind, m)
+}
+
+/// A text for the clipboard.
+@overflow(wrap)
+pub fn Vena.copy_text(v: Vena, t: marrow.Vein) needs { marrow.Win, std.Unsafe, Desk } {
+    let own = marrow.Vein.open(t.len + 16)
+    own.append(t); own.ink(0)
+    if Desk.open_clip(v.window) != 0 { let _ = Desk.empty_clip(); put_clip(13, own); let _ = Desk.close_clip() }
+    own.close()
+}
+
+/// The chosen files, to be copied or with `cut` moved by whoever pastes them.
+@overflow(wrap)
+pub fn Vena.copy_files(mut v: Vena, cut: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.chosen == 0 || v.at == AT_BIN || v.at == AT_PC { return }
+    if v.at == AT_ZIP { if !cut { v.lift_out() }; return }
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    // DROPFILES: where the names begin, and that they are wide.
+    let _ = list.grow(20)
+    list.put32(0, 20); list.put64(4, 0); list.put32(12, 0); list.put32(16, 1)
+    v.write_chosen(mut list)
+    list.ink(0)
+    v.save()
+    let ok = Desk.open_clip(v.window) != 0
+    if ok {
+        let _ = Desk.empty_clip()
+        put_clip(15, list)
+        let how = v.scratch
+        how.len = 0
+        how.ink(if cut { 2 } else { 5 }); how.ink(0)
+        put_clip(clip_name("Preferred DropEffect"), how)
+        let _ = Desk.close_clip()
+    }
+    v.wake()
+    list.close()
+    if !ok { v.say_code(marrow.Win.last_error()); return }
+    for i in 0..v.r.count { let x = v.r.row(i); let f = x.get32(R_FLAGS) & ~F_CUT; x.put32(R_FLAGS, if cut && (f & F_CHOSEN) != 0 { f | F_CUT } else { f }) }
+    v.spoil()
+}
+
+/// Empties the clipboard after a move.
+@overflow(wrap)
+priv fn Vena.forget_clip(v: Vena) needs { std.Unsafe, Desk } {
+    if Desk.has_clip(15) != 0 && Desk.open_clip(v.window) != 0 { let _ = Desk.empty_clip(); let _ = Desk.close_clip() }
+    for i in 0..v.r.count { let x = v.r.row(i); x.put32(R_FLAGS, x.get32(R_FLAGS) & ~F_CUT) }
+}
+
+/// The files on the clipboard, each with a zero behind it; empty when there are none. `cut`: they are to be moved.
+@overflow(wrap)
+priv fn Vena.clip_files(v: Vena, mut cut: bool) -> marrow.Vein needs { marrow.Win, std.Unsafe, Desk } {
+    cut = false
+    if Desk.has_clip(15) == 0 || Desk.open_clip(v.window) == 0 { return nothing() }
+    let out = marrow.Vein.open(268_435_456)
+    let m = Desk.get_clip(15)
+    let p = if m != 0 { Desk.glock(m) } else { 0 }
+    if p != 0 {
+        let head = marrow.Vein.over(p, 20)
+        let at = p + head.get32(0).to_u64()
+        // Programs from long ago give names of one byte each: nobody does that any more.
+        if head.get32(16) != 0 {
+            loop {
+                let c = marrow.Vein.over(at, 2).get16(0)
+                if c == 0 && (out.len == 0 || out.get16(out.len - 2) == 0) { break }
+                out.ink(c)
+                at += 2
+            }
+        }
+        let _ = Desk.gunlock(m)
+    }
+    let e = Desk.get_clip(clip_name("Preferred DropEffect"))
+    let q = if e != 0 { Desk.glock(e) } else { 0 }
+    if q != 0 { cut = (marrow.Vein.over(q, 4).get32(0) & 2) != 0; let _ = Desk.gunlock(e) }
+    let _ = Desk.close_clip()
+    out
+}
+
+@overflow(wrap)
+pub fn can_paste() -> bool needs { Desk } { Desk.has_clip(15) != 0 || Desk.has_clip(13) != 0 || Desk.has_clip(2) != 0 }
+
+/// Pastes files into a folder, or what else there is as a new file.
+@overflow(wrap)
+pub fn Vena.paste_into(mut v: Vena, folder: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if is_place(folder) || in_archive(folder) { v.say_t("Choose a file system folder to paste here"); return }
+    let cut = false
+    let list = v.clip_files(mut cut)
+    if list.len > 0 { v.bring(list, folder, cut, if cut { 4 } else { 0 }) } else { v.paste_data(folder) }
+    litany.furl(list)
+}
+
+/// Copies or moves files into a folder.
+@overflow(wrap)
+pub fn Vena.bring(mut v: Vena, list: marrow.Vein, folder: marrow.Vein, cut: bool, flags: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let at: u64 = 0
+    let first = next_text(list, mut at)
+    let home = marrow.same(above(first), folder)
+    // Moved to where they are, nothing happens; copied there, they get another name.
+    if home && cut { return }
+    at = 0
+    while at < list.len {
+        let p = next_text(list, mut at)
+        if p.len > 0 && within(folder, p) { v.say_with("Cannot move {0} into itself or its subfolder", leaf(p), nothing()); return }
+    }
+    v.send_off(if cut { 2 } else { 1 }, list, folder, nothing(), flags | if home { 1 } else { 0 })
+}
+
+/// What a text is, by how it begins.
+@overflow(wrap)
+pub fn ending_for(t: marrow.Vein) -> str needs { marrow.Win, std.Unsafe } {
+    let s = bare(t)
+    if s.len == 0 { return ".txt" }
+    let last = s.get16(s.len - 2)
+    if marrow.starts(s, "<!doctype html|<html>|<html ") { return ".html" }
+    if marrow.starts(s, "<?xml ") && last == 62 { return ".xml" }
+    if s.len > 4 && s.get16(0) == 123 && (s.get16(2) == 34 || s.get16(2) == 10 || s.get16(2) == 13) && last == 125 { return ".json" }
+    if s.len > 6 && s.get16(0) == 91 && s.get16(2) == 123 && last == 93 && s.get16(s.len - 4) == 125 { return ".json" }
+    let lines = false
+    let brace = false
+    let colon = false
+    for i in 0..s.len / 2 { let c = s.get16(i * 2); if c == 10 { lines = true } else if c == 123 { brace = true } else if c == 58 { colon = true } }
+    if marrow.starts(s, "# ") && lines { return ".md" }
+    if marrow.starts(s, "select ") && last == 59 { return ".sql" }
+    if (s.get16(0) == 46 || s.get16(0) == 35) && brace && colon && last == 125 { return ".css" }
+    if marrow.starts(s, "fn main()") && last == 125 { return ".rs" }
+    ".txt"
+}
+
+@overflow(wrap)
+priv fn enhanced(name: str, none: u32) -> bool needs { marrow.Win, std.Unsafe } { visage.registry(USER_KEY, "Software\\WinRust\\Enhancements", name, none) != 0 }
+
+/// A picture or a text on the clipboard becomes a file, where somebody wants that.
+@overflow(wrap)
+priv fn Vena.paste_data(mut v: Vena, folder: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let picture = enhanced("PasteImage", 0) && Desk.has_clip(2) != 0
+    if !picture && !(enhanced("PasteText", 0) && Desk.has_clip(13) != 0) { return }
+    if Desk.open_clip(v.window) == 0 { v.say_code(marrow.Win.last_error()); return }
+    let base = marrow.Vein.open(4096)
+    v.words.tell(mut base, "Clipboard")
+    let name = marrow.Vein.open(140_000)
+    let to = marrow.Vein.open(140_000)
+    let ok = false
+    if picture {
+        base.write(".png")
+        write_free(mut name, folder, base, false)
+        join(mut to, folder, name)
+        ok = Shell.png(Desk.get_clip(2), to.sealed()) >= 0
+    } else {
+        let m = Desk.get_clip(13)
+        let p = if m != 0 { Desk.glock(m) } else { 0 }
+        if p != 0 {
+            let n: u64 = 0
+            while marrow.Vein.over(p + n, 2).get16(0) != 0 { n += 2 }
+            let text = marrow.Vein.over(p, n)
+            base.write(if enhanced("DetectFormat", 1) { ending_for(text) } else { ".txt" })
+            write_free(mut name, folder, base, false)
+            join(mut to, folder, name)
+            let bytes = marrow.Vein.open(n * 2 + 64)
+            narrow(text, mut bytes)
+            ok = litany.inscribe(to, bytes) == 0
+            bytes.close()
+            let _ = Desk.gunlock(m)
+        }
+    }
+    let _ = Desk.close_clip()
+    if ok { v.was_made(to, enhanced("RenamePasted", 1)) } else { v.say_code(marrow.Win.last_error()) }
+    base.close(); name.close(); to.close()
+}
+
+/// Something new is there: it is noted, shown and chosen, and may get a name at once.
+@overflow(wrap)
+pub fn Vena.was_made(mut v: Vena, path: marrow.Vein, name_it: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let log = marrow.Vein.open(600_000)
+    write_pair(mut log, 110, path, path)
+    v.remember_deed(110, log)
+    log.close()
+    if !marrow.same(above(path), v.path) { return }
+    v.pick.len = 0
+    v.pick.append(leaf(path))
+    v.pick_rename = name_it
+    v.again()
+}
+
+/// Makes a folder, or a file with something in it, by a name that is free.
+@overflow(wrap)
+pub fn Vena.make_new(mut v: Vena, folder: bool, base: marrow.Vein, bytes: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if is_place(v.path) || v.at != AT_FOLDER || v.code != 0 { if v.at == AT_ZIP { v.say_t("This folder is inside an archive: new items cannot be created here") }; return }
+    let name = marrow.Vein.open(140_000)
+    let to = marrow.Vein.open(140_000)
+    let long = marrow.Vein.open(140_000)
+    write_free(mut name, v.path, base, folder)
+    join(mut to, v.path, name)
+    write_long(mut long, to)
+    let code: u32 = 0
+    if folder { if marrow.Win.make_folder(long.sealed(), .None) == 0 { code = marrow.Win.last_error() } }
+    else {
+        // Never over another one.
+        let f = marrow.Win.create_file(long.sealed(), 0x4000_0000, 0, .None, 1, 0x80, 0)
+        if f == NO { code = marrow.Win.last_error() } else {
+            let sent: u32 = 0
+            if bytes.len > 0 && marrow.Win.write_file(marrow.addr(f), marrow.addr(bytes.base), bytes.len.to_u32(), mut sent, .None) == 0 { code = marrow.Win.last_error() }
+            let _ = marrow.Win.close(f)
+        }
+    }
+    if code == 0 { v.was_made(to, true) } else { v.say_code(code) }
+    name.close(); to.close(); long.close()
+}
+
+/// Asks something. 6 is yes.
+@overflow(wrap)
+pub fn Vena.ask(mut v: Vena, text: marrow.Vein, title: marrow.Vein, how: u32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui } {
+    v.save()
+    let answer = visage.Gui.box_up(v.window, text.sealed(), title.sealed(), how)
+    v.wake()
+    answer
+}
+
+@overflow(wrap)
+priv fn policy(name: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let p = "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer"
+    visage.registry(USER_KEY, p, name, 0) == 1 || visage.registry(0xFFFF_FFFF_8000_0002, p, name, 0) == 1
+}
+
+/// Whether a file on this drive doesn't go to the bin, but is gone at once.
+@overflow(wrap)
+priv fn has_no_bin(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, Desk } {
+    if path.len < 6 || path.get16(2) != 58 { return true }
+    let root = marrow.Vein.open(64)
+    root.append(path.window(0, 4)); root.ink(92)
+    let kind = Desk.drive_kind(root.sealed())
+    root.close()
+    kind == 2 || kind == 4 || kind == 5 || kind == 6
+}
+
+/// Deletes what is chosen: to the bin, or with `gone` for good, which is always asked.
+@overflow(wrap)
+pub fn Vena.delete_chosen(mut v: Vena, gone: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.chosen == 0 || v.at == AT_ZIP || v.at == AT_PC { return }
+    if v.at == AT_BIN { v.wipe_binned(); return }
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    v.write_chosen(mut list)
+    let at: u64 = 0
+    let first = next_text(list, mut at)
+    let forever = gone || policy("NoRecycleFiles") || has_no_bin(first)
+    let asks = forever || policy("ConfirmFileDelete") || Shell.bin_asks(2) != 0
+    if asks {
+        let text = marrow.Vein.open(140_000)
+        let title = marrow.Vein.open(1024)
+        let n = marrow.Vein.open(64)
+        n.write_u64(v.chosen)
+        v.words.tell(mut title, "Delete File")
+        if forever { if v.chosen == 1 { v.words.chant(mut text, "Are you sure you want to permanently delete \"{0}\"?", leaf(first), nothing()) } else { v.words.chant(mut text, "Are you sure you want to permanently delete these {0} items?", n, nothing()) } }
+        else if v.chosen == 1 { v.words.chant(mut text, "Are you sure you want to move \"{0}\" to the Recycle Bin?", leaf(first), nothing()) } else { v.words.chant(mut text, "Are you sure you want to move these {0} items to the Recycle Bin?", n, nothing()) }
+        let yes = v.ask(text, title, if !forever { 0x1_0024 } else if v.k.has(K_KEEP_NO) { 0x1_0134 } else { 0x1_0034 }) == 6
+        text.close(); title.close(); n.close()
+        if !yes { list.close(); return }
+    }
+    v.send_off(if forever { 4 } else { 3 }, list, nothing(), nothing(), 0)
+    list.close()
+}
+
+// ---- the Recycle Bin ----
+
+/// Puts back what is chosen, or everything.
+@overflow(wrap)
+pub fn Vena.restore(mut v: Vena, all: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let e = Errand.new(E_UNDO, v.window)
+    let log = marrow.Vein.open(268_435_456)
+    let from = marrow.Vein.open(140_000)
+    let n: u64 = 0
+    for i in 0..v.r.shown_count() {
+        let k = v.r.at(i)
+        if k == NO || (!all && !v.is_chosen(i)) { continue }
+        from.len = 0
+        v.write_path(k, mut from)
+        write_pair(mut log, 100, from, v.r.binned(k))
+        n += 1
+    }
+    from.close()
+    if n == 0 { log.close(); return }
+    if all {
+        let text = marrow.Vein.open(4096)
+        let title = marrow.Vein.open(1024)
+        let c = marrow.Vein.open(64)
+        c.write_u64(n)
+        v.words.chant(mut text, "Restore all {0} item(s) to where they were?", c, nothing())
+        v.words.tell(mut title, "Recycle Bin")
+        let yes = v.ask(text, title, 0x24) == 6
+        text.close(); title.close(); c.close()
+        if !yes { log.close(); return }
+    }
+    // The folder it lay in may be gone too.
+    let at: u64 = 0
+    let a = nothing()
+    let b = nothing()
+    while next_pair(log, mut at, mut a, mut b) != 0 { make_way(above(a)) }
+    e.path = log
+    e.n = 100
+    e.how = 0
+    v.busy += 1
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) }
+}
+
+/// Makes a folder and those it lies in.
+@overflow(wrap)
+pub fn make_way(path: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 { return }
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, path)
+    if marrow.Win.attributes(long.sealed()) == 0xFFFF_FFFF { make_way(above(path)); let _ = marrow.Win.make_folder(long.sealed(), .None) }
+    long.close()
+}
+
+/// Deletes what is chosen in the bin for good.
+@overflow(wrap)
+priv fn Vena.wipe_binned(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let text = marrow.Vein.open(4096)
+    let title = marrow.Vein.open(1024)
+    let c = marrow.Vein.open(64)
+    c.write_u64(v.chosen)
+    v.words.chant(mut text, "Delete {0} item(s) permanently? This cannot be undone.", c, nothing())
+    v.words.tell(mut title, "Recycle Bin")
+    let yes = v.ask(text, title, 0x134) == 6
+    text.close(); title.close(); c.close()
+    if !yes { return }
+    let list = marrow.Vein.open(268_435_456)
+    for i in 0..v.r.count {
+        if !v.r.is(i, F_CHOSEN) { continue }
+        let p = v.r.binned(i)
+        list.append(p); list.ink(0)
+        let at = list.len
+        list.append(p); list.ink(0)
+        list.put16(at + last_part(p) + 2, 73)
+    }
+    v.send_off(4, list, nothing(), nothing(), 2)
+    list.close()
+}
+
+/// Empties the bin.
+@overflow(wrap)
+pub fn Vena.empty_bin(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let text = marrow.Vein.open(4096)
+    let title = marrow.Vein.open(1024)
+    let c = marrow.Vein.open(64)
+    if v.at == AT_BIN { if v.r.count == 0 { return }; c.write_u64(v.r.count) } else { c.write("\u{2026}") }
+    v.words.chant(mut text, "Empty the Recycle Bin ({0} item(s))? This cannot be undone.", c, nothing())
+    v.words.tell(mut title, "Empty Recycle Bin")
+    let yes = v.ask(text, title, 0x134) == 6
+    text.close(); title.close(); c.close()
+    if !yes { return }
+    let _ = Shell.empty_bin(v.window)
+    if v.at == AT_BIN { v.again() }
+}
+
+// ---- shortcuts ----
+
+/// Makes shortcuts to files in a folder. Returns whether any was made.
+@overflow(wrap)
+pub fn Vena.link_all(mut v: Vena, list: marrow.Vein, folder: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let at: u64 = 0
+    let base = marrow.Vein.open(140_000)
+    let to = marrow.Vein.open(140_000)
+    let from = marrow.Vein.open(140_000)
+    let log = marrow.Vein.open(8_388_608)
+    while at < list.len {
+        let p = next_text(list, mut at)
+        if p.len == 0 { break }
+        base.len = 0
+        if is_root(p) { base.append(p.window(0, 2)) } else { base.append(leaf(p)) }
+        base.write(" - Shortcut.lnk")
+        let name = marrow.Vein.open(140_000)
+        write_free(mut name, folder, base, false)
+        to.len = 0
+        join(mut to, folder, name)
+        name.close()
+        from.len = 0
+        from.append(p)
+        let code = Shell.link(from.sealed(), .None, to.sealed())
+        if code < 0 { v.say_code(code.to_u32() & 0xFFFF); break }
+        write_pair(mut log, 110, to, to)
+    }
+    v.remember_deed(110, log)
+    if marrow.same(folder, v.path) { v.again() }
+    base.close(); to.close(); from.close(); log.close()
+}
+
+@overflow(wrap)
+pub fn Vena.paste_links(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.at != AT_FOLDER { return }
+    let cut = false
+    let list = v.clip_files(mut cut)
+    if list.len > 0 { let p = v.path; v.link_all(list, p) }
+    litany.furl(list)
+}

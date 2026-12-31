@@ -1,0 +1,187 @@
+/// The rules: keep a program at a priority, or do something when it uses the processor for long. And who used it most lately.
+namespace pulse
+
+/// How long a process has been above a rule's limit (32 bytes).
+priv const WATCH: u64 = 32
+priv const WATCH_RULE: u64 = 0
+priv const WATCH_PID: u64 = 4
+priv const WATCH_BORN: u64 = 8
+priv const WATCH_MS: u64 = 16
+priv const WATCH_SEEN: u64 = 24
+
+@derive(Copy)
+pub struct Watch {
+    pub rows: marrow.Vein
+    priv turn: u32
+}
+
+@overflow(wrap)
+pub fn Watch.new() -> Watch needs { marrow.Win } { Watch { rows: marrow.Vein.open(1_048_576), turn: 0 } }
+
+/// After a change of the rules nothing counts that was before.
+@overflow(wrap)
+pub fn Watch.forget(mut w: Watch) { w.rows.len = 0 }
+
+/// The kernel's number for a priority class.
+@overflow(wrap)
+priv fn rank_of(class: u32) -> u32 { if class == 0x40 { 4 } else if class == 0x4000 { 6 } else if class == 0x20 { 8 } else if class == 0x8000 { 10 } else { 13 } }
+
+/// Applies the rules to everything that runs. `ms` is how long ago that was last done. What there is to tell goes into
+/// `news`, each with a zero after it.
+@overflow(wrap)
+pub fn Watch.enforce(mut w: Watch, s: Settings, c: hemogram.Census, ms: u64, voice: Voice, mut news: marrow.Vein) needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    if s.rule_count == 0 { return }
+    w.turn += 1
+    for k in 0..s.rule_count {
+        let r = s.rules.window(k * RULE_ROW, RULE_ROW)
+        if r.get32(RULE_ENABLED) == 0 { continue }
+        let want = s.rule_name(k)
+        let any = marrow.is(want, "*")
+        let act = r.get32(RULE_ACT)
+        for i in 0..c.count() {
+            let x = c.cell(i)
+            let pid = x.get32(hemogram.PID)
+            let name = c.name(x)
+            if pid <= 4 || !(any || same_ci(name, want)) || is_vital_name(name) { continue }
+            let born = x.get64(hemogram.BORN)
+            if act == ACT_PRIORITY {
+                let class = r.get32(RULE_PRIO)
+                if x.get32(hemogram.PRIORITY) != rank_of(class) && set_process_priority(pid, born, class) { r.put32(RULE_HITS, r.get32(RULE_HITS) + 1) }
+                continue
+            }
+            if x.get32(hemogram.LOAD) <= r.get32(RULE_CPU) { continue }
+            let y = w.entry(k.to_u32(), pid, born)
+            y.put32(WATCH_SEEN, w.turn)
+            y.put64(WATCH_MS, y.get64(WATCH_MS) + ms)
+            if y.get64(WATCH_MS) < r.get32(RULE_SECS).to_u64() * 1000 { continue }
+            y.put64(WATCH_MS, 0)
+            if act == ACT_LOWER {
+                // Somebody asked for a priority of its own, or it is low already.
+                if x.get32(hemogram.PRIORITY) <= 6 || s.has_priority(name) || !set_process_priority(pid, born, 0x4000) { continue }
+            }
+            r.put32(RULE_HITS, r.get32(RULE_HITS) + 1)
+            let fill = marrow.Vein.open(4096)
+            fill.append(name.window(0, std.num.min(name.len, 256))); fill.ink(0)
+            fill.write_u64(pid.to_u64()); fill.ink(0)
+            fill.write_u64((r.get32(RULE_CPU) / 1000).to_u64()); fill.ink(0)
+            fill.write_u64(r.get32(RULE_SECS).to_u64()); fill.ink(0)
+            if news.len < 8192 {
+                if act == ACT_LOWER { voice.words.sing(mut news, "Rule: '{0}' (PID {1}) used CPU > {2}% - priority lowered", fill) } else { voice.words.sing(mut news, "'{0}' (PID {1}) has used more than {2}% CPU for {3} s", fill) }
+                news.ink(0)
+            }
+            fill.close()
+        }
+    }
+    // Whoever wasn't above the limit this time starts over.
+    let to: u64 = 0
+    for i in 0..w.rows.len / WATCH {
+        let y = w.rows.window(i * WATCH, WATCH)
+        if y.get32(WATCH_SEEN) != w.turn { continue }
+        if to != i { for k in 0..WATCH / 8 { w.rows.put64(to * WATCH + k * 8, y.get64(k * 8)) } }
+        to += 1
+    }
+    w.rows.len = to * WATCH
+}
+
+@overflow(wrap)
+priv fn Watch.entry(mut w: Watch, rule: u32, pid: u32, born: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    for i in 0..w.rows.len / WATCH {
+        let y = w.rows.window(i * WATCH, WATCH)
+        if y.get32(WATCH_PID) == pid && y.get32(WATCH_RULE) == rule && y.get64(WATCH_BORN) == born { return y }
+    }
+    // More than that never run at once.
+    if w.rows.len + WATCH > 1_048_576 { w.rows.len = 0 }
+    let at = w.rows.grow(WATCH)
+    let y = w.rows.window(at, WATCH)
+    y.put32(WATCH_RULE, rule)
+    y.put32(WATCH_PID, pid)
+    y.put64(WATCH_BORN, born)
+    y.put64(WATCH_MS, 0)
+    y
+}
+
+/// Whether a rule keeps this program at a priority.
+@overflow(wrap)
+priv fn Settings.has_priority(s: Settings, name: marrow.Vein) -> bool needs { std.Unsafe } {
+    for i in 0..s.rule_count {
+        let r = s.rules.window(i * RULE_ROW, RULE_ROW)
+        if r.get32(RULE_ACT) == ACT_PRIORITY && r.get32(RULE_ENABLED) != 0 && same_ci(s.rule_name(i), name) { return true }
+    }
+    false
+}
+
+/// One program with all its processes (48 bytes): how much of the processor it uses now, and over the last 30 seconds.
+pub const LOAD_ROW: u64 = 48
+pub const LOAD_HASH: u64 = 0
+/// One of its processes.
+pub const LOAD_IDX: u64 = 4
+pub const LOAD_NOW: u64 = 8
+pub const LOAD_LATELY: u64 = 12
+pub const LOAD_MEM: u64 = 16
+pub const LOAD_NET: u64 = 24
+pub const LOAD_COUNT: u64 = 32
+
+@derive(Copy)
+pub struct Burden { pub rows: marrow.Vein }
+
+@overflow(wrap)
+pub fn Burden.new() -> Burden needs { marrow.Win } { Burden { rows: marrow.Vein.open(1_048_576) } }
+
+@overflow(wrap)
+pub fn Burden.close(b: Burden) needs { marrow.Win } { b.rows.close() }
+
+@overflow(wrap)
+pub fn Burden.weigh(mut b: Burden, c: hemogram.Census, ms: u64) needs { marrow.Win, std.Unsafe } {
+    for i in 0..b.rows.len / LOAD_ROW {
+        let r = b.rows.window(i * LOAD_ROW, LOAD_ROW)
+        r.put32(LOAD_NOW, 0)
+        r.put32(LOAD_COUNT, 0)
+        r.put64(LOAD_MEM, 0)
+        r.put64(LOAD_NET, 0)
+    }
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        if x.get32(hemogram.PID) == 0 { continue }
+        let hash = name_hash(c.name(x))
+        let at: u64 = 0
+        while at < b.rows.len && b.rows.get32(at) != hash { at += LOAD_ROW }
+        if at == b.rows.len {
+            if b.rows.len + LOAD_ROW > 1_048_576 { continue }
+            let _ = b.rows.grow(LOAD_ROW)
+            for k in 0..LOAD_ROW / 8 { b.rows.put64(at + k * 8, 0) }
+            b.rows.put32(at + LOAD_HASH, hash)
+        }
+        let r = b.rows.window(at, LOAD_ROW)
+        if r.get32(LOAD_COUNT) == 0 { r.put32(LOAD_IDX, i.to_u32()) }
+        r.put32(LOAD_COUNT, r.get32(LOAD_COUNT) + 1)
+        r.put32(LOAD_NOW, r.get32(LOAD_NOW) + x.get32(hemogram.LOAD))
+        r.put64(LOAD_MEM, r.get64(LOAD_MEM) + x.get64(hemogram.MEMORY))
+        r.put64(LOAD_NET, r.get64(LOAD_NET) + x.get64(hemogram.NET))
+    }
+    // The average moves towards what is now, the faster the longer ago the last look was. Programs that ended go.
+    let share = std.num.min(ms, 30_000)
+    let to: u64 = 0
+    for i in 0..b.rows.len / LOAD_ROW {
+        let r = b.rows.window(i * LOAD_ROW, LOAD_ROW)
+        if r.get32(LOAD_COUNT) == 0 { continue }
+        r.put32(LOAD_LATELY, ((r.get32(LOAD_LATELY).to_u64() * (30_000 - share) + r.get32(LOAD_NOW).to_u64() * share) / 30_000).to_u32())
+        if to != i { for k in 0..LOAD_ROW / 8 { b.rows.put64(to * LOAD_ROW + k * 8, r.get64(k * 8)) } }
+        to += 1
+    }
+    b.rows.len = to * LOAD_ROW
+}
+
+/// The program with the most of `what`, below `under`, or `u64.MAX`. To go through them from the top.
+@overflow(wrap)
+pub fn Burden.most(b: Burden, what: u64, skip: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let best = std.u64.MAX
+    let top: u64 = 0
+    for i in 0..b.rows.len / LOAD_ROW {
+        let r = b.rows.window(i * LOAD_ROW, LOAD_ROW)
+        let n = if what == LOAD_LATELY || what == LOAD_NOW { r.get32(what).to_u64() } else { r.get64(what) }
+        let known = false
+        for k in 0..skip.len / 4 { if skip.get32(k * 4) == r.get32(LOAD_HASH) { known = true } }
+        if n > top && !known { top = n; best = i }
+    }
+    best
+}

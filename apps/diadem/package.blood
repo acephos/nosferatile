@@ -1,0 +1,34 @@
+/// `diadem`: ultra-fast native desktop topbar/taskbar with Start menu, window context menus, Quick Settings flyout, and live telemetry (Vanguard-safe).
+Package {
+    name: "diadem"
+    version: "0.1.0"
+    entry: "diadem.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+        Dep { name: "hemogram", source: .Path { path: "../../lib/hemogram" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "CreateMutexW",
+        "FindWindowW",
+        "SetForegroundWindow",
+        "IsIconic",
+        "GetForegroundWindow",
+        "GetLocalTime",
+        "GetSystemPowerStatus",
+        "GetSystemMetrics",
+        "ClientToScreen",
+        "LockWorkStation",
+        "diadem_enum_windows",
+        "nf_proc",
+    ], common: Link { c_sources: ["bar_enum.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "shell32", "ntdll"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:dwmapi.dll",
+            "-Wl,/DELAYLOAD:uxtheme.dll",
+            "-Wl,/DELAYLOAD:shell32.dll",
+        ],
+    } }
+}

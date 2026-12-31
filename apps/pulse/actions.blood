@@ -1,0 +1,471 @@
+/// What can be done to processes and to Windows. Nothing is ever put into another process, and none is debugged.
+namespace pulse
+
+pub extern service ActApi {
+    fn kill(proc: u64, code: u32) -> i32 = "TerminateProcess"
+    fn set_prio(proc: u64, class: u32) -> i32 = "SetPriorityClass"
+    fn get_prio(proc: u64) -> u32 = "GetPriorityClass"
+    fn suspend(proc: u64) -> i32 = "NtSuspendProcess"
+    fn resume(proc: u64) -> i32 = "NtResumeProcess"
+    fn set_cores(proc: u64, mask: u64) -> i32 = "SetProcessAffinityMask"
+    fn get_cores(proc: u64, mut mask: u64, mut all: u64) -> i32 = "GetProcessAffinityMask"
+    fn set_facts(proc: u64, what: i32, from: Option<marrow.Addr>, len: u32) -> i32 = "SetProcessInformation"
+    fn get_facts(proc: u64, what: i32, into: Option<marrow.Addr>, len: u32) -> i32 = "GetProcessInformation"
+    fn set_system(what: u32, from: Option<marrow.Addr>, len: u32) -> i32 = "NtSetSystemInformation"
+    fn open_clip(h: u64) -> i32 = "OpenClipboard"
+    fn empty_clip() -> i32 = "EmptyClipboard"
+    fn set_clip(fmt: u32, mem: u64) -> u64 = "SetClipboardData"
+    fn get_clip(fmt: u32) -> u64 = "GetClipboardData"
+    fn close_clip() -> i32 = "CloseClipboard"
+    fn galloc(flags: u32, bytes: u64) -> u64 = "GlobalAlloc"
+    fn glock(mem: u64) -> u64 = "GlobalLock"
+    fn gunlock(mem: u64) -> i32 = "GlobalUnlock"
+    fn find_window(cls: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn to_front(h: u64) -> i32 = "SetForegroundWindow"
+    fn allow_front(pid: u32) -> i32 = "AllowSetForegroundWindow"
+    fn is_small(h: u64) -> i32 = "IsIconic"
+    fn is_shown(h: u64) -> i32 = "IsWindowVisible"
+    fn mutex(sec: u64, own: i32, name: Option<marrow.Addr>) -> u64 = "CreateMutexW"
+    fn attire(h: u64, sub: Option<marrow.Addr>, list: Option<marrow.Addr>) -> i32 = "SetWindowTheme"
+    fn to_screen(h: u64, pt: Option<marrow.Addr>) -> i32 = "ClientToScreen"
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn signal(ev: u64) -> i32 = "SetEvent"
+    fn notify_icon(msg: u32, data: Option<marrow.Addr>) -> i32 = "Shell_NotifyIconW"
+    fn make_icon(info: Option<marrow.Addr>) -> u64 = "CreateIconIndirect"
+    fn make_mask(w: i32, h: i32, planes: u32, bits: u32, data: Option<marrow.Addr>) -> u64 = "CreateBitmap"
+    fn metric(which: i32) -> i32 = "GetSystemMetrics"
+    fn execute(what: Option<marrow.Addr>) -> i32 = "ShellExecuteExW"
+    fn ask_open(what: Option<marrow.Addr>) -> i32 = "GetOpenFileNameW"
+    fn ask_save(what: Option<marrow.Addr>) -> i32 = "GetSaveFileNameW"
+    fn expand(from: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "ExpandEnvironmentStringsW"
+    fn forget(key: u64, path: Option<marrow.Addr>, name: Option<marrow.Addr>) -> i32 = "RegDeleteKeyValueW"
+    fn faces(into: Option<marrow.Addr>, most: u32) -> u32 = "pulse_faces"
+    fn hotkey(h: u64, id: i32, held: u32, key: u32) -> i32 = "RegisterHotKey"
+    fn no_hotkey(h: u64, id: i32) -> i32 = "UnregisterHotKey"
+    fn shell() -> u64 = "GetShellWindow"
+    fn whose(h: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId"
+    fn in_front() -> u64 = "GetForegroundWindow"
+}
+
+/// Without these Windows stops, or cannot sign anyone in.
+@overflow(wrap)
+pub fn is_vital_name(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    marrow.one_of(name, "system|registry|memory compression|secure system|smss.exe|csrss.exe|wininit.exe|winlogon.exe|services.exe|lsass.exe")
+}
+
+/// Opens the process that was started at `born`, or returns 0. Its number alone is not enough: Windows gives the number of
+/// one that has ended to the next.
+@overflow(wrap)
+priv fn take_hold(pid: u32, born: u64, access: u32) -> u64 needs { marrow.Win, std.Unsafe, hemogram.ProcApi } {
+    if pid <= 4 { return 0 }
+    // 0x1000: may be asked about.
+    let h = hemogram.ProcApi.open(access | 0x1000, 0, pid)
+    if h == 0 { return 0 }
+    let times = marrow.Vein.open(64); let _ = times.grow(32)
+    let need: u32 = 0
+    let same = hemogram.ProcApi.query_proc(h, 4, marrow.addr(times.base), 32, mut need) >= 0 && times.get64(0) == born
+    times.close()
+    if same { return h }
+    let _ = marrow.Win.close(h)
+    marrow.Win.set_error(87)
+    0
+}
+
+/// Whether Windows itself would stop if this one ended. Some `svchost.exe` are like that, which no name tells.
+@overflow(wrap)
+priv fn is_vital(h: u64) -> bool needs { marrow.Win, std.Unsafe, hemogram.ProcApi } {
+    let v = marrow.Vein.open(16); let _ = v.grow(4)
+    let need: u32 = 0
+    let yes = hemogram.ProcApi.query_proc(h, 29, marrow.addr(v.base), 4, mut need) >= 0 && v.get32(0) != 0
+    v.close()
+    yes
+}
+
+/// Ends a process. One that has gone by itself meanwhile counts as ended.
+@overflow(wrap)
+pub fn end_process(pid: u32, born: u64) -> bool needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    if pid <= 4 { return false }
+    // To end it, and to see whether it has ended.
+    let h = take_hold(pid, born, 0x0010_0001)
+    if h == 0 { return marrow.Win.last_error() == 87 }
+    let ok = !is_vital(h) && (ActApi.kill(h, 1) != 0 || marrow.Win.wait_for(h, 0) == 0)
+    let _ = marrow.Win.close(h)
+    ok
+}
+
+@overflow(wrap)
+pub fn suspend_process(pid: u32, born: u64, freeze: bool) -> bool needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    let h = take_hold(pid, born, 0x0800)
+    if h == 0 { return false }
+    let ok = false
+    if !freeze { ok = ActApi.resume(h) >= 0 } else if !is_vital(h) { ok = ActApi.suspend(h) >= 0 }
+    let _ = marrow.Win.close(h)
+    ok
+}
+
+@overflow(wrap)
+pub fn set_process_priority(pid: u32, born: u64, class: u32) -> bool needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    let h = take_hold(pid, born, 0x0200)
+    if h == 0 { return false }
+    let ok = ActApi.set_prio(h, class) != 0
+    let _ = marrow.Win.close(h)
+    ok
+}
+
+/// The first half of the processors in `all`.
+@overflow(wrap)
+pub fn half_of(all: u64) -> u64 {
+    let n: u32 = 0
+    for i in 0..64u32 { if (all >> i & 1) != 0 { n += 1 } }
+    let left = n / 2
+    let out: u64 = 0
+    for i in 0..64u32 { if left > 0 && (all >> i & 1) != 0 { out |= 1u64 << i; left -= 1 } }
+    if out == 0 { all } else { out }
+}
+
+/// Lets a process use all processors, or only half of them.
+@overflow(wrap)
+pub fn set_process_cores(pid: u32, born: u64, half: bool) -> bool needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    let h = take_hold(pid, born, 0x0200)
+    if h == 0 { return false }
+    let mask: u64 = 0
+    let all: u64 = 0
+    let ok = ActApi.get_cores(h, mut mask, mut all) != 0 && ActApi.set_cores(h, if half { half_of(all) } else { all }) != 0
+    let _ = marrow.Win.close(h)
+    ok
+}
+
+/// What the menu shows of a process: its priority class, and on which processors it runs. 1: all, 2: half, 0: others.
+@overflow(wrap)
+pub fn process_manners(pid: u32, born: u64, mut class: u32, mut cores: u32) needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    class = 0
+    cores = 0
+    let h = take_hold(pid, born, 0)
+    if h == 0 { return }
+    class = ActApi.get_prio(h)
+    let mask: u64 = 0
+    let all: u64 = 0
+    if ActApi.get_cores(h, mut mask, mut all) != 0 { cores = if mask == all { 1 } else if mask == half_of(all) { 2 } else { 0 } }
+    let _ = marrow.Win.close(h)
+}
+
+/// What was before the efficiency mode: number, class, start.
+priv const PAST: u64 = 16
+
+@overflow(wrap)
+priv fn past_of(past: marrow.Vein, pid: u32, born: u64) -> u64 needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < past.len && !(past.get32(at) == pid && past.get64(at + 8) == born) { at += PAST }
+    at
+}
+
+/// Whether the efficiency mode was turned on here and not off again.
+@overflow(wrap)
+pub fn was_spared(past: marrow.Vein, pid: u32, born: u64) -> bool needs { std.Unsafe } { past_of(past, pid, born) < past.len }
+
+/// Turns the efficiency mode on or off: slow and sparing, and behind all others. `past` keeps the priority from before.
+/// Returns 0 when nothing worked, and 2 when only the priority changed: some Windows have power throttling switched off.
+@overflow(wrap)
+pub fn set_efficiency(pid: u32, born: u64, on: bool, mut past: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    let h = take_hold(pid, born, 0x0200)
+    if h == 0 { return 0 }
+    let v = marrow.Vein.open(16); let _ = v.grow(12)
+    v.put32(0, 1)
+    v.put32(4, if on { 1 } else { 0 })
+    v.put32(8, if on { 1 } else { 0 })
+    let sparing = ActApi.set_facts(h, 4, marrow.addr(v.base), 12) != 0
+    v.close()
+    let at = past_of(past, pid, born)
+    let class: u32 = 0x20
+    if on {
+        class = ActApi.get_prio(h)
+        if at == past.len && class != 0 && past.len < 60_000 {
+            let to = past.grow(PAST)
+            past.put32(to, pid); past.put32(to + 4, class); past.put64(to + 8, born)
+        }
+        class = 0x40
+    } else if at < past.len {
+        class = past.get32(at + 4)
+        // The last one takes its place.
+        let last = past.len - PAST
+        past.put64(at, past.get64(last))
+        past.put64(at + 8, past.get64(last + 8))
+        past.len = last
+    }
+    let behind = ActApi.set_prio(h, class) != 0
+    let _ = marrow.Win.close(h)
+    if sparing { 1 } else if behind { 2 } else { 0 }
+}
+
+/// Marks the processes in efficiency mode. Only those with the lowest priority can be.
+@overflow(wrap)
+pub fn mark_sparing(c: hemogram.Census) needs { marrow.Win, std.Unsafe, hemogram.ProcApi, ActApi } {
+    let v = marrow.Vein.open(16); let _ = v.grow(12)
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        let tag = x.get64(hemogram.TAG)
+        let on = false
+        if x.get32(hemogram.PRIORITY) == 4 && x.get32(hemogram.PID) > 4 {
+            let h = hemogram.ProcApi.open(0x1000, 0, x.get32(hemogram.PID))
+            if h != 0 {
+                v.put32(0, 1); v.put32(4, 0); v.put32(8, 0)
+                on = ActApi.get_facts(h, 4, marrow.addr(v.base), 12) != 0 && (v.get32(4) & v.get32(8) & 1) != 0
+                let _ = marrow.Win.close(h)
+            }
+        }
+        if on != ((tag & TAG_ECO) != 0) { x.put64(hemogram.TAG, tag ^ TAG_ECO) }
+    }
+    v.close()
+}
+
+/// One process an action is meant for: its number, and when it was started.
+pub const QUARRY: u64 = 16
+
+/// Gathers the processes behind a row into `bag`: all of a group, or only the one.
+@overflow(wrap)
+pub fn View.quarry(v: View, row: marrow.Vein, mut bag: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if (row.get32(ROW_FLAGS) & RF_HEADING) != 0 { return }
+    if (v.page == PAGE_PROCS || v.page == PAGE_USERS) && row.get32(ROW_DEPTH) == 0 {
+        for i in 0..v.parts.len / ROW_SIZE {
+            let x = v.parts.window(i * ROW_SIZE, ROW_SIZE)
+            if x.get32(ROW_SEAT) == row.get32(ROW_SEAT) { add_quarry(x.get32(ROW_PID), x.get64(ROW_BORN), mut bag) }
+        }
+    } else if v.page == PAGE_PROCS || v.page == PAGE_USERS || v.page == PAGE_DETAILS { add_quarry(row.get32(ROW_PID), row.get64(ROW_BORN), mut bag) }
+}
+
+@overflow(wrap)
+priv fn add_quarry(pid: u32, born: u64, mut bag: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if pid <= 4 { return }
+    let to = bag.grow(QUARRY)
+    bag.put32(to, pid)
+    bag.put64(to + 8, born)
+}
+
+@overflow(wrap)
+priv fn in_bag(bag: marrow.Vein, pid: u32, born: u64) -> bool needs { std.Unsafe } {
+    for i in 0..bag.len / QUARRY { if bag.get32(i * QUARRY) == pid && bag.get64(i * QUARRY + 8) == born { return true } }
+    false
+}
+
+/// Where in the list the process is, or `u64.MAX`.
+@overflow(wrap)
+pub fn find_process(c: hemogram.Census, pid: u32, born: u64) -> u64 needs { std.Unsafe } {
+    for i in 0..c.count() { let x = c.cell(i); if x.get32(hemogram.PID) == pid && x.get64(hemogram.BORN) == born { return i } }
+    std.u64.MAX
+}
+
+/// Takes out those Windows needs, and returns how many that were. With `held`, also those that are suspended already.
+@overflow(wrap)
+pub fn spare_vital(c: hemogram.Census, held: bool, mut bag: marrow.Vein) -> u32 needs { std.Unsafe } {
+    let spared: u32 = 0
+    let to: u64 = 0
+    for i in 0..bag.len / QUARRY {
+        let pid = bag.get32(i * QUARRY)
+        let born = bag.get64(i * QUARRY + 8)
+        let at = find_process(c, pid, born)
+        if at != std.u64.MAX {
+            let x = c.cell(at)
+            if is_vital_name(c.name(x)) { spared += 1; continue }
+            if held && x.get32(hemogram.STILL) != 0 { continue }
+        }
+        bag.put32(to * QUARRY, pid)
+        bag.put64(to * QUARRY + 8, born)
+        to += 1
+    }
+    bag.len = to * QUARRY
+    spared
+}
+
+/// Adds everything those in the bag started, and what that started.
+@overflow(wrap)
+pub fn with_children(c: hemogram.Census, mut bag: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    // Whoever started another stands before it, so one walk finds all.
+    let meant = marrow.Vein.open(c.count() + 4096)
+    let _ = meant.grow(c.count() + 8)
+    for i in 0..c.count() {
+        let x = c.cell(i)
+        let pid = x.get32(hemogram.PID)
+        let is = in_bag(bag, pid, x.get64(hemogram.BORN))
+        if !is {
+            let up = parent_of(c, x)
+            if up != std.u64.MAX && meant.get8(up) != 0 { is = true; add_quarry(pid, x.get64(hemogram.BORN), mut bag) }
+        }
+        meant.put8(i, if is { 1 } else { 0 })
+    }
+    meant.close()
+}
+
+/// Takes a right that an administrator has but must ask for: 20 to handle everybody's processes, 13 for the memory lists.
+@overflow(wrap)
+pub fn take_right(which: u32) -> bool needs { marrow.Win, std.Unsafe } {
+    let token: u64 = 0
+    if marrow.Win.open_token(std.u64.MAX, 0x28, mut token) == 0 { return false }
+    let v = marrow.Vein.open(16); let _ = v.grow(16)
+    v.put32(0, 1); v.put32(4, which); v.put32(8, 0); v.put32(12, 2)
+    let ok = marrow.Win.adjust_token(token, 0, marrow.addr(v.base), 16, .None, .None) != 0 && marrow.Win.last_error() == 0
+    v.close()
+    let _ = marrow.Win.close(token)
+    ok
+}
+
+@overflow(wrap)
+pub fn is_admin() -> bool needs { marrow.Win, std.Unsafe } {
+    let token: u64 = 0
+    if marrow.Win.open_token(std.u64.MAX, 8, mut token) == 0 { return false }
+    let v = marrow.Vein.open(16); let _ = v.grow(4)
+    let got: u32 = 0
+    let yes = marrow.Win.token_facts(token, 20, marrow.addr(v.base), 4, mut got) != 0 && v.get32(0) != 0
+    v.close()
+    let _ = marrow.Win.close(token)
+    yes
+}
+
+/// Drops the copies of files that nobody holds from memory. Returns what Windows said, 0 when it is done.
+@overflow(wrap)
+pub fn drop_cache() -> u32 needs { marrow.Win, std.Unsafe, ActApi } {
+    if !take_right(13) { return 0xC000_0061 }
+    let v = marrow.Vein.open(16); let _ = v.grow(4)
+    v.put32(0, 4)
+    let code = ActApi.set_system(80, marrow.addr(v.base), 4)
+    v.close()
+    code.to_u32()
+}
+
+/// Has Windows do `verb` with a file. Returns 0 when it did, or its error.
+@overflow(wrap)
+pub fn bid(h: u64, verb: str, file: marrow.Vein, args: marrow.Vein, show: u32) -> u32 needs { marrow.Win, std.Unsafe, ActApi } {
+    let x = roomy(112)
+    let how = marrow.Vein.open(64); how.write(verb)
+    let what = marrow.Vein.open(70_000); what.append(file)
+    let with = marrow.Vein.open(70_000); with.append(args)
+    let _ = how.sealed()
+    let _ = what.sealed()
+    let _ = with.sealed()
+    x.put32(0, 112)
+    // By its menu for "properties", and no box of Windows' own when it fails.
+    x.put32(4, if marrow.is(how, "properties") { 0x40C } else { 0x400 })
+    x.put64(8, h)
+    x.put64(16, how.base)
+    x.put64(24, what.base)
+    x.put64(32, if args.len > 0 { with.base } else { 0 })
+    x.put32(48, show)
+    let code = if ActApi.execute(marrow.addr(x.base)) != 0 { 0 } else { std.num.max(marrow.Win.last_error(), 1) }
+    for v in [x, how, what, with] { v.close() }
+    code
+}
+
+/// Runs what somebody typed: a program with what follows it, a file, a folder or an address.
+@overflow(wrap)
+pub fn run_typed(h: u64, typed: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, ActApi } {
+    let v = marrow.Vein.open(140_000)
+    expand_text(typed, mut v)
+    let from: u64 = 0
+    let end: u64 = 0
+    let next: u64 = 0
+    if v.len > 0 && v.get16(0) == 34 {
+        from = 2
+        end = 2
+        while end < v.len && v.get16(end) != 34 { end += 2 }
+        next = std.num.min(end + 2, v.len)
+    } else {
+        // All of it, if there is such a file.
+        end = v.len
+        next = end
+        if marrow.Win.attributes(v.sealed()) == 0xFFFF_FFFF { end = 0; while end < v.len && v.get16(end) != 32 { end += 2 }; next = end }
+    }
+    while next < v.len && v.get16(next) == 32 { next += 2 }
+    let code = bid(h, "open", v.window(from, end - from), v.window(next, v.len - next), 1)
+    v.close()
+    code
+}
+
+/// Puts in what `%NAMES%` stand for.
+@overflow(wrap)
+pub fn expand_text(from: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ActApi } {
+    let v = marrow.Vein.open(70_000)
+    v.append(from)
+    let at = out.grow(65_536)
+    let n = ActApi.expand(v.sealed(), marrow.addr(out.base + at), 32_768)
+    out.len = at + if n > 0 && n <= 32_768 { (n.to_u64() - 1) * 2 } else { 0 }
+    v.close()
+}
+
+pub const RUN_KEY: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+priv const USER: u64 = 0xFFFF_FFFF_8000_0001
+
+/// Whether Windows starts this program at sign-in: `key` has its line, and nobody switched it off.
+@overflow(wrap)
+pub fn starts_with_windows(key: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let path = marrow.Vein.open(512); path.write(key)
+    let name = marrow.Vein.open(64); name.write("Pulse")
+    let len: u32 = 0
+    let there = marrow.Win.reg_text(USER, path.sealed(), name.sealed(), 0xFFFF, .None, .None, mut len) == 0
+    let on = there && approved(SCOPE_USER, name)
+    path.close(); name.close()
+    on
+}
+
+@overflow(wrap)
+pub fn start_with_windows(key: str, on: bool) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, ActApi, SvcApi } {
+    let path = marrow.Vein.open(512); path.write(key)
+    let name = marrow.Vein.open(64); name.write("Pulse")
+    let ok = false
+    if on {
+        let v = marrow.Vein.open(4096)
+        v.ink(34)
+        let at = v.grow(1040)
+        v.len = at + marrow.Win.program_path(0, marrow.addr(v.base + at), 520).to_u64() * 2
+        v.write("\" --tray")
+        ok = visage.Gui.keep(USER, path.sealed(), name.sealed(), 1, v.sealed(), v.len.to_u32() + 2) == 0
+        if ok && !approved(SCOPE_USER, name) { ok = toggle_startup_item(SCOPE_USER, name, true) == 0 }
+        v.close()
+    } else {
+        let code = ActApi.forget(USER, path.sealed(), name.sealed())
+        ok = code == 0 || code == 2
+    }
+    path.close(); name.close()
+    ok
+}
+
+/// Copies text to the clipboard.
+@overflow(wrap)
+pub fn copy_to_clipboard(h: u64, text: marrow.Vein) needs { std.Unsafe, ActApi } {
+    if text.len == 0 || ActApi.open_clip(h) == 0 { return }
+    let _ = ActApi.empty_clip()
+    let mem = ActApi.galloc(0x0002, text.len + 2)
+    if mem != 0 {
+        let ptr = ActApi.glock(mem)
+        if ptr != 0 {
+            let dst = marrow.Vein.over(ptr, text.len + 2)
+            let i: u64 = 0
+            while i < text.len {
+                dst.put16(i, text.get16(i))
+                i += 2
+            }
+            dst.put16(text.len, 0)
+            let _ = ActApi.gunlock(mem)
+            let _ = ActApi.set_clip(13, mem)
+        }
+    }
+    let _ = ActApi.close_clip()
+}
+
+/// Adds the first line of the text on the clipboard, as far as there is room for `most` letters.
+@overflow(wrap)
+pub fn paste_line(h: u64, most: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ActApi } {
+    if ActApi.open_clip(h) == 0 { return }
+    let mem = ActApi.get_clip(13)
+    let ptr = if mem != 0 { ActApi.glock(mem) } else { 0 }
+    if ptr != 0 {
+        let from = marrow.Vein.over(ptr, 0)
+        let i: u64 = 0
+        while out.len < most * 2 {
+            let c = from.get16(i)
+            if c < 32 && c != 9 { break }
+            out.ink(if c == 9 { 32 } else { c })
+            i += 2
+        }
+        let _ = ActApi.gunlock(mem)
+    }
+    let _ = ActApi.close_clip()
+}

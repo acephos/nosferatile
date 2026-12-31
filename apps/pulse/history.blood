@@ -1,0 +1,166 @@
+/// What the machine did, one line a minute in `%APPDATA%\rtaskmgr\history.csv`: `time;cpu;memory;disk KB/s;network KB/s;top`.
+/// The last seven days are kept.
+namespace pulse
+
+pub extern service ClockApi {
+    fn local(into: Option<marrow.Addr>) = "GetLocalTime"
+}
+
+pub const DIARY_KEPT: u64 = 10_080
+/// As many as the page shows.
+pub const DIARY_SHOWN: u64 = 3000
+
+@derive(Copy)
+pub struct Diary {
+    /// The lines as they are in the file, and where each begins. Only read once somebody opens the page.
+    pub text: marrow.Vein
+    pub lines: marrow.Vein
+    pub open: bool
+    /// This minute so far: how long, and everything times how long it lasted.
+    priv ms: u64
+    priv cpu: u64
+    priv mem: u64
+    priv disk: u64
+    priv net: u64
+    priv trimmed: bool
+}
+
+@overflow(wrap)
+pub fn Diary.new() -> Diary needs { marrow.Win } {
+    Diary { text: marrow.Vein.open(4_194_304), lines: marrow.Vein.open(131_072), open: false, ms: 0, cpu: 0, mem: 0, disk: 0, net: 0, trimmed: false }
+}
+
+@overflow(wrap)
+pub fn Diary.close(d: Diary) needs { marrow.Win } { d.text.close(); d.lines.close() }
+
+@overflow(wrap)
+pub fn Diary.count(d: Diary) -> u64 { d.lines.len / 8 }
+
+/// Column `col` of line `i`, in UTF-8.
+@overflow(wrap)
+pub fn Diary.cell(d: Diary, i: u64, col: u32) -> marrow.Vein needs { std.Unsafe } {
+    let line = d.text.window(d.lines.get32(i * 8).to_u64(), d.lines.get32(i * 8 + 4).to_u64())
+    let at: u64 = 0
+    for _ in 0..col { let _ = litany.piece(line, mut at, 59, 59) }
+    // What used most may have such a sign in its name.
+    if col == 5 { return line.window(std.num.min(at, line.len), line.len - std.num.min(at, line.len)) }
+    litany.piece(line, mut at, 59, 59)
+}
+
+@overflow(wrap)
+priv fn Diary.add(mut d: Diary, line: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let signs: u32 = 0
+    for i in 0..line.len { if line.get8(i) == 59 { signs += 1 } }
+    if signs < 5 || d.text.len + line.len > 4_000_000 || d.lines.len + 8 > 131_072 { return }
+    let at = d.lines.grow(8)
+    d.lines.put32(at, d.text.len.to_u32())
+    d.lines.put32(at + 4, line.len.to_u32())
+    litany.engrave(mut d.text, line)
+}
+
+/// Reads the last lines of a history.
+@overflow(wrap)
+pub fn Diary.read(mut d: Diary, bytes: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = tail(bytes, DIARY_SHOWN)
+    while at < bytes.len { d.add(litany.trim(litany.piece(bytes, mut at, 10, 10))) }
+}
+
+/// Where the last `most` lines begin.
+@overflow(wrap)
+pub fn tail(bytes: marrow.Vein, most: u64) -> u64 needs { std.Unsafe } {
+    let at = bytes.len
+    let n: u64 = 0
+    while at > 0 {
+        if bytes.get8(at - 1) == 10 && at < bytes.len {
+            n += 1
+            if n == most { return at }
+        }
+        at -= 1
+    }
+    0
+}
+
+/// Reads the history from the file, once.
+@overflow(wrap)
+pub fn Diary.unlock(mut d: Diary) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if d.open { return }
+    d.open = true
+    let p = marrow.Vein.open(4096)
+    store_path("history.csv", mut p)
+    if p.len > 0 {
+        let data = litany.read_first(p, 4_000_000)
+        d.read(data)
+        litany.furl(data)
+    }
+    p.close()
+}
+
+/// Adds what the last `ms` were like. Returns true when a minute is full, and then `write_minute` is due.
+@overflow(wrap)
+pub fn Diary.note(mut d: Diary, ms: u64, cpu: u32, mem: u32, disk: u64, net: u64) -> bool {
+    d.ms += ms
+    d.cpu += cpu.to_u64() * ms
+    d.mem += mem.to_u64() * ms
+    d.disk += disk / 1024 * ms
+    d.net += net / 1024 * ms
+    d.ms >= 60_000
+}
+
+/// Writes the line for the minute that is over. `top` is the program that used the processor most, and how much.
+@overflow(wrap)
+pub fn Diary.write_minute(mut d: Diary, top: marrow.Vein, top_load: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ClockApi } {
+    let v = marrow.Vein.open(64)
+    let _ = v.grow(16)
+    ClockApi.local(marrow.addr(v.base))
+    put_two(mut out, (v.get16(0) / 100).to_u64()); put_two(mut out, (v.get16(0) % 100).to_u64()); put_byte(mut out, 45)
+    put_two(mut out, v.get16(2).to_u64()); put_byte(mut out, 45)
+    put_two(mut out, v.get16(6).to_u64()); put_byte(mut out, 32)
+    put_two(mut out, v.get16(8).to_u64()); put_byte(mut out, 58)
+    put_two(mut out, v.get16(10).to_u64()); put_byte(mut out, 59)
+    v.close()
+    let ms = std.num.max(d.ms, 1)
+    put_u64(mut out, (d.cpu / ms + 500) / 1000); put_byte(mut out, 59)
+    put_u64(mut out, (d.mem / ms + 500) / 1000); put_byte(mut out, 59)
+    put_u64(mut out, d.disk / ms); put_byte(mut out, 59)
+    put_u64(mut out, d.net / ms); put_byte(mut out, 59)
+    write_utf8(top, mut out)
+    if top.len > 0 { litany.scrawl(mut out, " ("); put_u64(mut out, ((top_load + 500) / 1000).to_u64()); litany.scrawl(mut out, "%)") }
+    d.ms = 0; d.cpu = 0; d.mem = 0; d.disk = 0; d.net = 0
+}
+
+@overflow(wrap)
+priv fn put_two(mut out: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe } {
+    put_byte(mut out, (48 + n / 10 % 10).to_u8())
+    put_byte(mut out, (48 + n % 10).to_u8())
+}
+
+/// Adds a line to the file, and to the page if it is open. Once in a while the oldest lines go.
+@overflow(wrap)
+pub fn Diary.keep(mut d: Diary, line: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    if d.open { d.add(line) }
+    let p = marrow.Vein.open(4096)
+    store_path("", mut p)
+    if p.len > 0 {
+        let _ = marrow.Win.make_folder(p.sealed(), .None)
+        p.write("history.csv")
+        if !d.trimmed {
+            d.trimmed = true
+            let data = litany.read_first(p, 4_000_000)
+            let from = tail(data, DIARY_KEPT)
+            if from > 0 { let _ = litany.inscribe(p, data.window(from, data.len - from)) }
+            litany.furl(data)
+        }
+        // Only to add at the end, and making it when it isn't there.
+        let f = marrow.Win.create_file(p.sealed(), 4, 3, .None, 4, 0x80, 0)
+        if f != std.u64.MAX {
+            let whole = marrow.Vein.open(8192)
+            litany.engrave(mut whole, line.window(0, std.num.min(line.len, 4000)))
+            put_byte(mut whole, 10)
+            let wrote: u32 = 0
+            let _ = marrow.Win.write_file(marrow.addr(f), marrow.addr(whole.base), whole.len.to_u32(), mut wrote, .None)
+            let _ = marrow.Win.close(f)
+            whole.close()
+        }
+    }
+    p.close()
+}

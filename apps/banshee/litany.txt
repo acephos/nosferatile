@@ -1,0 +1,322 @@
+# banshee translations (15 languages).
+# pt taken from view-bar-spotify; ru, ja, zh, cs, es, de, fr, tr, tw, ko, uk, ar, pl translated here and not yet reviewed by a native speaker.
+
+No audio
+  ru Нет звука
+  ja 音声なし
+  pt Sem áudio
+  zh 无音频
+  cs Žádný zvuk
+  es Sin audio
+  de Kein Ton
+  fr Aucun son
+  tr Ses yok
+  tw 無音訊
+  ko 오디오 없음
+  uk Немає звуку
+  ar لا يوجد صوت
+  pl Brak dźwięku
+
+Volume
+  ru Громкость
+  ja 音量
+  pt Volume
+  zh 音量
+  cs Hlasitost
+  es Volumen
+  de Lautstärke
+  fr Volume
+  tr Ses düzeyi
+  tw 音量
+  ko 음량
+  uk Гучність
+  ar مستوى الصوت
+  pl Głośność
+
+Style: match the bar
+  ru Стиль: как на панели
+  ja スタイル: バーに合わせる
+  pt Estilo: padrão da barra
+  zh 样式：跟随任务栏
+  cs Styl: podle lišty
+  es Estilo: igual a la barra
+  de Stil: wie die Leiste
+  fr Style : comme la barre
+  tr Stil: çubukla uyumlu
+  tw 樣式：配合工作列
+  ko 스타일: 작업 표시줄에 맞춤
+  uk Стиль: як на панелі
+  ar النمط: مطابق للشريط
+  pl Styl: jak pasek
+
+Style: Glass
+  ru Стиль: Стекло
+  ja スタイル: ガラス
+  pt Estilo: Glass
+  zh 样式：玻璃
+  cs Styl: Sklo
+  es Estilo: Cristal
+  de Stil: Glas
+  fr Style : Verre
+  tr Stil: Cam
+  tw 樣式：玻璃
+  ko 스타일: 글래스
+  uk Стиль: Скло
+  ar النمط: زجاجي
+  pl Styl: Szkło
+
+Use album color
+  ru Использовать цвет обложки
+  ja アルバムの色を使う
+  pt Usar a cor da capa
+  zh 使用专辑封面颜色
+  cs Použít barvu obalu
+  es Usar color del álbum
+  de Albumfarbe verwenden
+  fr Utiliser la couleur de la pochette
+  tr Albüm rengini kullan
+  tw 使用專輯封面顏色
+  ko 앨범 색상 사용
+  uk Використовувати колір обкладинки
+  ar استخدام لون الألبوم
+  pl Użyj koloru okładki
+
+Preview on hover
+  ru Предпросмотр при наведении
+  ja ホバーでプレビュー
+  pt Prévia ao passar o mouse
+  zh 悬停时预览
+  cs Náhled při najetí
+  es Vista previa al pasar el cursor
+  de Vorschau beim Darüberfahren
+  fr Aperçu au survol
+  tr Üzerine gelince önizle
+  tw 懸停時預覽
+  ko 가리킬 때 미리 보기
+  uk Попередній перегляд при наведенні
+  ar معاينة عند التمرير
+  pl Podgląd po najechaniu
+
+Compact mode
+  ru Компактный режим
+  ja コンパクトモード
+  pt Modo compacto
+  zh 紧凑模式
+  cs Kompaktní režim
+  es Modo compacto
+  de Kompaktmodus
+  fr Mode compact
+  tr Kompakt mod
+  tw 精簡模式
+  ko 컴팩트 모드
+  uk Компактний режим
+  ar الوضع المضغوط
+  pl Tryb kompaktowy
+
+Other players
+  ru Другие плееры
+  ja 他のプレーヤー
+  pt Outros players
+  zh 其他播放器
+  cs Další přehrávače
+  es Otros reproductores
+  de Andere Player
+  fr Autres lecteurs
+  tr Diğer oynatıcılar
+  tw 其他播放器
+  ko 다른 플레이어
+  uk Інші плеєри
+  ar مشغّلات أخرى
+  pl Inne odtwarzacze
+
+Keyboard shortcuts
+  ru Горячие клавиши
+  ja キーボードショートカット
+  pt Atalhos de teclado
+  zh 键盘快捷键
+  cs Klávesové zkratky
+  es Atajos de teclado
+  de Tastenkombinationen
+  fr Raccourcis clavier
+  tr Klavye kısayolları
+  tw 鍵盤快速鍵
+  ko 키보드 단축키
+  uk Гарячі клавіші
+  ar اختصارات لوحة المفاتيح
+  pl Skróty klawiszowe
+
+Hide when idle for
+  ru Скрывать при простое
+  ja 停止後に隠す
+  pt Sumir sem tocar após
+  zh 暂停后隐藏
+  cs Skrýt při nečinnosti po
+  es Ocultar tras pausa de
+  de Ausblenden nach Pause von
+  fr Masquer après une pause de
+  tr Boşta kalınca gizle
+  tw 暫停後隱藏
+  ko 일시 중지 후 숨기기
+  uk Ховати під час простою
+  ar الإخفاء عند التوقف لمدة
+  pl Ukryj po bezczynności
+
+Show on
+  ru Показывать на
+  ja 表示するモニター
+  pt Mostrar em
+  zh 显示位置
+  cs Zobrazit na
+  es Mostrar en
+  de Anzeigen auf
+  fr Afficher sur
+  tr Şurada göster
+  tw 顯示位置
+  ko 표시할 모니터
+  uk Показувати на
+  ar العرض على
+  pl Pokaż na
+
+Reset position
+  ru Сбросить позицию
+  ja 位置をリセット
+  pt Voltar à posição padrão
+  zh 重置位置
+  cs Obnovit pozici
+  es Restablecer posición
+  de Position zurücksetzen
+  fr Réinitialiser la position
+  tr Konumu sıfırla
+  tw 重設位置
+  ko 위치 재설정
+  uk Скинути позицію
+  ar إعادة تعيين الموضع
+  pl Przywróć pozycję
+
+Close widget
+  ru Закрыть виджет
+  ja ウィジェットを閉じる
+  pt Fechar o widget
+  zh 关闭小组件
+  cs Zavřít widget
+  es Cerrar el widget
+  de Widget schließen
+  fr Fermer le widget
+  tr Pencere öğesini kapat
+  tw 關閉小工具
+  ko 위젯 닫기
+  uk Закрити віджет
+  ar إغلاق الأداة
+  pl Zamknij widżet
+
+10 seconds
+  ru 10 секунд
+  ja 10秒
+  pt 10 segundos
+  zh 10秒
+  cs 10 sekund
+  es 10 segundos
+  de 10 Sekunden
+  fr 10 secondes
+  tr 10 saniye
+  tw 10秒
+  ko 10초
+  uk 10 секунд
+  ar 10 ثوانٍ
+  pl 10 sekund
+
+30 seconds
+  ru 30 секунд
+  ja 30秒
+  pt 30 segundos
+  zh 30秒
+  cs 30 sekund
+  es 30 segundos
+  de 30 Sekunden
+  fr 30 secondes
+  tr 30 saniye
+  tw 30秒
+  ko 30초
+  uk 30 секунд
+  ar 30 ثانية
+  pl 30 sekund
+
+1 minute
+  ru 1 минута
+  ja 1分
+  pt 1 minuto
+  zh 1分钟
+  cs 1 minuta
+  es 1 minuto
+  de 1 Minute
+  fr 1 minute
+  tr 1 dakika
+  tw 1分鐘
+  ko 1분
+  uk 1 хвилина
+  ar دقيقة واحدة
+  pl 1 minuta
+
+Never
+  ru Никогда
+  ja 隠さない
+  pt Nunca
+  zh 从不
+  cs Nikdy
+  es Nunca
+  de Nie
+  fr Jamais
+  tr Asla
+  tw 從不
+  ko 안 함
+  uk Ніколи
+  ar أبداً
+  pl Nigdy
+
+All monitors
+  ru Все мониторы
+  ja すべてのモニター
+  pt Todos os monitores
+  zh 所有显示器
+  cs Všechny monitory
+  es Todos los monitores
+  de Alle Monitore
+  fr Tous les moniteurs
+  tr Tüm monitörler
+  tw 所有顯示器
+  ko 모든 모니터
+  uk Усі монітори
+  ar كل الشاشات
+  pl Wszystkie monitory
+
+Primary only
+  ru Только основной
+  ja メインのみ
+  pt Só no principal
+  zh 仅主显示器
+  cs Pouze hlavní
+  es Solo el principal
+  de Nur Hauptmonitor
+  fr Principal uniquement
+  tr Yalnızca birincil
+  tw 僅主顯示器
+  ko 주 모니터만
+  uk Лише основний
+  ar الرئيسية فقط
+  pl Tylko główny
+
+Others only
+  ru Только дополнительные
+  ja サブのみ
+  pt Só nos outros
+  zh 仅副显示器
+  cs Pouze ostatní
+  es Solo los demás
+  de Nur andere Monitore
+  fr Autres uniquement
+  tr Yalnızca diğerleri
+  tw 僅其他顯示器
+  ko 보조 모니터만
+  uk Лише додаткові
+  ar الأخرى فقط
+  pl Tylko pozostałe

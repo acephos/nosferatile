@@ -1,0 +1,524 @@
+/// Archives. A ZIP file can be looked into like a folder: its list of contents is read here, and single files are unpacked
+/// here. Whole archives of any kind are packed and unpacked by the `tar.exe` that comes with Windows, which is given the archive
+/// already open: it can't open one by a name with letters that its code page lacks.
+namespace vena
+
+pub const E_PACK: u32 = 6
+/// `path` the archive, `more` where to, `shut` what of it, each with a zero behind it, or nothing for all of it.
+pub const E_UNPACK: u32 = 7
+/// The most a single file may unpack to here.
+priv const MOST_ENTRY: u64 = 2_147_483_648
+
+@overflow(wrap)
+pub fn is_zip(path: marrow.Vein) -> bool needs { std.Unsafe } { marrow.ends(path, ".zip") }
+
+@overflow(wrap)
+pub fn is_archive(name: marrow.Vein) -> bool needs { std.Unsafe } { marrow.ends(name, ".zip|.rar|.7z|.tar|.tgz|.gz|.bz2|.xz|.zst|.tbz2|.txz|.cab|.iso") }
+
+/// How much of a path is a ZIP file, or 0 when no part of it is one.
+@overflow(wrap)
+pub fn archive_part(path: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 8
+    while at <= path.len {
+        if (at == path.len || path.get16(at) == 92) && is_zip(path.window(0, at)) {
+            let v = marrow.Vein.open(140_000)
+            write_long(mut v, path.window(0, at))
+            let kind = marrow.Win.attributes(v.sealed())
+            v.close()
+            if kind != 0xFFFF_FFFF && (kind & 0x10) == 0 { return at }
+        }
+        at += 2
+    }
+    0
+}
+
+@overflow(wrap)
+pub fn in_archive(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } { !is_place(path) && archive_part(path) > 0 }
+
+/// Reads from a place in a file. Returns whether all of it was there.
+@overflow(wrap)
+priv fn read_at(file: u64, from: u64, into: u64, len: u64) -> bool needs { marrow.Win, std.Unsafe } {
+    let ov = roomy(64)
+    let done: u64 = 0
+    while done < len {
+        let got: u32 = 0
+        ov.put64(0, 0); ov.put64(8, 0); ov.put64(24, 0)
+        ov.put64(16, from + done)
+        if marrow.Win.read_some(marrow.addr(file), marrow.addr(into + done), std.num.min(len - done, 1_073_741_824).to_u32(), mut got, marrow.addr(ov.base)) == 0 || got == 0 { break }
+        done += got.to_u64()
+    }
+    ov.close()
+    done == len
+}
+
+@derive(Copy)
+pub struct Archive { file: u64, dir: marrow.Vein, count: u64, ok: bool }
+
+/// Opens a ZIP file and reads its list of contents, which is at the end.
+@overflow(wrap)
+pub fn Archive.open(path: marrow.Vein) -> Archive needs { marrow.Win, std.Unsafe } {
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, path)
+    let a = Archive { file: marrow.Win.create_file(long.sealed(), 0x8000_0000, 5, .None, 3, 0x80, 0), dir: nothing(), count: 0, ok: false }
+    long.close()
+    if a.file == NO { return a }
+    let facts = roomy(64)
+    let _ = marrow.Win.query(a.file, 1, marrow.addr(facts.base), 24)
+    let size = facts.get64(8)
+    facts.close()
+    if size < 22 { return a }
+    let n = std.num.min(size, 65_557)
+    let tail = roomy(n + 16)
+    if read_at(a.file, size - n, tail.base, n) {
+        let at = n - 22
+        while at > 0 && tail.get32(at) != 0x0605_4B50 { at -= 1 }
+        if tail.get32(at) == 0x0605_4B50 {
+            let count = tail.get16(at + 10).to_u64()
+            let len = tail.get32(at + 12).to_u64()
+            let from = tail.get32(at + 16).to_u64()
+            // One larger than 4 GB, or with very many files, says so just before.
+            if at >= 20 && tail.get32(at - 20) == 0x0706_4B50 {
+                let far = roomy(64)
+                if read_at(a.file, tail.get64(at - 12), far.base, 56) && far.get32(0) == 0x0606_4B50 { count = far.get64(32); len = far.get64(40); from = far.get64(48) }
+                far.close()
+            }
+            if len < 1_073_741_824 && from + len <= size {
+                a.dir = roomy(len + 64)
+                a.dir.len = len
+                a.count = count
+                a.ok = read_at(a.file, from, a.dir.base, len)
+            }
+        }
+    }
+    tail.close()
+    a
+}
+
+@overflow(wrap)
+pub fn Archive.close(a: Archive) needs { marrow.Win, std.Unsafe } { if a.file != NO { let _ = marrow.Win.close(a.file) }; litany.furl(a.dir) }
+
+/// One file or folder in it. `name` has backslashes and none at its end.
+@derive(Copy)
+pub struct Entry { pub name: marrow.Vein, pub folder: bool, pub how: u32, pub crc: u32, pub packed: u64, pub size: u64, pub lies: u64, pub time: u64, pub locked: bool }
+
+/// The entry at `at`, which moves on. False at the end. The name is written into `room`.
+@overflow(wrap)
+pub fn Archive.next(a: Archive, mut at: u64, mut room: marrow.Vein, mut e: Entry) -> bool needs { marrow.Win, std.Unsafe, Desk } {
+    let d = a.dir
+    if at + 46 > d.len || d.get32(at) != 0x0201_4B50 { return false }
+    let name_len = d.get16(at + 28).to_u64()
+    let more = d.get16(at + 30).to_u64()
+    let next = at + 46 + name_len + more + d.get16(at + 32).to_u64()
+    if next > d.len { return false }
+    let flags = d.get16(at + 8)
+    e.locked = (flags & 1) != 0
+    e.how = d.get16(at + 10).to_u32()
+    e.crc = d.get32(at + 16)
+    e.packed = d.get32(at + 20).to_u64()
+    e.size = d.get32(at + 24).to_u64()
+    e.lies = d.get32(at + 42).to_u64()
+    // What is too large for its place stands behind the name.
+    let x = at + 46 + name_len
+    let end = x + more
+    while x + 4 <= end {
+        let len = d.get16(x + 2).to_u64()
+        if d.get16(x) == 1 {
+            let q = x + 4
+            if e.size == 0xFFFF_FFFF { e.size = d.get64(q); q += 8 }
+            if e.packed == 0xFFFF_FFFF { e.packed = d.get64(q); q += 8 }
+            if e.lies == 0xFFFF_FFFF { e.lies = d.get64(q) }
+        }
+        x += 4 + len
+    }
+    room.len = 0
+    let _ = room.grow(name_len * 2 + 16)
+    // Names are UTF-8, or in old archives whatever DOS wrote here.
+    let n = if name_len == 0 { 0 } else { Desk.to_wide(if (flags & 0x800) != 0 { 65_001 } else { 1 }, 0, marrow.addr(d.base + at + 46), name_len.to_i32(), marrow.addr(room.base), name_len.to_i32()) }
+    room.len = n.to_u64() * 2
+    for i in 0..room.len / 2 { if room.get16(i * 2) == 47 { room.put16(i * 2, 92) } }
+    let v = room
+    while v.len > 0 && v.get16(0) == 92 { v = v.window(2, v.len - 2) }
+    e.folder = v.len > 0 && v.get16(v.len - 2) == 92
+    while v.len > 0 && v.get16(v.len - 2) == 92 { v.len -= 2 }
+    e.name = v
+    let local = roomy(64)
+    e.time = 0
+    if Desk.dos_time(d.get16(at + 14), d.get16(at + 12), marrow.addr(local.base)) != 0 && Desk.to_utc(marrow.addr(local.base), marrow.addr(local.base + 8)) != 0 { e.time = local.get64(8) }
+    local.close()
+    at = next
+    true
+}
+
+@overflow(wrap)
+pub fn Entry.none() -> Entry { Entry { name: nothing(), folder: false, how: 0, crc: 0, packed: 0, size: 0, lies: 0, time: 0, locked: false } }
+
+/// Whether a name leads nowhere else and can be a file here.
+@overflow(wrap)
+pub fn honest(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    let from: u64 = 0
+    while from <= name.len {
+        let to = from
+        while to < name.len && name.get16(to) != 92 { to += 2 }
+        if to == from || bad_name(name.window(from, to - from)) != 0 { return false }
+        from = to + 2
+    }
+    true
+}
+
+/// Lists a folder in an archive.
+@overflow(wrap)
+pub fn Roster.read_archive(mut r: Roster, path: marrow.Vein) needs { marrow.Win, std.Unsafe, Dirs, Desk } {
+    let cut = archive_part(path)
+    let inner = if cut + 2 < path.len { path.window(cut + 2, path.len - cut - 2) } else { path.window(0, 0) }
+    let a = Archive.open(path.window(0, cut))
+    if !a.ok { r.code = 11; a.close(); return }
+    let size: u64 = 256
+    while size < a.count * 2 + 16 { size *= 2 }
+    // Most archives name no folders: they are found by what lies in them, each once.
+    let slots = roomy(size * 8)
+    let room = marrow.Vein.open(400_000)
+    let e = Entry.none()
+    let at: u64 = 0
+    while a.next(mut at, mut room, mut e) {
+        let v = e.name
+        if inner.len > 0 {
+            if v.len <= inner.len + 2 || v.get16(inner.len) != 92 || !marrow.same(v.window(0, inner.len), inner) { continue }
+            v = v.window(inner.len + 2, v.len - inner.len - 2)
+        }
+        if v.len == 0 { continue }
+        let k: u64 = 0
+        while k < v.len && v.get16(k) != 92 { k += 2 }
+        let deep = k < v.len
+        let name = v.window(0, k)
+        if name.len == 0 { continue }
+        if deep || e.folder {
+            let m = mark(name)
+            let i = m % size
+            while slots.get64(i * 8) != 0 && slots.get64(i * 8) != m { i = (i + 1) % size }
+            if slots.get64(i * 8) == m { continue }
+            slots.put64(i * 8, m)
+            let _ = r.add(name, 0x10, 0, if deep { 0 } else { e.time })
+        } else { let _ = r.add(name, 0x20, e.size, e.time) }
+    }
+    slots.close(); room.close(); a.close()
+}
+
+/// Unpacks one entry into a file. Returns Windows' code for what went wrong.
+@overflow(wrap)
+priv fn Archive.unpack(a: Archive, e: Entry, to: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
+    if e.locked || (e.how != 0 && e.how != 8) || e.size > MOST_ENTRY || e.packed > MOST_ENTRY { return 50 }
+    let head = roomy(64)
+    let there = read_at(a.file, e.lies, head.base, 30) && head.get32(0) == 0x0403_4B50
+    let from = e.lies + 30 + head.get16(26).to_u64() + head.get16(28).to_u64()
+    head.close()
+    if !there { return 11 }
+    let raw = roomy(e.packed + 64)
+    raw.len = e.packed
+    let code: u32 = if read_at(a.file, from, raw.base, e.packed) { 0 } else { 11 }
+    let out = raw
+    if code == 0 && e.how == 8 {
+        out = marrow.Vein.open(e.size + 65_536)
+        let bench = roomy(ichor.BENCH)
+        if !ichor.inflate(raw, bench, e.size, mut out) { code = 13 }
+        bench.close()
+    }
+    if code == 0 && (out.len != e.size || Desk.crc(0, marrow.addr(out.base), out.len.to_u32()) != e.crc) { code = 23 }
+    if code == 0 {
+        let long = marrow.Vein.open(140_000)
+        write_long(mut long, to)
+        let f = marrow.Win.create_file(long.sealed(), 0x4000_0000, 0, .None, 2, 0x80, 0)
+        long.close()
+        if f == NO { code = marrow.Win.last_error() } else {
+            let done: u64 = 0
+            while done < out.len {
+                let sent: u32 = 0
+                if marrow.Win.write_file(marrow.addr(f), marrow.addr(out.base + done), std.num.min(out.len - done, 268_435_456).to_u32(), mut sent, .None) == 0 { code = marrow.Win.last_error(); break }
+                done += sent.to_u64()
+            }
+            if e.time != 0 { let t = roomy(16); t.put64(0, e.time); let _ = Desk.file_time(f, .None, .None, marrow.addr(t.base)); t.close() }
+            let _ = marrow.Win.close(f)
+        }
+    }
+    if out.base != raw.base { out.close() }
+    raw.close()
+    code
+}
+
+/// Takes what `names` says out of an archive into a folder. `made` gets each of them that is there now.
+@overflow(wrap)
+pub fn take_out(archive: marrow.Vein, names: marrow.Vein, folder: marrow.Vein, mut made: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
+    let a = Archive.open(archive)
+    if !a.ok { a.close(); return 11 }
+    let room = marrow.Vein.open(400_000)
+    let to = marrow.Vein.open(140_000)
+    let e = Entry.none()
+    let code: u32 = 0
+    let k: u64 = 0
+    while k < names.len {
+        let want = next_text(names, mut k)
+        if want.len == 0 { continue }
+        let cut = last_part(want)
+        let free = marrow.Vein.open(140_000)
+        write_free(mut free, folder, want.window(cut, want.len - cut), false)
+        let at: u64 = 0
+        let any = false
+        while a.next(mut at, mut room, mut e) {
+            let v = e.name
+            if v.len < want.len || !marrow.same(v.window(0, want.len), want) || (v.len > want.len && v.get16(want.len) != 92) { continue }
+            if !honest(v) { code = 123; continue }
+            to.len = 0
+            join(mut to, folder, free)
+            to.append(v.window(want.len, v.len - want.len))
+            any = true
+            if e.folder { make_way(to); continue }
+            make_way(above(to))
+            let bad = a.unpack(e, to)
+            if bad != 0 { code = bad }
+        }
+        if any { let p = marrow.Vein.open(140_000); join(mut p, folder, free); made.append(p); made.ink(0); p.close() }
+        free.close()
+    }
+    room.close(); to.close(); a.close()
+    code
+}
+
+/// Runs Windows' `tar.exe` in a folder, with files as its input and output. Returns how it ended.
+@overflow(wrap)
+priv fn Errand.run_tar(e: Errand, args: marrow.Vein, folder: marrow.Vein, input: u64, output: u64) -> u32 needs { marrow.Win, std.Unsafe, Desk } {
+    let line = marrow.Vein.open(140_000)
+    line.ink(34)
+    let _ = line.grow(1024)
+    line.len = 2 + marrow.Win.windows_folder(marrow.addr(line.base + 2), 500).to_u64() * 2
+    line.write("\\System32\\tar.exe\" ")
+    line.append(args)
+    let start = roomy(128)
+    start.put32(0, 104)
+    start.put32(60, 0x100)
+    start.put64(80, input); start.put64(88, output); start.put64(96, 0)
+    let made = roomy(32)
+    let dir = marrow.Vein.open(140_000)
+    dir.append(folder)
+    // No window.
+    if marrow.Win.create_process(.None, line.sealed(), .None, .None, 1, 0x0800_0000, .None, dir.sealed(), marrow.addr(start.base), marrow.addr(made.base)) == 0 { return marrow.Win.last_error() }
+    let code: u32 = 0
+    while marrow.Win.wait_for(made.get64(0), 100) == 258 { if !e.current() { let _ = Desk.stop(made.get64(0), 1223) } }
+    let _ = marrow.Win.exit_code(made.get64(0), mut code)
+    let _ = marrow.Win.close(made.get64(0))
+    let _ = marrow.Win.close(made.get64(8))
+    line.close(); start.close(); made.close(); dir.close()
+    code
+}
+
+/// Opens a file that a program started from here may use as well.
+@overflow(wrap)
+priv fn open_for_all(path: marrow.Vein, write: bool) -> u64 needs { marrow.Win, std.Unsafe } {
+    let long = marrow.Vein.open(140_000)
+    write_long(mut long, path)
+    let sec = roomy(32)
+    sec.put32(0, 24)
+    sec.put32(16, 1)
+    let f = marrow.Win.create_file(long.sealed(), if write { 0xC001_0000 } else { 0x8000_0000 }, if write { 0 } else { 5 }, marrow.addr(sec.base), if write { 1 } else { 3 }, 0x80, 0)
+    long.close(); sec.close()
+    f
+}
+
+/// Packs files of one folder into a new archive.
+@overflow(wrap)
+pub fn Errand.pack(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let args = marrow.Vein.open(e.path.len + 65_536)
+    args.write("--options hdrcharset=UTF-8 --format zip -cf -")
+    let at: u64 = 0
+    let first = next_text(e.path, mut at)
+    let folder = above(first)
+    at = 0
+    while at < e.path.len {
+        let p = next_text(e.path, mut at)
+        if p.len == 0 { break }
+        args.write(" \"")
+        let name = leaf(p)
+        if name.get16(0) == 45 || name.get16(0) == 64 { args.write("./") }
+        args.append(name)
+        args.ink(34)
+    }
+    // Windows takes no longer line.
+    if args.len > 64_000 { e.code = 206; args.close(); return }
+    let f = open_for_all(e.more, true)
+    if f == NO { e.code = marrow.Win.last_error(); args.close(); return }
+    let code = e.run_tar(args, folder, 0, f)
+    if code == 0 { Shell.trim_zip(f) }
+    let _ = marrow.Win.close(f)
+    if code != 0 {
+        e.code = if code == 1223 { 1 } else { 0xFFFF }
+        let long = marrow.Vein.open(140_000)
+        write_long(mut long, e.more)
+        let _ = marrow.Win.remove_file(long.sealed())
+        long.close()
+    } else { e.out = marrow.Vein.open(600_000); write_pair(mut e.out, 110, e.more, e.more) }
+    args.close()
+}
+
+@overflow(wrap)
+pub fn Errand.unpack(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    e.out = marrow.Vein.open(67_108_864)
+    let made = marrow.Vein.open(8_388_608)
+    if e.shut.len > 0 { e.code = take_out(e.path, e.shut, e.more, mut made) }
+    else {
+        let f = open_for_all(e.path, false)
+        if f == NO { e.code = marrow.Win.last_error() } else {
+            make_way(e.more)
+            let args = marrow.Vein.open(256)
+            args.write("-xf -")
+            let code = e.run_tar(args, e.more, f, 0)
+            args.close()
+            let _ = marrow.Win.close(f)
+            if code != 0 { e.code = if code == 1223 { 1 } else { 0xFFFF } }
+            made.append(e.more); made.ink(0)
+            // Nothing came out: then nothing stays.
+            if code != 0 { let long = marrow.Vein.open(140_000); write_long(mut long, e.more); if marrow.Win.remove_folder(long.sealed()) != 0 { made.len = 0 }; long.close() }
+        }
+    }
+    let at: u64 = 0
+    while at < made.len { let p = next_text(made, mut at); write_pair(mut e.out, 110, p, p) }
+    made.close()
+}
+
+// ---- in the window ----
+
+/// Packs what is chosen into a new archive next to it.
+@overflow(wrap)
+pub fn Vena.pack_chosen(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.chosen == 0 || v.at != AT_FOLDER { return }
+    let e = Errand.new(E_PACK, v.window)
+    e.path = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    v.write_chosen(mut e.path)
+    let base = marrow.Vein.open(70_000)
+    let n = v.only()
+    if n != NO { let name = v.r.name(n); base.append(if v.r.is(n, F_FOLDER) { name } else { name.window(0, ending_at(name)) }) } else if is_root(v.path) { base.append(v.path.window(0, 2)) } else { base.append(leaf(v.path)) }
+    base.write(".zip")
+    let name = marrow.Vein.open(140_000)
+    write_free(mut name, v.path, base, false)
+    e.more = marrow.Vein.open(140_000)
+    join(mut e.more, v.path, name)
+    v.set_to_work(e, "Packing {0}", name)
+    base.close(); name.close()
+}
+
+/// Sends off something that takes a while and says so in the last line; a click there stops it.
+// Tells: set_to_work 0
+@overflow(wrap)
+priv fn Vena.set_to_work(mut v: Vena, e: Errand, s: str, what: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.job_live.put64(0, v.job_live.get64(0) + 1)
+    let x = e
+    x.live = v.job_live
+    x.turn = v.job_live.get64(0)
+    v.work.len = 0
+    v.words.chant(mut v.work, s, what, nothing())
+    v.busy += 1
+    let home: u64 = 0
+    let thread = x.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) } else { v.busy -= 1; v.work.len = 0 }
+    v.spoil()
+}
+
+/// Unpacks archives, each into a folder of its own next to it.
+@overflow(wrap)
+pub fn Vena.unpack_chosen(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.busy > 0 { v.say_t("Wait for the running operation to finish, then try again."); return }
+    if v.at == AT_ZIP {
+        // Out of the archive that is open here, into the folder it lies in.
+        let cut = archive_part(v.path)
+        let e = Errand.new(E_UNPACK, v.window)
+        e.path = marrow.Vein.open(140_000)
+        e.path.append(v.path.window(0, cut))
+        e.more = marrow.Vein.open(140_000)
+        e.more.append(above(e.path))
+        e.shut = v.names_inside(cut)
+        v.set_to_work(e, "Extracting {0}", leaf(e.path))
+        return
+    }
+    let n = v.only()
+    if n == NO || !is_archive(v.r.name(n)) { return }
+    let e = Errand.new(E_UNPACK, v.window)
+    e.path = marrow.Vein.open(140_000)
+    v.write_path(n, mut e.path)
+    let name = leaf(e.path)
+    let stem = name.window(0, ending_at(name))
+    if marrow.ends(stem, ".tar") { stem.len -= 8 }
+    let free = marrow.Vein.open(70_000)
+    write_free(mut free, above(e.path), stem, true)
+    e.more = marrow.Vein.open(140_000)
+    join(mut e.more, above(e.path), free)
+    free.close()
+    v.set_to_work(e, "Extracting {0}", name)
+}
+
+/// The names of the chosen rows as the archive has them.
+@overflow(wrap)
+priv fn Vena.names_inside(v: Vena, cut: u64) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let list = marrow.Vein.open(std.num.max(v.chosen * 140_000, 1_048_576))
+    v.write_chosen(mut list)
+    let out = marrow.Vein.open(list.len + 64)
+    let at: u64 = 0
+    while at < list.len { let p = next_text(list, mut at); if p.len > cut + 2 { out.append(p.window(cut + 2, p.len - cut - 2)); out.ink(0) } }
+    list.close()
+    out
+}
+
+/// A folder of our own for files that were taken out of an archive to be opened, pasted or dragged.
+@overflow(wrap)
+priv fn write_den(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let t = litany.whereabouts("TEMP")
+    out.append(t)
+    out.write("\\nosferatile-vena\\")
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    out.write_u64(now)
+    t.close()
+}
+
+/// Takes the chosen files out and puts them on the clipboard, or gives them to `open`.
+@overflow(wrap)
+pub fn Vena.take_chosen(mut v: Vena, mut made: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let cut = archive_part(v.path)
+    if cut == 0 { return false }
+    let den = marrow.Vein.open(140_000)
+    write_den(mut den)
+    make_way(den)
+    let names = v.names_inside(cut)
+    let code = take_out(v.path.window(0, cut), names, den, mut made)
+    names.close(); den.close()
+    if code != 0 { v.say_code(code) }
+    made.len > 0
+}
+
+@overflow(wrap)
+pub fn Vena.lift_out(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let made = marrow.Vein.open(8_388_608)
+    if v.take_chosen(mut made) {
+        let list = marrow.Vein.open(made.len + 64)
+        let _ = list.grow(20)
+        list.put32(0, 20); list.put64(4, 0); list.put32(12, 0); list.put32(16, 1)
+        list.append(made); list.ink(0)
+        v.save()
+        if Desk.open_clip(v.window) != 0 { let _ = Desk.empty_clip(); put_clip(15, list); let _ = Desk.close_clip() }
+        v.wake()
+        list.close()
+    }
+    made.close()
+}
+
+/// Packing or unpacking is done.
+@overflow(wrap)
+pub fn Vena.job_done(mut v: Vena, e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.busy -= 1
+    v.work.len = 0
+    if e.out.len > 0 { v.remember_deed(110, e.out) }
+    if e.code == 0xFFFF || e.code == 206 { v.say_t("Failed") } else if e.code > 1 { v.say_code(e.code) }
+    let at: u64 = 0
+    let from = nothing()
+    let to = nothing()
+    if next_pair(e.out, mut at, mut from, mut to) != 0 && marrow.same(above(to), v.path) { v.pick.len = 0; v.pick.append(leaf(to)) }
+    if v.at == AT_FOLDER { v.again() }
+    e.path.close(); e.more.close(); litany.furl(e.shut); litany.furl(e.out)
+    v.spoil()
+}

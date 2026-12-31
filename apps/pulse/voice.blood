@@ -1,0 +1,148 @@
+/// Numbers and units the way the reader's language writes them.
+namespace pulse
+
+@derive(Copy)
+pub struct Voice {
+    pub words: litany.Litany
+    /// Whether the language has a comma where English has a dot.
+    pub comma: bool
+    priv a: marrow.Vein
+    priv b: marrow.Vein
+}
+
+/// Russian, Portuguese, Czech, Spanish, German, French, Turkish, Ukrainian and Polish.
+priv const COMMAS: u32 = 0x53EA
+
+@overflow(wrap)
+pub fn Voice.of(t: u32) -> Voice needs { marrow.Win, std.Unsafe, litany.Choir } {
+    Voice { words: litany.Litany.of(t), comma: (COMMAS >> t & 1) != 0, a: marrow.Vein.open(4096), b: marrow.Vein.open(4096) }
+}
+
+@overflow(wrap)
+pub fn Voice.mute() -> Voice needs { marrow.Win } { Voice { words: litany.mute(), comma: false, a: marrow.Vein.open(4096), b: marrow.Vein.open(4096) } }
+
+@overflow(wrap)
+pub fn Voice.close(v: Voice) needs { marrow.Win } { v.words.close(); v.a.close(); v.b.close() }
+
+@overflow(wrap)
+pub fn Voice.tell(v: Voice, mut out: marrow.Vein, s: str) needs { marrow.Win, std.Unsafe } { v.words.tell(mut out, s) }
+
+/// The same with a whole number in the hole.
+// Tells: tell_n 0
+@overflow(wrap)
+pub fn Voice.tell_n(v: Voice, mut out: marrow.Vein, s: str, n: u64) needs { marrow.Win, std.Unsafe } {
+    let a = v.a
+    a.len = 0
+    a.write_u64(n)
+    v.words.chant(mut out, s, a, a)
+}
+
+/// Or with two.
+// Tells: tell_nn 0
+@overflow(wrap)
+pub fn Voice.tell_nn(v: Voice, mut out: marrow.Vein, s: str, n: u64, m: u64) needs { marrow.Win, std.Unsafe } {
+    let a = v.a
+    let b = v.b
+    a.len = 0
+    b.len = 0
+    a.write_u64(n)
+    b.write_u64(m)
+    v.words.chant(mut out, s, a, b)
+}
+
+@overflow(wrap)
+pub fn Voice.tenths(v: Voice, mut out: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe } {
+    out.write_u64(n / 10)
+    out.ink(if v.comma { 44 } else { 46 })
+    out.write_u64(n % 10)
+}
+
+/// Thousandths of a percent: `12.3%`, or `0%` when there is nothing to see.
+@overflow(wrap)
+pub fn Voice.pct(v: Voice, milli: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let n = (milli.to_u64() + 50) / 100
+    if n == 0 { out.ink(48) } else { v.tenths(mut out, n) }
+    out.ink(37)
+}
+
+@overflow(wrap)
+pub fn Voice.whole_pct(v: Voice, milli: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.write_u64((milli.to_u64() + 500) / 1000)
+    out.ink(37)
+}
+
+/// `73.1 MB`, `346 MB`, `3,746 MB`.
+@overflow(wrap)
+pub fn Voice.mem(v: Voice, bytes: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let a = v.a
+    a.len = 0
+    v.mega(bytes, mut a)
+    v.words.chant(mut out, "{0} MB", a, a)
+}
+
+/// The same without the unit.
+@overflow(wrap)
+pub fn Voice.mega(v: Voice, bytes: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let n = (bytes * 10 + 524_288) / 1_048_576
+    if n < 1000 { v.tenths(mut out, n); return }
+    let mb = n / 10
+    let unit: u64 = 1
+    while mb / unit >= 1000 { unit *= 1000 }
+    out.write_u64(mb / unit)
+    while unit > 1 {
+        unit = unit / 1000
+        out.ink(if v.comma { 0xA0 } else { 44 })
+        for d in [100u64, 10, 1] { out.ink((48 + mb / unit / d % 10).to_u16()) }
+    }
+}
+
+@overflow(wrap)
+pub fn Voice.gb(v: Voice, bytes: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let a = v.a
+    a.len = 0
+    v.tenths(mut a, (bytes / 1024 * 10 + 524_288) / 1_048_576)
+    v.words.chant(mut out, "{0} GB", a, a)
+}
+
+@overflow(wrap)
+pub fn Voice.rate(v: Voice, bps: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let a = v.a
+    a.len = 0
+    let n = (bps * 10 + 524_288) / 1_048_576
+    if n == 0 { a.ink(48) } else { v.tenths(mut a, n) }
+    v.words.chant(mut out, "{0} MB/s", a, a)
+}
+
+/// Bytes a second, as bits.
+@overflow(wrap)
+pub fn Voice.net(v: Voice, bps: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let a = v.a
+    a.len = 0
+    let n = (bps * 8 + 50_000) / 100_000
+    if n == 0 { a.ink(48) } else { v.tenths(mut a, n) }
+    v.words.chant(mut out, "{0} Mbps", a, a)
+}
+
+/// `d:hh:mm:ss`
+@overflow(wrap)
+pub fn write_uptime(secs: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    out.write_u64(secs / 86_400)
+    for part in [secs / 3600 % 24, secs / 60 % 60, secs % 60] {
+        out.ink(58)
+        out.ink((48 + part / 10).to_u16())
+        out.ink((48 + part % 10).to_u16())
+    }
+}
+
+/// `C: D:` for the drives in `mask`, where bit 0 is A.
+@overflow(wrap)
+pub fn write_drives(mask: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let any = false
+    for i in 0..26u32 {
+        if (mask >> i & 1) == 0 { continue }
+        if any { out.ink(32) }
+        out.ink((65 + i).to_u16())
+        out.ink(58)
+        any = true
+    }
+}

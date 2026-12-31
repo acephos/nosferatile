@@ -1,0 +1,91 @@
+/// `lancet <rounds> <pause in ms>` benchmarks the full `hemogram` telemetry stack
+/// (processes + CPU, memory, physical disks, network interfaces, GPU + CPU perf) and prints summary + processes.
+namespace lancet
+
+extern service Nap { fn sleep(ms: u32) = "Sleep" }
+
+@overflow(wrap)
+priv fn number(w: marrow.Vein) -> u64 needs { std.Unsafe } {
+    let n: u64 = 0
+    for i in 0..w.len / 2 { n = n * 10 + w.get16(i * 2).to_u64() - 48 }
+    n
+}
+
+@overflow(wrap)
+priv fn say(mut out: marrow.Vein, n: u64) needs { marrow.Win, std.Unsafe } {
+    out.write_u64(n)
+    out.ink(9)
+}
+
+@overflow(wrap)
+fn main() -> u8 {
+    provide { std.Unsafe, marrow.Win, hemogram.Kernel, hemogram.MemApi, hemogram.DiskApi, hemogram.NetApi, hemogram.PerfApi, Nap } {
+        let line = marrow.command_line()
+        let at: u64 = 0
+        let _ = marrow.next_word(line, mut at)
+        let rounds = number(marrow.next_word(line, mut at))
+        let pause = number(marrow.next_word(line, mut at))
+        if rounds == 0 { rounds = 5 }
+        if pause == 0 { pause = 200 }
+        let rate: i64 = 1
+        let _ = marrow.Win.tick_rate(mut rate)
+        let c = hemogram.Census.new()
+        let m = hemogram.Memory.new()
+        let d = hemogram.Disks.new()
+        let n = hemogram.Network.new()
+        let g = hemogram.Graphics.new()
+        let spent: i64 = 0
+        let first: i64 = 0
+        for i in 0..rounds {
+            let a: i64 = 0
+            let b: i64 = 0
+            let _ = marrow.Win.ticks(mut a)
+            if !c.take(pause) { return 1 }
+            let _ = m.take()
+            let _ = d.take(pause)
+            let _ = n.take(pause)
+            let _ = g.take()
+            let _ = marrow.Win.ticks(mut b)
+            if i == 0 { first = b - a } else { spent += b - a }
+            if i + 1 < rounds { Nap.sleep(pause.to_u32()) }
+        }
+        let out = marrow.Vein.open(8_388_608)
+        out.write("first_us\tmean_us\tprocs\tthreads\thandles\tcpu_m%\tmem_MB\tdisks\tnics\tgpus\tgpu_m%\tgpu_ded_MB\tcpu_perf_m%\n")
+        say(mut out, (first * 1_000_000 / rate).to_u64())
+        say(mut out, (spent * 1_000_000 / rate).to_u64() / std.num.max(rounds - 1, 1))
+        say(mut out, c.count())
+        say(mut out, c.threads.to_u64())
+        say(mut out, c.handles.to_u64())
+        say(mut out, c.load.to_u64())
+        say(mut out, m.phys_used >> 20)
+        say(mut out, d.count)
+        say(mut out, n.count)
+        say(mut out, g.adapter_count)
+        say(mut out, g.gpu_total.to_u64())
+        say(mut out, g.gpu_ded >> 20)
+        out.write_u64(g.cpu_perf.to_u64())
+        out.ink(10)
+        for i in 0..c.count() {
+            let x = c.cell(i)
+            let pid = x.get32(hemogram.PID)
+            say(mut out, pid.to_u64())
+            say(mut out, x.get32(hemogram.PARENT).to_u64())
+            say(mut out, x.get64(hemogram.MEMORY))
+            say(mut out, x.get64(hemogram.COMMIT))
+            say(mut out, x.get32(hemogram.LOAD).to_u64())
+            say(mut out, x.get64(hemogram.FLOW))
+            say(mut out, g.pid_load(pid).to_u64())
+            say(mut out, x.get32(hemogram.THREADS).to_u64())
+            say(mut out, x.get32(hemogram.HANDLES).to_u64())
+            out.append(c.name(x))
+            out.ink(10)
+        }
+        out.spill(-11)
+        c.close()
+        m.close()
+        d.close()
+        n.close()
+        g.close()
+        0
+    }
+}

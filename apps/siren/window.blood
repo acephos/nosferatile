@@ -1,0 +1,466 @@
+/// Keyboard-accessible settings window (`siren.exe --settings`), DPI-scaled and synced live with `rusty-lyrics.ini`.
+namespace siren
+
+pub const SET_WIDE: i32 = 460
+pub const SET_PAD: i32 = 24
+pub const SET_ROW: i32 = 40
+pub const SET_HEAD: i32 = 42
+pub const SET_NOTE: i32 = 22
+pub const SET_BOX_W: i32 = 210
+pub const SET_BOX_H: i32 = 30
+pub const SET_SW_W: i32 = 40
+pub const SET_SW_H: i32 = 20
+pub const SET_BUTTONS: i32 = 60
+pub const SET_ROUND: i32 = 6
+pub const SET_STYLE: u32 = 0x00CA_0000 // WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+
+pub const ITEM_HEAD: u32 = 0
+pub const ITEM_NOTE: u32 = 1
+pub const ITEM_OPT: u32 = 2
+pub const ITEM_FILE: u32 = 3
+pub const ITEM_RESTORE: u32 = 4
+pub const ITEM_MAX: u64 = 24
+pub const ITEM_STRIDE: u64 = 32 // what@0, id@4, x@8, y@12, w@16, h@20
+
+@overflow(wrap)
+priv fn push_item(mut items: marrow.Vein, mut cnt: u64, what: u32, id: u32, x: i32, y: i32, w: i32, h: i32) needs { marrow.Win, std.Unsafe } {
+    if cnt >= ITEM_MAX { return }
+    let b = items.grow(ITEM_STRIDE)
+    items.put32(b, what); items.put32(b + 4, id)
+    items.put32(b + 8, x.to_u32()); items.put32(b + 12, y.to_u32())
+    items.put32(b + 16, w.to_u32()); items.put32(b + 20, h.to_u32())
+    cnt += 1
+}
+
+@overflow(wrap)
+pub fn item_what(items: marrow.Vein, i: u64) -> u32 needs { std.Unsafe } { items.get32(i * ITEM_STRIDE) }
+
+@overflow(wrap)
+pub fn item_id(items: marrow.Vein, i: u64) -> u32 needs { std.Unsafe } { items.get32(i * ITEM_STRIDE + 4) }
+
+@overflow(wrap)
+pub fn item_area(items: marrow.Vein, i: u64) -> Area needs { std.Unsafe } {
+    let b = i * ITEM_STRIDE
+    Area { x: items.get32(b + 8).to_i32(), y: items.get32(b + 12).to_i32(), w: items.get32(b + 16).to_i32(), h: items.get32(b + 20).to_i32() }
+}
+
+@overflow(wrap)
+pub fn item_is_control(items: marrow.Vein, i: u64) -> bool needs { std.Unsafe } {
+    let w = item_what(items, i)
+    w != ITEM_HEAD && w != ITEM_NOTE
+}
+
+/// Control hit/draw rectangle inside the item row (logical pixels).
+@overflow(wrap)
+pub fn item_control(items: marrow.Vein, i: u64) -> Area needs { std.Unsafe } {
+    let a = item_area(items, i)
+    let w = item_what(items, i)
+    if w != ITEM_OPT { return a }
+    let oid = item_id(items, i)
+    let cw = if opt_is_switch(oid) { SET_SW_W } else { SET_BOX_W }
+    let ch = if opt_is_switch(oid) { SET_SW_H } else { SET_BOX_H }
+    Area { x: a.x + a.w - cw, y: a.y + (a.h - ch) / 2, w: cw, h: ch }
+}
+
+/// Builds the full vertical settings layout matching `window/page.rs` and returns total logical height.
+@overflow(wrap)
+pub fn settings_layout(mut items: marrow.Vein, mut cnt: u64) -> i32 needs { marrow.Win, std.Unsafe } {
+    items.len = 0; cnt = 0
+    let y = SET_PAD / 2
+    let w = SET_WIDE - 2 * SET_PAD
+    // Group 0: Show + privacy note + Side + Monitors
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_SHOW, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_NOTE, 0, SET_PAD, y, w, SET_NOTE); y += SET_NOTE
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_SIDE, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_MONITORS, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    // Group 1: Text
+    push_item(mut items, mut cnt, ITEM_HEAD, 1, SET_PAD, y, w, SET_HEAD); y += SET_HEAD
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_SIZE, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_WIDTH, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_LINES, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_OFFSET, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    // Group 2: When to hide
+    push_item(mut items, mut cnt, ITEM_HEAD, 2, SET_PAD, y, w, SET_HEAD); y += SET_HEAD
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_HIDE, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_HIDE_NO_LYRICS, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    // Group 3: Mouse
+    push_item(mut items, mut cnt, ITEM_HEAD, 3, SET_PAD, y, w, SET_HEAD); y += SET_HEAD
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_CARD, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    push_item(mut items, mut cnt, ITEM_OPT, OPT_CLICK, SET_PAD, y, w, SET_ROW); y += SET_ROW
+    // Bottom buttons
+    let half = (SET_WIDE - 2 * SET_PAD - 12) / 2
+    push_item(mut items, mut cnt, ITEM_FILE, 0, SET_PAD, y + 16, half, 32)
+    push_item(mut items, mut cnt, ITEM_RESTORE, 0, SET_PAD + half + 12, y + 16, half, 32)
+    y + 16 + SET_BUTTONS
+}
+
+@derive(Copy)
+pub struct SettingsWin {
+    pub kind: u64
+    pub hwnd: u64
+    pub dpi: i32
+    pub high: i32
+    pub set: Settings
+    pub flesh: visage.Flesh
+    pub words: litany.Litany
+    pub items: marrow.Vein
+    pub item_cnt: u64
+    pub hot: u64
+    pub down: u64
+    pub focus: u64
+    pub looks_msg: u32
+    pub popup_open: bool
+}
+
+@overflow(wrap)
+priv fn sw_px(dpi: i32, v: i32) -> i32 { v * dpi / 96 }
+
+@overflow(wrap)
+priv fn sw_area(dpi: i32, a: Area) -> Area {
+    let x = sw_px(dpi, a.x); let y = sw_px(dpi, a.y)
+    Area { x, y, w: sw_px(dpi, a.x + a.w) - x, h: sw_px(dpi, a.y + a.h) - y }
+}
+
+@overflow(wrap)
+priv fn sw_at(sw: SettingsWin, l: u64) -> u64 needs { std.Unsafe } {
+    let mx = (l & 0xFFFF).to_u16().to_i16().to_i32() * 96 / sw.dpi
+    let my = ((l >> 16) & 0xFFFF).to_u16().to_i16().to_i32() * 96 / sw.dpi
+    for i in 0..sw.item_cnt {
+        if item_is_control(sw.items, i) && Area.has(item_area(sw.items, i), mx, my) { return i }
+    }
+    std.u64.MAX
+}
+
+@overflow(wrap)
+priv fn sw_step(sw: SettingsWin, down: bool) -> u64 needs { std.Unsafe } {
+    if sw.item_cnt == 0 { return std.u64.MAX }
+    let first = if sw.focus == std.u64.MAX { if down { sw.item_cnt - 1 } else { 0 } } else { sw.focus }
+    for k in 1..sw.item_cnt + 1 {
+        let i = if down { (first + k) % sw.item_cnt } else { (first + sw.item_cnt - (k % sw.item_cnt)) % sw.item_cnt }
+        if item_is_control(sw.items, i) { return i }
+    }
+    std.u64.MAX
+}
+
+@overflow(wrap)
+priv fn sw_paint(sw: SettingsWin, to_dc: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    let _ = visage.Gui.client(sw.hwnd, marrow.addr(rc.base))
+    let w = rc.get32(8).to_i32(); let h = rc.get32(12).to_i32()
+    rc.close()
+    if w <= 0 || h <= 0 { return }
+    let c = Canvas.new(w, h)
+    if c.bits == 0 { return }
+
+    let f = sw.flesh
+    let card_col = f.card()
+    let on_acc: u32 = if visage.pale(f.accent) { 0x0000_0000 } else { 0x00FF_FFFF }
+    let round = if f.square { 0 } else { sw_px(sw.dpi, SET_ROUND) }
+    let face = marrow.Vein.open(128); f.write_voice(mut face)
+    let sign = marrow.Vein.open(128); visage.write_sign_face(mut sign)
+    let tv = marrow.Vein.open(256)
+    let picks = marrow.Vein.open(PICK_MAX * PICK_STRIDE)
+
+    c.round(Area { x: 0, y: 0, w, h }, 0.0, f.back, 1.0)
+    for i in 0..sw.item_cnt {
+        let all = sw_area(sw.dpi, item_area(sw.items, i))
+        let a = sw_area(sw.dpi, item_control(sw.items, i))
+        let hot = sw.hot == i
+        let fill = if hot { f.hover } else { card_col }
+        let wh = item_what(sw.items, i)
+        let id = item_id(sw.items, i)
+
+        if wh == ITEM_HEAD {
+            tv.len = 0
+            if id == 1 { sw.words.tell(mut tv, "Text") } else if id == 2 { sw.words.tell(mut tv, "When to hide") } else { sw.words.tell(mut tv, "Mouse") }
+            let ly = all.y + sw_px(sw.dpi, 12)
+            let m = Mask.line(tv, face, sw_px(sw.dpi, 14), 600, std.num.max(all.w, 1), all.h - sw_px(sw.dpi, 12))
+            c.put_plain(m, all.x.to_f64(), ly.to_f64(), f.text, 1.0)
+            m.drop()
+        } else if wh == ITEM_NOTE {
+            tv.len = 0; sw.words.tell(mut tv, "Artist and title of each song go to lrclib.net")
+            let m = Mask.line(tv, face, sw_px(sw.dpi, 12), 400, std.num.max(all.w, 1), sw_px(sw.dpi, 16))
+            c.put_plain(m, all.x.to_f64(), (all.y - sw_px(sw.dpi, 6)).to_f64(), f.quiet, 1.0)
+            m.drop()
+        } else if wh == ITEM_OPT {
+            opt_name_into(sw.words, id, mut tv)
+            let nw = std.num.max(a.x - all.x - sw_px(sw.dpi, 12), 1)
+            let lm = Mask.line(tv, face, sw_px(sw.dpi, 13), 400, nw, all.h)
+            c.put_plain(lm, all.x.to_f64(), all.y.to_f64(), f.text, 1.0)
+            lm.drop()
+
+            if opt_is_switch(id) {
+                let on = opt_switch_on(id, sw.set)
+                let gap = sw_px(sw.dpi, 4)
+                c.frame(a, a.h / 2, if on { f.accent } else { f.quiet }, if on { f.accent } else { fill }, 1.0)
+                let knob = a.h - 2 * gap
+                let kx = if on { a.x + a.w - gap - knob } else { a.x + gap }
+                c.round(Area { x: kx, y: a.y + gap, w: knob, h: knob }, knob.to_f64() * 0.5, if on { on_acc } else { f.quiet }, 1.0)
+            } else {
+                c.frame(a, round, f.line, fill, 1.0)
+                let pcnt = opt_picks(sw.words, id, sw.set, mut picks)
+                tv.len = 0
+                for k in 0..pcnt {
+                    if pick_on(picks, k) { tv.append(pick_name(picks, k)); break }
+                }
+                let vm = Mask.line(tv, face, sw_px(sw.dpi, 13), 400, std.num.max(a.w - sw_px(sw.dpi, 40), 1), a.h)
+                c.put_plain(vm, (a.x + sw_px(sw.dpi, 11)).to_f64(), a.y.to_f64(), f.text, 1.0)
+                vm.drop()
+                tv.len = 0; tv.ink(0xE70D)
+                let am = Mask.line(tv, sign, sw_px(sw.dpi, 9), 400, a.h, a.h)
+                c.put_plain(am, (a.x + a.w - sw_px(sw.dpi, 11) - am.w).to_f64(), a.y.to_f64(), f.quiet, 1.0)
+                am.drop()
+            }
+        } else if wh == ITEM_FILE || wh == ITEM_RESTORE {
+            c.frame(a, round, f.line, fill, 1.0)
+            tv.len = 0
+            if wh == ITEM_FILE { sw.words.tell(mut tv, "Open the file") } else { sw.words.tell(mut tv, "Restore defaults") }
+            let bm = Mask.line(tv, face, sw_px(sw.dpi, 13), 400, a.w, a.h)
+            c.put_plain(bm, (a.x + (a.w - bm.w) / 2).to_f64(), a.y.to_f64(), f.text, 1.0)
+            bm.drop()
+        }
+
+        if sw.focus == i {
+            let o = sw_px(sw.dpi, 3)
+            let t = std.num.max(sw_px(sw.dpi, 2), 1)
+            let r = Area { x: a.x - o, y: a.y - o, w: a.w + 2 * o, h: a.h + 2 * o }
+            c.round(Area { x: r.x, y: r.y, w: r.w, h: t }, 0.0, f.text, 1.0)
+            c.round(Area { x: r.x, y: r.y + r.h - t, w: r.w, h: t }, 0.0, f.text, 1.0)
+            c.round(Area { x: r.x, y: r.y, w: t, h: r.h }, 0.0, f.text, 1.0)
+            c.round(Area { x: r.x + r.w - t, y: r.y, w: t, h: r.h }, 0.0, f.text, 1.0)
+        }
+    }
+    c.blit(to_dc)
+    c.drop()
+    face.close(); sign.close(); tv.close(); picks.close()
+}
+
+/// Computes DPI-scaled window size, shrinking gracefully if monitor work area is too short.
+@overflow(wrap)
+priv fn sw_window_size(hwnd: u64, high: i32, mut out_dpi: i32, mut out_w: i32, mut out_h: i32) needs { marrow.Win, std.Unsafe, visage.Gui, LayerApi } {
+    let real = visage.Gui.dpi(hwnd).to_i32()
+    if real <= 0 { real = 96 }
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    rc.put32(0, 0); rc.put32(4, 0); rc.put32(8, 0); rc.put32(12, 0)
+    let _ = LayerApi.adjust_rect(marrow.addr(rc.base), SET_STYLE, 0, 0, real.to_u32())
+    let bw = rc.get32(8).to_i32() - rc.get32(0).to_i32()
+    let bh = rc.get32(12).to_i32() - rc.get32(4).to_i32()
+    rc.close()
+    let mon = visage.Gui.monitor(hwnd, 2)
+    let full = Area.zero(); let work = Area.zero()
+    monitor_areas(mon, mut full, mut work)
+    let room = if work.h > 0 { work.h * 9 / 10 - bh } else { 900 }
+    let fit_dpi = if high > 0 { room * 96 / high } else { real }
+    let dpi = std.num.max(std.num.min(real, fit_dpi), 48)
+    out_dpi = dpi
+    out_w = SET_WIDE * dpi / 96 + bw
+    out_h = high * dpi / 96 + bh
+}
+
+@overflow(wrap)
+priv fn open_ini_in_notepad() needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    let p = marrow.Vein.open(4096)
+    if settings_path(mut p) {
+        let ed = marrow.Vein.open(32); ed.write("notepad.exe")
+        let _ = visage.Gui.run(0, .None, ed.sealed(), p.sealed(), .None, 1)
+        ed.close()
+    }
+    p.close()
+}
+
+/// Handles a message routed to the settings window (`KIND_SETTINGS`).
+@overflow(wrap)
+pub fn settings_proc(h: u64, m: u32, w: u64, l: u64, at: u64) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let hp = std.ffi.MutPtr.from_raw<SettingsWin>(at)
+    let sw = hp.read()
+    let out: u64 = 0xFFFF_FFFF_FFFF_FFF1
+    let act_idx = std.u64.MAX
+
+    if m == 0x0318 { // WM_PRINTCLIENT
+        sw_paint(sw, w)
+        out = 1
+    } else if m == 0x000F { // WM_PAINT
+        let ps = marrow.Vein.open(128); let _ = ps.grow(72)
+        let dc = visage.Gui.begin_paint(h, marrow.addr(ps.base))
+        sw_paint(sw, dc)
+        let _ = visage.Gui.end_paint(h, marrow.addr(ps.base))
+        ps.close()
+        out = 0
+    } else if m == 0x02E0 { // WM_DPICHANGED
+        let r = marrow.Vein.over(l, 16)
+        let lx = r.get32(0).to_i32(); let ly = r.get32(4).to_i32()
+        let ndpi = 96; let nw = 460; let nh = 600
+        sw_window_size(h, sw.high, mut ndpi, mut nw, mut nh)
+        sw.dpi = ndpi
+        let _ = visage.Gui.set_pos(h, 0, lx, ly, nw, nh, 0x0014)
+        let _ = visage.Gui.spoil(h, .None, 0)
+        out = 0
+    } else if m == 0x0113 { // WM_TIMER: reload INI
+        let ns = Settings.defaults()
+        if settings_read(mut ns) && !Settings.eq(ns, sw.set) {
+            sw.set = ns
+            let _ = visage.Gui.spoil(h, .None, 0)
+        }
+        out = 0
+    } else if m == 0x0200 { // WM_MOUSEMOVE
+        let hot = sw_at(sw, l)
+        if hot != sw.hot {
+            sw.hot = hot
+            let _ = visage.Gui.spoil(h, .None, 0)
+            let tm = marrow.Vein.open(32); let _ = tm.grow(24)
+            tm.put32(0, 24); tm.put32(4, 2); tm.put64(8, h); tm.put32(16, 0)
+            let _ = visage.Gui.track(marrow.addr(tm.base))
+            tm.close()
+        }
+        out = 0
+    } else if m == 0x02A3 { // WM_MOUSELEAVE
+        sw.hot = std.u64.MAX
+        let _ = visage.Gui.spoil(h, .None, 0)
+        out = 0
+    } else if m == 0x0201 { // WM_LBUTTONDOWN
+        if !sw.popup_open {
+            sw.down = sw_at(sw, l)
+            if sw.focus != std.u64.MAX { sw.focus = std.u64.MAX; let _ = visage.Gui.spoil(h, .None, 0) }
+        }
+        out = 0
+    } else if m == 0x0202 { // WM_LBUTTONUP
+        let d = sw.down; sw.down = std.u64.MAX
+        if d != std.u64.MAX && sw_at(sw, l) == d { act_idx = d }
+        out = 0
+    } else if m == 0x0100 { // WM_KEYDOWN
+        let vk = (w & 0xFFFF).to_u32()
+        if vk == 27 { let _ = visage.Gui.post(h, 0x0010, 0, 0) }
+        else if vk == 9 { // Tab / Shift+Tab
+            let shift = visage.Gui.key(16) < 0
+            sw.focus = sw_step(sw, !shift)
+            let _ = visage.Gui.spoil(h, .None, 0)
+        } else if vk == 40 || vk == 38 { // Down / Up
+            sw.focus = sw_step(sw, vk == 40)
+            let _ = visage.Gui.spoil(h, .None, 0)
+        } else if vk == 32 || vk == 13 { // Space / Enter
+            if sw.focus != std.u64.MAX { act_idx = sw.focus }
+        }
+        out = 0
+    } else if m == sw.looks_msg && sw.looks_msg != 0 {
+        sw.flesh = visage.Flesh.wear()
+        sw.words.close()
+        sw.words = litany.Litany.open()
+        sw.flesh.frame(h)
+        let _ = visage.Gui.spoil(h, .None, 0)
+        out = 0
+    }
+    hp.write(sw)
+
+    // Execute control action OUTSIDE state borrow so modal popup loops never clobber state!
+    if act_idx != std.u64.MAX {
+        let cur = hp.read()
+        let wh = item_what(cur.items, act_idx)
+        let id = item_id(cur.items, act_idx)
+        if wh == ITEM_FILE {
+            open_ini_in_notepad()
+        } else if wh == ITEM_RESTORE {
+            let _ = settings_restore(cur.set.show)
+        } else if wh == ITEM_OPT {
+            if opt_is_switch(id) {
+                let next_on = !opt_switch_on(id, cur.set)
+                let _ = settings_set(cur.set.show, opt_key(id), if next_on { "on" } else { "off" })
+                if id == OPT_SHOW && next_on { launch_self("") }
+            } else {
+                let ctrl = sw_area(cur.dpi, item_control(cur.items, act_idx))
+                let pt = marrow.Vein.open(16); let _ = pt.grow(8)
+                pt.put32(0, ctrl.x.to_u32()); pt.put32(4, ctrl.y.to_u32())
+                let _ = LayerApi.to_screen(h, marrow.addr(pt.base))
+                let sx = pt.get32(0).to_i32(); let sy = pt.get32(4).to_i32()
+                pt.close()
+
+                let picks = marrow.Vein.open(PICK_MAX * PICK_STRIDE)
+                let pcnt = opt_picks(cur.words, id, cur.set, mut picks)
+                let rows = marrow.Vein.open(POP_MAX_ROWS * POP_ROW_STRIDE)
+                let rcnt: u64 = 0
+                for k in 0..pcnt {
+                    pop_push_row(mut rows, mut rcnt, pick_name(picks, k), k.to_u32() + 1, pick_on(picks, k), false, 999)
+                }
+                cur.popup_open = true
+                hp.write(cur)
+                let chosen = popup_ask(cur.words, rows, rcnt, Area { x: sx, y: sy, w: ctrl.w, h: ctrl.h }, cur.dpi, true, cur.set)
+                rows.close()
+                let after = hp.read()
+                after.popup_open = false
+                hp.write(after)
+                if chosen > 0 && (chosen - 1).to_u64() < pcnt {
+                    settings_set_vein(after.set.show, opt_key(id), pick_word(picks, (chosen - 1).to_u64()))
+                }
+                picks.close()
+            }
+        }
+        // Re-read settings immediately after any action
+        let latest = hp.read()
+        let ns = Settings.defaults()
+        if settings_read(mut ns) { latest.set = ns }
+        hp.write(latest)
+        let _ = visage.Gui.spoil(h, .None, 0)
+    }
+    out
+}
+
+/// Runs the standalone settings window (`siren.exe --settings`).
+@overflow(wrap)
+pub fn run_settings_window() -> u8 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, LayerApi } {
+    let cls = marrow.Vein.open(64); cls.write("rusty-lyrics-settings"); let _ = cls.sealed()
+    let open = LayerApi.find_win(cls.sealed(), .None)
+    if open != 0 {
+        if LayerApi.is_iconic(open) != 0 { let _ = visage.Gui.show(open, 9) } // SW_RESTORE
+        let _ = LayerApi.set_fg(open)
+        cls.close()
+        return 0
+    }
+    let _ = settings_prepare(false, false)
+    let set = Settings.defaults()
+    if !settings_read(mut set) {
+        cls.close()
+        open_ini_in_notepad()
+        return 0
+    }
+    let module = visage.Gui.module(.None)
+    let _ = visage.Gui.register(visage.Class {
+        style: 0, proc: visage.Gui.proc_at(), extra: 0, window_extra: 0,
+        module, icon: visage.Gui.icon(module, 1), cursor: visage.Gui.cursor(0, 32_512),
+        brush: 0, menu: 0, name: cls.base,
+    })
+    let items = marrow.Vein.open(ITEM_MAX * ITEM_STRIDE)
+    let item_cnt: u64 = 0
+    let high = settings_layout(mut items, mut item_cnt)
+    let ttl = marrow.Vein.open(64); ttl.write("Siren 0.1.0")
+    let h = visage.Gui.create(0, cls.sealed(), ttl.sealed(), SET_STYLE, 100, 100, SET_WIDE, high, 0, 0, module, 0)
+    cls.close(); ttl.close()
+    if h == 0 { items.close(); return 1 }
+
+    let dpi = 96; let ww = SET_WIDE; let wh = high
+    sw_window_size(h, high, mut dpi, mut ww, mut wh)
+    let mon = visage.Gui.monitor(h, 2)
+    let full = Area.zero(); let work = Area.zero()
+    monitor_areas(mon, mut full, mut work)
+    let cx = if work.w > 0 { work.x + (work.w - ww) / 2 } else { 100 }
+    let cy = if work.h > 0 { work.y + (work.h - wh) / 2 } else { 100 }
+    let _ = visage.Gui.set_pos(h, 0, cx, cy, ww, wh, 0x0014)
+
+    let flesh = visage.Flesh.wear()
+    flesh.frame(h)
+    let mem = marrow.Vein.open(1024); let _ = mem.grow(1024)
+    mem.put64(0, KIND_SETTINGS)
+    let sw = SettingsWin {
+        kind: KIND_SETTINGS,
+        hwnd: h, dpi, high, set, flesh, words: litany.Litany.open(), items, item_cnt,
+        hot: std.u64.MAX, down: std.u64.MAX, focus: std.u64.MAX,
+        looks_msg: visage.omen(h, "WinRustStyleChanged"),
+        popup_open: false,
+    }
+    std.ffi.MutPtr.from_raw<SettingsWin>(mem.base + 16).write(sw)
+    let _ = visage.Gui.set_long(h, -21, mem.base)
+    let _ = visage.Gui.timer(h, 1, 400, 0)
+    let _ = visage.Gui.show(h, 5)
+    let _ = LayerApi.set_fg(h)
+    visage.live()
+    items.close(); mem.close()
+    0
+}

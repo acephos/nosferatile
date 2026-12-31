@@ -1,0 +1,435 @@
+/// Premultiplied BGRA layered canvas, antialiased text masks, vector playback icons, and `UpdateLayeredWindow`.
+namespace banshee
+
+pub const DT_SINGLELINE: u32 = 0x0020
+pub const DT_VCENTER: u32 = 0x0004
+pub const DT_WORDBREAK: u32 = 0x0010
+pub const DT_CALCRECT: u32 = 0x0400
+pub const DT_NOPREFIX: u32 = 0x0800
+pub const DT_END_ELLIPSIS: u32 = 0x8000
+
+@derive(Copy)
+pub struct Area {
+    pub x: i32
+    pub y: i32
+    pub w: i32
+    pub h: i32
+}
+
+pub fn Area.zero() -> Area { Area { x: 0, y: 0, w: 0, h: 0 } }
+pub fn Area.eq(a: Area, b: Area) -> bool { a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h }
+pub fn Area.has(a: Area, px: i32, py: i32) -> bool { px >= a.x && px < a.x + a.w && py >= a.y && py < a.y + a.h }
+
+@derive(Copy)
+pub struct Canvas {
+    pub dc: u64
+    pub bitmap: u64
+    pub old: u64
+    pub bits: u64
+    pub w: i32
+    pub h: i32
+}
+
+pub fn Canvas.none() -> Canvas { Canvas { dc: 0, bitmap: 0, old: 0, bits: 0, w: 0, h: 0 } }
+
+@overflow(wrap)
+pub fn Canvas.new(w: i32, h: i32) -> Canvas needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if w <= 0 || h <= 0 { return Canvas.none() }
+    let info = marrow.Vein.open(64); let _ = info.grow(40)
+    info.put32(0, 40)
+    info.put32(4, w.to_u32())
+    info.put32(8, (0 - h).to_u32())
+    info.put32(12, 0x0020_0001)
+    let bits: u64 = 0
+    let bmp = visage.Brushes.new_picture(0, marrow.addr(info.base), 0, mut bits, 0, 0)
+    info.close()
+    if bmp == 0 { return Canvas.none() }
+    let dc = visage.Brushes.new_dc(0)
+    if dc == 0 { let _ = visage.Gui.drop_object(bmp); return Canvas.none() }
+    let old = visage.Gui.select(dc, bmp)
+    Canvas { dc, bitmap: bmp, old, bits, w, h }
+}
+
+@overflow(wrap)
+pub fn Canvas.drop(mut c: Canvas) needs { visage.Gui, visage.Brushes } {
+    if c.old != 0 { let _ = visage.Gui.select(c.dc, c.old) }
+    if c.bitmap != 0 { let _ = visage.Gui.drop_object(c.bitmap) }
+    if c.dc != 0 { let _ = visage.Brushes.drop_dc(c.dc) }
+    c = Canvas.none()
+}
+
+@overflow(wrap)
+pub fn Canvas.clear(c: Canvas) needs { std.Unsafe } {
+    if c.bits == 0 { return }
+    let total = (c.w * c.h).to_u64()
+    let v = marrow.Vein.over(c.bits, total * 4)
+    for i in 0..total { v.put32(i * 4, 0) }
+}
+
+@overflow(wrap)
+pub fn Canvas.get_px(c: Canvas, x: i32, y: i32) -> u32 needs { std.Unsafe } {
+    if c.bits == 0 || x < 0 || y < 0 || x >= c.w || y >= c.h { return 0 }
+    marrow.Vein.over(c.bits, 0).get32(((y * c.w + x).to_u64()) * 4)
+}
+
+@overflow(wrap)
+pub fn Canvas.set_px(c: Canvas, x: i32, y: i32, p: u32) needs { std.Unsafe } {
+    if c.bits == 0 || x < 0 || y < 0 || x >= c.w || y >= c.h { return }
+    marrow.Vein.over(c.bits, 0).put32(((y * c.w + x).to_u64()) * 4, p)
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn round_u32(v: f64) -> u32 { if v <= 0.0 { 0 } else if v >= 255.0 { 255 } else { (v + 0.5).to_u32() } }
+
+@inline(always)
+priv fn clamp01(v: f64) -> f64 { if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v } }
+
+/// Premultiplied `color` (COLORREF `0x00BBGGRR`) composited over premultiplied BGRA pixel `under` at opacity `a`.
+@inline(always)
+@overflow(wrap)
+pub fn over(under: u32, color: u32, a: f64) -> u32 {
+    if a <= 0.0 { return under }
+    let ac = if a >= 1.0 { 1.0 } else { a }
+    let inv = 1.0 - ac
+    let cr = (color & 255).to_f64()
+    let cg = ((color >> 8) & 255).to_f64()
+    let cb = ((color >> 16) & 255).to_f64()
+    let ua = ((under >> 24) & 255).to_f64()
+    let ur = ((under >> 16) & 255).to_f64()
+    let ug = ((under >> 8) & 255).to_f64()
+    let ub = (under & 255).to_f64()
+    (round_u32(255.0 * ac + ua * inv) << 24) | (round_u32(cr * ac + ur * inv) << 16)
+        | (round_u32(cg * ac + ug * inv) << 8) | round_u32(cb * ac + ub * inv)
+}
+
+/// Filled rounded rectangle using signed-distance antialiasing, clipped to `clip`.
+@overflow(wrap)
+pub fn Canvas.round_clip(c: Canvas, r: Area, radius: f64, color: u32, seen: f64, clip: Area) needs { std.Unsafe } {
+    if c.bits == 0 || r.w <= 0 || r.h <= 0 || seen <= 0.0 { return }
+    let hw = r.w.to_f64() * 0.5
+    let hh = r.h.to_f64() * 0.5
+    let rad = radius
+    if rad > hw { rad = hw }
+    if rad > hh { rad = hh }
+    if rad < 0.0 { rad = 0.0 }
+    let y0 = std.num.max(std.num.max(r.y, clip.y), 0)
+    let y1 = std.num.min(std.num.min(r.y + r.h, clip.y + clip.h), c.h)
+    let x0 = std.num.max(std.num.max(r.x, clip.x), 0)
+    let x1 = std.num.min(std.num.min(r.x + r.w, clip.x + clip.w), c.w)
+    let v = marrow.Vein.over(c.bits, 0)
+    for y in y0..std.num.max(y1, y0) {
+        let dy = std.f64.abs((y - r.y).to_f64() + 0.5 - hh) - hh + rad
+        for x in x0..std.num.max(x1, x0) {
+            let dx = std.f64.abs((x - r.x).to_f64() + 0.5 - hw) - hw + rad
+            let ox = if dx > 0.0 { dx } else { 0.0 }
+            let oy = if dy > 0.0 { dy } else { 0.0 }
+            let m = if dx > dy { dx } else { dy }
+            let inside = if m < 0.0 { m } else { 0.0 }
+            let out = std.f64.sqrt(ox * ox + oy * oy) + inside - rad
+            let cov = clamp01(0.5 - out)
+            if cov > 0.0 {
+                let off = ((y * c.w + x).to_u64()) * 4
+                v.put32(off, over(v.get32(off), color, seen * cov))
+            }
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn Canvas.round(c: Canvas, r: Area, radius: f64, color: u32, seen: f64) needs { std.Unsafe } {
+    c.round_clip(r, radius, color, seen, Area { x: 0, y: 0, w: c.w, h: c.h })
+}
+
+/// Antialiased rounded rectangle border of thickness `thick` px, clipped to `clip`.
+@overflow(wrap)
+pub fn Canvas.round_border(c: Canvas, r: Area, radius: f64, thick: f64, color: u32, seen: f64, clip: Area) needs { std.Unsafe } {
+    if c.bits == 0 || r.w <= 0 || r.h <= 0 || seen <= 0.0 || thick <= 0.0 { return }
+    let hw = r.w.to_f64() * 0.5
+    let hh = r.h.to_f64() * 0.5
+    let rad = radius
+    if rad > hw { rad = hw }
+    if rad > hh { rad = hh }
+    if rad < 0.0 { rad = 0.0 }
+    let y0 = std.num.max(std.num.max(r.y, clip.y), 0)
+    let y1 = std.num.min(std.num.min(r.y + r.h, clip.y + clip.h), c.h)
+    let x0 = std.num.max(std.num.max(r.x, clip.x), 0)
+    let x1 = std.num.min(std.num.min(r.x + r.w, clip.x + clip.w), c.w)
+    let v = marrow.Vein.over(c.bits, 0)
+    for y in y0..std.num.max(y1, y0) {
+        let dy = std.f64.abs((y - r.y).to_f64() + 0.5 - hh) - hh + rad
+        for x in x0..std.num.max(x1, x0) {
+            let dx = std.f64.abs((x - r.x).to_f64() + 0.5 - hw) - hw + rad
+            let ox = if dx > 0.0 { dx } else { 0.0 }
+            let oy = if dy > 0.0 { dy } else { 0.0 }
+            let m = if dx > dy { dx } else { dy }
+            let inside = if m < 0.0 { m } else { 0.0 }
+            let d = std.f64.sqrt(ox * ox + oy * oy) + inside - rad
+            let cov = clamp01(0.5 - d) * clamp01(d + thick + 0.5)
+            if cov > 0.0 {
+                let off = ((y * c.w + x).to_u64()) * 4
+                v.put32(off, over(v.get32(off), color, seen * cov))
+            }
+        }
+    }
+}
+
+/// Multi-line word-wrapped grayscale text `Mask` (clamped to `max_w x max_h`).
+@overflow(wrap)
+pub fn Mask.block(text: marrow.Vein, face: marrow.Vein, px: i32, weight: i32, max_w: i32, max_h: i32) -> Mask needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if text.len == 0 || px <= 0 || max_w <= 0 || max_h <= 0 { return Mask.empty(0) }
+    let f = DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS
+    let fbuf = marrow.Vein.open(256); fbuf.append(face)
+    let hfont = visage.Gui.font(0 - px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, fbuf.sealed())
+    fbuf.close()
+    if hfont == 0 { return Mask.empty(0) }
+    let dc = visage.Brushes.new_dc(0)
+    let old = visage.Gui.select(dc, hfont)
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    rc.put32(0, 0); rc.put32(4, 0); rc.put32(8, max_w.to_u32()); rc.put32(12, max_h.to_u32())
+    let _ = visage.Gui.draw_text(dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(rc.base), f | DT_CALCRECT)
+    let mh = std.num.min(rc.get32(12).to_i32(), max_h)
+    let _ = visage.Gui.select(dc, old)
+    let _ = visage.Brushes.drop_dc(dc)
+    if mh <= 0 { rc.close(); let _ = visage.Gui.drop_object(hfont); return Mask.empty(0) }
+    let c = Canvas.new(max_w, mh)
+    if c.dc == 0 { rc.close(); let _ = visage.Gui.drop_object(hfont); return Mask.empty(0) }
+    c.clear()
+    let old2 = visage.Gui.select(c.dc, hfont)
+    let _ = visage.Gui.see_through(c.dc, 1)
+    let _ = visage.Gui.text_colour(c.dc, 0x00FF_FFFF)
+    rc.put32(0, 0); rc.put32(4, 0); rc.put32(8, max_w.to_u32()); rc.put32(12, mh.to_u32())
+    let _ = visage.Gui.draw_text(c.dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(rc.base), f)
+    let _ = visage.Brushes.finish()
+    let _ = visage.Gui.select(c.dc, old2)
+    rc.close(); let _ = visage.Gui.drop_object(hfont)
+    let total = (max_w * mh).to_u64()
+    let ink = marrow.Vein.open(std.num.max(total, 16)); let _ = ink.grow(total)
+    let src = marrow.Vein.over(c.bits, total * 4)
+    for i in 0..total { ink.put8(i, ((src.get32(i * 4) >> 8) & 255).to_u8()) }
+    c.drop()
+    Mask { w: max_w, h: mh, ink }
+}
+
+@overflow(wrap)
+pub fn Canvas.put_plain(c: Canvas, m: Mask, x: f64, y: f64, color: u32, alpha: f64) needs { std.Unsafe } {
+    c.put_clipped(m, x, y, color, alpha, Area { x: 0, y: 0, w: c.w, h: c.h })
+}
+
+/// Filled horizontal triangle (used for crisp play / prev / next transport icons).
+@overflow(wrap)
+pub fn Canvas.tri_x(c: Canvas, x0: f64, y0: f64, x1: f64, y1: f64, y2: f64, color: u32, alpha: f64) needs { std.Unsafe } {
+    if c.bits == 0 || alpha <= 0.0 { return }
+    let min_x = std.num.max(std.f64.floor(if x0 < x1 { x0 } else { x1 }).to_i32(), 0)
+    let max_x = std.num.min((if x0 > x1 { x0 } else { x1 }).to_i32() + 1, c.w)
+    let min_y = std.num.max(std.f64.floor(y0).to_i32(), 0)
+    let max_y = std.num.min(y2.to_i32() + 1, c.h)
+    let mid_y = y1
+    let half_h = (y2 - y0) * 0.5
+    if half_h <= 0.0 { return }
+    let v = marrow.Vein.over(c.bits, 0)
+    for py in min_y..std.num.max(max_y, min_y) {
+        let cy = py.to_f64() + 0.5
+        if cy < y0 || cy > y2 { continue }
+        let frac = 1.0 - std.f64.abs(cy - mid_y) / half_h
+        if frac <= 0.0 { continue }
+        let ex = x0 + (x1 - x0) * frac
+        let lo = if x0 < ex { x0 } else { ex }
+        let hi = if x0 > ex { x0 } else { ex }
+        for px in min_x..std.num.max(max_x, min_x) {
+            let cx = px.to_f64() + 0.5
+            let cov = clamp01(std.num.min(cx - lo + 0.5, hi - cx + 0.5))
+            if cov > 0.0 {
+                let off = ((py * c.w + px).to_u64()) * 4
+                v.put32(off, over(v.get32(off), color, alpha * cov))
+            }
+        }
+    }
+}
+
+/// Draws a crisp transport button (`0`=Prev, `1`=Play, `2`=Pause, `3`=Next) centered at `(cx, cy)`.
+@overflow(wrap)
+pub fn Canvas.draw_transport(c: Canvas, kind: u32, cx: f64, cy: f64, scale: f64, color: u32, alpha: f64) needs { std.Unsafe } {
+    if alpha <= 0.0 { return }
+    let s = scale
+    if kind == 0 { // Prev: bar + left triangle
+        let bw = std.num.max((1.6 * s + 0.5).to_i32(), 1)
+        let bh = std.num.max((9.0 * s + 0.5).to_i32(), 4)
+        c.round(Area { x: (cx - 4.5 * s).to_i32(), y: (cy - 4.5 * s).to_i32(), w: bw, h: bh }, 0.0, color, alpha)
+        c.tri_x(cx + 4.5 * s, cy - 4.5 * s, cx - 2.1 * s, cy, cy + 4.5 * s, color, alpha)
+    } else if kind == 3 { // Next: right triangle + bar
+        let bw = std.num.max((1.6 * s + 0.5).to_i32(), 1)
+        let bh = std.num.max((9.0 * s + 0.5).to_i32(), 4)
+        c.tri_x(cx - 4.5 * s, cy - 4.5 * s, cx + 2.1 * s, cy, cy + 4.5 * s, color, alpha)
+        c.round(Area { x: (cx + 2.9 * s).to_i32(), y: (cy - 4.5 * s).to_i32(), w: bw, h: bh }, 0.0, color, alpha)
+    } else if kind == 2 { // Pause: two vertical bars
+        let bw = std.num.max((3.0 * s + 0.5).to_i32(), 2)
+        let bh = std.num.max((11.0 * s + 0.5).to_i32(), 5)
+        let ty = (cy - 5.5 * s).to_i32()
+        c.round(Area { x: (cx - 4.5 * s).to_i32(), y: ty, w: bw, h: bh }, 0.0, color, alpha)
+        c.round(Area { x: (cx + 1.5 * s).to_i32(), y: ty, w: bw, h: bh }, 0.0, color, alpha)
+    } else { // Play: right triangle
+        c.tri_x(cx - 4.5 * s, cy - 5.5 * s, cx + 5.0 * s, cy, cy + 5.5 * s, color, alpha)
+    }
+}
+
+/// Grayscale text coverage mask (`w * h` bytes of `0..255` ink).
+@derive(Copy)
+pub struct Mask {
+    pub w: i32
+    pub h: i32
+    pub ink: marrow.Vein
+}
+
+pub fn Mask.empty(h: i32) -> Mask { Mask { w: 0, h, ink: marrow.Vein.over(0, 0) } }
+
+@overflow(wrap)
+pub fn Mask.drop(mut m: Mask) needs { marrow.Win } {
+    if m.ink.base != 0 { m.ink.close() }
+    m = Mask.empty(0)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Mask.at(m: Mask, x: i32, y: i32) -> f64 needs { std.Unsafe } {
+    if m.ink.base == 0 || x < 0 || y < 0 || x >= m.w || y >= m.h { return 0.0 }
+    m.ink.get8((y * m.w + x).to_u64()).to_f64()
+}
+
+/// Measures single-line width of UTF-16 `text` without rasterizing a mask.
+@overflow(wrap)
+pub fn measure_line_w(text: marrow.Vein, face: marrow.Vein, px: i32, weight: i32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if text.len == 0 || px <= 0 { return 0 }
+    let fbuf = marrow.Vein.open(256); fbuf.append(face)
+    let hfont = visage.Gui.font(0 - px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, fbuf.sealed())
+    fbuf.close()
+    if hfont == 0 { return 0 }
+    let dc = visage.Brushes.new_dc(0)
+    let old = visage.Gui.select(dc, hfont)
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    rc.put32(0, 0); rc.put32(4, 0); rc.put32(8, 2000); rc.put32(12, 0)
+    let _ = visage.Gui.draw_text(dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(rc.base), DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT)
+    let w = rc.get32(8).to_i32()
+    let _ = visage.Gui.select(dc, old)
+    let _ = visage.Brushes.drop_dc(dc)
+    let _ = visage.Gui.drop_object(hfont)
+    rc.close()
+    w
+}
+
+/// Rasterizes one line of UTF-16 `text` into a grayscale `Mask`. If `ellipsis` is true, clips/ellipsizes at `max_w`.
+@overflow(wrap)
+pub fn Mask.line(text: marrow.Vein, face: marrow.Vein, px: i32, weight: i32, max_w: i32, h: i32, ellipsis: bool) -> Mask needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if text.len == 0 || px <= 0 || h <= 0 { return Mask.empty(h) }
+    let f = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | (if ellipsis { DT_END_ELLIPSIS } else { 0 })
+    let fbuf = marrow.Vein.open(256); fbuf.append(face)
+    let hfont = visage.Gui.font(0 - px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, fbuf.sealed())
+    fbuf.close()
+    if hfont == 0 { return Mask.empty(h) }
+    let dc = visage.Brushes.new_dc(0)
+    let old = visage.Gui.select(dc, hfont)
+    let rc = marrow.Vein.open(32); let _ = rc.grow(16)
+    rc.put32(0, 0); rc.put32(4, 0); rc.put32(8, std.num.max(max_w, 1).to_u32()); rc.put32(12, 0)
+    let _ = visage.Gui.draw_text(dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(rc.base), f | DT_CALCRECT)
+    let mw = rc.get32(8).to_i32()
+    let _ = visage.Gui.select(dc, old)
+    let _ = visage.Brushes.drop_dc(dc)
+    let w = if ellipsis { std.num.min(mw, max_w) } else { std.num.min(mw, 1200) }
+    if w <= 0 { rc.close(); let _ = visage.Gui.drop_object(hfont); return Mask.empty(h) }
+    let c = Canvas.new(w, h)
+    if c.dc == 0 { rc.close(); let _ = visage.Gui.drop_object(hfont); return Mask.empty(h) }
+    c.clear()
+    let old2 = visage.Gui.select(c.dc, hfont)
+    let _ = visage.Gui.see_through(c.dc, 1)
+    let _ = visage.Gui.text_colour(c.dc, 0x00FF_FFFF)
+    rc.put32(0, 0); rc.put32(4, 0); rc.put32(8, w.to_u32()); rc.put32(12, h.to_u32())
+    let _ = visage.Gui.draw_text(c.dc, marrow.addr(text.base), (text.len / 2).to_i32(), marrow.addr(rc.base), f)
+    let _ = visage.Brushes.finish()
+    let _ = visage.Gui.select(c.dc, old2)
+    rc.close(); let _ = visage.Gui.drop_object(hfont)
+    let total = (w * h).to_u64()
+    let ink = marrow.Vein.open(std.num.max(total, 16)); let _ = ink.grow(total)
+    let src = marrow.Vein.over(c.bits, total * 4)
+    for i in 0..total { ink.put8(i, ((src.get32(i * 4) >> 8) & 255).to_u8()) }
+    c.drop()
+    Mask { w, h, ink }
+}
+
+/// Sub-pixel clipped text composite into `clip` rectangle.
+@overflow(wrap)
+pub fn Canvas.put_clipped(c: Canvas, m: Mask, x: f64, y: f64, color: u32, alpha: f64, clip: Area) needs { std.Unsafe } {
+    if c.bits == 0 || m.ink.base == 0 || m.w <= 0 || m.h <= 0 || alpha <= 0.0 { return }
+    let flx = std.f64.floor(x); let fly = std.f64.floor(y)
+    let left = flx.to_i32(); let top = fly.to_i32()
+    let fx = x - flx; let fy = y - fly
+    let inv_fx = 1.0 - fx; let inv_fy = 1.0 - fy
+    let y0 = std.num.max(std.num.max(top, clip.y), 0)
+    let y1 = std.num.min(std.num.min(top + m.h + 1, clip.y + clip.h), c.h)
+    let x0 = std.num.max(std.num.max(left, clip.x), 0)
+    let x1 = std.num.min(std.num.min(left + m.w + 1, clip.x + clip.w), c.w)
+    let v = marrow.Vein.over(c.bits, 0)
+    let sc = alpha / 255.0
+    for py in y0..std.num.max(y1, y0) {
+        let my = py - top
+        for px in x0..std.num.max(x1, x0) {
+            let mx = px - left
+            let r0 = m.at(mx - 1, my - 1) * fx + m.at(mx, my - 1) * inv_fx
+            let r1 = m.at(mx - 1, my) * fx + m.at(mx, my) * inv_fx
+            let ink = r0 * fy + r1 * inv_fy
+            if ink > 0.0 {
+                let off = ((py * c.w + px).to_u64()) * 4
+                v.put32(off, over(v.get32(off), color, ink * sc))
+            }
+        }
+    }
+}
+
+/// Captures a screen rectangle into a new `Canvas` for bar-icon room scanning.
+@overflow(wrap)
+pub fn Canvas.of_screen(a: Area) -> Canvas needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    let c = Canvas.new(a.w, a.h)
+    if c.dc == 0 { return c }
+    let scr = visage.Gui.screen(0)
+    let ok = visage.Brushes.copy_over(c.dc, 0, 0, a.w, a.h, scr, a.x, a.y, 0x00CC_0020)
+    let _ = visage.Gui.leave_screen(0, scr)
+    let _ = visage.Brushes.finish()
+    if ok == 0 { c.drop(); return Canvas.none() }
+    c
+}
+
+/// Composites premultiplied canvas over solid `bg` COLORREF into `to_dc` (for `WM_PRINTCLIENT` / `medium.exe`).
+@overflow(wrap)
+pub fn Canvas.copy_on_bg(c: Canvas, to_dc: u64, bg: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes } {
+    if c.bits == 0 || c.w <= 0 || c.h <= 0 { return }
+    let tmp = Canvas.new(c.w, c.h)
+    if tmp.bits == 0 { return }
+    let br = bg & 255; let bg_ = (bg >> 8) & 255; let bb = (bg >> 16) & 255
+    let total = (c.w * c.h).to_u64()
+    let src = marrow.Vein.over(c.bits, total * 4)
+    let dst = marrow.Vein.over(tmp.bits, total * 4)
+    for i in 0..total {
+        let p = src.get32(i * 4)
+        let a = (p >> 24) & 255
+        let inv = 255 - a
+        let r = std.num.min(((p >> 16) & 255) + (br * inv + 127) / 255, 255)
+        let g = std.num.min(((p >> 8) & 255) + (bg_ * inv + 127) / 255, 255)
+        let b = std.num.min((p & 255) + (bb * inv + 127) / 255, 255)
+        dst.put32(i * 4, 0xFF00_0000 | (r << 16) | (g << 8) | b)
+    }
+    let _ = visage.Brushes.copy_over(to_dc, 0, 0, c.w, c.h, tmp.dc, 0, 0, 0x00CC_0020)
+    tmp.drop()
+}
+
+/// Presents premultiplied BGRA canvas on layered window `hwnd` at `(x, y)` with opacity `seen`.
+@overflow(wrap)
+pub fn Canvas.show(c: Canvas, hwnd: u64, x: i32, y: i32, seen: f64) needs { marrow.Win, std.Unsafe, BarApi } {
+    if c.dc == 0 || hwnd == 0 { return }
+    let buf = marrow.Vein.open(64); let _ = buf.grow(32)
+    buf.put32(0, x.to_u32()); buf.put32(4, y.to_u32())
+    buf.put32(8, c.w.to_u32()); buf.put32(12, c.h.to_u32())
+    buf.put32(16, 0); buf.put32(20, 0)
+    let alpha = round_u32(clamp01(seen) * 255.0)
+    buf.put32(24, (alpha << 16) | 0x0100_0000)
+    let _ = BarApi.update_layered(hwnd, 0, marrow.addr(buf.base), marrow.addr(buf.base + 8), c.dc, marrow.addr(buf.base + 16), 0, marrow.addr(buf.base + 24), 2)
+    buf.close()
+}

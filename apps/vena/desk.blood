@@ -1,0 +1,90 @@
+/// What Windows does for the file manager.
+namespace vena
+
+pub extern service Desk {
+    fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
+    fn to_screen(h: u64, pt: Option<marrow.Addr>) -> i32 = "ClientToScreen"
+    fn send(h: u64, m: u32, w: u64, l: u64) -> u64 = "SendMessageW"
+    fn focus(h: u64) -> u64 = "SetFocus"
+    fn to_front(h: u64) -> i32 = "SetForegroundWindow"
+    fn allow_front(pid: u32) -> i32 = "AllowSetForegroundWindow"
+    fn find_window(cls: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn whose(h: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId"
+    fn is_small(h: u64) -> i32 = "IsIconic"
+    fn is_big(h: u64) -> i32 = "IsZoomed"
+    fn read_text(h: u64, into: Option<marrow.Addr>, units: i32) -> i32 = "GetWindowTextW"
+    fn attire(h: u64, sub: Option<marrow.Addr>, list: Option<marrow.Addr>) -> i32 = "SetWindowTheme"
+    fn under_colour(dc: u64, c: u32) -> u32 = "SetBkColor"
+    fn blend(dc: u64, x: i32, y: i32, w: i32, h: i32, from: u64, fx: i32, fy: i32, fw: i32, fh: i32, how: u32) -> i32 = "GdiAlphaBlend"
+    fn facts(x: u64, len: i32, into: Option<marrow.Addr>) -> i32 = "GetObjectW"
+    fn drop_icon(x: u64) -> i32 = "DestroyIcon"
+    fn drives() -> u32 = "GetLogicalDrives"
+    fn drive_kind(root: Option<marrow.Addr>) -> u32 = "GetDriveTypeW"
+    fn space(root: Option<marrow.Addr>, mut free: u64, mut all: u64, mut whole: u64) -> i32 = "GetDiskFreeSpaceExW"
+    fn watch(path: Option<marrow.Addr>, deep: i32, what: u32) -> u64 = "FindFirstChangeNotificationW"
+    fn watch_on(h: u64) -> i32 = "FindNextChangeNotification"
+    fn unwatch(h: u64) -> i32 = "FindCloseChangeNotification"
+    fn wait(n: u32, handles: Option<marrow.Addr>, all: i32, ms: u32, wake: u32) -> u32 = "MsgWaitForMultipleObjects"
+    fn rank(thread: u64, how: i32) -> i32 = "SetThreadPriority"
+    fn this_thread() -> u64 = "GetCurrentThread"
+    fn whole_path(path: Option<marrow.Addr>, units: u32, into: Option<marrow.Addr>, part: u64) -> u32 = "GetFullPathNameW"
+    fn expand(from: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "ExpandEnvironmentStringsW"
+    fn execute(what: Option<marrow.Addr>) -> i32 = "ShellExecuteExW"
+    fn open_clip(h: u64) -> i32 = "OpenClipboard"
+    fn empty_clip() -> i32 = "EmptyClipboard"
+    fn set_clip(fmt: u32, mem: u64) -> u64 = "SetClipboardData"
+    fn get_clip(fmt: u32) -> u64 = "GetClipboardData"
+    fn has_clip(fmt: u32) -> i32 = "IsClipboardFormatAvailable"
+    fn close_clip() -> i32 = "CloseClipboard"
+    fn clip_kind(name: Option<marrow.Addr>) -> u32 = "RegisterClipboardFormatW"
+    fn galloc(flags: u32, bytes: u64) -> u64 = "GlobalAlloc"
+    fn glock(mem: u64) -> u64 = "GlobalLock"
+    fn gunlock(mem: u64) -> i32 = "GlobalUnlock"
+    fn stop(process: u64, code: u32) -> i32 = "TerminateProcess"
+    fn file_time(file: u64, made: Option<marrow.Addr>, read: Option<marrow.Addr>, written: Option<marrow.Addr>) -> i32 = "SetFileTime"
+    fn dos_time(date: u16, time: u16, into: Option<marrow.Addr>) -> i32 = "DosDateTimeToFileTime"
+    fn to_utc(from: Option<marrow.Addr>, into: Option<marrow.Addr>) -> i32 = "LocalFileTimeToFileTime"
+    fn to_wide(page: u32, flags: u32, from: Option<marrow.Addr>, bytes: i32, into: Option<marrow.Addr>, units: i32) -> i32 = "MultiByteToWideChar"
+    fn open_key(root: u64, path: Option<marrow.Addr>, zero: u32, want: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn next_key(key: u64, i: u32, name: Option<marrow.Addr>, mut units: u32, zero: u64, class: u64, class_len: u64, time: u64) -> i32 = "RegEnumKeyExW"
+    fn close_key(key: u64) -> i32 = "RegCloseKey"
+    fn crc(start: u32, from: Option<marrow.Addr>, len: u32) -> u32 = "RtlComputeCrc32"
+    fn smooth(dc: u64, how: i32) -> i32 = "SetStretchBltMode"
+    fn new_sum(kind: u64, mut h: u64, room: u64, room_len: u32, secret: u64, secret_len: u32, flags: u32) -> i32 = "BCryptCreateHash"
+    fn add_sum(h: u64, from: Option<marrow.Addr>, len: u32, flags: u32) -> i32 = "BCryptHashData"
+    fn end_sum(h: u64, into: Option<marrow.Addr>, len: u32, flags: u32) -> i32 = "BCryptFinishHash"
+    fn drop_sum(h: u64) -> i32 = "BCryptDestroyHash"
+    fn beep(how: u32) -> i32 = "MessageBeep"
+    fn suggest(h: u64, how: u32) -> i32 = "SHAutoComplete"
+}
+
+/// See `shell.c`.
+pub extern service Shell {
+    fn picture(path: Option<marrow.Addr>, size: i32, icon: u32) -> u64 = "vn_picture"
+    fn trim_zip(file: u64) = "vn_trim_zip"
+    fn symbol(name: Option<marrow.Addr>, folder: u32, size: i32) -> u64 = "vn_symbol"
+    fn operate(owner: u64, what: u32, list: Option<marrow.Addr>, to: Option<marrow.Addr>, name: Option<marrow.Addr>, flags: u32, out: Option<marrow.Addr>, most: u32, mut used: u32, mut failed: u32) -> u32 = "vn_operate"
+    fn facts(h: u64, list: Option<marrow.Addr>) = "vn_facts"
+    fn menu(h: u64, list: Option<marrow.Addr>, ground: u32, x: i32, y: i32, more: u32, verb: Option<marrow.Addr>) -> u32 = "vn_menu"
+    fn menu_hears(m: u32, w: u64, l: u64, mut out: u64) -> i32 = "vn_menu_hears"
+    fn drag(list: Option<marrow.Addr>, right: u32) -> u32 = "vn_drag"
+    fn welcome(h: u64, ask: u32) -> i32 = "vn_welcome"
+    fn known(which: u32, out: Option<marrow.Addr>, most: u32) -> u32 = "vn_known"
+    fn leads(link: Option<marrow.Addr>, out: Option<marrow.Addr>, most: u32) -> u32 = "vn_leads"
+    fn link(to: Option<marrow.Addr>, words: Option<marrow.Addr>, link: Option<marrow.Addr>) -> i32 = "vn_link"
+    fn told(path: Option<marrow.Addr>, which: u32, out: Option<marrow.Addr>, most: u32) -> u32 = "vn_told"
+    fn png(picture: u64, path: Option<marrow.Addr>) -> i32 = "vn_png"
+    fn bin_asks(set: u32) -> u32 = "vn_bin_asks"
+    fn changed(folder: Option<marrow.Addr>) = "vn_changed"
+    fn empty_bin(h: u64) -> i32 = "vn_empty_bin"
+    fn pick(h: u64, files: u32, out: Option<marrow.Addr>, most: u32) -> u32 = "vn_pick"
+}
+
+/// A path that Windows knows by a number, see `vn_known`; empty when there is none.
+@overflow(wrap)
+pub fn known(which: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe, Shell } {
+    let v = marrow.Vein.open(70_000)
+    let _ = v.grow(65_536)
+    v.len = Shell.known(which, marrow.addr(v.base), 32_768).to_u64() * 2
+    v
+}

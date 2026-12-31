@@ -1,0 +1,511 @@
+/// What is in a folder: read straight from the file system, 64 KB at a time, and put in order by Windows' own order of names.
+namespace vena
+
+pub extern service Dirs {
+    fn sort_key(locale: u64, how: u32, from: Option<marrow.Addr>, units: i32, into: Option<marrow.Addr>, room: i32, a: u64, b: u64, c: u64) -> i32 = "LCMapStringEx"
+    fn local_time(zone: u64, from: Option<marrow.Addr>, into: Option<marrow.Addr>) -> i32 = "SystemTimeToTzSpecificLocalTime"
+    fn split_time(ft: Option<marrow.Addr>, into: Option<marrow.Addr>) -> i32 = "FileTimeToSystemTime"
+    fn join_time(from: Option<marrow.Addr>, ft: Option<marrow.Addr>) -> i32 = "SystemTimeToFileTime"
+    fn locale_says(id: u32, what: u32, into: Option<marrow.Addr>, units: i32) -> i32 = "GetLocaleInfoW"
+}
+
+/// One entry (72 bytes).
+pub const ROW: u64 = 72
+/// Its name, as a place in `names` and a length, both in bytes.
+pub const R_NAME: u64 = 0
+pub const R_LEN: u64 = 4
+/// What Windows says it is, and what else is known of it.
+pub const R_KIND: u64 = 8
+pub const R_FLAGS: u64 = 12
+pub const R_SIZE: u64 = 16
+pub const R_TIME: u64 = 24
+/// The first eight bytes of its sort key, and where the others are.
+pub const R_KEY: u64 = 32
+pub const R_REST: u64 = 40
+pub const R_REST_LEN: u64 = 44
+/// Its ending, as a number in `ends`.
+pub const R_END: u64 = 48
+pub const R_GROUP: u64 = 52
+/// Where it lies or where it was deleted from, if that isn't the folder shown.
+pub const R_WHERE: u64 = 56
+pub const R_WHERE_LEN: u64 = 60
+/// What kind of link it is, if it is one.
+pub const R_TAG: u64 = 64
+/// Where in `names` its path in the Recycle Bin is, with four bytes for its length before it.
+pub const R_BACK: u64 = 68
+
+pub const F_FOLDER: u32 = 1
+pub const F_HIDDEN: u32 = 2
+pub const F_SYSTEM: u32 = 4
+pub const F_CHOSEN: u32 = 8
+/// Cut out, to be pasted elsewhere: drawn pale.
+pub const F_CUT: u32 = 16
+/// A folder whose size has been counted.
+pub const F_SIZED: u32 = 32
+pub const F_DRIVE: u32 = 64
+
+/// One ending (24 bytes): its mark, its text in `texts`, and its place in the alphabet.
+pub const END: u64 = 24
+priv const E_MARK: u64 = 0
+priv const E_AT: u64 = 8
+priv const E_LEN: u64 = 12
+priv const E_RANK: u64 = 16
+
+/// How the rows stand: which column (0 name, 1 date, 2 type, 3 size, 4 availability, 5 where), which way, what they are
+/// gathered by (0 nothing, 1 the date, 2 the type, 3 what `R_GROUP` says), and whether folders stand among the files.
+@derive(Copy)
+pub struct Order { pub col: u32, pub down: bool, pub by: u32, pub mixed: bool }
+
+/// Days since 1601 at which the headings of the dates begin, and how far the clock on the wall is from the world's.
+@derive(Copy)
+pub struct Days { pub off: u64, pub today: i64, pub week: i64, pub last_week: i64, pub month: i64, pub last_month: i64, pub year: i64 }
+
+@derive(Copy)
+pub struct Roster {
+    pub rows: marrow.Vein
+    pub names: marrow.Vein
+    pub count: u64
+    /// Why it couldn't be read, or 0.
+    pub code: u32
+    /// The numbers of the shown rows from top to bottom, four bytes each; with `HEADING` it is that of a group.
+    pub order: marrow.Vein
+    priv keys: marrow.Vein
+    priv ends: marrow.Vein
+    priv texts: marrow.Vein
+    /// Finds an ending by its mark.
+    priv slots: marrow.Vein
+    priv key: marrow.Vein
+}
+
+pub const HEADING: u32 = 0x8000_0000
+priv const NONE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+priv const DAY: u64 = 864_000_000_000
+priv const SLOTS: u64 = 8192
+
+@overflow(wrap)
+pub fn Roster.new() -> Roster needs { marrow.Win } {
+    Roster {
+        rows: marrow.Vein.open(1_073_741_824), names: marrow.Vein.open(1_073_741_824), count: 0, code: 0, order: marrow.Vein.open(134_217_728),
+        keys: marrow.Vein.open(2_147_483_648), ends: marrow.Vein.open(16_777_216), texts: marrow.Vein.open(67_108_864), slots: roomy(SLOTS * 4), key: roomy(4096),
+    }
+}
+
+/// None at all, not even memory.
+@overflow(wrap)
+pub fn Roster.empty() -> Roster {
+    let v = nothing()
+    Roster { rows: v, names: v, count: 0, code: 0, order: v, keys: v, ends: v, texts: v, slots: v, key: v }
+}
+
+@overflow(wrap)
+pub fn Roster.close(r: Roster) needs { marrow.Win } { for v in [r.rows, r.names, r.order, r.keys, r.ends, r.texts, r.slots, r.key] { litany.furl(v) } }
+
+@inline(always)
+@overflow(wrap)
+pub fn Roster.row(r: Roster, i: u64) -> marrow.Vein { r.rows.window(i * ROW, ROW) }
+
+@overflow(wrap)
+pub fn Roster.name(r: Roster, i: u64) -> marrow.Vein needs { std.Unsafe } { let x = r.row(i); r.names.window(x.get32(R_NAME).to_u64(), x.get32(R_LEN).to_u64()) }
+
+@overflow(wrap)
+pub fn Roster.lies(r: Roster, i: u64) -> marrow.Vein needs { std.Unsafe } { let x = r.row(i); r.names.window(x.get32(R_WHERE).to_u64(), x.get32(R_WHERE_LEN).to_u64()) }
+
+@overflow(wrap)
+pub fn Roster.is(r: Roster, i: u64, flag: u32) -> bool needs { std.Unsafe } { (r.row(i).get32(R_FLAGS) & flag) != 0 }
+
+/// The ending of a row in capital letters.
+@overflow(wrap)
+pub fn Roster.end_text(r: Roster, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let e = r.ends.window(r.row(i).get32(R_END).to_u64() * END, END)
+    r.texts.window(e.get32(E_AT).to_u64(), e.get32(E_LEN).to_u64())
+}
+
+@overflow(wrap)
+pub fn upper16(c: u16) -> u16 {
+    if c < 128 { return if c >= 97 && c <= 122 { c - 32 } else { c } }
+    if (c >= 0xE0 && c <= 0xFE && c != 0xF7) || (c >= 0x430 && c <= 0x44F) { c - 32 } else if c >= 0x450 && c <= 0x45F { c - 80 } else { c }
+}
+
+/// The number of an ending. A folder has none, number 0.
+@overflow(wrap)
+priv fn Roster.know_end(mut r: Roster, v: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let h = mark(v)
+    let at = h % SLOTS
+    loop {
+        let n = r.slots.get32(at * 4)
+        if n == 0 { break }
+        if r.ends.get64(n.to_u64() * END + E_MARK) == h { return n }
+        at = (at + 1) % SLOTS
+    }
+    let n = (r.ends.len / END).to_u32()
+    // A folder full of endings nobody has: they count as one from here on.
+    if n.to_u64() > SLOTS / 2 { return n - 1 }
+    let to = r.ends.grow(END)
+    r.ends.put64(to + E_MARK, h)
+    r.ends.put32(to + E_AT, r.texts.len.to_u32())
+    r.ends.put32(to + E_LEN, v.len.to_u32())
+    for i in 0..v.len / 2 { r.texts.ink(upper16(v.get16(i * 2))) }
+    r.slots.put32(at * 4, n)
+    n
+}
+
+/// Adds an entry and returns its number.
+@overflow(wrap)
+pub fn Roster.add(mut r: Roster, name: marrow.Vein, kind: u32, size: u64, time: u64) -> u64 needs { marrow.Win, std.Unsafe, Dirs } {
+    if r.ends.len == 0 { let _ = r.ends.grow(END) }
+    let i = r.count
+    let to = r.rows.grow(ROW)
+    let x = r.rows.window(to, ROW)
+    x.put32(R_NAME, r.names.len.to_u32())
+    x.put32(R_LEN, name.len.to_u32())
+    r.names.append(name)
+    x.put32(R_KIND, kind)
+    x.put32(R_FLAGS, (kind >> 4 & 1) | (kind & 2) | (kind & 4))
+    x.put64(R_SIZE, size)
+    x.put64(R_TIME, time)
+    x.put32(R_END, if (kind & 0x10) != 0 { 0 } else { r.know_end(ending(name)) })
+    r.count += 1
+    r.sharpen(x, name)
+    i
+}
+
+/// An entry has another name now.
+@overflow(wrap)
+pub fn Roster.rename(mut r: Roster, i: u64, name: marrow.Vein) needs { marrow.Win, std.Unsafe, Dirs } {
+    let x = r.row(i)
+    x.put32(R_NAME, r.names.len.to_u32())
+    x.put32(R_LEN, name.len.to_u32())
+    r.names.append(name)
+    if (x.get32(R_KIND) & 0x10) == 0 { x.put32(R_END, r.know_end(ending(name))) }
+    r.sharpen(x, name)
+}
+
+/// Says where the entry added last lies.
+@overflow(wrap)
+pub fn Roster.lay(mut r: Roster, place: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let x = r.row(r.count - 1)
+    // Neighbours often lie in the same folder.
+    if r.count > 1 {
+        let y = r.row(r.count - 2)
+        let was = r.names.window(y.get32(R_WHERE).to_u64(), y.get32(R_WHERE_LEN).to_u64())
+        if was.len == place.len && was.len > 0 && same_bytes(was, place) { x.put32(R_WHERE, y.get32(R_WHERE)); x.put32(R_WHERE_LEN, y.get32(R_WHERE_LEN)); return }
+    }
+    x.put32(R_WHERE, r.names.len.to_u32())
+    x.put32(R_WHERE_LEN, place.len.to_u32())
+    r.names.append(place)
+}
+
+@overflow(wrap)
+pub fn same_bytes(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    if a.len != b.len { return false }
+    for i in 0..a.len / 2 { if a.get16(i * 2) != b.get16(i * 2) { return false } }
+    true
+}
+
+/// Finds the key by which a name is put in order: numbers count by their value, and case doesn't.
+@overflow(wrap)
+priv fn Roster.sharpen(mut r: Roster, x: marrow.Vein, name: marrow.Vein) needs { marrow.Win, std.Unsafe, Dirs } {
+    if name.len == 0 { return }
+    let k = r.key
+    let n = Dirs.sort_key(0, 0x409, marrow.addr(name.base), (name.len / 2).to_i32(), marrow.addr(k.base), k.len.to_i32(), 0, 0, 0)
+    let len: u64 = if n > 0 { n.to_u64() } else { 0 }
+    let first: u64 = 0
+    for i in 0..8u64 { first = first << 8 | if i < len { k.get8(i).to_u64() } else { 0 } }
+    x.put64(R_KEY, first)
+    if len > 8 {
+        let at = r.keys.grow(len - 8)
+        for i in 8..len { r.keys.put8(at + i - 8, k.get8(i)) }
+        x.put32(R_REST, at.to_u32())
+        x.put32(R_REST_LEN, (len - 8).to_u32())
+    }
+}
+
+/// Reads a folder. `path` as Windows takes a long one.
+@overflow(wrap)
+pub fn Roster.read(mut r: Roster, path: marrow.Vein) needs { marrow.Win, std.Unsafe, Dirs } {
+    let file = marrow.Win.create_file(path.sealed(), 0x10_0081, 7, .None, 3, 0x0200_0000, 0)
+    if file == NONE { r.code = marrow.Win.last_error(); return }
+    let list = roomy(marrow.LIST)
+    let at: u64 = NONE
+    loop {
+        let e = marrow.next_entry(file, list, mut at, mut r.code)
+        if e.len == 0 { break }
+        let kind = e.get32(marrow.ENTRY_KIND)
+        let folder = (kind & 0x10) != 0
+        let i = r.add(e.window(marrow.ENTRY_NAME, e.get32(60).to_u64()), kind, if folder { 0 } else { e.get64(marrow.ENTRY_SIZE) }, e.get64(marrow.ENTRY_WRITTEN))
+        if (kind & 0x400) != 0 { r.row(i).put32(R_TAG, e.get32(64)) }
+    }
+    list.close()
+    let _ = marrow.Win.close(file)
+}
+
+/// Puts the endings in the order of the alphabet.
+@overflow(wrap)
+priv fn Roster.rank_ends(r: Roster) needs { marrow.Win, std.Unsafe } {
+    let n = r.ends.len / END
+    if n < 2 { return }
+    let list = roomy(n * 4)
+    for i in 1..n {
+        let a = r.ends.window(i * END, END)
+        let text = r.texts.window(a.get32(E_AT).to_u64(), a.get32(E_LEN).to_u64())
+        // Few enough to put each where it belongs.
+        let at = i - 1
+        while at > 0 {
+            let b = r.ends.window(list.get32((at - 1) * 4).to_u64() * END, END)
+            if !text_less(text, r.texts.window(b.get32(E_AT).to_u64(), b.get32(E_LEN).to_u64())) { break }
+            list.put32(at * 4, list.get32((at - 1) * 4))
+            at -= 1
+        }
+        list.put32(at * 4, i.to_u32())
+    }
+    for i in 0..n - 1 { r.ends.put32(list.get32(i * 4).to_u64() * END + E_RANK, i.to_u32() + 1) }
+    list.close()
+}
+
+@overflow(wrap)
+priv fn text_less(a: marrow.Vein, b: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    while i < a.len && i < b.len {
+        let x = a.get16(i)
+        let y = b.get16(i)
+        if x != y { return x < y }
+        i += 2
+    }
+    a.len < b.len
+}
+
+/// One row while it is put in order (32 bytes): its group and whether it is a file, what is asked for, the start of its
+/// name's key, and its number.
+priv const CARD: u64 = 32
+
+@overflow(wrap)
+priv fn Roster.before(r: Roster, a: marrow.Vein, b: marrow.Vein, flip: bool) -> bool needs { std.Unsafe } {
+    if a.get64(0) != b.get64(0) { return a.get64(0) < b.get64(0) }
+    if a.get64(8) != b.get64(8) { return a.get64(8) < b.get64(8) }
+    if a.get64(16) != b.get64(16) { return (a.get64(16) < b.get64(16)) != flip }
+    let x = r.row(a.get32(24).to_u64())
+    let y = r.row(b.get32(24).to_u64())
+    let p = r.keys.window(x.get32(R_REST).to_u64(), x.get32(R_REST_LEN).to_u64())
+    let q = r.keys.window(y.get32(R_REST).to_u64(), y.get32(R_REST_LEN).to_u64())
+    let i: u64 = 0
+    while i < p.len && i < q.len {
+        let c = p.get8(i)
+        let d = q.get8(i)
+        if c != d { return (c < d) != flip }
+        i += 1
+    }
+    if p.len != q.len { return (p.len < q.len) != flip }
+    a.get32(24) < b.get32(24)
+}
+
+@overflow(wrap)
+priv fn copy_card(from: marrow.Vein, to: marrow.Vein) needs { std.Unsafe } { for k in 0..4u64 { to.put64(k * 8, from.get64(k * 8)) } }
+
+/// Which of the eight headings a time belongs to, from today to long ago.
+@overflow(wrap)
+pub fn Days.bucket(d: Days, time: u64) -> u32 {
+    let day = ((time + d.off) / DAY).to_i64()
+    if day >= d.today { 0 } else if day >= d.today - 1 { 1 } else if day >= d.week { 2 } else if day >= d.last_week { 3 }
+    else if day >= d.month { 4 } else if day >= d.last_month { 5 } else if day >= d.year { 6 } else { 7 }
+}
+
+/// Days from 1601 to a date.
+@overflow(wrap)
+priv fn day_number(y: i64, m: i64, d: i64) -> i64 {
+    // The year begins in March, so that a leap day is its last.
+    let z = if m <= 2 { y - 1 } else { y }
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1
+    z * 365 + z / 4 - z / 100 + z / 400 + doy - 584_694
+}
+
+/// Finds out what day it is.
+@overflow(wrap)
+pub fn Days.now() -> Days needs { marrow.Win, std.Unsafe, Dirs } {
+    let v = roomy(128)
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    v.put64(0, now)
+    let _ = Dirs.split_time(marrow.addr(v.base), marrow.addr(v.base + 16))
+    let _ = Dirs.local_time(0, marrow.addr(v.base + 16), marrow.addr(v.base + 32))
+    let _ = Dirs.join_time(marrow.addr(v.base + 32), marrow.addr(v.base + 48))
+    // Both lose what is less than a millisecond.
+    let _ = Dirs.join_time(marrow.addr(v.base + 16), marrow.addr(v.base + 56))
+    let y = v.get16(32).to_i64()
+    let m = v.get16(34).to_i64()
+    let d = v.get16(38).to_i64()
+    // 0 is Monday.
+    let first: i64 = 0
+    if Dirs.locale_says(0x400, 0x100C, marrow.addr(v.base + 64), 8) > 0 && v.get16(64) >= 48 && v.get16(64) <= 54 { first = (v.get16(64) - 48).to_i64() }
+    let o = Days.at(y, m, d, first)
+    o.off = v.get64(48) - v.get64(56)
+    v.close()
+    o
+}
+
+/// The same for a day somebody names. `first` is the day weeks begin with, 0 for Monday.
+@overflow(wrap)
+pub fn Days.at(y: i64, m: i64, d: i64, first: i64) -> Days {
+    let today = day_number(y, m, d)
+    let week = today - (today % 7 - first + 7) % 7
+    Days { off: 0, today, week, last_week: week - 7, month: today - d + 1, last_month: if m <= 1 { day_number(y - 1, 12, 1) } else { day_number(y, m - 1, 1) }, year: day_number(y, 1, 1) }
+}
+
+/// Whether a row is shown at all.
+@overflow(wrap)
+pub fn shown(flags: u32, hidden: bool, system: bool) -> bool { (flags & F_HIDDEN) == 0 || (hidden && (system || (flags & F_SYSTEM) == 0)) }
+
+/// Works out `order`: leaves out what is hidden, puts the rest in order, and sets a heading above each group. `shut` holds
+/// the marks of the groups that are folded up, eight bytes each.
+@overflow(wrap)
+pub fn Roster.arrange(mut r: Roster, how: Order, hidden: bool, system: bool, days: Days, shut: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    r.order.len = 0
+    if r.count == 0 { return }
+    if how.col == 2 || how.by == 2 { r.rank_ends() }
+    let a = marrow.Vein.open(r.count * CARD)
+    for i in 0..r.count {
+        let x = r.row(i)
+        let flags = x.get32(R_FLAGS)
+        if !shown(flags, hidden, system) { continue }
+        let file: u64 = if (flags & F_FOLDER) != 0 { 0 } else { 1 }
+        let rank = r.ends.get32(x.get32(R_END).to_u64() * END + E_RANK).to_u64()
+        let group: u64 = if how.by == 1 { days.bucket(x.get64(R_TIME)).to_u64() } else if how.by == 2 { rank } else if how.by == 3 { x.get32(R_GROUP).to_u64() } else { 0 }
+        x.put32(R_GROUP, group.to_u32())
+        let p: u64 = if how.col == 1 { x.get64(R_TIME) } else if how.col == 2 { rank } else if how.col == 3 { x.get64(R_SIZE) } else if how.col == 4 { availability(x.get32(R_KIND)).to_u64() } else if how.col == 5 { x.get32(R_WHERE).to_u64() } else { 0 }
+        let at = a.grow(CARD)
+        a.put64(at, group << 1 | if how.mixed { 0 } else { file })
+        a.put64(at + 8, if how.down { NONE - p } else { p })
+        a.put64(at + 16, x.get64(R_KEY))
+        a.put32(at + 24, i.to_u32())
+    }
+    let n = a.len / CARD
+    let b = roomy(std.num.max(a.len, 8))
+    let flip = how.down && how.col == 0
+    // Short stretches first, each card moved to where it belongs.
+    let run: u64 = 8
+    let hold = roomy(CARD)
+    let from: u64 = 0
+    while from < n {
+        let end = std.num.min(from + run, n)
+        for i in from + 1..end {
+            if !r.before(a.window(i * CARD, CARD), a.window((i - 1) * CARD, CARD), flip) { continue }
+            copy_card(a.window(i * CARD, CARD), hold)
+            let j = i
+            while j > from && r.before(hold, a.window((j - 1) * CARD, CARD), flip) { copy_card(a.window((j - 1) * CARD, CARD), a.window(j * CARD, CARD)); j -= 1 }
+            copy_card(hold, a.window(j * CARD, CARD))
+        }
+        from = end
+    }
+    hold.close()
+    // Then two stretches at a time into one.
+    let src = a
+    let dst = b
+    while run < n {
+        from = 0
+        while from < n {
+            let mid = std.num.min(from + run, n)
+            let end = std.num.min(mid + run, n)
+            let i = from
+            let j = mid
+            let k = from
+            // Drives often list names in order already.
+            if mid >= end || !r.before(src.window(mid * CARD, CARD), src.window((mid - 1) * CARD, CARD), flip) { j = end }
+            while k < end {
+                let right = j < end && (i >= mid || r.before(src.window(j * CARD, CARD), src.window(i * CARD, CARD), flip))
+                if right { copy_card(src.window(j * CARD, CARD), dst.window(k * CARD, CARD)); j += 1 }
+                else if i < mid { copy_card(src.window(i * CARD, CARD), dst.window(k * CARD, CARD)); i += 1 }
+                else { copy_card(src.window(k * CARD, CARD), dst.window(k * CARD, CARD)) }
+                k += 1
+            }
+            from = end
+        }
+        let t = src
+        src = dst
+        dst = t
+        run *= 2
+    }
+    let last: u64 = NONE
+    let folded = false
+    for i in 0..n {
+        let group = src.get64(i * CARD) >> 1
+        if how.by != 0 && group != last {
+            last = group
+            folded = has_mark(shut, group_mark(how.by, group.to_u32()))
+            let at = r.order.grow(4)
+            r.order.put32(at, HEADING | group.to_u32())
+        }
+        if folded { continue }
+        let at = r.order.grow(4)
+        r.order.put32(at, src.get32(i * CARD + 24))
+    }
+    a.close()
+    b.close()
+}
+
+@overflow(wrap)
+pub fn group_mark(by: u32, group: u32) -> u64 { by.to_u64() << 32 | group.to_u64() }
+
+@overflow(wrap)
+pub fn has_mark(list: marrow.Vein, m: u64) -> bool needs { std.Unsafe } {
+    for i in 0..list.len / 8 { if list.get64(i * 8) == m { return true } }
+    false
+}
+
+/// For what is kept in the cloud: 0 it is an ordinary file, 1 only online, 2 here too, 3 always here.
+@overflow(wrap)
+pub fn availability(kind: u32) -> u32 { if (kind & 0x50_1000) != 0 { 1 } else if (kind & 0x8_0000) != 0 { 3 } else { 0 } }
+
+@overflow(wrap)
+pub fn Roster.shown_count(r: Roster) -> u64 { r.order.len / 4 }
+
+/// The row at a place in the list, or `std.u64.MAX` for a heading.
+@overflow(wrap)
+pub fn Roster.at(r: Roster, i: u64) -> u64 needs { std.Unsafe } {
+    if i >= r.order.len / 4 { return NONE }
+    let n = r.order.get32(i * 4)
+    if (n & HEADING) != 0 { NONE } else { n.to_u64() }
+}
+
+/// Where in the list a name stands, or `std.u64.MAX`.
+@overflow(wrap)
+pub fn Roster.find(r: Roster, name: marrow.Vein) -> u64 needs { marrow.Win, std.Unsafe } {
+    for i in 0..r.shown_count() {
+        let n = r.at(i)
+        if n != NONE && r.row(n).get32(R_LEN).to_u64() == name.len && marrow.same(r.name(n), name) { return i }
+    }
+    NONE
+}
+
+/// Carries over what was chosen, cut or counted in the same folder before.
+@overflow(wrap)
+pub fn Roster.inherit(r: Roster, old: Roster) needs { marrow.Win, std.Unsafe } {
+    let many: u64 = 0
+    for i in 0..old.count { if (old.row(i).get32(R_FLAGS) & (F_CHOSEN | F_CUT | F_SIZED)) != 0 { many += 1 } }
+    if many == 0 { return }
+    let size: u64 = 64
+    while size < many * 2 { size *= 2 }
+    let slots = roomy(size * 16)
+    for i in 0..old.count {
+        let x = old.row(i)
+        if (x.get32(R_FLAGS) & (F_CHOSEN | F_CUT | F_SIZED)) == 0 { continue }
+        let m = stir_in(mark(old.name(i)), mark(old.lies(i)))
+        let at = m % size
+        while slots.get64(at * 16) != 0 { at = (at + 1) % size }
+        slots.put64(at * 16, m)
+        slots.put64(at * 16 + 8, i)
+    }
+    for i in 0..r.count {
+        let m = stir_in(mark(r.name(i)), mark(r.lies(i)))
+        let at = m % size
+        while slots.get64(at * 16) != 0 {
+            if slots.get64(at * 16) == m {
+                let was = old.row(slots.get64(at * 16 + 8))
+                let x = r.row(i)
+                x.put32(R_FLAGS, x.get32(R_FLAGS) | (was.get32(R_FLAGS) & (F_CHOSEN | F_CUT)))
+                if (was.get32(R_FLAGS) & F_SIZED) != 0 && (x.get32(R_FLAGS) & F_FOLDER) != 0 { x.put32(R_FLAGS, x.get32(R_FLAGS) | F_SIZED); x.put64(R_SIZE, was.get64(R_SIZE)) }
+                break
+            }
+            at = (at + 1) % size
+        }
+    }
+    slots.close()
+}

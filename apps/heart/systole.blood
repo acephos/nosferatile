@@ -1,0 +1,630 @@
+/// What starts at sign-in: the Run keys, the Startup folders and RunOnce, each by Explorer's own rules, and each at
+/// most once in a session, whether Explorer or we get to it first.
+namespace heart
+
+pub extern service Errands {
+    fn expand(from: Option<marrow.Addr>, into: Option<marrow.Addr>, units: u32) -> u32 = "ExpandEnvironmentStringsW"
+    fn seek_out(place: Option<marrow.Addr>, name: Option<marrow.Addr>, ending: u64, units: u32, into: Option<marrow.Addr>, part: u64) -> u32 = "SearchPathW"
+    fn shell(what: Option<marrow.Addr>) -> i32 = "ShellExecuteExW"
+    fn com(zero: u64, how: u32) -> i32 = "CoInitializeEx"
+    fn metric(which: i32) -> i32 = "GetSystemMetrics"
+    fn find_first(mask: Option<marrow.Addr>, level: u32, into: Option<marrow.Addr>, how: u32, zero: u64, flags: u32) -> u64 = "FindFirstFileExW"
+    fn find_next(find: u64, into: Option<marrow.Addr>) -> i32 = "FindNextFileW"
+    fn find_close(find: u64) -> i32 = "FindClose"
+    fn key_make(root: u64, sub: Option<marrow.Addr>, zero: u32, kind: u64, how: u32, access: u32, sec: u64, mut key: u64, mut fresh: u32) -> i32 = "RegCreateKeyExW"
+}
+
+// What a command turns out to be.
+pub const NOTHING: u32 = 0
+/// A program and what it is told.
+pub const PROGRAM: u32 = 1
+/// A batch file, which needs a console of its own.
+pub const BATCH: u32 = 2
+/// Anything else, which Windows knows how to open.
+pub const SHELL: u32 = 3
+
+/// The two roots of the registry; a test has its own. `hushed` programs start without showing themselves.
+@derive(Copy)
+pub struct Lair {
+    pub user: u64
+    pub machine: u64
+    pub hushed: bool
+}
+
+@overflow(wrap)
+pub fn Lair.home() -> Lair { Lair { user: HKCU, machine: HKLM, hushed: false } }
+
+/// The path of a key, for whoever closes it.
+@overflow(wrap)
+priv fn key_path(path: str, more: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(1024)
+    v.write(path)
+    v.write(more)
+    v
+}
+
+/// Appends `from` with every `%NAME%` that the environment knows filled in.
+@overflow(wrap)
+pub fn expand(from: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Errands } {
+    let whole = marrow.Vein.open(from.len + 2)
+    whole.append(from)
+    let at = out.len
+    let room = Errands.expand(whole.sealed(), .None, 0)
+    let _ = out.grow(room.to_u64() * 2)
+    let n = Errands.expand(whole.sealed(), marrow.addr(out.base + at), room)
+    out.len = if n == 0 || n > room { at } else { at + n.to_u64() * 2 - 2 }
+    if out.len == at { out.append(from) }
+    whole.close()
+}
+
+@overflow(wrap)
+priv fn blank(unit: u16) -> bool { unit == 32 || unit == 9 }
+
+@overflow(wrap)
+priv fn trimmed(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let from: u64 = 0
+    let to = v.len / 2 * 2
+    while from < to && blank(v.get16(from)) { from += 2 }
+    while to > from && (blank(v.get16(to - 2)) || v.get16(to - 2) == 0) { to -= 2 }
+    v.window(from, to - from)
+}
+
+/// The first word of a command, which may stand in quotes. `at` becomes where the rest begins.
+@overflow(wrap)
+priv fn first_word(v: marrow.Vein, mut at: u64) -> marrow.Vein needs { std.Unsafe } {
+    let quoted = v.len > 0 && v.get16(0) == 34
+    let from: u64 = 0
+    if quoted { from = 2 }
+    let to = from
+    while to < v.len && !(if quoted { v.get16(to) == 34 } else { blank(v.get16(to)) }) { to += 2 }
+    at = if to < v.len { to + 2 } else { to }
+    trimmed(v.window(from, to - from))
+}
+
+@overflow(wrap)
+priv fn has(v: marrow.Vein, unit: u16) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < v.len {
+        if v.get16(at) == unit { return true }
+        at += 2
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn has_folder(v: marrow.Vein) -> bool needs { std.Unsafe } { has(v, 92) || has(v, 47) || has(v, 58) }
+
+/// Whether `path` is a file. It is copied first: what is given may be part of something bigger.
+@overflow(wrap)
+pub fn is_file(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    if path.len == 0 { return false }
+    let whole = marrow.Vein.open(path.len + 2)
+    whole.append(path)
+    let how = marrow.Win.attributes(whole.sealed())
+    whole.close()
+    how != std.u32.MAX && (how & 0x10) == 0
+}
+
+/// Replaces a program's bare name by where it is: in System32, or else in the folders of PATH. Never in the current
+/// folder, where anybody may have put something. False if it is in none of them.
+@overflow(wrap)
+priv fn find_program(mut exe: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    let name = marrow.Vein.open(exe.len + 16)
+    name.append(exe)
+    if !marrow.ends(name, ".exe") { name.write(".exe") }
+    let path = marrow.Vein.open(65_536)
+    system_folder(mut path)
+    path.append(name)
+    let found = is_file(path)
+    if !found {
+        let folders = marrow.Vein.open(65_600)
+        let _ = folders.grow(65_536)
+        let which = marrow.Vein.open(16)
+        which.write("PATH")
+        let n = litany.Choir.env(which.sealed(), marrow.addr(folders.base), 32_767)
+        which.close()
+        folders.len = if n < 32_767 { n.to_u64() * 2 } else { 0 }
+        if folders.len > 0 {
+            path.len = 0
+            let _ = path.grow(65_000)
+            let units = Errands.seek_out(folders.sealed(), name.sealed(), 0, 32_000, marrow.addr(path.base), 0)
+            path.len = if units < 32_000 { units.to_u64() * 2 } else { 0 }
+            found = path.len > 0 && is_file(path)
+        }
+        folders.close()
+    }
+    if found {
+        exe.len = 0
+        exe.append(path)
+    }
+    name.close()
+    path.close()
+    found
+}
+
+@overflow(wrap)
+priv fn system_folder(mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = out.grow(1024)
+    out.len = at + marrow.Win.windows_folder(marrow.addr(out.base + at), 512).to_u64() * 2
+    out.write("\\System32\\")
+}
+
+/// Takes a command apart into what is started and what it is told.
+@overflow(wrap)
+pub fn parse(cmd: marrow.Vein, mut exe: marrow.Vein, mut args: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    exe.len = 0
+    args.len = 0
+    let line = trimmed(cmd)
+    if line.len == 0 { return NOTHING }
+    let rest: u64 = 0
+    let raw = first_word(line, mut rest)
+    let after = trimmed(line.window(rest, line.len - rest))
+    let full = marrow.Vein.open(65_536)
+    expand(line, mut full)
+    let first = marrow.Vein.open(65_536)
+    expand(raw, mut first)
+    // A path with blanks that nobody put in quotes.
+    let bare = line.get16(0) != 34 && after.len > 0 && is_file(full)
+    if bare {
+        first.len = 0
+        first.append(full)
+    }
+    let kind = SHELL
+    // "ms-settings:" and the like are no files; "C:" is.
+    let address = false
+    let k: u64 = 0
+    while k < first.len && !address { address = first.get16(k) == 58 && k != 2 && !marrow.starts(first, "\\\\"); k += 2 }
+    let split = !address && split_exe_command(full, mut exe, mut args)
+    if split && is_file(exe) { kind = PROGRAM } else if !address && marrow.ends(first, ".bat|.cmd") {
+        // cmd fills in what stands between percent signs by itself, once.
+        kind = BATCH
+        exe.len = 0
+        args.len = 0
+        exe.append(first)
+        if !bare { args.append(after) }
+    } else if !address && !marrow.ends(first, ".vbs|.vbe|.js|.jse|.wsf|.hta|.ps1|.msc|.msi|.lnk|.reg|.inf") && (split || is_host(first)) {
+        kind = PROGRAM
+        if is_host(first) {
+            exe.len = 0
+            args.len = 0
+            exe.append(first)
+            if !marrow.ends(exe, ".exe") { exe.write(".exe") }
+            expand(after, mut args)
+        }
+        // One that isn't in PATH may still have told Windows where it is.
+        if !has_folder(exe) && !find_program(mut exe) { kind = SHELL }
+    } else {
+        exe.len = 0
+        args.len = 0
+        exe.append(first)
+        if !bare { expand(after, mut args) }
+    }
+    full.close()
+    first.close()
+    kind
+}
+
+/// Programs that run what they are told. Their words may name other programs, which are not what is started.
+@overflow(wrap)
+priv fn is_host(path: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at = path.len
+    while at > 0 && path.get16(at - 2) != 92 && path.get16(at - 2) != 47 { at -= 2 }
+    marrow.one_of(path.window(at, path.len - at), "cmd|powershell|pwsh|wscript|cscript|mshta|cmd.exe|powershell.exe|pwsh.exe|wscript.exe|cscript.exe|mshta.exe")
+}
+
+/// Whether a program wants a console. It then starts in the user's own folder rather than in its own.
+@overflow(wrap)
+priv fn is_console(exe: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = litany.read_first(exe, 4096)
+    if v.base == 0 { return false }
+    let at: u64 = 0
+    if v.len > 64 { at = v.get32(60).to_u64() }
+    let yes = at > 0 && at + 94 <= v.len && v.get32(at) == 0x4550 && v.get16(at + 92) == 3
+    v.close()
+    yes
+}
+
+/// Starts what `parse` found. True once Windows has started it.
+@overflow(wrap)
+pub fn start(kind: u32, exe: marrow.Vein, args: marrow.Vein, hushed: bool) -> bool needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    if kind == NOTHING { return false }
+    let line = marrow.Vein.open(131_072)
+    let program = marrow.Vein.open(65_536)
+    let folder = litany.whereabouts("USERPROFILE")
+    let flags: u32 = 0
+    if kind == BATCH {
+        system_folder(mut program)
+        program.write("cmd.exe")
+        line.write("cmd.exe /d /s /c \"\"")
+        line.append(exe)
+        line.ink(34)
+        if args.len > 0 { line.ink(32); line.append(args) }
+        line.ink(34)
+        flags = 0x10
+    } else {
+        program.append(exe)
+        line.ink(34)
+        line.append(exe)
+        line.ink(34)
+        if args.len > 0 { line.ink(32); line.append(args) }
+        if kind == PROGRAM && is_console(program) { flags = 0x10 } else if has(exe, 92) {
+            folder.len = 0
+            folder.append(exe)
+            while folder.len > 2 && folder.get16(folder.len - 2) != 92 { folder.len -= 2 }
+        }
+    }
+    let room = marrow.Vein.open(256)
+    let _ = room.grow(256)
+    let done = false
+    let ask = kind == SHELL
+    let place: Option<marrow.Addr> = .None
+    if folder.len > 0 { place = folder.sealed() }
+    if !ask {
+        room.put32(0, 104)
+        if hushed { room.put32(60, 1) }
+        if marrow.Win.create_process(program.sealed(), line.sealed(), .None, .None, 0, flags, .None, place, marrow.addr(room.base), marrow.addr(room.base + 128)) != 0 {
+            let _ = marrow.Win.close(room.get64(128))
+            let _ = marrow.Win.close(room.get64(136))
+            done = true
+        } else {
+            // It wants an administrator, whom only the shell can ask.
+            ask = marrow.Win.last_error() == 740
+        }
+    }
+    if ask && !done {
+        for i in 0..32u64 { room.put64(i * 8, 0) }
+        room.put32(0, 112)
+        // Finish before returning, and no boxes about what can't be opened.
+        room.put32(4, 0x500)
+        let _ = program.sealed()
+        room.put64(24, program.base)
+        let told = marrow.Vein.open(args.len + 2)
+        told.append(args)
+        let _ = told.sealed()
+        if args.len > 0 { room.put64(32, told.base) }
+        if folder.len > 0 { room.put64(40, folder.base) }
+        if !hushed { room.put32(48, 1) }
+        done = Errands.shell(marrow.addr(room.base)) != 0
+        told.close()
+    }
+    line.close()
+    program.close()
+    folder.close()
+    room.close()
+    done
+}
+
+// A list of texts: how long each is, and then the text.
+@overflow(wrap)
+priv fn enlist(mut list: marrow.Vein, v: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = list.grow(4)
+    list.put32(at, v.len.to_u32())
+    list.append(v)
+}
+
+@overflow(wrap)
+pub fn next_listed(list: marrow.Vein, mut at: u64) -> marrow.Vein needs { std.Unsafe } {
+    let len = list.get32(at).to_u64()
+    let v = list.window(at + 4, len)
+    at += 4 + len
+    v
+}
+
+@overflow(wrap)
+priv fn listed(list: marrow.Vein, v: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let at: u64 = 0
+    while at < list.len { if marrow.same(next_listed(list, mut at), v) { return true } }
+    false
+}
+
+/// Whether Task Manager has turned `name` off, which the first byte says by being odd.
+@overflow(wrap)
+pub fn is_off(root: u64, sub: marrow.Vein, name: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let nm = marrow.Vein.open(name.len + 2)
+    nm.append(name)
+    let buf = marrow.Vein.open(64)
+    let _ = buf.grow(64)
+    let len: u32 = 64
+    let off = marrow.Win.reg_text(root, sub.sealed(), nm.sealed(), 8, .None, marrow.addr(buf.base), mut len) == 0 && len > 0 && (buf.get8(0) & 1) == 1
+    nm.close()
+    buf.close()
+    off
+}
+
+/// Decides about one command: `plan` gets it if it is to start, and `out` a line that says what becomes of it.
+@overflow(wrap)
+priv fn weigh(tag: str, name: marrow.Vein, cmd: marrow.Vein, off: bool, file: bool, mut plan: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    out.write(tag)
+    if off { out.write(" [disabled]") } else if is_ours(cmd) { out.write(" [ours]") } else if !file && listed(plan, cmd) { out.write(" [twice]") } else {
+        let exe = marrow.Vein.open(131_072)
+        let args = marrow.Vein.open(131_072)
+        if parse(cmd, mut exe, mut args) == PROGRAM && !is_file(exe) { out.write(" [missing]") } else { enlist(mut plan, cmd) }
+        exe.close()
+        args.close()
+    }
+    out.write(": ")
+    out.append(name)
+    out.write(" = ")
+    out.append(cmd)
+    out.ink(10)
+}
+
+/// The shell's own programs come from beside it, and not from an entry.
+@overflow(wrap)
+priv fn is_ours(cmd: marrow.Vein) -> bool needs { std.Unsafe } { marrow.holds(cmd, "\\heart.exe|\\diadem.exe|rs-shell|\\topbar\\") }
+
+/// Reads the values of a key one after the other: `name` and `cmd` get each, and `at` moves on. False at the end.
+@overflow(wrap)
+priv fn next_value(key: u64, mut at: u32, mut name: marrow.Vein, mut cmd: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, ShellApi } {
+    loop {
+        name.len = 0
+        cmd.len = 0
+        let _ = name.grow(32_768)
+        let _ = cmd.grow(65_536)
+        let units: u32 = 16_384
+        let bytes: u32 = 65_534
+        let kind: u32 = 0
+        let code = ShellApi.reg_enum_val(key, at, marrow.addr(name.base), mut units, 0, mut kind, marrow.addr(cmd.base), mut bytes)
+        // One that is far too long is no command, and must not hide those after it.
+        if code != 0 && code != 234 { return false }
+        at += 1
+        name.len = units.to_u64() * 2
+        cmd.len = bytes.to_u64()
+        if code == 0 && (kind == 1 || kind == 2) {
+            let v = trimmed(cmd)
+            if v.len > 0 {
+                let from = v.base - cmd.base
+                let k: u64 = 0
+                while k < v.len { cmd.put16(k, cmd.get16(from + k)); k += 2 }
+                cmd.len = v.len
+                return true
+            }
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn weigh_key(l: Lair, root: u64, path: str, approved: str, tag: str, mut plan: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
+    let sub = key_path(path, "")
+    let key: u64 = 0
+    if ShellApi.reg_open(root, sub.sealed(), 0, 0x20019, mut key) == 0 {
+        let off = key_path("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\", approved)
+        let name = marrow.Vein.open(65_536)
+        let cmd = marrow.Vein.open(131_072)
+        let at: u32 = 0
+        while next_value(key, mut at, mut name, mut cmd) { weigh(tag, name, cmd, is_off(root, off, name), false, mut plan, mut out) }
+        name.close()
+        cmd.close()
+        off.close()
+        let _ = ShellApi.reg_close(key)
+    }
+    sub.close()
+}
+
+/// Puts what the Run keys start into `plan`, in Explorer's order.
+@overflow(wrap)
+pub fn weigh_keys(l: Lair, mut plan: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
+    weigh_key(l, l.machine, "Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Run", "hklm-run", mut plan, mut out)
+    weigh_key(l, l.machine, "Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", "Run32", "hklm-run32", mut plan, mut out)
+    weigh_key(l, l.user, "Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Run", "hkcu-run", mut plan, mut out)
+}
+
+@overflow(wrap)
+priv fn weigh_folder(l: Lair, root: u64, place: str, tag: str, mut plan: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    let mask = litany.whereabouts(place)
+    if mask.len > 0 {
+        mask.write("\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\")
+        let stem = mask.len
+        mask.ink(42)
+        let room = marrow.Vein.open(1024)
+        let _ = room.grow(600)
+        let find = Errands.find_first(mask.sealed(), 1, marrow.addr(room.base), 0, 0, 0)
+        if find != std.u64.MAX {
+            let off = key_path("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\", "StartupFolder")
+            let cmd = marrow.Vein.open(16_384)
+            loop {
+                let len: u64 = 0
+                while len < 520 && room.get16(44 + len) != 0 { len += 2 }
+                let name = room.window(44, len)
+                if (room.get32(0) & 0x10) == 0 && !marrow.one_of(name, "desktop.ini") {
+                    cmd.len = 0
+                    cmd.ink(34)
+                    cmd.append(mask.window(0, stem))
+                    cmd.append(name)
+                    cmd.ink(34)
+                    weigh(tag, name, cmd, is_off(root, off, name), true, mut plan, mut out)
+                }
+                if Errands.find_next(find, marrow.addr(room.base)) == 0 { break }
+            }
+            let _ = Errands.find_close(find)
+            cmd.close()
+            off.close()
+        }
+        room.close()
+    }
+    mask.close()
+}
+
+/// Puts what the Startup folders hold into `plan`.
+@overflow(wrap)
+pub fn weigh_folders(l: Lair, mut plan: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    weigh_folder(l, l.user, "APPDATA", "startup-folder", mut plan, mut out)
+    weigh_folder(l, l.machine, "ProgramData", "startup-folder-all", mut plan, mut out)
+}
+
+/// One fact about our own rights: 12 is the session, and 18 is 2 if we are the raised half of two.
+@overflow(wrap)
+priv fn right(which: i32) -> u32 needs { marrow.Win, std.Unsafe } {
+    let token: u64 = 0
+    if marrow.Win.open_token(std.u64.MAX, 8, mut token) == 0 { return 0 }
+    let v = marrow.Vein.open(16)
+    let _ = v.grow(16)
+    let got: u32 = 0
+    let _ = marrow.Win.token_facts(token, which, marrow.addr(v.base), 4, mut got)
+    let _ = marrow.Win.close(token)
+    let n = v.get32(0)
+    v.close()
+    n
+}
+
+@overflow(wrap)
+priv fn session_key(l: Lair, name: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = key_path("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SessionInfo\\", "")
+    v.write_u64(right(12).to_u64())
+    v.ink(92)
+    v.write(name)
+    v
+}
+
+@overflow(wrap)
+priv fn is_done(l: Lair, name: str) -> bool needs { marrow.Win, std.Unsafe, ShellApi } {
+    let sub = session_key(l, name)
+    let key: u64 = 0
+    let done = ShellApi.reg_open(l.user, sub.sealed(), 0, 1, mut key) == 0
+    if done { let _ = ShellApi.reg_close(key) }
+    sub.close()
+    done
+}
+
+/// Takes one of the session's jobs: true for whoever comes first. Windows makes the key once, and says to whom; Explorer
+/// uses the same keys, so what one of us has started the other leaves alone. They are gone at the next sign-in.
+@overflow(wrap)
+priv fn claim(l: Lair, name: str) -> bool needs { marrow.Win, std.Unsafe, ShellApi, Errands } {
+    let sub = session_key(l, name)
+    let key: u64 = 0
+    let fresh: u32 = 0
+    let first = Errands.key_make(l.user, sub.sealed(), 0, 0, 1, 0x20006, 0, mut key, mut fresh) == 0
+    if first { let _ = ShellApi.reg_close(key) }
+    sub.close()
+    first && fresh == 1
+}
+
+/// Starts all in a list and returns how many started.
+@overflow(wrap)
+priv fn start_all(plan: marrow.Vein, hushed: bool) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, Errands } {
+    let exe = marrow.Vein.open(131_072)
+    let args = marrow.Vein.open(131_072)
+    let at: u64 = 0
+    let n: u32 = 0
+    while at < plan.len {
+        let kind = parse(next_listed(plan, mut at), mut exe, mut args)
+        if start(kind, exe, args, hushed) { n += 1 }
+    }
+    exe.close()
+    args.close()
+    n
+}
+
+/// Whether we have an administrator's rights although this user has plain ones as well. What we start would get them
+/// too, so nothing should.
+@overflow(wrap)
+pub fn is_raised() -> bool needs { marrow.Win, std.Unsafe } { right(18) == 2 }
+
+/// Starts what belongs to this sign-in, unless that has been done, and returns how many programs started.
+@overflow(wrap)
+pub fn wake(l: Lair) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
+    let safe = Errands.metric(67) != 0
+    let _ = Errands.com(0, 6)
+    let out = marrow.Vein.open(4_194_304)
+    let plan = marrow.Vein.open(4_194_304)
+    let n: u32 = 0
+    // Safe mode has neither Run keys nor Startup folders, and WinRust's shell may have been here before us.
+    if !safe && !is_done(l, "WinRustAutostartDone") {
+        // Claimed first: whatever goes wrong after that, nothing starts twice.
+        if claim(l, "RunStuffHasBeenRun") { weigh_keys(l, mut plan, mut out) }
+        if claim(l, "StartupHasBeenRun") { weigh_folders(l, mut plan, mut out) }
+        n = start_all(plan, l.hushed)
+    }
+    out.close()
+    plan.close()
+    if !is_done(l, "WinRustRunOnceDone") && claim(l, "NosferatileRunOnceDone") { n += run_once(l, safe) }
+    n
+}
+
+// Marks in front of a RunOnce name: "!" to keep it until it has started, "*" for safe mode as well.
+@overflow(wrap)
+priv fn marked(name: marrow.Vein, unit: u16) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < name.len && (name.get16(at) == 33 || name.get16(at) == 42) {
+        if name.get16(at) == unit { return true }
+        at += 2
+    }
+    false
+}
+
+/// Starts what RunOnce holds and takes each entry out: before it starts, so that it can't run twice, or after, if its
+/// name asks for that. One that is gone when we come to take it has been run by somebody else.
+@overflow(wrap)
+pub fn run_once(l: Lair, safe: bool) -> u32 needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
+    let sub = key_path("Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "")
+    let n: u32 = 0
+    let key: u64 = 0
+    if ShellApi.reg_open(l.user, sub.sealed(), 0, 0x20019, mut key) == 0 {
+        // All of it is read before any of it goes: taking one out moves the others up.
+        let plan = marrow.Vein.open(4_194_304)
+        let name = marrow.Vein.open(65_536)
+        let cmd = marrow.Vein.open(131_072)
+        let which: u32 = 0
+        while next_value(key, mut which, mut name, mut cmd) {
+            if !is_ours(cmd) && (!safe || marked(name, 42)) {
+                enlist(mut plan, name)
+                enlist(mut plan, cmd)
+            }
+        }
+        let _ = ShellApi.reg_close(key)
+        let exe = marrow.Vein.open(131_072)
+        let args = marrow.Vein.open(131_072)
+        let at: u64 = 0
+        while at < plan.len {
+            name.len = 0
+            name.append(next_listed(plan, mut at))
+            let kind = parse(next_listed(plan, mut at), mut exe, mut args)
+            let gone = kind == PROGRAM && !is_file(exe)
+            if marked(name, 33) {
+                if !gone && start(kind, exe, args, l.hushed) {
+                    n += 1
+                    let _ = ShellApi.reg_del(l.user, sub.sealed(), name.sealed())
+                }
+            } else if ShellApi.reg_del(l.user, sub.sealed(), name.sealed()) == 0 && !gone && start(kind, exe, args, l.hushed) { n += 1 }
+        }
+        plan.close()
+        name.close()
+        cmd.close()
+        exe.close()
+        args.close()
+    }
+    sub.close()
+    n
+}
+
+/// Says what `wake` would do, and does nothing.
+@overflow(wrap)
+pub fn foretell(l: Lair, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, litany.Choir, ShellApi, Errands } {
+    let plan = marrow.Vein.open(4_194_304)
+    out.write("run keys: ")
+    if is_done(l, "RunStuffHasBeenRun") || is_done(l, "WinRustAutostartDone") { out.write("already started in this session\n") } else { out.write("to be started\n") }
+    weigh_keys(l, mut plan, mut out)
+    out.write("startup folders: ")
+    if is_done(l, "StartupHasBeenRun") || is_done(l, "WinRustAutostartDone") { out.write("already started in this session\n") } else { out.write("to be started\n") }
+    weigh_folders(l, mut plan, mut out)
+    if is_raised() { out.write("run as administrator: nothing would start, since it would get these rights too\n") }
+    let sub = key_path("Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "")
+    let key: u64 = 0
+    if ShellApi.reg_open(l.user, sub.sealed(), 0, 0x20019, mut key) == 0 {
+        let name = marrow.Vein.open(65_536)
+        let cmd = marrow.Vein.open(131_072)
+        let at: u32 = 0
+        while next_value(key, mut at, mut name, mut cmd) {
+            out.write("hkcu-runonce: ")
+            out.append(name)
+            out.write(" = ")
+            out.append(cmd)
+            out.ink(10)
+        }
+        name.close()
+        cmd.close()
+        let _ = ShellApi.reg_close(key)
+    }
+    sub.close()
+    plan.close()
+}

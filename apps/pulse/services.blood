@@ -1,0 +1,352 @@
+/// The services, and what starts with Windows.
+namespace pulse
+
+pub extern service SvcApi {
+    fn open_scm(machine: Option<marrow.Addr>, db: Option<marrow.Addr>, access: u32) -> u64 = "OpenSCManagerW"
+    fn enum_svcs(scm: u64, level: u32, kind: u32, state: u32, buf: Option<marrow.Addr>, size: u32, mut need: u32, mut returned: u32, mut resume: u32, group: Option<marrow.Addr>) -> i32 = "EnumServicesStatusExW"
+    fn open_svc(scm: u64, name: Option<marrow.Addr>, access: u32) -> u64 = "OpenServiceW"
+    fn start_svc(svc: u64, argc: u32, argv: Option<marrow.Addr>) -> i32 = "StartServiceW"
+    fn control_svc(svc: u64, code: u32, status: Option<marrow.Addr>) -> i32 = "ControlService"
+    fn query_svc(svc: u64, status: Option<marrow.Addr>) -> i32 = "QueryServiceStatus"
+    fn close_svc(h: u64) -> i32 = "CloseServiceHandle"
+    fn reg_open(root: u64, sub: Option<marrow.Addr>, opts: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_enum_val(key: u64, idx: u32, name: Option<marrow.Addr>, mut name_len: u32, zero: u64, mut kind: u32, data: Option<marrow.Addr>, mut data_len: u32) -> i32 = "RegEnumValueW"
+    fn reg_set(root: u64, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, kind: u32, data: Option<marrow.Addr>, len: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_close(key: u64) -> i32 = "RegCloseKey"
+}
+
+/// One service row (32 bytes).
+pub const SVC_ROW: u64 = 32
+pub const SVC_NAME: u64 = 0
+pub const SVC_NAME_LEN: u64 = 4
+pub const SVC_DESC: u64 = 8
+pub const SVC_DESC_LEN: u64 = 12
+pub const SVC_PID: u64 = 16
+pub const SVC_STATE: u64 = 20
+
+/// One startup item row (32 bytes).
+pub const START_ROW: u64 = 32
+pub const START_NAME: u64 = 0
+pub const START_NAME_LEN: u64 = 4
+pub const START_CMD: u64 = 8
+pub const START_CMD_LEN: u64 = 12
+/// Where it is started from.
+pub const START_SCOPE: u64 = 16
+pub const SCOPE_USER: u32 = 0
+pub const SCOPE_ALL: u32 = 1
+pub const SCOPE_ALL32: u32 = 2
+pub const SCOPE_FOLDER: u32 = 3
+pub const SCOPE_FOLDER_ALL: u32 = 4
+/// The number of its file in the roll.
+pub const START_FILE: u64 = 24
+/// 1 = Enabled, 0 = Disabled (via StartupApproved\Run)
+pub const START_ENABLED: u64 = 20
+
+@derive(Copy)
+pub struct Services {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+    priv raw: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Services.new() -> Services needs { marrow.Win } {
+    Services {
+        rows: marrow.Vein.open(262_144),
+        text: marrow.Vein.open(1_048_576),
+        count: 0,
+        raw: marrow.Vein.open(2_097_152),
+    }
+}
+
+@overflow(wrap)
+pub fn Services.close(s: Services) needs { marrow.Win } {
+    for v in [s.rows, s.text, s.raw] { v.close() }
+}
+
+@overflow(wrap)
+pub fn Services.name(s: Services, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let r = s.rows.window(i * SVC_ROW, SVC_ROW)
+    s.text.window(r.get32(SVC_NAME).to_u64(), r.get32(SVC_NAME_LEN).to_u64())
+}
+
+@overflow(wrap)
+pub fn Services.desc(s: Services, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let r = s.rows.window(i * SVC_ROW, SVC_ROW)
+    s.text.window(r.get32(SVC_DESC).to_u64(), r.get32(SVC_DESC_LEN).to_u64())
+}
+
+/// 0 starts a service, 1 stops it, 2 does one after the other. Returns 0, or what Windows said against it.
+@overflow(wrap)
+pub fn control_service_w(name_w: marrow.Vein, action: u32) -> u32 needs { marrow.Win, std.Unsafe, visage.Gui, SvcApi } {
+    let scm = SvcApi.open_scm(.None, .None, 1)
+    if scm == 0 { return marrow.Win.last_error() }
+    let nm = marrow.Vein.open(1024); nm.append(name_w)
+    // To start it, to stop it, and to ask how it is.
+    let svc = SvcApi.open_svc(scm, nm.sealed(), if action == 0 { 0x10 } else if action == 1 { 0x20 } else { 0x34 })
+    let code: u32 = if svc == 0 { marrow.Win.last_error() } else { 0 }
+    nm.close()
+    let st = marrow.Vein.open(64); let _ = st.grow(32)
+    if code == 0 && action != 0 && SvcApi.control_svc(svc, 1, marrow.addr(st.base)) == 0 {
+        code = marrow.Win.last_error()
+        // It didn't run, so it only has to be started.
+        if action == 2 && code == 1062 { code = 0 }
+    }
+    if code == 0 && action == 2 {
+        // It says that it will stop, and then takes its time.
+        let tries: u32 = 0
+        while SvcApi.query_svc(svc, marrow.addr(st.base)) != 0 && st.get32(4) != 1 && tries < 300 { tries += 1; visage.Gui.sleep(100) }
+        // 1053: it didn't answer in time.
+        if tries == 300 { code = 1053 }
+    }
+    if code == 0 && action != 1 && SvcApi.start_svc(svc, 0, .None) == 0 { code = marrow.Win.last_error() }
+    st.close()
+    if svc != 0 { let _ = SvcApi.close_svc(svc) }
+    let _ = SvcApi.close_svc(scm)
+    code
+}
+@overflow(wrap)
+priv fn cstr_w_len(ptr: u64) -> u64 needs { std.Unsafe } {
+    if ptr == 0 { return 0 }
+    let v = marrow.Vein.over(ptr, 1024)
+    let i: u64 = 0
+    while i < 1024 && v.get16(i) != 0 { i += 2 }
+    i
+}
+
+/// Enumerates all Win32 services via `EnumServicesStatusExW`.
+@overflow(wrap)
+pub fn Services.take(mut s: Services) -> bool needs { marrow.Win, std.Unsafe, SvcApi } {
+    let scm = SvcApi.open_scm(.None, .None, 4)
+    if scm == 0 { return false }
+    if s.raw.len < 65_536 { let _ = s.raw.grow(65_536 - s.raw.len) }
+    let need: u32 = 0
+    let ret: u32 = 0
+    let resume: u32 = 0
+    let ok = SvcApi.enum_svcs(scm, 0, 0x30, 3, marrow.addr(s.raw.base), s.raw.len.to_u32(), mut need, mut ret, mut resume, .None)
+    if ok == 0 && need > 0 {
+        let want = need.to_u64() + 16_384
+        if want > s.raw.len { let _ = s.raw.grow(want - s.raw.len) }
+        resume = 0
+        ok = SvcApi.enum_svcs(scm, 0, 0x30, 3, marrow.addr(s.raw.base), s.raw.len.to_u32(), mut need, mut ret, mut resume, .None)
+    }
+    let _ = SvcApi.close_svc(scm)
+    if ok == 0 { return false }
+
+    s.rows.len = 0
+    s.text.len = 0
+    s.count = 0
+    for i in 0..ret.to_u64() {
+        let e = s.raw.window(i * 56, 56)
+        let nptr = e.get64(0)
+        let dptr = e.get64(8)
+        let nlen = cstr_w_len(nptr)
+        let dlen = cstr_w_len(dptr)
+        let noff = s.text.len.to_u32()
+        if nlen > 0 { s.text.append(marrow.Vein.over(nptr, nlen)) }
+        let doff = s.text.len.to_u32()
+        if dlen > 0 { s.text.append(marrow.Vein.over(dptr, dlen)) }
+        let at = s.rows.grow(SVC_ROW)
+        let r = s.rows.window(at, SVC_ROW)
+        r.put32(SVC_NAME, noff)
+        r.put32(SVC_NAME_LEN, nlen.to_u32())
+        r.put32(SVC_DESC, doff)
+        r.put32(SVC_DESC_LEN, dlen.to_u32())
+        r.put32(SVC_PID, e.get32(44))
+        r.put32(SVC_STATE, e.get32(20))
+        s.count += 1
+    }
+    true
+}
+
+@derive(Copy)
+pub struct StartupList {
+    pub rows: marrow.Vein
+    pub text: marrow.Vein
+    pub count: u64
+}
+
+@overflow(wrap)
+pub fn StartupList.new() -> StartupList needs { marrow.Win } {
+    StartupList { rows: marrow.Vein.open(262_144), text: marrow.Vein.open(8_388_608), count: 0 }
+}
+
+@overflow(wrap)
+pub fn StartupList.close(st: StartupList) needs { marrow.Win } {
+    st.rows.close()
+    st.text.close()
+}
+
+@overflow(wrap)
+pub fn StartupList.name(st: StartupList, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let r = st.rows.window(i * START_ROW, START_ROW)
+    st.text.window(r.get32(START_NAME).to_u64(), r.get32(START_NAME_LEN).to_u64())
+}
+
+@overflow(wrap)
+pub fn StartupList.cmd(st: StartupList, i: u64) -> marrow.Vein needs { std.Unsafe } {
+    let r = st.rows.window(i * START_ROW, START_ROW)
+    st.text.window(r.get32(START_CMD).to_u64(), r.get32(START_CMD_LEN).to_u64())
+}
+
+@overflow(wrap)
+priv fn root_of(scope: u32) -> u64 { if scope == SCOPE_USER || scope == SCOPE_FOLDER { 0xFFFF_FFFF_8000_0001 } else { 0xFFFF_FFFF_8000_0002 } }
+
+/// Where Windows keeps which of them are switched off.
+@overflow(wrap)
+priv fn approval_key(scope: u32) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(256)
+    v.write("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\")
+    if scope >= SCOPE_FOLDER { v.write("StartupFolder") } else { v.write("Run") }
+    if scope == SCOPE_ALL32 { v.write("32") }
+    v
+}
+
+/// Whether it may start: nobody switched it off.
+@overflow(wrap)
+pub fn approved(scope: u32, name_w: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    let sub = approval_key(scope)
+    let nm = marrow.Vein.open(70_000); nm.append(name_w)
+    let buf = marrow.Vein.open(32); let _ = buf.grow(16)
+    let len: u32 = 16
+    let rc = marrow.Win.reg_text(root_of(scope), sub.sealed(), nm.sealed(), 8, .None, marrow.addr(buf.base), mut len)
+    let off = rc == 0 && len >= 1 && (buf.get8(0) & 1) == 1
+    sub.close(); nm.close(); buf.close()
+    !off
+}
+
+/// Switches one on or off, the way Windows' own Task Manager does. Returns 0, or what Windows said against it.
+@overflow(wrap)
+pub fn toggle_startup_item(scope: u32, name_w: marrow.Vein, enable: bool) -> u32 needs { marrow.Win, std.Unsafe, SvcApi } {
+    let sub = approval_key(scope)
+    let nm = marrow.Vein.open(70_000); nm.append(name_w)
+    let bin = marrow.Vein.open(32); let _ = bin.grow(16)
+    bin.put64(0, if enable { 2 } else { 3 }); bin.put64(8, 0)
+    // When it was switched off.
+    if !enable { let now: u64 = 0; marrow.Win.file_time(mut now); bin.put32(4, now.to_u32()); bin.put32(8, (now >> 32).to_u32()) }
+    let code = SvcApi.reg_set(root_of(scope), sub.sealed(), nm.sealed(), 3, marrow.addr(bin.base), 12).to_u32()
+    sub.close(); nm.close(); bin.close()
+    code
+}
+
+@overflow(wrap)
+priv fn StartupList.add(mut st: StartupList, scope: u32, name: marrow.Vein, cmd: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let at = st.rows.grow(START_ROW)
+    let r = st.rows.window(at, START_ROW)
+    r.put32(START_NAME, st.text.len.to_u32())
+    r.put32(START_NAME_LEN, name.len.to_u32())
+    st.text.append(name)
+    r.put32(START_CMD, st.text.len.to_u32())
+    r.put32(START_CMD_LEN, cmd.len.to_u32())
+    st.text.append(cmd)
+    r.put32(START_SCOPE, scope)
+    r.put32(START_ENABLED, if approved(scope, name) { 1 } else { 0 })
+    r.put32(START_FILE, 0)
+    st.count += 1
+}
+
+/// Whatever lies in a Startup folder.
+@overflow(wrap)
+priv fn StartupList.scan_folder(mut st: StartupList, home: str, scope: u32) needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let path = litany.whereabouts(home)
+    if path.len == 0 { path.close(); return }
+    path.write("\\Microsoft\\Windows\\Start Menu\\Programs\\Startup")
+    let base = path.len
+    let f = marrow.Win.create_file(path.sealed(), 0x0010_0001, 7, .None, 3, 0x0220_0000, 0)
+    if f != std.u64.MAX {
+        let list = roomy(marrow.LIST)
+        let at: u64 = std.u64.MAX
+        let code: u32 = 0
+        loop {
+            let e = marrow.next_entry(f, list, mut at, mut code)
+            if e.len == 0 { break }
+            // Hidden ones are no programs, such as `desktop.ini`.
+            if (e.get32(marrow.ENTRY_KIND) & 0x12) != 0 { continue }
+            let name = e.window(marrow.ENTRY_NAME, e.get32(60).to_u64())
+            path.len = base
+            path.ink(92)
+            path.append(name)
+            st.add(scope, name, path)
+        }
+        list.close()
+        let _ = marrow.Win.close(f)
+    }
+    path.close()
+}
+
+/// The program in a command: what stands in quotes, or everything up to `.exe`.
+@overflow(wrap)
+pub fn exe_of(cmd: marrow.Vein, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, ActApi } {
+    let from = out.len
+    expand_text(cmd, mut out)
+    let v = out.window(from, out.len - from)
+    if v.len == 0 { return }
+    let start: u64 = 0
+    let end: u64 = 0
+    if v.get16(0) == 34 {
+        start = 2
+        end = 2
+        while end < v.len && v.get16(end) != 34 { end += 2 }
+    } else {
+        let k: u64 = 0
+        while k + 8 <= v.len && end == 0 {
+            if marrow.one_of(v.window(k, 8), ".exe") && (k + 8 == v.len || v.get16(k + 8) == 32) { end = k + 8 }
+            k += 2
+        }
+        if end == 0 { end = v.len }
+    }
+    for i in 0..(end - start) / 2 { out.put16(from + i * 2, v.get16(start + i * 2)) }
+    out.len = from + end - start
+}
+@overflow(wrap)
+priv fn StartupList.scan_run_key(mut st: StartupList, scope: u32) needs { marrow.Win, std.Unsafe, SvcApi } {
+    let sub = marrow.Vein.open(256)
+    if scope == SCOPE_ALL32 { sub.write("Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run") } else { sub.write("Software\\Microsoft\\Windows\\CurrentVersion\\Run") }
+    let key: u64 = 0
+    if SvcApi.reg_open(root_of(scope), sub.sealed(), 0, 0x20019, mut key) != 0 || key == 0 {
+        sub.close()
+        return
+    }
+    sub.close()
+    // As long as a name can get, and most commands.
+    let nbuf = roomy(32_768)
+    let dbuf = roomy(65_536)
+    let idx: u32 = 0
+    loop {
+        let nlen: u32 = 16_384
+        let dlen: u32 = 65_536
+        let kind: u32 = 0
+        let rc = SvcApi.reg_enum_val(key, idx, marrow.addr(nbuf.base), mut nlen, 0, mut kind, marrow.addr(dbuf.base), mut dlen)
+        idx += 1
+        // 234: too long.
+        if rc == 234 { continue }
+        if rc != 0 { break }
+        if (kind == 1 || kind == 2) && nlen > 0 {
+            let clen = dlen.to_u64()
+            while clen >= 2 && dbuf.get16(clen - 2) == 0 { clen -= 2 }
+            st.add(scope, nbuf.window(0, nlen.to_u64() * 2), dbuf.window(0, clen))
+        }
+    }
+    nbuf.close()
+    dbuf.close()
+    let _ = SvcApi.reg_close(key)
+}
+
+/// Reads what starts with Windows, and enters the files into the roll.
+@overflow(wrap)
+pub fn StartupList.take(mut st: StartupList, mut roll: Roll) needs { marrow.Win, std.Unsafe, litany.Choir, SvcApi, ActApi } {
+    st.rows.len = 0
+    st.text.len = 0
+    st.count = 0
+    for scope in [SCOPE_USER, SCOPE_ALL, SCOPE_ALL32] { st.scan_run_key(scope) }
+    st.scan_folder("APPDATA", SCOPE_FOLDER)
+    st.scan_folder("ProgramData", SCOPE_FOLDER_ALL)
+    let v = marrow.Vein.open(140_000)
+    for i in 0..st.count {
+        v.len = 0
+        exe_of(st.cmd(i), mut v)
+        st.rows.put32(i * START_ROW + START_FILE, roll.enter(v, false))
+    }
+    v.close()
+}

@@ -1,0 +1,643 @@
+/// Per-bar now-playing pill: appear/disappear lifecycle, cubic animations, progressive shrinking, drag, and rendering.
+namespace banshee
+
+pub const PILL_WIDE_DIP: f64 = 220.0
+
+pub const LEVEL_FULL: u32 = 0
+pub const LEVEL_COMPACT: u32 = 1
+pub const LEVEL_DISC: u32 = 2
+
+pub const HIT_NONE: u32 = 0
+pub const HIT_BODY: u32 = 1
+pub const HIT_DISC: u32 = 2
+pub const HIT_SEEK: u32 = 3
+pub const HIT_PREV: u32 = 4
+pub const HIT_PLAY: u32 = 5
+pub const HIT_NEXT: u32 = 6
+
+pub const REPEAT_OFF: u32 = 0
+pub const REPEAT_ALL: u32 = 1
+pub const REPEAT_ONE: u32 = 2
+
+pub const CAP_PREV: u32 = 1
+pub const CAP_NEXT: u32 = 2
+pub const CAP_SHUFFLE: u32 = 4
+pub const CAP_REPEAT: u32 = 8
+pub const CAP_SEEK: u32 = 16
+
+/// Cycles repeat mode identically to `view-bar-spotify/src/media.rs`: Off -> All -> One -> Off.
+pub fn next_repeat_mode(cur: u32) -> u32 {
+    if cur == REPEAT_OFF { REPEAT_ALL } else if cur == REPEAT_ALL { REPEAT_ONE } else { REPEAT_OFF }
+}
+
+/// Accumulates mouse-wheel deltas (`120` = 1 notch = 5%, `24` = 1% fine step). Returns signed `%` step.
+@overflow(wrap)
+pub fn wheel_step(mut acc: i32, delta: i32) -> i32 {
+    acc += delta
+    let n = acc / 24
+    acc -= n * 24
+    n
+}
+
+@overflow(wrap)
+priv fn contains_low(low: marrow.Vein, needle: str) -> bool needs { std.Unsafe } {
+    if low.len < needle.len() { return false }
+    let lim = low.len - needle.len() + 1
+    for k in 0..lim {
+        let eq = true
+        for j in 0..needle.len() { if low.get8(k + j) != needle.byte(j) { eq = false; break } }
+        if eq { return true }
+    }
+    false
+}
+
+/// Maps an SMTC `SourceAppUserModelId` to the Windows process name (without `.exe`) for per-player audio volume & focus.
+@overflow(wrap)
+pub fn player_process_name(src_id: marrow.Vein, mut out: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe } {
+    out.len = 0
+    if src_id.len == 0 { return false }
+    let low = marrow.Vein.open(256)
+    let i: u64 = 0
+    while i < src_id.len {
+        let c = src_id.get16(i)
+        let b: u8 = if c >= 65 && c <= 90 { (c + 32).to_u8() } else if c < 128 { c.to_u8() } else { 0 }
+        let p = low.grow(1); low.put8(p, b)
+        i += 2
+    }
+    let ok = true
+    if contains_low(low, "spotify") { out.write("Spotify") }
+    else if contains_low(low, "opera") { out.write("opera") }
+    else if contains_low(low, "chrome") { out.write("chrome") }
+    else if contains_low(low, "edge") { out.write("msedge") }
+    else if contains_low(low, "brave") { out.write("brave") }
+    else if contains_low(low, "firefox") || contains_low(low, "308046b0af4a39cb") { out.write("firefox") }
+    else if contains_low(low, "vivaldi") { out.write("vivaldi") }
+    else if contains_low(low, "zunemusic") { out.write("Microsoft.Media.Player") }
+    else if low.len > 4 && low.get8(low.len - 4) == 46 && low.get8(low.len - 3) == 101 && low.get8(low.len - 2) == 120 && low.get8(low.len - 1) == 101 {
+        // Strip path prefix and `.exe` suffix
+        let start: u64 = 0
+        let p: u64 = 0
+        while p < src_id.len {
+            let c = src_id.get16(p)
+            if c == 92 || c == 47 { start = p + 2 }
+            p += 2
+        }
+        let end = src_id.len - 8
+        if end > start { out.append(src_id.window(start, end - start)) } else { ok = false }
+    } else {
+        ok = false
+    }
+    low.close()
+    ok
+}
+
+/// Computes seek fraction `0.0..=1.0` from client X coordinate inside the pill.
+pub fn seek_part_from_x(px: i32, scale: f64, cur_pill: f64, wide: f64, small: f64, glass: bool) -> f64 {
+    let lx = px.to_f64() / scale - (PILL_WIDE_DIP - cur_pill) - small - 5.0
+    let span = wide - small - 5.0 - (if glass { small * 0.5 } else { 6.0 })
+    if span <= 0.0 { return 0.0 }
+    let p = lx / span
+    if p < 0.0 { 0.0 } else if p > 1.0 { 1.0 } else { p }
+}
+
+/// Cubic ease-in-out animation with optional start delay (matches `view-bar-spotify/src/widget.rs::Anim`).
+@derive(Copy)
+pub struct Anim {
+    pub from: f64
+    pub to: f64
+    pub start_ms: u64
+    pub dur_ms: u64
+}
+
+pub fn Anim.at(v: f64) -> Anim { Anim { from: v, to: v, start_ms: 0, dur_ms: 0 } }
+
+@overflow(wrap)
+pub fn Anim.go(mut a: Anim, target: f64, dur_ms: u64, delay_ms: u64, now_ms: u64) {
+    if a.to == target { return }
+    a.from = a.now(now_ms)
+    a.to = target
+    a.start_ms = now_ms + delay_ms
+    a.dur_ms = dur_ms
+}
+
+@overflow(wrap)
+pub fn Anim.now(a: Anim, now_ms: u64) -> f64 {
+    if a.from == a.to || a.dur_ms == 0 { return a.to }
+    if now_ms <= a.start_ms { return a.from }
+    let el = now_ms - a.start_ms
+    if el >= a.dur_ms { return a.to }
+    let p = el.to_f64() / a.dur_ms.to_f64()
+    let e = if p < 0.5 { 4.0 * p * p * p } else {
+        let q = 2.0 - 2.0 * p
+        1.0 - (q * q * q) * 0.5
+    }
+    a.from + (a.to - a.from) * e
+}
+
+@overflow(wrap)
+pub fn Anim.moving(a: Anim, now_ms: u64) -> bool {
+    if a.from == a.to || a.dur_ms == 0 { return false }
+    if now_ms < a.start_ms { return true }
+    (now_ms - a.start_ms) < a.dur_ms
+}
+
+/// Computes `(level, text_w, wide)` in DIPs given `small`, `glass`, `want_compact`, measured `text_want`, and `room`.
+pub fn fit_layout(small: f64, glass: bool, want_compact: bool, text_want: f64, room: f64, mut out_text_w: f64, mut out_wide: f64) -> u32 {
+    let end = if glass { 8.0 } else { 2.0 }
+    let rest = small + 5.0 + 8.0 + 62.0 + end
+    let compact = small + 4.0 + 62.0 + end
+    let max_text = PILL_WIDE_DIP - rest
+    let text = text_want + 1.0
+    if text < 50.0 { text = 50.0 }
+    if text > max_text { text = max_text }
+    if rest + text > room {
+        let avail = room - rest
+        text = if avail > 50.0 { avail } else { 50.0 }
+    }
+    let level = if !want_compact && (rest + text <= room) { LEVEL_FULL }
+        else if compact <= room { LEVEL_COMPACT }
+        else { LEVEL_DISC }
+    out_text_w = text
+    out_wide = if level == LEVEL_FULL { rest + text } else if level == LEVEL_COMPACT { compact } else { small }
+    level
+}
+
+/// True when the widget should disappear after silence (`hide_after` seconds; `0` = never while player stays open).
+@overflow(wrap)
+pub fn should_disappear(playing: bool, has_player: bool, last_play_ms: u64, now_ms: u64, hide_after: u64) -> bool {
+    if playing { return false }
+    let wait = if hide_after == 0 && !has_player { 30 } else { hide_after }
+    if wait == 0 { return false }
+    if last_play_ms == 0 { return true }
+    now_ms >= last_play_ms && (now_ms - last_play_ms) > wait * 1000
+}
+
+priv fn sin_unit(u: f64) -> f64 {
+    let p = u - std.f64.floor(u)
+    let sign: f64 = 1.0
+    let q = p
+    if q >= 0.5 { q = q - 0.5; sign = -1.0 }
+    if q > 0.25 { q = 0.5 - q }
+    let x = q * 6.283185307179586
+    let x2 = x * x
+    sign * x * (1.0 - x2 * (0.16666666666666666 - x2 * 0.008333333333333333))
+}
+
+@derive(Copy)
+pub struct BarWidget {
+    pub index: u64
+    pub hwnd: u64
+    pub canvas: Canvas
+    pub scale: f64
+    pub top: bool
+    pub x: i32
+    pub y: i32
+    pub w: i32
+    pub h: i32
+    pub shown: bool
+    pub visible: bool
+    pub expanded: bool
+    pub hover: bool
+    pub controls: bool
+    pub dragging: bool
+    pub small: f64
+    pub wide: f64
+    pub text_w: f64
+    pub level: u32
+    pub room: f64
+    pub has_group: bool
+    pub group: i32
+    pub icons_end: i32
+    pub has_last_scan: bool
+    pub last_scan_grp: i32
+    pub last_scan_end: i32
+    pub steady: bool
+    pub track_gen: u64
+    pub open_at_ms: u64
+    pub opened_at_ms: u64
+    pub wave_at_ms: u64
+    pub gone_at_ms: u64
+    pub toast_until_ms: u64
+    pub next_tick_ms: u64
+    pub slide_start_ms: u64
+    pub fit_track: u64
+    pub fit_level: u32
+    pub fit_tw_i: i32
+    pub fit_scale_i: i32
+    pub fit_glass: bool
+    pub fit_compact: bool
+    pub title_mask: Mask
+    pub artist_mask: Mask
+    pub title_full: Mask
+    pub artist_full: Mask
+    pub toast_mask: Mask
+    pub cover_small: Pic
+    pub cover_gen: u64
+    pub root: Anim
+    pub pill: Anim
+    pub info: Anim
+    pub controls_a: Anim
+    pub eq: Anim
+    pub fill: Anim
+    pub line_h: Anim
+    pub line_a: Anim
+    pub texts: Anim
+    pub right_a: Anim
+    pub toast_a: Anim
+    pub hot: u32
+    pub down_hit: u32
+    pub down_x: i32
+    pub drag_start_x: i32
+}
+
+@overflow(wrap)
+pub fn BarWidget.new(index: u64, hwnd: u64) -> BarWidget {
+    BarWidget {
+        index, hwnd, canvas: Canvas.none(), scale: 1.0, top: false,
+        x: 0, y: 0, w: 0, h: 0,
+        shown: false, visible: false, expanded: false, hover: false, controls: false, dragging: false,
+        small: 30.0, wide: PILL_WIDE_DIP, text_w: 50.0, level: LEVEL_FULL, room: 10000.0,
+        has_group: false, group: 0, icons_end: -999999,
+        has_last_scan: false, last_scan_grp: 0, last_scan_end: 0, steady: false,
+        track_gen: 0, open_at_ms: 0, opened_at_ms: 0, wave_at_ms: 0, gone_at_ms: 0, toast_until_ms: 0, next_tick_ms: 0,
+        slide_start_ms: 0,
+        fit_track: 0, fit_level: 99, fit_tw_i: -1, fit_scale_i: -1, fit_glass: false, fit_compact: false,
+        title_mask: Mask.empty(0), artist_mask: Mask.empty(0),
+        title_full: Mask.empty(0), artist_full: Mask.empty(0),
+        toast_mask: Mask.empty(0),
+        cover_small: Pic.none(), cover_gen: 0,
+        root: Anim.at(0.0), pill: Anim.at(30.0), info: Anim.at(0.0),
+        controls_a: Anim.at(0.0), eq: Anim.at(1.0), fill: Anim.at(0.0),
+        line_h: Anim.at(2.0), line_a: Anim.at(1.0), texts: Anim.at(1.0),
+        right_a: Anim.at(1.0), toast_a: Anim.at(0.0),
+        hot: HIT_NONE, down_hit: HIT_NONE, down_x: 0, drag_start_x: 0,
+    }
+}
+
+@overflow(wrap)
+pub fn BarWidget.show_controls(mut bw: BarWidget, on: bool, now_ms: u64) {
+    bw.controls = on
+    let show = on && bw.level == LEVEL_FULL
+    bw.controls_a.go(if show { 1.0 } else { 0.0 }, 300, 0, now_ms)
+    bw.eq.go(if show { 0.0 } else { 1.0 }, 300, 0, now_ms)
+}
+
+@overflow(wrap)
+pub fn BarWidget.wave(mut bw: BarWidget, now_ms: u64) {
+    if bw.hover { bw.show_controls(true, now_ms); return }
+    bw.show_controls(false, now_ms)
+    bw.wave_at_ms = now_ms + 2200
+}
+
+@overflow(wrap)
+pub fn BarWidget.fit_width(mut bw: BarWidget, set: Settings, flesh: visage.Flesh, title: marrow.Vein, artist: marrow.Vein, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    let face = marrow.Vein.open(128); flesh.write_voice(mut face)
+    let sc = bw.scale
+    let title_px = (11.5 * sc + 0.5).to_i32()
+    let artist_px = (10.0 * sc + 0.5).to_i32()
+    let want_w = measure_line_w(title, face, title_px, 600).to_f64() / sc
+    if bw.small >= 28.0 {
+        let aw = measure_line_w(artist, face, artist_px, 400).to_f64() / sc
+        if aw > want_w { want_w = aw }
+    }
+    let want_compact = set.compact && !bw.hover
+    let tw = 50.0; let wide = PILL_WIDE_DIP
+    let lvl = fit_layout(bw.small, set.glass, want_compact, want_w, bw.room, mut tw, mut wide)
+    let tw_i = (tw + 0.5).to_i32()
+    let sc_i = (sc * 100.0 + 0.5).to_i32()
+    if bw.fit_track == bw.track_gen && bw.fit_level == lvl && bw.fit_tw_i == tw_i && bw.fit_scale_i == sc_i && bw.fit_glass == set.glass && bw.fit_compact == want_compact && bw.title_mask.ink.base != 0 {
+        face.close()
+        return
+    }
+    bw.fit_track = bw.track_gen; bw.fit_level = lvl; bw.fit_tw_i = tw_i
+    bw.fit_scale_i = sc_i; bw.fit_glass = set.glass; bw.fit_compact = want_compact
+    bw.level = lvl
+    bw.text_w = tw
+    bw.wide = wide
+
+    bw.title_mask.drop(); bw.artist_mask.drop()
+    bw.title_full.drop(); bw.artist_full.drop()
+    let max_px = std.num.max((tw * sc + 0.5).to_i32(), 1)
+    let th_px = (13.0 * sc + 0.5).to_i32()
+    let ah_px = (12.0 * sc + 0.5).to_i32()
+    bw.title_mask = Mask.line(title, face, title_px, 600, max_px, th_px, true)
+    bw.artist_mask = Mask.line(artist, face, artist_px, 400, max_px, ah_px, true)
+    bw.title_full = Mask.line(title, face, title_px, 600, 1200, th_px, false)
+    bw.artist_full = Mask.line(artist, face, artist_px, 400, 1200, ah_px, false)
+    face.close()
+
+    let full = if lvl == LEVEL_FULL { 1.0 } else { 0.0 }
+    bw.texts.go(full, 200, 0, now_ms)
+    bw.line_a.go(full, 200, 0, now_ms)
+    bw.slide_start_ms = now_ms
+    if bw.expanded {
+        bw.pill.go(bw.wide, 300, 0, now_ms)
+        bw.show_controls(bw.controls, now_ms)
+    }
+}
+
+@overflow(wrap)
+pub fn BarWidget.scan_bar(mut bw: BarWidget, set: Settings, demo: bool, demo_room: f64, now_force: bool) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, BarApi } {
+    if bw.dragging { return }
+    if demo && demo_room > 0.0 {
+        bw.room = demo_room
+        return
+    }
+    let bar = BarInfo.empty()
+    if !get_bar(bw.index, bw.hwnd, demo, mut bar) || !bar.usable || bar.hwnd == 0 { return }
+    let s = bar.scale
+    let right = bw.x + bw.w
+    let pill_w = if bw.pill.to > bw.small { bw.pill.to } else { bw.small }
+    let left = right - (pill_w * s).to_i32() - 1
+    let off = (6.0 * s).to_i32()
+    let _ = set.get_offset(bw.index, mut off)
+    let grp = 0; let end = 0
+    if !bars_scan(bar, if bw.visible { left } else { 0 }, if bw.visible { right + 1 } else { 0 }, bw.visible, right, off, mut grp, mut end) { return }
+    if bw.visible && bw.icons_end > left && end >= left - (40.0 * s).to_i32() { end = bw.icons_end }
+    let same = bw.has_last_scan && bw.last_scan_grp == grp && bw.last_scan_end == end
+    bw.has_last_scan = true; bw.last_scan_grp = grp; bw.last_scan_end = end
+    bw.steady = same
+    if !now_force && !same { return }
+    bw.icons_end = end
+    if bw.index > 0 { bw.has_group = true; bw.group = grp }
+    let anchor = if bw.visible { right } else { grp - off }
+    bw.room = (anchor - end).to_f64() / s - 20.0
+}
+
+@overflow(wrap)
+pub fn BarWidget.place(mut bw: BarWidget, set: Settings, flesh: visage.Flesh, title: marrow.Vein, artist: marrow.Vein, hidden: bool, others_cnt: u64, demo: bool, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    let allowed = place_allows(set.place, bw.index, others_cnt)
+    let bar = BarInfo.empty()
+    let has_bar = bw.shown && allowed && !hidden && get_bar(bw.index, bw.hwnd, demo, mut bar)
+    let show = if bw.shown { has_bar && bar.usable } else { bw.visible && bw.root.now(now_ms) > 0.01 }
+    if !show {
+        if bw.visible { let _ = visage.Gui.show(bw.hwnd, 0) }
+        bw.visible = false
+        if !bw.shown { bw.canvas.drop() }
+        return
+    }
+    if has_bar {
+        let s = bar.scale
+        bw.scale = s; bw.top = bar.top
+        let oxid = bar.oxid && !bar.top
+        let h = if oxid { (40.0 * s + 0.5).to_i32() } else { bar.area.h }
+        let w = (PILL_WIDE_DIP * s + 0.5).to_i32()
+        bw.w = w; bw.h = h
+        let sm = h.to_f64() / s - 6.0
+        if sm < 18.0 { sm = 18.0 }
+        if sm > 56.0 { sm = 56.0 }
+        if sm != bw.small {
+            bw.small = sm
+            bw.fit_width(set, flesh, title, artist, now_ms)
+            bw.pill = Anim.at(if bw.expanded { bw.wide } else { sm })
+        }
+        if !bw.dragging {
+            let off = (6.0 * s).to_i32()
+            let _ = set.get_offset(bw.index, mut off)
+            let grp = if bw.has_group { bw.group } else { bar.tray }
+            let raw_x = grp - off - w
+            let max_x = std.num.max(bar.area.x + bar.area.w - w, bar.area.x)
+            bw.x = std.num.max(bar.area.x, std.num.min(raw_x, max_x))
+            bw.y = if oxid { bar.area.y - h - (4.0 * s).to_i32() } else { bar.area.y }
+        }
+    }
+    if bw.canvas.w != bw.w || bw.canvas.h != bw.h || bw.canvas.bits == 0 {
+        bw.canvas.drop()
+        bw.canvas = Canvas.new(bw.w, bw.h)
+    }
+    if !bw.visible {
+        bw.visible = true
+        let _ = visage.Gui.show(bw.hwnd, 4) // SW_SHOWNOACTIVATE
+    }
+    if has_bar { keep_above_bar(bw.hwnd, bar.hwnd) }
+}
+
+@overflow(wrap)
+pub fn BarWidget.appear(mut bw: BarWidget, set: Settings, flesh: visage.Flesh, title: marrow.Vein, artist: marrow.Vein, hidden: bool, others_cnt: u64, demo: bool, demo_room: f64, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir, BarApi } {
+    bw.shown = true
+    bw.gone_at_ms = 0
+    bw.scan_bar(set, demo, demo_room, true)
+    bw.fit_width(set, flesh, title, artist, now_ms)
+    bw.place(set, flesh, title, artist, hidden, others_cnt, demo, now_ms)
+    bw.root.go(1.0, 300, 0, now_ms)
+    if demo {
+        // Snap expanded immediately in demo mode for crisp screenshots
+        bw.expanded = true
+        bw.pill = Anim.at(bw.wide)
+        bw.info = Anim.at(1.0)
+        bw.root = Anim.at(1.0)
+        bw.show_controls(true, now_ms)
+        bw.controls_a = Anim.at(if bw.level == LEVEL_FULL { 1.0 } else { 0.0 })
+        bw.eq = Anim.at(if bw.level == LEVEL_FULL { 0.0 } else { 1.0 })
+    } else {
+        bw.open_at_ms = now_ms + 900
+    }
+    bw.next_tick_ms = now_ms + 500
+}
+
+@overflow(wrap)
+pub fn BarWidget.disappear(mut bw: BarWidget, now_ms: u64) {
+    bw.shown = false
+    bw.expanded = false
+    bw.open_at_ms = 0; bw.opened_at_ms = 0; bw.wave_at_ms = 0
+    bw.info.go(0.0, 250, 0, now_ms)
+    bw.pill.go(bw.small, 550, 0, now_ms)
+    bw.root.go(0.0, 350, 650, now_ms)
+    bw.gone_at_ms = now_ms + 1050
+}
+
+@overflow(wrap)
+pub fn BarWidget.hit_test(bw: BarWidget, glass: bool, px: i32, py: i32, now_ms: u64) -> u32 {
+    let sc = bw.scale
+    let cur_pill = bw.pill.now(now_ms)
+    let x = px.to_f64() / sc - (PILL_WIDE_DIP - cur_pill)
+    let y = py.to_f64() / sc - (bw.h.to_f64() / sc - bw.small) * 0.5
+    let h = bw.small
+    if x < 0.0 || y < -3.0 || y > h + 3.0 { return HIT_NONE }
+    if bw.level == LEVEL_FULL && bw.expanded {
+        let seek_top = h - (if glass { 10.0 } else { 8.0 })
+        let seek_end = bw.wide - (if glass { h * 0.5 } else { 6.0 })
+        if y >= seek_top && x >= h + 5.0 && x <= seek_end { return HIT_SEEK }
+        let rx = bw.wide - (if glass { 8.0 } else { 2.0 }) - 61.0
+        if bw.controls && x >= rx && x < rx + 60.0 {
+            let idx = ((x - rx) / 20.0).to_i32()
+            return if idx == 0 { HIT_PREV } else if idx == 1 { HIT_PLAY } else { HIT_NEXT }
+        }
+    }
+    if x < h { HIT_DISC } else { HIT_BODY }
+}
+
+@overflow(wrap)
+pub fn BarWidget.show_volume_toast(mut bw: BarWidget, words: litany.Litany, flesh: visage.Flesh, vol_pct: i32, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, litany.Choir } {
+    let full = bw.level == LEVEL_FULL
+    let tv = marrow.Vein.open(64)
+    if vol_pct < 0 {
+        if full { words.tell(mut tv, "No audio") } else { tv.ink(0x2013) }
+    } else {
+        if full { words.tell(mut tv, "Volume"); tv.write(" ") }
+        tv.write_u64(vol_pct.to_u64())
+        tv.write("%")
+    }
+    let face = marrow.Vein.open(128); flesh.write_voice(mut face)
+    let px = (11.5 * bw.scale + 0.5).to_i32()
+    let th = (15.0 * bw.scale + 0.5).to_i32()
+    bw.toast_mask.drop()
+    bw.toast_mask = Mask.line(tv, face, px, 600, (160.0 * bw.scale).to_i32(), th, true)
+    tv.close(); face.close()
+    bw.texts.go(0.0, 80, 0, now_ms)
+    if !full { bw.right_a.go(0.0, 80, 0, now_ms) }
+    bw.toast_a.go(1.0, 80, 0, now_ms)
+    bw.toast_until_ms = now_ms + 1300
+}
+
+@overflow(wrap)
+pub fn BarWidget.draw(mut bw: BarWidget, set: Settings, flesh: visage.Flesh, accent: u32, cover: Pic, cover_gen: u64, playing: bool, part: f64, started_ms: u64, now_ms: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, BarApi } {
+    if !bw.visible || bw.canvas.bits == 0 { return }
+    let sc = bw.scale
+    let h = bw.small
+    let wide = bw.pill.now(now_ms)
+    let px = ((PILL_WIDE_DIP - wide) * sc + 0.5).to_i32()
+    let pw = (wide * sc + 0.5).to_i32()
+    let ph = (h * sc + 0.5).to_i32()
+    let py = (bw.h - ph) / 2
+    let clip = Area { x: px, y: py, w: pw, h: ph }
+    let round_px = if set.glass { ph.to_f64() * 0.5 } else if flesh.square { 0.0 } else { 8.0 * sc }
+
+    bw.canvas.clear()
+    bw.canvas.round_clip(clip, round_px, 0, 2.0 / 255.0, clip)
+    let fill_a = bw.fill.now(now_ms)
+    if set.glass {
+        bw.canvas.round_clip(clip, round_px, flesh.card(), 0.85, clip)
+        bw.canvas.round_border(clip, round_px, std.num.max(1.0 * sc, 1.0), flesh.line, 0.45, clip)
+    } else if fill_a > 0.0 {
+        bw.canvas.round_clip(clip, round_px, flesh.hover, fill_a, clip)
+    }
+
+    let info = bw.info.now(now_ms)
+    let bottom = (if h >= 28.0 { 3.0 } else { 2.0 }) + (if set.glass { 1.0 } else { 0.0 })
+    let tx = px + ((h + 5.0) * sc + 0.5).to_i32()
+    let tw_px = (bw.text_w * sc + 0.5).to_i32()
+    let two = h >= 28.0
+    let ty = py + (((h - bottom - (if two { 25.0 } else { 13.0 })) * 0.5) * sc + 0.5).to_i32()
+    let ta = info * bw.texts.now(now_ms)
+    let slide_s = (if now_ms >= bw.slide_start_ms { now_ms - bw.slide_start_ms } else { 0 }).to_f64() * 0.001
+    if ta > 0.0 {
+        let tclip = Area { x: tx, y: ty, w: tw_px, h: (13.0 * sc + 0.5).to_i32() }
+        let t_extra = (bw.title_full.w - tw_px).to_f64() / sc
+        if bw.hover && t_extra > 1.0 {
+            let dx = marquee_slide(slide_s, t_extra) * sc
+            bw.canvas.put_clipped(bw.title_full, tx.to_f64() - dx, ty.to_f64(), flesh.text, ta, tclip)
+        } else {
+            bw.canvas.put_clipped(bw.title_mask, tx.to_f64(), ty.to_f64(), flesh.text, ta, tclip)
+        }
+        if two {
+            let ay = ty + (13.0 * sc + 0.5).to_i32()
+            let aclip = Area { x: tx, y: ay, w: tw_px, h: (12.0 * sc + 0.5).to_i32() }
+            let a_extra = (bw.artist_full.w - tw_px).to_f64() / sc
+            if bw.hover && a_extra > 1.0 {
+                let dx = marquee_slide(slide_s, a_extra) * sc
+                bw.canvas.put_clipped(bw.artist_full, tx.to_f64() - dx, ay.to_f64(), flesh.quiet, ta, aclip)
+            } else {
+                bw.canvas.put_clipped(bw.artist_mask, tx.to_f64(), ay.to_f64(), flesh.quiet, ta, aclip)
+            }
+        }
+    }
+
+    let toa = info * bw.toast_a.now(now_ms)
+    if toa > 0.01 && bw.toast_mask.ink.base != 0 {
+        let toy = py + ((ph - (bottom * sc).to_i32() - bw.toast_mask.h) / 2)
+        bw.canvas.put_clipped(bw.toast_mask, tx.to_f64(), toy.to_f64(), flesh.text, toa, clip)
+    }
+
+    // Equalizer waves & transport controls (Prev / Play-Pause / Next)
+    if bw.level != LEVEL_DISC {
+        let end = if set.glass { 8.0 } else { 2.0 }
+        let rx = px.to_f64() + (bw.wide - end - 62.0) * sc
+        let mid_y = py.to_f64() + (h - 2.0) * 0.5 * sc
+        let ra = info * bw.right_a.now(now_ms)
+        let eq_a = ra * bw.eq.now(now_ms)
+        if eq_a > 0.01 {
+            let sec = (if now_ms >= started_ms { now_ms - started_ms } else { 0 }).to_f64() * 0.001
+            for i in 0..11u64 {
+                let fi = i.to_f64()
+                let phase = (sec * (4.0 + (i % 4).to_f64()) + fi * 1.7) / 6.283185307179586
+                let wave = std.f64.abs(sin_unit(phase))
+                let env = 1.0 - std.f64.abs(fi - 5.0) / 7.0
+                let bh_dip = if playing { 2.0 + (h - 14.0) * env * wave } else { 2.0 }
+                let bh_px = std.num.max((bh_dip * sc + 0.5).to_i32(), 2)
+                let bw_px = std.num.max((2.0 * sc + 0.5).to_i32(), 1)
+                let bx = (rx + (31.0 - 24.2 + fi * 4.4 + 1.2) * sc).to_i32()
+                let ba = eq_a * (if i % 3 == 1 { 1.0 } else { 0.7 })
+                bw.canvas.round_clip(Area { x: bx, y: mid_y.to_i32() - bh_px / 2, w: bw_px, h: bh_px }, 0.0, accent, ba, clip)
+            }
+        }
+        let ctl_a = ra * bw.controls_a.now(now_ms)
+        if ctl_a > 0.01 {
+            let c0 = if bw.hot == HIT_PREV { accent } else { flesh.text }
+            let c1 = if bw.hot == HIT_PLAY { accent } else { flesh.text }
+            let c2 = if bw.hot == HIT_NEXT { accent } else { flesh.text }
+            bw.canvas.draw_transport(0, rx + 11.0 * sc, mid_y, sc, c0, ctl_a * (if bw.hot == HIT_PREV { 1.0 } else { 0.78 }))
+            bw.canvas.draw_transport(if playing { 2 } else { 1 }, rx + 31.0 * sc, mid_y, sc, c1, ctl_a * (if bw.hot == HIT_PLAY { 1.0 } else { 0.85 }))
+            bw.canvas.draw_transport(3, rx + 51.0 * sc, mid_y, sc, c2, ctl_a * (if bw.hot == HIT_NEXT { 1.0 } else { 0.78 }))
+        }
+    }
+
+    // Progress line at bottom of pill
+    let la = info * bw.line_a.now(now_ms)
+    if la > 0.01 {
+        let lh = std.num.max((bw.line_h.now(now_ms) * sc + 0.5).to_i32(), 1)
+        let lw_dip = bw.wide - (h + 5.0) - (if set.glass { h * 0.5 } else { 6.0 })
+        let lw = std.num.max((lw_dip * sc + 0.5).to_i32(), 1)
+        let ly = py + ph - ((if set.glass { 3.0 } else { 1.0 }) * sc).to_i32() - lh
+        bw.canvas.round_clip(Area { x: tx, y: ly, w: lw, h: lh }, 0.0, flesh.text, la * 0.16, clip)
+        let prog_w = (lw.to_f64() * part + 0.5).to_i32()
+        if prog_w > 0 {
+            bw.canvas.round_clip(Area { x: tx, y: ly, w: prog_w, h: lh }, 0.0, accent, la, clip)
+        }
+    }
+
+    // Album art thumbnail (or stylized disc fallback when no cover is available)
+    let pic_dip = if set.glass { h - 7.0 } else { h - 6.0 }
+    let pic_px = std.num.max((pic_dip * sc + 0.5).to_i32(), 8)
+    let pad_px = (ph - pic_px) / 2
+    let dr = if set.glass { pic_px.to_f64() * 0.5 } else if flesh.square { 0.0 } else { 4.0 * sc }
+    if set.glass {
+        let ring_px = ph - std.num.max((2.0 * sc).to_i32(), 2)
+        let rpad = (ph - ring_px) / 2
+        let rot = if playing { (if now_ms >= started_ms { now_ms - started_ms } else { 0 }).to_f64() / 6000.0 } else { 0.0 }
+        bw.canvas.draw_glass_ring(px + rpad, py + rpad, ring_px, rot, 0.95, clip)
+    }
+    if cover.px.base != 0 {
+        if bw.cover_gen != cover_gen || bw.cover_small.w != pic_px {
+            bw.cover_small.drop()
+            bw.cover_small = pic_small(cover, pic_px)
+            bw.cover_gen = cover_gen
+        }
+        bw.canvas.put_pic(bw.cover_small, px + pad_px, py + pad_px, dr, 1.0, clip)
+    } else {
+        bw.canvas.round_clip(Area { x: px + pad_px, y: py + pad_px, w: pic_px, h: pic_px }, dr, accent, 0.9, clip)
+        let inner = std.num.max(pic_px / 3, 4)
+        bw.canvas.round_clip(Area { x: px + pad_px + (pic_px - inner) / 2, y: py + pad_px + (pic_px - inner) / 2, w: inner, h: inner }, inner.to_f64() * 0.5, flesh.back, 1.0, clip)
+    }
+
+    bw.canvas.show(bw.hwnd, bw.x, bw.y, bw.root.now(now_ms))
+}
+
+/// Screen-space bounding rectangle of the visible pill (used to anchor preview card and right-click menu).
+@overflow(wrap)
+pub fn BarWidget.pill_rect(bw: BarWidget, now_ms: u64) -> Area {
+    let wide = bw.pill.now(now_ms)
+    let px = ((PILL_WIDE_DIP - wide) * bw.scale + 0.5).to_i32()
+    let pw = (wide * bw.scale + 0.5).to_i32()
+    let ph = (bw.small * bw.scale + 0.5).to_i32()
+    let py = (bw.h - ph) / 2
+    Area { x: bw.x + px, y: bw.y + py, w: pw, h: ph }
+}
+
+@overflow(wrap)
+pub fn BarWidget.moving(bw: BarWidget, now_ms: u64) -> bool {
+    bw.root.moving(now_ms) || bw.pill.moving(now_ms) || bw.info.moving(now_ms)
+        || bw.controls_a.moving(now_ms) || bw.eq.moving(now_ms) || bw.fill.moving(now_ms)
+        || bw.line_h.moving(now_ms) || bw.line_a.moving(now_ms) || bw.texts.moving(now_ms)
+        || bw.right_a.moving(now_ms) || bw.toast_a.moving(now_ms)
+}

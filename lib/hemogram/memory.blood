@@ -1,0 +1,88 @@
+/// System memory totals, commit, kernel pools, and standby/modified/free breakdown.
+namespace hemogram
+
+pub extern service MemApi {
+    fn perf_info(into: Option<marrow.Addr>, size: u32) -> i32 = "K32GetPerformanceInfo"
+    fn uptime_ms() -> u64 = "GetTickCount64"
+}
+
+@derive(Copy)
+pub struct Memory {
+    pub page_size: u64
+    pub phys_total: u64
+    pub phys_avail: u64
+    pub phys_used: u64
+    pub commit_total: u64
+    pub commit_limit: u64
+    pub commit_peak: u64
+    pub cache: u64
+    pub paged: u64
+    pub nonpaged: u64
+    pub modified: u64
+    pub standby: u64
+    pub free_zero: u64
+    pub handles: u32
+    pub processes: u32
+    pub threads: u32
+    pub uptime_secs: u64
+    /// Physical memory used, in thousandths of a percent.
+    pub used_pct: u32
+    priv buf: marrow.Vein
+}
+
+@overflow(wrap)
+pub fn Memory.new() -> Memory needs { marrow.Win } {
+    let buf = marrow.Vein.open(4096)
+    let _ = buf.grow(512)
+    Memory {
+        page_size: 4096, phys_total: 0, phys_avail: 0, phys_used: 0,
+        commit_total: 0, commit_limit: 0, commit_peak: 0,
+        cache: 0, paged: 0, nonpaged: 0,
+        modified: 0, standby: 0, free_zero: 0,
+        handles: 0, processes: 0, threads: 0, uptime_secs: 0, used_pct: 0,
+        buf,
+    }
+}
+
+@overflow(wrap)
+pub fn Memory.close(m: Memory) needs { marrow.Win } { m.buf.close() }
+
+/// Samples system memory via `K32GetPerformanceInfo` and `NtQuerySystemInformation(80)` (SystemMemoryListInformation).
+@overflow(wrap)
+pub fn Memory.take(mut m: Memory) -> bool needs { marrow.Win, std.Unsafe, Kernel, MemApi } {
+    // PERFORMANCE_INFORMATION (104 bytes) at buf[0..104]
+    m.buf.put32(0, 104)
+    if MemApi.perf_info(marrow.addr(m.buf.base), 104) == 0 { return false }
+    let ps = m.buf.get64(80)
+    if ps == 0 { return false }
+    m.page_size = ps
+    m.commit_total = m.buf.get64(8) * ps
+    m.commit_limit = m.buf.get64(16) * ps
+    m.commit_peak = m.buf.get64(24) * ps
+    m.phys_total = m.buf.get64(32) * ps
+    m.phys_avail = m.buf.get64(40) * ps
+    m.phys_used = since(m.phys_total, m.phys_avail)
+    m.cache = m.buf.get64(48) * ps
+    m.paged = m.buf.get64(64) * ps
+    m.nonpaged = m.buf.get64(72) * ps
+    m.handles = m.buf.get32(88)
+    m.processes = m.buf.get32(92)
+    m.threads = m.buf.get32(96)
+    m.uptime_secs = MemApi.uptime_ms() / 1000
+    m.used_pct = share(m.phys_used, m.phys_total)
+
+    // SYSTEM_MEMORY_LIST_INFORMATION (176 bytes = 22 x u64) at buf[128..304]
+    let ml = m.buf.window(128, 176)
+    let need: u32 = 0
+    if Kernel.ask(80, marrow.addr(ml.base), 176, mut need) >= 0 {
+        let zero_p = ml.get64(0)
+        let free_p = ml.get64(8)
+        let mod_p = ml.get64(16) + ml.get64(24)
+        let sb: u64 = 0
+        for i in 0..8u64 { sb += ml.get64(40 + i * 8) }
+        m.modified = mod_p * ps
+        m.standby = sb * ps
+        m.free_zero = (free_p + zero_p) * ps
+    }
+    true
+}

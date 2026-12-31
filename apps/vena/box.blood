@@ -1,0 +1,282 @@
+/// The box somebody writes in: an address, a search, a new name, or a field of a card.
+namespace vena
+
+/// Opens the box with a text in it, of which the first `upto` bytes are chosen. It is put where it belongs when the window is
+/// drawn next.
+@overflow(wrap)
+pub fn Vena.open_box(mut v: Vena, what: u32, row: u64, text: marrow.Vein, upto: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let own = marrow.Vein.open(140_000)
+    own.append(text)
+    v.close_box()
+    v.tip = false
+    let name = marrow.Vein.open(64)
+    name.write("EDIT")
+    v.box_for = what
+    v.box_row = row
+    v.box_text.len = 0
+    v.box_text.append(own)
+    v.save()
+    let h = visage.Gui.create(0, name.sealed(), .None, 0x4000_0080, 0, 0, 10, 10, v.window, 0, 0, 0)
+    v.wake()
+    name.close()
+    if h == 0 { v.box_for = BOX_NONE; own.close(); return }
+    v.box = h
+    v.save()
+    let _ = Desk.send(h, 0x30, v.fonts.get64(INK_BODY * 8), 1)
+    let _ = Desk.send(h, 0xC5, 32_000, 0)
+    let _ = visage.Gui.title(h, own.sealed())
+    let _ = Desk.send(h, 0xB1, 0, upto / 2)
+    // Only folders, as somebody writes.
+    if what == BOX_ADDRESS { let _ = Desk.suggest(h, 0x9000_0020) }
+    let _ = visage.Gui.spoil(v.window, .None, 0)
+    let _ = visage.Gui.paint_now(v.window)
+    let _ = Desk.focus(h)
+    v.wake()
+    own.close()
+}
+
+/// Closes the box and forgets what was written.
+@overflow(wrap)
+pub fn Vena.close_box(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.box == 0 { return }
+    let h = v.box
+    v.box = 0
+    v.box_for = BOX_NONE
+    v.box_row = NO
+    v.save()
+    let _ = Desk.focus(v.window)
+    let _ = visage.Gui.destroy(h)
+    v.wake()
+    v.spoil()
+}
+
+/// Puts the box where it was drawn for.
+@overflow(wrap)
+pub fn Vena.seat_box(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.box == 0 { return }
+    let r = v.box_seat
+    if v.box_for == BOX_RENAME {
+        r = Rect.none()
+        for i in 0..v.r.shown_count() { if v.r.at(i) == v.box_row { r = v.name_seat(i); break } }
+        let l = v.list()
+        if r.y < l.y || r.d > l.d { r = Rect.none() }
+    }
+    if r.r - r.x < 8 { let _ = visage.Gui.show(v.box, 0); return }
+    v.save()
+    let _ = visage.Gui.set_pos(v.box, 0, r.x, r.y, r.r - r.x, r.d - r.y, 0x54)
+    v.wake()
+}
+
+/// Where the name of a file is written.
+@overflow(wrap)
+priv fn Vena.name_seat(v: Vena, i: u64) -> Rect needs { std.Unsafe } {
+    let r = v.seat(i)
+    let high = v.px(19)
+    let mid = (r.y + r.d) / 2
+    if v.view == VIEW_DETAILS { return Rect { x: r.x + v.px(76), y: mid - high / 2, r: v.cols.get32(8).to_i32() - v.px(8), d: mid - high / 2 + high } }
+    if v.view <= VIEW_SMALL { return Rect { x: r.x + v.px(32), y: mid - high / 2, r: r.r - v.px(8), d: mid - high / 2 + high } }
+    let y = r.y + v.px(10 + v.view.to_i32())
+    Rect { x: r.x + v.px(5), y, r: r.r - v.px(5), d: y + high }
+}
+
+/// What is in the box, in memory of its own.
+@overflow(wrap)
+pub fn Vena.written(v: Vena) -> marrow.Vein needs { marrow.Win, std.Unsafe, Desk } {
+    let t = roomy(65_600)
+    t.len = Desk.read_text(v.box, marrow.addr(t.base), 32_768).to_u64() * 2
+    t
+}
+
+/// The text without spaces around it.
+@overflow(wrap)
+pub fn bare(v: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    let a: u64 = 0
+    let b = v.len
+    while a < b && v.get16(a) <= 32 { a += 2 }
+    while b > a && v.get16(b - 2) <= 32 { b -= 2 }
+    v.window(a, b - a)
+}
+
+/// Something was written.
+@overflow(wrap)
+pub fn Vena.box_heard(mut v: Vena, what: u32) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.box == 0 { return }
+    if what == 0x300 {
+        if v.box_for == BOX_SEARCH {
+            let t = v.written()
+            let q = bare(t)
+            if !same_bytes(q, v.query) { v.query.len = 0; v.query.append(q); let _ = visage.Gui.timer(v.window, TIMER_SEEK, 220, 0) }
+            t.close()
+        } else if v.box_for == BOX_CARD { v.card_heard() }
+    }
+    // Whoever looks elsewhere is done with a name, and has given up on an address.
+    if what == 0x200 {
+        if v.box_for == BOX_RENAME { v.commit_box() } else if v.box_for == BOX_ADDRESS { v.close_box() } else if v.box_for == BOX_SEARCH && v.query.len == 0 && v.at != AT_FOUND { v.close_box() }
+    }
+}
+
+/// A key in the box that isn't for writing. True if it was one.
+@overflow(wrap)
+pub fn Vena.box_key(mut v: Vena, key: u32) -> bool needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let what = v.box_for
+    if what == BOX_CARD { return v.card_key(key) }
+    if key == 27 { if what == BOX_SEARCH { v.end_search() } else { v.close_box() }; return true }
+    if key == 13 { v.commit_box(); return true }
+    if key == 40 && what == BOX_SEARCH {
+        v.save()
+        let _ = Desk.focus(v.window)
+        v.wake()
+        if v.r.shown_count() > 0 { v.choose(0, false); v.reach(0) }
+        v.spoil()
+        return true
+    }
+    // On to the next name.
+    if key == 9 && what == BOX_RENAME {
+        let back = (visage.gripped(9) >> 16 & 4) != 0
+        let row = v.box_row
+        let i: u64 = NO
+        for k in 0..v.r.shown_count() { if v.r.at(k) == row { i = if back { k - 1 } else { k + 1 } } }
+        let next = marrow.Vein.open(70_000)
+        if v.r.at(i) != NO { next.append(v.r.name(v.r.at(i))) }
+        v.commit_box()
+        if next.len > 0 {
+            let to = v.r.find(next)
+            if to != NO { v.choose(to, false); v.reach(to); v.rename_here() }
+        }
+        next.close()
+        return true
+    }
+    key == 9
+}
+
+@overflow(wrap)
+pub fn Vena.commit_box(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let what = v.box_for
+    let row = v.box_row
+    let t = v.written()
+    if what == BOX_SEARCH { v.query.len = 0; v.query.append(bare(t)); v.seek(); t.close(); return }
+    v.close_box()
+    if what == BOX_ADDRESS { v.go_to_text(bare(t)) } else if what == BOX_RENAME && row < v.r.count { v.rename_row(row, bare(t)) }
+    t.close()
+}
+
+/// Lets somebody write a new name for the one chosen file.
+@overflow(wrap)
+pub fn Vena.rename_here(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.at == AT_ZIP || v.at == AT_BIN || v.at == AT_PC { return }
+    if v.chosen > 1 { v.open_card(CARD_NAMES); return }
+    let n = v.only()
+    if n == NO || v.r.is(n, F_DRIVE) { return }
+    let name = v.r.name(n)
+    for i in 0..v.r.shown_count() { if v.r.at(i) == n { v.focus = i; v.reach(i); break } }
+    v.open_box(BOX_RENAME, n, name, if v.r.is(n, F_FOLDER) { name.len } else { ending_at(name) })
+}
+
+@overflow(wrap)
+priv fn Vena.rename_row(mut v: Vena, n: u64, wish: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let was = v.r.name(n)
+    let name = wish
+    while name.len > 0 && (name.get16(name.len - 2) == 46 || name.get16(name.len - 2) == 32) { name.len -= 2 }
+    if name.len == 0 || same_bytes(name, was) { return }
+    if bad_name(name) != 0 { v.say_t("A file name can't contain any of the following characters:\n\\ / : * ? \" < > |"); let _ = Desk.beep(0x30); return }
+    let from = marrow.Vein.open(140_000)
+    let to = marrow.Vein.open(140_000)
+    v.write_path(n, mut from)
+    join(mut to, above(from), name)
+    let code = move_it(from, to)
+    if code == 0 {
+        let log = marrow.Vein.open(600_000)
+        write_pair(mut log, 114, from, to)
+        v.remember_deed(114, log)
+        log.close()
+        v.pick.len = 0
+        v.pick.append(name)
+        if v.at == AT_FOUND { v.pick.len = 0; v.r.rename(n, name); v.arrange(); v.spoil() } else { v.r.row(n).put32(R_FLAGS, v.r.row(n).get32(R_FLAGS) & ~F_CHOSEN); v.again() }
+    } else if code == 5 || code == 32 || code == 1223 {
+        // Windows may ask for the right to do it, and says who holds on to it.
+        from.ink(0); from.ink(0)
+        v.send_off(5, from, nothing(), name, 0)
+    } else { v.say_code(code) }
+    from.close(); to.close()
+}
+
+@overflow(wrap)
+priv fn one() -> marrow.Vein needs { marrow.Win, std.Unsafe } { let t = marrow.Vein.open(16); t.ink(49); t }
+
+/// Renames or moves on the same drive. Never over something else.
+@overflow(wrap)
+pub fn move_it(from: marrow.Vein, to: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+    let a = marrow.Vein.open(140_000)
+    let b = marrow.Vein.open(140_000)
+    write_long(mut a, from)
+    write_long(mut b, to)
+    let code: u32 = if marrow.Win.move_file(a.sealed(), b.sealed(), 0) != 0 { 0 } else { marrow.Win.last_error() }
+    a.close(); b.close()
+    code
+}
+
+/// Goes where a written address leads, opens the file it names, or runs it.
+@overflow(wrap)
+pub fn Vena.go_to_text(mut v: Vena, wish: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let text = wish
+    if text.len >= 4 && text.get16(0) == 34 && text.get16(text.len - 2) == 34 { text = text.window(2, text.len - 4) }
+    if text.len == 0 { return }
+    let place = marrow.Vein.open(140_000)
+    if marrow.one_of(text, "shell:homefolder|::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}|shell:::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}|home") { place.write(PLACE_HOME) }
+    else if marrow.one_of(text, "shell:mycomputerfolder|::{20d04fe0-3aea-1069-a2d8-08002b30309d}|shell:::{20d04fe0-3aea-1069-a2d8-08002b30309d}|this pc") { place.write(PLACE_PC) }
+    else if marrow.one_of(text, "shell:recyclebinfolder|::{645ff040-5081-101b-9f08-00aa002f954e}|shell:::{645ff040-5081-101b-9f08-00aa002f954e}") { place.write(PLACE_BIN) }
+    else if marrow.one_of(text, "shell:recent") { place.write(PLACE_RECENT) }
+    if place.len > 0 { v.go(place, GO_ON); place.close(); return }
+    let own = marrow.Vein.open(70_000)
+    own.append(text)
+    let full = roomy(65_600)
+    let n = Desk.expand(own.sealed(), marrow.addr(full.base), 32_768).to_u64()
+    if n < 2 { full.len = 0; full.append(text) } else { full.len = (n - 1) * 2 }
+    // Slashes are fine too, and what doesn't say from where counts from here.
+    let web = marrow.starts(full, "http://|https://|mailto:|ms-settings:|shell:|file:")
+    if !web {
+        for i in 0..full.len / 2 { if full.get16(i * 2) == 47 { full.put16(i * 2, 92) } }
+        place.len = 0
+        let whole = full.len >= 4 && (full.get16(2) == 58 || (full.get16(0) == 92 && full.get16(2) == 92))
+        if whole { place.append(full); if place.len == 4 { place.ink(92) } } else if !is_place(v.path) { if full.get16(0) == 92 { place.append(v.path.window(0, 4)); place.append(full) } else { join(mut place, v.path, full) } }
+        let clean = roomy(65_600)
+        if place.len > 0 { clean.len = Desk.whole_path(place.sealed(), 32_768, marrow.addr(clean.base), 0).to_u64() * 2 }
+        if clean.len >= 65_536 { clean.len = 0 }
+        if clean.len > 0 {
+            let facts = roomy(64)
+            let there = stat(clean, facts)
+            // Another computer may take its time, and is asked elsewhere.
+            if (clean.get16(0) == 92 && whole) || (there && (facts.get32(0) & 0x10) != 0) || (!there && in_archive(clean)) { v.go(clean, GO_ON); place.close(); own.close(); full.close(); return }
+            if there { if is_zip(clean) { v.go(clean, GO_ON) } else { v.run_file(clean, nothing(), nothing()) }; place.close(); own.close(); full.close(); return }
+        }
+        clean.close()
+    }
+    // A program and what it is told.
+    let at: u64 = 0
+    let line = own
+    let word = marrow.Vein.open(70_000)
+    word.append(marrow.next_word(line, mut at))
+    let rest = bare(own.window(std.num.min(at, own.len), own.len - std.num.min(at, own.len)))
+    v.run_file(if web { full } else { word }, nothing(), rest)
+    place.close(); full.close(); own.close(); word.close()
+}
+
+/// Opens a file with whatever is meant for it. `verb`: `runas`, `edit` and so on.
+@overflow(wrap)
+pub fn Vena.run_file(mut v: Vena, path: marrow.Vein, verb: marrow.Vein, args: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = marrow.Vein.open(140_000)
+    let a = marrow.Vein.open(140_000)
+    let d = marrow.Vein.open(140_000)
+    f.append(path)
+    a.append(args)
+    if !is_place(v.path) && v.at == AT_FOLDER { d.append(v.path) } else { let up = above(path); d.append(up) }
+    v.save()
+    let code = visage.Gui.run(v.window, if verb.len > 0 { verb.sealed() } else { .None }, f.sealed(), if a.len > 0 { a.sealed() } else { .None }, if d.len > 0 { d.sealed() } else { .None }, 1)
+    v.wake()
+    if code <= 32 {
+        let why = marrow.Win.last_error()
+        if code == 31 || why == 1155 { let w = marrow.Vein.open(64); w.write("openas"); v.save(); let _ = visage.Gui.run(v.window, w.sealed(), f.sealed(), .None, .None, 1); v.wake(); w.close() }
+        else if why != 1223 { v.say_with("Couldn't open \u{201C}{0}\u{201D}", leaf(path), nothing()) }
+    }
+    f.close(); a.close(); d.close()
+}

@@ -1,0 +1,52 @@
+/// `siren`: Bar-anchored synced lyrics overlay with hover card, right-click menu, settings window, and LRCLIB lookup.
+Package {
+    name: "siren"
+    version: "0.1.0"
+    entry: "siren.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "visage", source: .Path { path: "../../lib/visage" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "GetTickCount64",
+        "UpdateLayeredWindow",
+        "FindWindowExW",
+        "FindWindowW",
+        "GetWindowRect",
+        "IsWindowVisible",
+        "GetWindowThreadProcessId",
+        "WindowFromPoint",
+        "GetAncestor",
+        "GetWindow",
+        "MonitorFromPoint",
+        "ClientToScreen",
+        "GetAsyncKeyState",
+        "SetForegroundWindow",
+        "GetForegroundWindow",
+        "IsIconic",
+        "AdjustWindowRectExForDpi",
+        "GetModuleFileNameW",
+        "CreateMutexW",
+        "WinHttpOpen",
+        "WinHttpConnect",
+        "WinHttpOpenRequest",
+        "WinHttpSendRequest",
+        "WinHttpReceiveResponse",
+        "WinHttpQueryHeaders",
+        "WinHttpReadData",
+        "WinHttpCloseHandle",
+        "smtc_poll",
+        "smtc_command",
+        "smtc_is_player",
+        "nf_proc",
+    ], common: Link { c_sources: ["smtc.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "shell32", "winhttp"],
+        ld_flags: [
+            "-Wl,/SUBSYSTEM:WINDOWS",
+            "-Wl,/DELAYLOAD:dwmapi.dll",
+            "-Wl,/DELAYLOAD:uxtheme.dll",
+            "-Wl,/DELAYLOAD:winhttp.dll",
+        ],
+    } }
+}

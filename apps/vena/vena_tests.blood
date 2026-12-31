@@ -1,0 +1,322 @@
+namespace vena
+
+@overflow(wrap)
+priv fn text(s: str) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(4096)
+    v.write(s)
+    v
+}
+
+@overflow(wrap)
+priv fn says(v: marrow.Vein, s: str) -> bool needs { std.Unsafe } { marrow.is(v, s) }
+
+test "paths come apart and together" {
+    provide { marrow.Win, std.Unsafe } {
+        assert says(above(text("C:\\a\\b.txt")), "C:\\a")
+        assert says(above(text("C:\\a")), "C:\\")
+        assert above(text("C:\\")).len == 0
+        assert above(text("\\\\server\\share")).len == 0
+        assert says(above(text("\\\\server\\share\\x")), "\\\\server\\share")
+        assert says(leaf(text("C:\\a\\b.txt")), "b.txt")
+        assert says(leaf(text("C:\\a\\")), "a")
+        assert says(leaf(text("C:\\")), "C:\\")
+        assert says(ending(text("a.tar.gz")), "gz")
+        assert ending(text(".gitignore")).len == 0
+        assert ending(text("name.")).len == 0
+        assert ending(text("folder.d\\name")).len == 0
+        let v = marrow.Vein.open(4096)
+        join(mut v, text("C:\\"), text("x")); assert says(v, "C:\\x")
+        v.len = 0
+        join(mut v, text("C:\\a"), text("x")); assert says(v, "C:\\a\\x")
+        v.len = 0
+        write_long(mut v, text("\\\\server\\share\\x")); assert says(v, "\\\\?\\UNC\\server\\share\\x")
+        v.len = 0
+        write_long(mut v, text("D:\\x")); assert says(v, "\\\\?\\D:\\x")
+        assert within(text("C:\\Ab\\c"), text("c:\\ab"))
+        assert !within(text("C:\\abc"), text("C:\\ab"))
+        assert within(text("C:\\abc"), text("C:\\"))
+        assert place_of(text(PLACE_PC)) == AT_PC
+        assert bad_name(text("a?b")) == 1
+        assert bad_name(text(" .. ")) == 2
+        assert bad_name(text("a.b")) == 0
+    }
+}
+
+/// Whether the shown names, one after another, are these. A heading shows as `#` and its number.
+@overflow(wrap)
+priv fn shows(r: Roster, s: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(65_536)
+    for i in 0..r.shown_count() {
+        if i > 0 { v.ink(32) }
+        let n = r.at(i)
+        if n == std.u64.MAX { v.ink(35); v.write_u64((r.order.get32(i * 4) & 0xFFFF).to_u64()) } else { v.append(r.name(n)) }
+    }
+    let yes = marrow.is(v, s)
+    if !yes { v.ink(10); v.spill(-11) }
+    v.close()
+    yes
+}
+
+test "rows stand in the order asked for" {
+    provide { marrow.Win, std.Unsafe, Dirs } {
+        let r = Roster.new()
+        let days = Days.at(2026, 11, 18, 0)
+        let day: u64 = 864_000_000_000
+        let today = days.today.to_u64() * day
+        let _ = r.add(text("b10.txt"), 0x20, 500, today + 5)
+        let _ = r.add(text("B2.txt"), 0x20, 20, today - day * 40)
+        let _ = r.add(text("zoo"), 0x10, 0, today)
+        let _ = r.add(text("Alpha"), 0x10, 0, today - day)
+        let _ = r.add(text("a.zip"), 0x20, 9000, today - day * 400)
+        let _ = r.add(text("ghost"), 0x22, 1, today)
+        let _ = r.add(text("deep.sys"), 0x26, 2, today)
+        let none = nothing()
+        let o = Order { col: 0, down: false, by: 0, mixed: false }
+        r.arrange(o, false, false, days, none)
+        assert shows(r, "Alpha zoo a.zip B2.txt b10.txt")
+        r.arrange(o, true, false, days, none)
+        assert shows(r, "Alpha zoo a.zip B2.txt b10.txt ghost")
+        r.arrange(o, true, true, days, none)
+        assert shows(r, "Alpha zoo a.zip B2.txt b10.txt deep.sys ghost")
+        o.down = true
+        r.arrange(o, false, false, days, none)
+        assert shows(r, "zoo Alpha b10.txt B2.txt a.zip")
+        o.mixed = true
+        r.arrange(o, false, false, days, none)
+        assert shows(r, "zoo b10.txt B2.txt Alpha a.zip")
+        r.arrange(Order { col: 3, down: true, by: 0, mixed: false }, false, false, days, none)
+        assert shows(r, "Alpha zoo a.zip b10.txt B2.txt")
+        r.arrange(Order { col: 2, down: false, by: 0, mixed: false }, false, false, days, none)
+        assert shows(r, "Alpha zoo B2.txt b10.txt a.zip")
+        r.arrange(Order { col: 0, down: false, by: 1, mixed: false }, false, false, days, none)
+        assert shows(r, "#0 zoo b10.txt #1 Alpha #5 B2.txt #7 a.zip")
+        let shut = roomy(8)
+        shut.put64(0, group_mark(1, 0))
+        r.arrange(Order { col: 0, down: false, by: 1, mixed: false }, false, false, days, shut)
+        assert shows(r, "#0 #1 Alpha #5 B2.txt #7 a.zip")
+        assert r.find(text("ALPHA")) == 2
+    }
+}
+
+test "a long list stays in order" {
+    provide { marrow.Win, std.Unsafe, Dirs } {
+        let r = Roster.new()
+        let n = marrow.Vein.open(256)
+        for i in 0..5000u64 { n.len = 0; n.write("file "); n.write_u64(i * 7919 % 5003); let _ = r.add(n, 0x20, i * 31 % 977, i) }
+        let days = Days.at(2026, 1, 1, 0)
+        for down in [false, true] {
+            r.arrange(Order { col: 0, down, by: 0, mixed: false }, false, false, days, nothing())
+            assert r.shown_count() == 5000
+            let was: u64 = 0
+            for i in 0..5000u64 {
+                let v = r.name(r.at(i))
+                let k: u64 = 0
+                for j in 5..v.len / 2 { k = k * 10 + (v.get16(j * 2) - 48).to_u64() }
+                if i > 0 { assert (k > was) != down }
+                was = k
+            }
+        }
+        r.arrange(Order { col: 3, down: true, by: 0, mixed: false }, false, false, days, nothing())
+        for i in 1..5000u64 { assert r.row(r.at(i)).get64(R_SIZE) <= r.row(r.at(i - 1)).get64(R_SIZE) }
+    }
+}
+
+test "days fall under the right heading" {
+    // A Wednesday, in a week that begins on Monday.
+    let d = Days.at(2026, 11, 18, 0)
+    let day: u64 = 864_000_000_000
+    let t = d.today.to_u64() * day
+    assert d.week == d.today - 2
+    assert d.bucket(t + day * 3) == 0
+    assert d.bucket(t) == 0
+    assert d.bucket(t - 1) == 1
+    assert d.bucket(t - day * 2) == 2
+    assert d.bucket(t - day * 3) == 3
+    assert d.bucket(t - day * 10) == 4
+    assert d.bucket(t - day * 18) == 5
+    assert d.bucket(t - day * 60) == 6
+    assert d.bucket(t - day * 400) == 7
+    // 1 January 1601 was a Monday, and day 0.
+    let first = Days.at(1601, 1, 1, 0)
+    assert first.today == 0
+    assert Days.at(2000, 3, 1, 0).today - Days.at(2000, 2, 28, 0).today == 2
+    assert Days.at(2026, 1, 5, 6).week == Days.at(2026, 1, 4, 6).today
+}
+
+test "what was chosen stays chosen when a folder is read again" {
+    provide { marrow.Win, std.Unsafe, Dirs } {
+        let a = Roster.new()
+        let b = Roster.new()
+        let x = a.add(text("one"), 0x20, 1, 1)
+        a.row(x).put32(R_FLAGS, F_CHOSEN)
+        let y = a.add(text("sub"), 0x10, 0, 1)
+        a.row(y).put32(R_FLAGS, F_FOLDER | F_SIZED)
+        a.row(y).put64(R_SIZE, 77)
+        let _ = b.add(text("two"), 0x20, 1, 1)
+        let _ = b.add(text("one"), 0x20, 1, 1)
+        let _ = b.add(text("sub"), 0x10, 0, 1)
+        b.inherit(a)
+        assert !b.is(0, F_CHOSEN)
+        assert b.is(1, F_CHOSEN)
+        assert b.is(2, F_SIZED)
+        assert b.row(2).get64(R_SIZE) == 77
+    }
+}
+
+test "a real folder is read" {
+    provide { marrow.Win, std.Unsafe, Dirs } {
+        let r = Roster.new()
+        r.read(text("\\\\?\\C:\\Windows"))
+        assert r.code == 0
+        r.arrange(Order { col: 0, down: false, by: 0, mixed: false }, true, true, Days.now(), nothing())
+        assert r.shown_count() == r.count
+        assert r.find(text("system32")) != std.u64.MAX
+        let none = Roster.new()
+        none.read(text("\\\\?\\C:\\no such folder"))
+        assert none.code == 2 || none.code == 3
+    }
+}
+
+/// Settings in a folder of their own, which is made anew.
+@overflow(wrap)
+priv fn made_up(name: str) -> Keep needs { marrow.Win, std.Unsafe, litany.Choir } {
+    let k = Keep.load()
+    let v = litany.whereabouts("TEMP")
+    v.write("\\vena-test-"); v.write(name)
+    let now: u64 = 0
+    marrow.Win.file_time(mut now)
+    v.write_u64(now)
+    let _ = marrow.Win.make_folder(v.sealed(), .None)
+    v.write("\\rust-explorer\\")
+    k.here = v
+    let w = marrow.Vein.open(8192)
+    w.append(v.window(0, v.len - 30))
+    w.write("WinRust\\")
+    k.there = w
+    k.start.len = 0
+    k.thumb = 96
+    k.read_marks()
+    k.read_lists()
+    k
+}
+
+@overflow(wrap)
+priv fn file_says(folder: marrow.Vein, name: str, s: str) -> bool needs { marrow.Win, std.Unsafe } {
+    let v = marrow.Vein.open(8192)
+    v.append(folder); v.write(name)
+    let got = litany.read_whole(v)
+    let yes = got.len == s.len()
+    if yes { for i in 0..s.len() { if got.get8(i) != s.byte(i) { yes = false } } }
+    yes
+}
+
+test "folders keep how they are shown, in the form rust-explorer writes" {
+    provide { marrow.Win, std.Unsafe, litany.Choir } {
+        let k = made_up("folders")
+        let a = text("C:\\Work")
+        assert k.manner(a).view == VIEW_DETAILS && k.manner(a).col == 0 && !k.manner(a).down
+        k.note(a, NOTE_SORT, Manner { col: 1, down: true, view: 0 }, false)
+        assert k.manner(a).col == 1 && k.manner(a).down
+        assert k.manner(text("c:\\work\\")).col == 1
+        assert k.manner(text("C:\\Works")).col == 0
+        k.note(a, NOTE_VIEW, Manner { col: 0, down: false, view: 96 }, false)
+        assert k.manner(a).view == 96 && k.manner(a).col == 1
+        // Folders below take the view, but not the order.
+        assert k.manner(text("C:\\Work\\deep\\er")).view == 96
+        assert k.manner(text("C:\\Work\\deep\\er")).col == 0
+        k.note(text("C:\\"), NOTE_VIEW, Manner { col: 0, down: false, view: 256 }, false)
+        assert k.manner(text("C:\\")).view == 256
+        assert k.manner(text("C:\\other")).view == VIEW_DETAILS
+        k.note(a, NOTE_VIEW, Manner { col: 0, down: false, view: VIEW_LIST }, true)
+        assert k.manner(text("C:\\other")).view == VIEW_LIST
+        assert k.manner(a).view == VIEW_LIST && k.manner(a).col == 1
+        k.note(a, NOTE_VISIT, k.manner(a), false)
+        k.note(a, NOTE_VISIT, k.manner(a), false)
+        let l: u64 = 0
+        let first = next_line(k.folders, mut l)
+        assert litany.reads(first.sort, "1 0") && litany.reads(first.score, "2.000")
+        let u = marrow.Vein.open(64)
+        u.append(text("D:\\")); u.ink(0x416); u.ink(0x444)
+        k.note(u, NOTE_SORT, Manner { col: 3, down: true, view: 0 }, false)
+        u.put16(6, 0x436); u.put16(8, 0x424)
+        assert k.manner(u).col == 3
+    }
+}
+
+test "older lines without a view are read too" {
+    provide { marrow.Win, std.Unsafe, litany.Choir } {
+        let k = made_up("older")
+        k.folders.len = 0
+        litany.scrawl(mut k.folders, "3 0\t4.500\t20000\tC:\\old\n-\tt48\t1.000\t20000\tC:\\new\n")
+        assert k.manner(text("C:\\old")).col == 3 && k.manner(text("C:\\old")).down
+        assert k.manner(text("C:\\new")).view == 48
+    }
+}
+
+test "switches are files" {
+    provide { marrow.Win, std.Unsafe, litany.Choir } {
+        let k = made_up("marks")
+        // What Windows itself is set to stays out of this.
+        k.marks = k.marks & ~K_ICONS
+        assert k.marks == 0
+        k.turn(K_HIDDEN, true)
+        k.turn(K_COMPACT, true)
+        k.turn(K_PANE, true)
+        assert k.marks == K_HIDDEN | K_COMPACT | K_PANE
+        k.marks = 0
+        k.read_marks()
+        k.marks = k.marks & ~K_ICONS
+        assert k.marks == K_HIDDEN | K_COMPACT | K_PANE
+        assert file_says(k.here, "show-hidden", "1") && file_says(k.here, "details-pane", "1") && file_says(k.there, "folder-compact", "1")
+        k.turn(K_HIDDEN, false)
+        k.read_marks()
+        k.marks = k.marks & ~K_ICONS
+        assert k.marks == K_COMPACT | K_PANE
+        k.date = 1
+        k.plain_date = true
+        k.put_date()
+        assert file_says(k.here, "date-format.txt", "dmy absolute\n")
+    }
+}
+
+test "pins, groups and labels" {
+    provide { marrow.Win, std.Unsafe, litany.Choir } {
+        let k = made_up("pins")
+        let known = marrow.Vein.open(4096)
+        known.append(text("C:\\Desk")); known.ink(0)
+        known.append(text("C:\\Docs")); known.ink(0)
+        k.pin(known, text("D:\\x"), 1)
+        assert file_says(k.there, "rust-explorer-pins.txt", "# WinRust Quick access v1\nC:\\Desk\nD:\\x\nC:\\Docs\n")
+        k.pin(known, text("c:\\desk"), std.u64.MAX)
+        k.pin(known, text("D:\\x"), 9)
+        assert file_says(k.there, "rust-explorer-pins.txt", "# WinRust Quick access v1\nC:\\Docs\nD:\\x\n")
+        k.downloads = text("C:\\Down")
+        assert k.grouped(text("C:\\Down")) == 1
+        assert k.grouped(text("C:\\Other")) == 0
+        k.group(text("C:\\Other"), 2)
+        k.group(text("C:\\Down\\"), 0)
+        assert k.grouped(text("C:\\Other\\")) == 2 && k.grouped(text("c:\\down")) == 0
+        assert file_says(k.here, "folder-groups.txt", "type\tc:\\other\nnone\tc:\\down\n")
+        assert k.label_of(text("C:\\Work")) == HUE_COUNT
+        k.label(text("C:\\Work"), 4)
+        k.label(text("C:\\Play"), 0)
+        k.label(text("C:\\Work"), 2)
+        assert k.label_of(text("c:\\work")) == 2
+        assert file_says(k.there, "folder-labels.txt", "yellow\tC:\\Work\r\nred\tC:\\Play\r\n")
+        k.label(text("C:\\Work"), HUE_COUNT)
+        assert file_says(k.there, "folder-labels.txt", "red\tC:\\Play\r\n")
+    }
+}
+
+test "a free name is found" {
+    provide { marrow.Win, std.Unsafe, litany.Choir } {
+        let k = made_up("free")
+        k.turn(K_HIDDEN, true)
+        let v = marrow.Vein.open(4096)
+        write_free(mut v, k.here.window(0, k.here.len - 2), text("show-hidden"), false)
+        assert says(v, "show-hidden (2)")
+        v.len = 0
+        write_free(mut v, k.here.window(0, k.here.len - 2), text("new.txt"), false)
+        assert says(v, "new.txt")
+    }
+}

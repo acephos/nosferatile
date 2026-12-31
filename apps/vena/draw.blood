@@ -1,0 +1,720 @@
+/// Draws the window: into a picture in memory first, which is then copied over. Whatever can be clicked is noted on the way.
+namespace vena
+
+pub const INK_BODY: u64 = 0
+pub const INK_BOLD: u64 = 1
+pub const INK_SIGN: u64 = 2
+pub const INK_SMALL: u64 = 3
+/// Signs again, but small.
+pub const INK_MARK: u64 = 4
+pub const INK_HEAD: u64 = 5
+pub const INK_TINY: u64 = 6
+pub const INK_TITLE: u64 = 7
+pub const INK_CODE: u64 = 8
+priv const INKS: u64 = 9
+
+/// One line, in the middle of its height, with dots where it is too long.
+pub const LEFT: u32 = 0x8824
+pub const CENTER: u32 = 0x8825
+pub const RIGHT: u32 = 0x8826
+/// As many lines as it takes.
+pub const WRAP: u32 = 0x0810
+/// The names under pictures: as many lines as fit, and dots.
+pub const UNDER: u32 = 0xA811
+
+pub const RED: u32 = 0x3A3AE0
+
+/// Blending by the picture's own transparency.
+priv const BLEND: u32 = 0x01FF_0000
+
+@overflow(wrap)
+pub fn Vena.make_fonts(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir } {
+    for i in 0..INKS {
+        if v.fonts.get64(i * 8) != 0 { let _ = visage.Gui.drop_object(v.fonts.get64(i * 8)) }
+        let face = v.scratch
+        face.len = 0
+        if i == INK_SIGN || i == INK_MARK { visage.write_sign_face(mut face) } else if i == INK_CODE { face.write("Consolas") } else { v.flesh.write_voice(mut face) }
+        let size: i32 = if i == INK_SIGN { 32 } else if i == INK_SMALL { 24 } else if i == INK_MARK { 16 } else if i == INK_HEAD { 23 } else if i == INK_TINY { 21 } else if i == INK_TITLE { 34 } else { 26 }
+        v.fonts.put64(i * 8, visage.Gui.font(0 - (size * v.dpi + 96) / 192, 0, 0, 0, if i == INK_BOLD || i == INK_HEAD || i == INK_TITLE { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, face.sealed()))
+    }
+}
+
+/// How much room a text takes.
+@overflow(wrap)
+pub fn Vena.extent(v: Vena, font: u64, t: marrow.Vein, w: i32, how: u32) -> Rect needs { std.Unsafe, visage.Gui } {
+    if t.len == 0 { return Rect.none() }
+    let _ = visage.Gui.select(v.veil.dc, v.fonts.get64(font * 8))
+    v.rect.put64(0, 0)
+    v.rect.put32(8, w.to_u32())
+    v.rect.put32(12, 0)
+    let _ = visage.Gui.draw_text(v.veil.dc, marrow.addr(t.base), (t.len / 2).to_i32(), marrow.addr(v.rect.base), how | 0xC00)
+    Rect { x: 0, y: 0, r: v.rect.get32(8).to_i32(), d: v.rect.get32(12).to_i32() }
+}
+
+@overflow(wrap)
+pub fn Vena.fill(v: Vena, r: Rect, round: i32, colour: u32) needs { std.Unsafe } {
+    if r.r <= r.x || r.d <= r.y { return }
+    if v.flesh.square || round == 0 { v.veil.block(r.x, r.y, r.r, r.d, colour) }
+    else { v.veil.round(r.x.to_f64(), r.y.to_f64(), (r.r - r.x).to_f64(), (r.d - r.y).to_f64(), v.px(round).to_f64() / 2.0, colour) }
+}
+
+@overflow(wrap)
+pub fn Vena.framed(v: Vena, r: Rect, round: i32, edge: u32, inside: u32) needs { std.Unsafe } {
+    v.fill(r, round, edge)
+    v.fill(Rect { x: r.x + 1, y: r.y + 1, r: r.r - 1, d: r.d - 1 }, round, inside)
+}
+
+@overflow(wrap)
+pub fn Vena.text(v: Vena, font: u64, colour: u32, r: Rect, how: u32, t: marrow.Vein) needs { std.Unsafe, visage.Gui } {
+    if t.len == 0 || r.r <= r.x { return }
+    let _ = visage.Gui.select(v.veil.dc, v.fonts.get64(font * 8))
+    let _ = visage.Gui.text_colour(v.veil.dc, colour)
+    v.rect.put32(0, r.x.to_u32()); v.rect.put32(4, r.y.to_u32()); v.rect.put32(8, r.r.to_u32()); v.rect.put32(12, r.d.to_u32())
+    let _ = visage.Gui.draw_text(v.veil.dc, marrow.addr(t.base), (t.len / 2).to_i32(), marrow.addr(v.rect.base), how)
+}
+
+/// Draws one of the program's own texts, in the reader's language.
+// Tells: label 0
+@overflow(wrap)
+pub fn Vena.label(v: Vena, font: u64, colour: u32, r: Rect, how: u32, s: str) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let t = v.scratch
+    t.len = 0
+    v.words.tell(mut t, s)
+    v.text(font, colour, r, how, t)
+}
+
+@overflow(wrap)
+pub fn Vena.glyph(v: Vena, font: u64, colour: u32, r: Rect, code: u16) needs { std.Unsafe, visage.Gui } {
+    let t = marrow.Vein.over(v.rect.base + 32, 2)
+    t.put16(0, code)
+    v.text(font, colour, r, 0x0825, t)
+}
+
+// ---- sizes and dates as text ----
+
+@overflow(wrap)
+priv fn Vena.with_point(v: Vena, mut out: marrow.Vein, n: u64, places: u64) needs { marrow.Win, std.Unsafe } {
+    let ten: u64 = if places == 2 { 100 } else { 10 }
+    out.write_u64(n / ten)
+    out.ink(if v.comma { 44 } else { 46 })
+    if places == 2 && n % 100 < 10 { out.ink(48) }
+    out.write_u64(n % ten)
+}
+
+@overflow(wrap)
+pub fn Vena.write_size(v: Vena, bytes: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let kb: u64 = 1024
+    let mb = kb * kb
+    let gb = mb * kb
+    if bytes < mb { out.write_u64((bytes + 1023) / kb); out.ink(32); v.words.tell(mut out, "KB"); return }
+    if bytes < gb { v.with_point(mut out, (bytes / kb * 10 + 512) / kb, 1); out.ink(32); v.words.tell(mut out, "MB"); return }
+    if bytes < gb * kb { v.with_point(mut out, (bytes / kb * 100 + mb / 2) / mb, 2); out.ink(32); v.words.tell(mut out, "GB"); return }
+    v.with_point(mut out, (bytes / mb * 100 + mb / 2) / mb, 2)
+    out.ink(32)
+    v.words.tell(mut out, "TB")
+}
+
+/// `301 GB free of 476 GB`.
+@overflow(wrap)
+pub fn Vena.write_free_of(v: Vena, free: u64, all: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let a = v.rect.window(2048, 0)
+    let b = v.rect.window(2304, 0)
+    let x = marrow.Vein.open(256)
+    let y = marrow.Vein.open(256)
+    v.write_whole(free, mut x)
+    v.write_whole(all, mut y)
+    v.words.chant(mut out, "{0} free of {1}", x, y)
+    x.close(); y.close()
+}
+
+@overflow(wrap)
+priv fn Vena.write_whole(v: Vena, bytes: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let gb: u64 = 1_073_741_824
+    if bytes >= gb * 10 && bytes < gb * 1024 { out.write_u64((bytes + gb / 2) / gb); out.ink(32); v.words.tell(mut out, "GB") } else { v.write_size(bytes, mut out) }
+}
+
+@overflow(wrap)
+priv fn two(n: u16, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } { out.ink(48 + n / 10); out.ink(48 + n % 10) }
+
+@overflow(wrap)
+pub fn Vena.write_when(v: Vena, time: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Dirs } {
+    if time == 0 { return }
+    let t = v.rect.window(256, 64)
+    t.put64(0, time)
+    if Dirs.split_time(marrow.addr(t.base), marrow.addr(t.base + 16)) == 0 || Dirs.local_time(0, marrow.addr(t.base + 16), marrow.addr(t.base + 32)) == 0 { return }
+    let near = if v.k.plain_date { 7 } else { v.days.bucket(time) }
+    if near == 0 && ((time + v.days.off) / 864_000_000_000).to_i64() == v.days.today { v.words.tell(mut out, "Today"); out.write(", ") }
+    else if near == 1 { v.words.tell(mut out, "Yesterday"); out.write(", ") }
+    else {
+        let y = t.get16(32).to_u64()
+        let m = t.get16(34)
+        let d = t.get16(38)
+        if v.k.date == 0 { out.write_u64(y); out.ink(45); two(m, mut out); out.ink(45); two(d, mut out) }
+        else if v.k.date == 1 { two(d, mut out); out.ink(46); two(m, mut out); out.ink(46); out.write_u64(y) }
+        else { two(m, mut out); out.ink(47); two(d, mut out); out.ink(47); out.write_u64(y) }
+        out.ink(32)
+    }
+    two(t.get16(40), mut out); out.ink(58); two(t.get16(42), mut out)
+}
+
+@overflow(wrap)
+pub fn Vena.write_type(v: Vena, n: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let x = v.r.row(n)
+    if (x.get32(R_FLAGS) & F_DRIVE) != 0 {
+        let k = x.get32(R_TAG)
+        if k == 2 { v.words.tell(mut out, "Removable disk") } else if k == 4 { v.words.tell(mut out, "Network drive") } else if k == 5 { v.words.tell(mut out, "CD drive") } else { v.words.tell(mut out, "Local disk") }
+        return
+    }
+    if (x.get32(R_FLAGS) & F_FOLDER) != 0 { v.words.tell(mut out, "File folder"); return }
+    let e = v.r.end_text(n)
+    if e.len == 0 { v.words.tell(mut out, "File") } else { v.words.chant(mut out, "{0} file", e, nothing()) }
+}
+
+@overflow(wrap)
+pub fn Vena.write_cell(v: Vena, n: u64, c: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe, Dirs } {
+    let x = v.r.row(n)
+    let f = x.get32(R_FLAGS)
+    if c == 0 { out.append(v.r.name(n)) }
+    else if c == 1 { if (f & F_DRIVE) != 0 { if x.get64(R_SIZE) > 0 { v.write_size(x.get64(R_TIME), mut out) } } else { v.write_when(x.get64(R_TIME), mut out) } }
+    else if c == 2 { v.write_type(n, mut out) }
+    else if c == 3 { if (f & (F_FOLDER | F_SIZED)) != F_FOLDER && !((f & F_DRIVE) != 0 && x.get64(R_SIZE) == 0) { v.write_size(x.get64(R_SIZE), mut out) } }
+    else if c == 4 {
+        let a = availability(x.get32(R_KIND))
+        if a == 1 { v.words.tell(mut out, "Online only") } else if a == 3 { v.words.tell(mut out, "Always on this device") } else if (x.get32(R_KIND) & 0x400) != 0 { v.words.tell(mut out, "On this device") }
+    }
+    else { out.append(v.r.lies(n)) }
+}
+
+@overflow(wrap)
+pub fn Vena.write_column(v: Vena, c: u32, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if c == 0 { v.words.tell(mut out, "Name") }
+    else if c == 1 { if v.at == AT_PC { v.words.tell(mut out, "Free space") } else if v.at == AT_BIN { v.words.tell(mut out, "Date deleted") } else if v.at == AT_RECENT { v.words.tell(mut out, "Last opened") } else { v.words.tell(mut out, "Date modified") } }
+    else if c == 2 { v.words.tell(mut out, "Type") }
+    else if c == 3 { if v.at == AT_PC { v.words.tell(mut out, "Total size") } else { v.words.tell(mut out, "Size") } }
+    else if c == 4 { v.words.tell(mut out, "Availability") }
+    else if v.at == AT_BIN { v.words.tell(mut out, "Original location") } else { v.words.tell(mut out, "Folder") }
+}
+
+/// The heading above a group.
+@overflow(wrap)
+pub fn Vena.write_group(v: Vena, i: u64, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    let g = v.r.order.get32(i * 4) & ~HEADING
+    if v.order.by == 3 { if g == 0 { v.words.tell(mut out, "Quick access") } else if g == 1 { v.words.tell(mut out, "Favorites") } else { v.words.tell(mut out, "Recent files") }; return }
+    if v.order.by == 1 {
+        if g == 0 { v.words.tell(mut out, "Today") } else if g == 1 { v.words.tell(mut out, "Yesterday") } else if g == 2 { v.words.tell(mut out, "Earlier this week") } else if g == 3 { v.words.tell(mut out, "Last week") }
+        else if g == 4 { v.words.tell(mut out, "Earlier this month") } else if g == 5 { v.words.tell(mut out, "Last month") } else if g == 6 { v.words.tell(mut out, "Earlier this year") } else { v.words.tell(mut out, "A long time ago") }
+        return
+    }
+    // The first row below says which type it is; a folded group has none, so any row of it.
+    for n in 0..v.r.count { if v.r.row(n).get32(R_GROUP) == g { v.write_type(n, mut out); return } }
+}
+
+// ---- pictures of files ----
+
+/// Files whose symbol is their own, and those in which something can be seen.
+priv const OWN: str = ".exe|.lnk|.ico|.url|.cur|.ani|.scr|.cpl|.msc|.appref-ms|.library-ms"
+priv const SEEN: str = ".jpg|.jpeg|.jpe|.jfif|.png|.gif|.bmp|.dib|.webp|.heic|.heif|.avif|.tif|.tiff|.svg|.psd|.pdf|.mp4|.m4v|.mkv|.avi|.mov|.webm|.wmv|.mpg|.mpeg|.flv|.mp3|.flac|.m4a|.raw|.cr2|.nef|.arw|.dng|.dds|.tga|.stl|.3mf"
+
+@overflow(wrap)
+pub fn has_picture(name: marrow.Vein) -> bool needs { std.Unsafe } { marrow.ends(name, SEEN) }
+
+/// The picture of a row, `size` pixels wide; an empty vein while there is none.
+@overflow(wrap)
+pub fn Vena.row_picture(mut v: Vena, n: u64, size: i32, inside: bool) -> marrow.Vein needs { marrow.Win, std.Unsafe, visage.Gui, Desk } {
+    let x = v.r.row(n)
+    let name = v.r.name(n)
+    let folder = (x.get32(R_FLAGS) & F_FOLDER) != 0
+    let kind = x.get32(R_KIND)
+    let how: u32 = if folder { LOOK_FOLDER } else { 0 }
+    let key = stir_in(size.to_u64(), how.to_u64() + 7)
+    // Whatever is only in the cloud would be fetched if somebody looked into it.
+    let away = (kind & 0x44_1000) != 0
+    if inside && !folder && !away && !v.k.has(K_ICONS) && v.at != AT_ZIP && has_picture(name) { how |= LOOK_INSIDE }
+    let own = v.at != AT_ZIP && !away && ((x.get32(R_FLAGS) & F_DRIVE) != 0 || (folder && (kind & 5) != 0) || (!folder && marrow.ends(name, OWN)))
+    if !own { how |= LOOK_ENDING }
+    if own || (how & LOOK_INSIDE) != 0 { key = stir_in(stir_in(stir_in(key, mark(name)), mark(if x.get32(R_WHERE_LEN) > 0 { v.r.lies(n) } else { v.path })), x.get64(R_TIME) + x.get64(R_SIZE)) }
+    else if !folder { key = stir_in(key, mark(ending(name))) }
+    let s = v.scratch
+    s.len = 0
+    if v.at == AT_BIN { s.append(v.r.binned(n)) } else { v.write_path(n, mut s) }
+    v.picture(key | 1, s, size, how)
+}
+
+/// Draws a picture in the middle of a place. Returns where it is.
+@overflow(wrap)
+pub fn Vena.hang(v: Vena, q: marrow.Vein, r: Rect, size: i32, pale: bool) -> Rect needs { std.Unsafe, visage.Gui, visage.Brushes, Desk } {
+    if q.len == 0 { return Rect.none() }
+    let x = (r.x + r.r - size) / 2
+    let y = (r.y + r.d - size) / 2
+    let _ = visage.Brushes.finish()
+    if q.get32(12) == PIC_ICON { let _ = visage.Brushes.put_icon(v.veil.dc, x, y, q.get32(8).to_u64(), size, size, 0, 0, 3); return Rect { x, y, r: x + size, d: y + size } }
+    let b = v.rect.window(512, 40)
+    if Desk.facts(q.get32(8).to_u64(), 32, marrow.addr(b.base)) == 0 { return Rect.none() }
+    let w = b.get32(4).to_i32()
+    let h = b.get32(8).to_i32()
+    let to_w = w
+    let to_h = h
+    if w > size || h > size { if w >= h { to_w = size; to_h = std.num.max(h * size / w, 1) } else { to_h = size; to_w = std.num.max(w * size / h, 1) } }
+    let left = (r.x + r.r - to_w) / 2
+    let top = (r.y + r.d - to_h) / 2
+    let old = visage.Gui.select(v.side, q.get32(8).to_u64())
+    let _ = Desk.blend(v.veil.dc, left, top, to_w, to_h, v.side, 0, 0, w, h, if pale { 0x0180_0000 } else { BLEND })
+    let _ = visage.Gui.select(v.side, old)
+    Rect { x: left, y: top, r: left + to_w, d: top + to_h }
+}
+
+// ---- the parts of the window ----
+
+@overflow(wrap)
+pub fn Vena.tab_w(v: Vena) -> i32 { std.num.max(std.num.min(v.px(220), (v.w - v.px(60)) / std.num.max(v.tab_count.to_i32(), 1)), v.px(36)) }
+
+@overflow(wrap)
+priv fn Vena.draw_tabs(v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let w = v.tab_w()
+    let x = v.px(12)
+    let s = v.scratch
+    for i in 0..v.tab_count {
+        let r = Rect { x, y: v.px(8), r: x + w - v.px(4), d: v.px(37) }
+        let on = i == v.tab
+        let hot = (v.hot == HIT_TAB || v.hot == HIT_TAB_X) && v.hot_arg.to_u64() == i
+        if on { v.fill(r, 6, f.active) } else if hot || (v.drop_kind == HIT_TAB && v.drop_arg.to_u64() == i) { v.fill(r, 6, f.hover) }
+        v.touch(Rect { x, y: 0, r: x + w, d: v.px(40) }, HIT_TAB, i.to_u32())
+        let path = v.tab_at(i).place()
+        let hue = v.k.label_of(path)
+        let left = r.x + v.px(14)
+        if hue < HUE_COUNT { v.fill(Rect { x: r.x + v.px(8), y: r.y + v.px(11), r: r.x + v.px(16), d: r.y + v.px(19) }, 8, bgr_of(hue)); left += v.px(8) }
+        s.len = 0
+        v.write_known(path, mut s)
+        let close = on || hot
+        v.text(INK_BODY, if on { f.text } else { f.quiet }, Rect { x: left, y: r.y, r: if close && w > v.px(60) { r.r - v.px(26) } else { r.r - v.px(8) }, d: r.d }, LEFT, s)
+        if on { let mid = (r.x + r.r) / 2; v.fill(Rect { x: mid - v.px(12), y: r.d - v.px(3), r: mid + v.px(12), d: r.d }, 2, f.accent) }
+        if close && w > v.px(60) {
+            let c = Rect { x: r.r - v.px(25), y: r.y + v.px(4), r: r.r - v.px(4), d: r.d - v.px(4) }
+            if v.hot == HIT_TAB_X && v.hot_arg.to_u64() == i { v.fill(c, 6, f.line) }
+            v.glyph(INK_MARK, f.quiet, c, 0xE711)
+            v.touch(c, HIT_TAB_X, i.to_u32())
+        }
+        x += w
+    }
+    let _ = v.button(x, v.px(8), DO_NEW_TAB, 0xE710, 29)
+}
+
+/// A button with a sign. Returns where the next one begins.
+@overflow(wrap)
+priv fn Vena.button(v: Vena, x: i32, y: i32, what: u32, sign: u16, high: i32) -> i32 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let r = Rect { x, y, r: x + v.px(36), d: y + v.px(high) }
+    let can = v.can(what)
+    if can && v.hot == HIT_DO && v.hot_arg == what { v.fill(r, 6, v.flesh.hover) }
+    if can && v.is_on(what) { v.fill(r, 6, v.flesh.active) }
+    v.glyph(if what == DO_NEW_TAB { INK_MARK } else { INK_SIGN }, if can { v.flesh.text } else { visage.mix(v.flesh.back, v.flesh.quiet, 55) }, r, sign)
+    v.touch(r, HIT_DO, what)
+    r.r + v.px(4)
+}
+
+/// Where the address is, or what somebody searches for.
+@overflow(wrap)
+priv fn Vena.draw_bar(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let y = v.px(44)
+    let x = v.px(12)
+    for i in 0..4u32 { x = v.button(x, y, [DO_BACK, DO_FORWARD, DO_UP, DO_AGAIN][i.to_u64()], [0xE72Bu16, 0xE72A, 0xE74A, 0xE72C][i.to_u64()], 36) }
+    // What doesn't fit goes, from the right.
+    let right = v.w - v.px(12) - 4 * v.px(40)
+    let least = v.px(230)
+    let s = v.scratch
+    s.len = 0
+    v.words.tell(mut s, "New")
+    let wide = v.extent(INK_BODY, s, 1000, 0x20).r
+    if right - x - wide - v.px(60) > least {
+        let r = Rect { x, y, r: x + wide + v.px(58), d: y + v.px(36) }
+        let can = v.can(DO_NEW)
+        if can && v.hot == HIT_DO && v.hot_arg == DO_NEW { v.fill(r, 6, f.hover) }
+        let ink = if can { f.text } else { visage.mix(f.back, f.quiet, 55) }
+        v.glyph(INK_SIGN, ink, Rect { x: r.x + v.px(2), y: r.y, r: r.x + v.px(30), d: r.d }, 0xE710)
+        v.text(INK_BODY, ink, Rect { x: r.x + v.px(32), y: r.y, r: r.r, d: r.d }, LEFT, s)
+        v.glyph(INK_MARK, f.quiet, Rect { x: r.r - v.px(22), y: r.y, r: r.r - v.px(4), d: r.d }, 0xE70D)
+        v.touch(r, HIT_DO, DO_NEW)
+        x = r.r + v.px(4)
+    }
+    for i in 0..7u32 {
+        if right - x - v.px(40) < least { break }
+        x = v.button(x, y, [DO_CUT, DO_COPY, DO_PASTE, DO_RENAME, DO_DELETE, DO_SHELL, DO_SHELL_ADMIN][i.to_u64()], [0xE8C6u16, 0xE8C8, 0xE77F, 0xE8AC, 0xE74D, 0xE756, 0xE7EF][i.to_u64()], 36)
+    }
+    v.draw_address(Rect { x: x + v.px(6), y, r: right - v.px(4), d: y + v.px(36) })
+    x = right
+    for i in 0..4u32 { x = v.button(x, y, [DO_SEARCH, DO_VIEW, DO_PANE, DO_MORE][i.to_u64()], [0xE721u16, 0xE8FD, 0xE946, 0xE712][i.to_u64()], 36) }
+    v.veil.block(0, v.body_y() - 1, v.w, v.body_y(), f.line)
+}
+
+@overflow(wrap)
+priv fn Vena.draw_address(mut v: Vena, r: Rect) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let writing = v.box_for == BOX_ADDRESS || v.box_for == BOX_SEARCH
+    v.framed(r, 8, if writing { f.accent } else { f.line }, visage.mix(f.back, 0, if f.light { 0 } else { 25 }))
+    v.touch(r, HIT_ADDRESS, 0)
+    v.box_seat = Rect { x: r.x + v.px(38), y: r.y + v.px(9), r: r.r - v.px(12), d: r.d - v.px(8) }
+    let sign = Rect { x: r.x + v.px(8), y: r.y, r: r.x + v.px(36), d: r.d }
+    if v.box_for == BOX_SEARCH || v.at == AT_FOUND {
+        // Where it searches stands at the end, and changes with a click.
+        let s = marrow.Vein.open(2048)
+        v.write_scope(mut s)
+        let w = v.extent(INK_SMALL, s, 1000, 0x20).r + v.px(18)
+        let c = Rect { x: r.r - w - v.px(34), y: r.y + v.px(5), r: r.r - v.px(34), d: r.d - v.px(5) }
+        if c.x > r.x + v.px(100) {
+            v.fill(c, 6, if v.hot == HIT_DO && v.hot_arg == DO_SCOPE { f.hover } else { f.active })
+            v.text(INK_SMALL, f.text, c, CENTER, s)
+            v.touch(c, HIT_DO, DO_SCOPE)
+            v.box_seat.r = c.x - v.px(8)
+        }
+        s.close()
+        let e = Rect { x: r.r - v.px(32), y: r.y + v.px(4), r: r.r - v.px(4), d: r.d - v.px(4) }
+        if v.hot == HIT_DO && v.hot_arg == DO_END_SEARCH { v.fill(e, 6, f.hover) }
+        v.glyph(INK_MARK, f.quiet, e, 0xE711)
+        v.touch(e, HIT_DO, DO_END_SEARCH)
+        v.glyph(INK_SIGN, f.quiet, sign, 0xE721)
+        if v.box_for != BOX_SEARCH { v.text(INK_BODY, f.text, Rect { x: v.box_seat.x, y: r.y, r: v.box_seat.r, d: r.d }, LEFT, v.query) }
+        return
+    }
+    if v.box_for == BOX_ADDRESS { v.glyph(INK_SIGN, f.quiet, sign, 0xE8B7); return }
+    v.glyph(INK_SIGN, f.quiet, sign, if v.at == AT_ZIP { 0xF012 } else { 0xE8B7 })
+    let x = r.x + v.px(42)
+    let end = r.r - v.px(8)
+    let s = v.scratch
+    if is_place(v.path) {
+        s.len = 0
+        v.write_place(v.path, mut s)
+        v.text(INK_BODY, f.text, Rect { x, y: r.y, r: end, d: r.d }, LEFT, s)
+        return
+    }
+    // From the end back: what doesn't fit is left out at the beginning.
+    let from: u64 = 0
+    let room = end - x
+    let to = v.path.len
+    let sum: i32 = 0
+    while to > 0 {
+        let p = v.path.window(0, to)
+        let at = if p.len >= 4 && p.get16(p.len - 2) == 92 { 0 } else { last_part(p) }
+        let part = v.path.window(at, to - at)
+        sum += v.extent(INK_BODY, part, 5000, 0x20).r + v.px(28)
+        if sum > room && to != v.path.len { from = to; break }
+        if at < 4 || (v.path.get16(0) == 92 && is_root(p)) { break }
+        to = at - 2
+        if to == 4 && v.path.get16(2) == 58 { to = 6; let root = v.path.window(0, 4); sum += v.extent(INK_BODY, root, 5000, 0x20).r + v.px(28); if sum > room { from = 6 }; break }
+    }
+    if from > 0 { v.glyph(INK_MARK, f.quiet, Rect { x, y: r.y, r: x + v.px(18), d: r.d }, 0xE76B); v.touch(Rect { x, y: r.y, r: x + v.px(20), d: r.d }, HIT_BESIDE, from.to_u32()); x += v.px(20) }
+    let at = from
+    while at < v.path.len {
+        while at < v.path.len && v.path.get16(at) == 92 && !(at == 0) { at += 2 }
+        let begin = at
+        if at == 0 && v.path.get16(0) == 92 { at = 4 }
+        while at < v.path.len && v.path.get16(at) != 92 { at += 2 }
+        // A share is one step.
+        if begin == 0 && v.path.get16(0) == 92 { at += 2; while at < v.path.len && v.path.get16(at) != 92 { at += 2 } }
+        if at == begin { break }
+        at = std.num.min(at, v.path.len)
+        let part = v.path.window(begin, at - begin)
+        let last = at >= v.path.len || (at + 2 >= v.path.len && v.path.get16(at) == 92)
+        let w = v.extent(INK_BODY, part, 5000, 0x20).r
+        let c = Rect { x: x - v.px(5), y: r.y + v.px(4), r: std.num.min(x + w + v.px(5), end), d: r.d - v.px(4) }
+        let hot = v.hot == HIT_CRUMB && v.hot_arg.to_u64() == at
+        if hot || (v.drop_kind == HIT_CRUMB && v.drop_arg.to_u64() == at) { v.fill(c, 6, f.hover) }
+        v.text(INK_BODY, if last || hot { f.text } else { f.quiet }, Rect { x, y: r.y, r: end, d: r.d }, LEFT, part)
+        v.touch(c, HIT_CRUMB, at.to_u32())
+        x += w + v.px(5)
+        let a = Rect { x, y: r.y + v.px(4), r: x + v.px(20), d: r.d - v.px(4) }
+        if !last || v.hot == HIT_BESIDE && v.hot_arg.to_u64() == at {
+            if v.hot == HIT_BESIDE && v.hot_arg.to_u64() == at { v.fill(a, 6, f.hover) }
+            v.glyph(INK_MARK, f.quiet, a, 0xE76C)
+        }
+        if a.r <= end { v.touch(a, HIT_BESIDE, at.to_u32()) }
+        x += v.px(25)
+    }
+}
+
+@overflow(wrap)
+priv fn Vena.draw_heads(v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.view != VIEW_DETAILS { return }
+    let f = v.flesh
+    let l = v.list()
+    let y = v.body_y()
+    let back = visage.mix(f.back, f.card(), 40)
+    v.veil.block(l.x, y, l.r, l.y, back)
+    let s = v.scratch
+    for k in 0..v.cols.len / SEAT {
+        let c = v.cols.get32(k * SEAT)
+        let r = Rect { x: v.cols.get32(k * SEAT + 4).to_i32(), y, r: v.cols.get32(k * SEAT + 8).to_i32(), d: l.y }
+        if v.hot == HIT_HEAD && v.hot_arg == c { v.veil.block(r.x, r.y, r.r - 1, r.d, f.hover) }
+        v.veil.block(r.r - 1, r.y + v.px(6), r.r, r.d - v.px(6), f.line)
+        s.len = 0
+        v.write_column(c, mut s)
+        let on = v.order.col == c
+        let t = Rect { x: r.x + if c == 0 { v.px(42) } else { v.px(10) }, y, r: r.r - v.px(6), d: r.d }
+        v.text(if on { INK_BOLD } else { INK_BODY }, if on { f.text } else { f.quiet }, t, LEFT, s)
+        if on { let w = v.extent(INK_BOLD, s, 1000, 0x20).r; v.glyph(INK_MARK, f.text, Rect { x: t.x + w + v.px(4), y, r: t.x + w + v.px(20), d: r.d }, if v.order.down { 0xE74B } else { 0xE74A }) }
+        v.touch(r, HIT_HEAD, c)
+        if c != 0 { v.touch(Rect { x: r.x - v.px(4), y, r: r.x + v.px(4), d: r.d }, HIT_EDGE, c) }
+    }
+}
+
+@overflow(wrap)
+priv fn Vena.draw_heading(v: Vena, i: u64, r: Rect) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let g = v.r.order.get32(i * 4) & ~HEADING
+    if v.hot == HIT_TITLE && v.hot_arg.to_u64() == i { v.fill(Rect { x: r.x + v.px(4), y: r.y + 2, r: r.r - v.px(8), d: r.d - 2 }, 6, f.hover) }
+    if v.focus == i { v.fill(Rect { x: r.x + v.px(4), y: r.y + v.px(8), r: r.x + v.px(7), d: r.d - v.px(8) }, 2, f.accent) }
+    v.glyph(INK_MARK, f.quiet, Rect { x: r.x + v.px(10), y: r.y, r: r.x + v.px(30), d: r.d }, if has_mark(v.shut, group_mark(v.order.by, g)) { 0xE76C } else { 0xE70D })
+    let s = v.scratch
+    s.len = 0
+    v.write_group(i, mut s)
+    v.text(INK_BOLD, f.text, Rect { x: r.x + v.px(34), y: r.y, r: r.r - v.px(20), d: r.d }, LEFT, s)
+    v.touch(r, HIT_TITLE, i.to_u32())
+}
+
+/// A box that is ticked or not.
+@overflow(wrap)
+priv fn Vena.tick_box(v: Vena, x: i32, y: i32, on: bool) needs { std.Unsafe, visage.Gui } {
+    let r = Rect { x, y, r: x + v.px(16), d: y + v.px(16) }
+    v.framed(r, 4, if on { v.flesh.accent } else { v.flesh.quiet }, if on { v.flesh.accent } else { v.flesh.back })
+    if on { v.glyph(INK_MARK, if visage.pale(v.flesh.accent) { 0 } else { 0xFFFFFF }, r, 0xE73E) }
+}
+
+@overflow(wrap)
+priv fn Vena.draw_files(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let l = v.list()
+    let n = v.r.shown_count()
+    v.touch(l, HIT_GROUND, 0)
+    let s = v.scratch
+    if n == 0 && !(v.loading && v.waited) {
+        let r = Rect { x: l.x + v.px(20), y: l.y + v.px(40), r: l.r - v.px(20), d: l.y + v.px(120) }
+        if v.code != 0 { s.len = 0; visage.write_trouble(v.code, mut s); v.text(INK_BODY, f.quiet, r, WRAP | 1, s) }
+        else if v.at == AT_FOUND { if v.seeking { v.label(INK_BODY, f.quiet, r, WRAP | 1, "Searching…") } else { v.label(INK_BODY, f.quiet, r, WRAP | 1, "Nothing found") } }
+        else if v.at == AT_BIN { v.label(INK_BODY, f.quiet, r, WRAP | 1, "The Recycle Bin is empty") }
+        else { v.label(INK_BODY, f.quiet, r, WRAP | 1, "This folder is empty") }
+    }
+    let _ = visage.Brushes.keep(v.veil.dc)
+    let _ = visage.Brushes.only(v.veil.dc, l.x, l.y, l.r, l.d)
+    if v.view == VIEW_DETAILS { v.draw_rows(l, n) } else { v.draw_cells(l, n) }
+    let _ = visage.Brushes.back(v.veil.dc, -1)
+    // The frame somebody draws around rows.
+    if v.lasso {
+        let a = v.lasso_box()
+        let r = Rect { x: std.num.max(a.x, l.x), y: std.num.max(a.y, l.y), r: std.num.min(a.r, l.r), d: std.num.min(a.d, l.d) }
+        if r.r > r.x && r.d > r.y { v.veil.block(r.x, r.y, r.r, r.y + 1, f.accent); v.veil.block(r.x, r.d - 1, r.r, r.d, f.accent); v.veil.block(r.x, r.y, r.x + 1, r.d, f.accent); v.veil.block(r.r - 1, r.y, r.r, r.d, f.accent) }
+    }
+    v.draw_slider(l)
+}
+
+/// The frame that is being drawn, in the window. It began at a place of the list, which may have been scrolled since.
+@overflow(wrap)
+pub fn Vena.lasso_box(v: Vena) -> Rect {
+    let x = v.grip_x - if v.view == VIEW_LIST { v.scroll - v.grip_was } else { 0 }
+    let y = v.grip_y - if v.view == VIEW_LIST { 0 } else { v.scroll - v.grip_was }
+    Rect { x: std.num.min(x, v.mx), y: std.num.min(y, v.my), r: std.num.max(x, v.mx), d: std.num.max(y, v.my) }
+}
+
+@overflow(wrap)
+priv fn Vena.draw_rows(mut v: Vena, l: Rect, n: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let rh = v.row_h()
+    let icon = v.px(16)
+    let s = v.scratch
+    let checks = v.k.has(K_CHECKS)
+    let first = (v.scroll / rh).to_u64()
+    let last = std.num.min(first + ((l.d - l.y) / rh + 2).to_u64(), n)
+    for k in 1..v.cols.len / SEAT + 1 { let x = v.cols.get32((k - 1) * SEAT + 8).to_i32() - 1; v.veil.block(x, l.y, x + 1, l.d, visage.mix(f.back, f.line, 70)) }
+    for i in first..last {
+        let r = v.seat(i)
+        let at = v.r.at(i)
+        if at == NO { v.draw_heading(i, r); continue }
+        let x = v.r.row(at)
+        let flags = x.get32(R_FLAGS)
+        let on = (flags & F_CHOSEN) != 0
+        let hot = (v.hot == HIT_ROW || v.hot == HIT_CHECK) && v.hot_arg.to_u64() == i
+        let back = Rect { x: l.x + v.px(4), y: r.y + 1, r: v.cols.get32(v.cols.len - 4).to_i32() - 1, d: r.d - 1 }
+        let top = std.num.max(back.y, l.y)
+        let end = std.num.min(back.d, l.d)
+        let whole = top == back.y && end == back.d
+        if on { v.fill(Rect { x: back.x, y: top, r: back.r, d: end }, if whole { 6 } else { 0 }, f.active) }
+        else if hot || (v.drop_kind == HIT_ROW && v.drop_arg.to_u64() == i) { v.fill(Rect { x: back.x, y: top, r: back.r, d: end }, if whole { 6 } else { 0 }, f.hover) }
+        else if v.k.has(K_ZEBRA) && i % 2 == 1 { v.veil.block(back.x, top, back.r, end, visage.mix(f.back, f.hover, 45)) }
+        if v.focus == i && on && v.chosen > 1 { v.fill(Rect { x: back.x, y: std.num.max(r.y + v.px(8), l.y), r: back.x + v.px(3), d: std.num.min(r.d - v.px(8), l.d) }, 2, f.accent) }
+        let pale = (flags & (F_CUT | F_HIDDEN)) != 0
+        let left = l.x + v.px(48)
+        if checks {
+            let c = Rect { x: l.x + v.px(6), y: r.y, r: l.x + v.px(36), d: r.d }
+            if on || hot { if whole { v.tick_box(l.x + v.px(14), (r.y + r.d - v.px(16)) / 2, on) } }
+        }
+        let q = v.row_picture(at, icon, false)
+        let _ = v.hang(q, Rect { x: left, y: r.y, r: left + icon, d: r.d }, icon, pale)
+        v.touch(Rect { x: l.x, y: std.num.max(r.y, l.y), r: back.r, d: std.num.min(r.d, l.d) }, HIT_ROW, i.to_u32())
+        if checks { v.touch(Rect { x: l.x, y: std.num.max(r.y, l.y), r: l.x + v.px(40), d: std.num.min(r.d, l.d) }, HIT_CHECK, i.to_u32()) }
+        for k in 0..v.cols.len / SEAT {
+            let c = v.cols.get32(k * SEAT)
+            let t = Rect { x: v.cols.get32(k * SEAT + 4).to_i32() + v.px(10), y: r.y, r: v.cols.get32(k * SEAT + 8).to_i32() - v.px(8), d: r.d }
+            if c == 0 {
+                t.x = left + v.px(28)
+                if v.box_for == BOX_RENAME && v.box_row == at { continue }
+                let hue = if (flags & F_FOLDER) != 0 && v.k.labels.len > 0 { s.len = 0; v.write_path(at, mut s); v.k.label_of(s) } else { HUE_COUNT }
+                if hue < HUE_COUNT { let mid = (r.y + r.d) / 2; if whole { v.fill(Rect { x: t.x, y: mid - v.px(4), r: t.x + v.px(8), d: mid + v.px(4) }, 8, bgr_of(hue)) }; t.x += v.px(14) }
+            }
+            s.len = 0
+            v.write_cell(at, c, mut s)
+            v.text(INK_BODY, if c == 0 && !pale { f.text } else { f.quiet }, t, LEFT, s)
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn Vena.draw_cells(mut v: Vena, l: Rect, n: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let small = v.view <= VIEW_SMALL
+    let size = v.px(if small { 16 } else { v.view.to_i32() })
+    let checks = v.k.has(K_CHECKS)
+    let s = v.scratch
+    let i: u64 = 0
+    if v.view == VIEW_LIST { i = (v.scroll / v.cell().r * v.per_col()).to_u64() }
+    else if v.lines.len > 0 {
+        // The first line that reaches into view.
+        let from: u64 = 0
+        let to = v.lines.len / LINE
+        while to - from > 1 { let mid = (from + to) / 2; if v.lines.get32(mid * LINE).to_i32() <= v.scroll { from = mid } else { to = mid } }
+        i = v.lines.get32(from * LINE + 4).to_u64()
+    }
+    while i < n {
+        let r = v.seat(i)
+        if (v.view == VIEW_LIST && r.x >= l.r) || (v.view != VIEW_LIST && r.y >= l.d) { break }
+        let at = v.r.at(i)
+        i += 1
+        if at == NO { v.draw_heading(i - 1, r); continue }
+        let x = v.r.row(at)
+        let flags = x.get32(R_FLAGS)
+        let on = (flags & F_CHOSEN) != 0
+        let hot = (v.hot == HIT_ROW || v.hot == HIT_CHECK) && v.hot_arg.to_u64() == i - 1
+        let pale = (flags & (F_CUT | F_HIDDEN)) != 0
+        let b = Rect { x: std.num.max(r.x + 2, l.x), y: std.num.max(r.y + 2, l.y), r: std.num.min(r.r - 2, l.r), d: std.num.min(r.d - 2, l.d) }
+        let whole = b.y == r.y + 2 && b.d == r.d - 2 && b.x == r.x + 2 && b.r == r.r - 2
+        if on { v.fill(b, if whole { 8 } else { 0 }, f.active) } else if hot || (v.drop_kind == HIT_ROW && v.drop_arg.to_u64() == i - 1) { v.fill(b, if whole { 8 } else { 0 }, f.hover) }
+        v.touch(b, HIT_ROW, (i - 1).to_u32())
+        s.len = 0
+        let ink = if pale { f.quiet } else { f.text }
+        let naming = v.box_for == BOX_RENAME && v.box_row == at
+        if small {
+            let q = v.row_picture(at, size, false)
+            let _ = v.hang(q, Rect { x: r.x + v.px(8), y: r.y, r: r.x + v.px(8) + size, d: r.d }, size, pale)
+            if !naming { v.text(INK_BODY, ink, Rect { x: r.x + v.px(32), y: r.y, r: r.r - v.px(8), d: r.d }, LEFT, v.r.name(at)) }
+            continue
+        }
+        let place = Rect { x: r.x, y: r.y + v.px(6), r: r.r, d: r.y + v.px(6) + size }
+        let q = v.row_picture(at, size, true)
+        // Until it is here, its symbol stands there.
+        let p = v.hang(q, place, size, pale)
+        if v.k.has(K_BADGES) && (flags & F_FOLDER) == 0 && q.len > 0 && q.get32(12) == PIC_INSIDE {
+            let e = v.r.end_text(at)
+            if e.len > 0 && e.len <= 12 {
+                let w = v.extent(INK_TINY, e, 200, 0x20).r + v.px(8)
+                let g = Rect { x: p.x + v.px(3), y: p.d - v.px(18), r: p.x + v.px(3) + w, d: p.d - v.px(3) }
+                if g.y >= l.y && g.d <= l.d { v.fill(g, 4, 0x202020); v.text(INK_TINY, 0xFFFFFF, g, CENTER, e) }
+            }
+        }
+        if !naming { v.text(INK_BODY, ink, Rect { x: r.x + v.px(5), y: r.y + v.px(10) + size, r: r.r - v.px(5), d: r.d - v.px(4) }, UNDER, v.r.name(at)) }
+        if checks && (on || hot) && whole { v.tick_box(r.x + v.px(6), r.y + v.px(6), on); v.touch(Rect { x: r.x + 2, y: r.y + 2, r: r.x + v.px(26), d: r.y + v.px(26) }, HIT_CHECK, (i - 1).to_u32()) }
+    }
+}
+
+/// The bar that shows how far the list is scrolled.
+@overflow(wrap)
+priv fn Vena.draw_slider(v: Vena, l: Rect) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let most = v.most()
+    if most == 0 { return }
+    let flat = v.view == VIEW_LIST
+    let room = if flat { l.r - l.x } else { l.d - l.y }
+    let long = v.slider()
+    let at = (((room - long).to_i64() * v.scroll.to_i64()) / most.to_i64()).to_i32()
+    let w = if v.hot == HIT_BAR || v.grip == HIT_BAR { v.px(8) } else { v.px(4) }
+    let c = visage.mix(v.flesh.back, v.flesh.quiet, 60)
+    if flat { v.fill(Rect { x: l.x + at, y: l.d - w - 2, r: l.x + at + long, d: l.d - 2 }, 4, c); v.touch(Rect { x: l.x, y: l.d - v.px(12), r: l.r, d: l.d }, HIT_BAR, 0) }
+    else { v.fill(Rect { x: l.r - w - 2, y: l.y + at, r: l.r - 2, d: l.y + at + long }, 4, c); v.touch(Rect { x: l.r - v.px(12), y: l.y, r: l.r, d: l.d }, HIT_BAR, 0) }
+}
+
+@overflow(wrap)
+pub fn Vena.slider(v: Vena) -> i32 needs { std.Unsafe } { let room = v.room(); std.num.max((room.to_i64() * room.to_i64() / std.num.max(v.tall(), 1).to_i64()).to_i32(), v.px(30)) }
+
+@overflow(wrap)
+priv fn Vena.draw_foot(v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let f = v.flesh
+    let r = Rect { x: v.px(14), y: v.h - v.px(26), r: v.w - v.px(14), d: v.h }
+    v.veil.block(0, r.y, v.w, v.h, f.back)
+    v.veil.block(0, r.y, v.w, r.y + 1, f.line)
+    let s = v.scratch
+    s.len = 0
+    let n: u64 = 0
+    // Headings don't count.
+    for i in 0..v.r.count { if shown(v.r.row(i).get32(R_FLAGS), v.k.has(K_HIDDEN), v.k.has(K_SYSTEM)) { n += 1 } }
+    let a = marrow.Vein.open(256)
+    a.write_u64(n)
+    if v.loading && v.waited { v.words.tell(mut s, "Loading…") }
+    else if v.at == AT_FOUND { if v.seeking { v.words.tell(mut s, "Searching…"); s.write("  ") }; v.words.chant(mut s, "Found: {0}", a, nothing()) }
+    else if n == 1 { v.words.tell(mut s, "1 item") } else { v.words.chant(mut s, "{0} items", a, nothing()) }
+    if v.chosen > 0 {
+        s.write("   "); s.ink(0xB7); s.write("   ")
+        a.len = 0
+        a.write_u64(v.chosen)
+        v.words.chant(mut s, "{0} selected", a, nothing())
+        if v.chosen_bytes > 0 && v.at != AT_PC { s.write("   "); s.ink(0xB7); s.write("   "); v.write_size(v.chosen_bytes, mut s) }
+    }
+    a.close()
+    v.text(INK_SMALL, f.quiet, Rect { x: r.x, y: r.y, r: r.r - v.px(200), d: r.d }, LEFT, s)
+    s.len = 0
+    if v.work.len > 0 { s.append(v.work) }
+    else {
+        v.write_column(v.order.col, mut s)
+        s.ink(32)
+        s.ink(if v.order.down { 0x2193 } else { 0x2191 })
+    }
+    let w = v.extent(INK_SMALL, s, 2000, 0x20).r
+    let b = Rect { x: r.r - w - v.px(8), y: r.y, r: r.r + v.px(8), d: r.d }
+    v.text(INK_SMALL, if v.hot == HIT_DO && v.hot_arg == DO_SORT { f.text } else { f.quiet }, r, RIGHT, s)
+    if v.work.len == 0 { v.touch(b, HIT_DO, DO_SORT) }
+}
+
+/// A box of text over the rest.
+@overflow(wrap)
+pub fn Vena.bubble(v: Vena, t: marrow.Vein, x: i32, y: i32, most: i32) needs { marrow.Win, std.Unsafe, visage.Gui } {
+    let e = v.extent(INK_BODY, t, most, WRAP)
+    let w = e.r + v.px(20)
+    let h = e.d + v.px(14)
+    let left = std.num.max(std.num.min(x, v.w - w - v.px(6)), v.px(6))
+    let top = if y + h > v.h - v.px(6) { std.num.max(y - h - v.px(30), v.px(6)) } else { y }
+    let r = Rect { x: left, y: top, r: left + w, d: top + h }
+    v.framed(r, 8, v.flesh.line, v.flesh.card())
+    v.text(INK_BODY, v.flesh.text, Rect { x: r.x + v.px(10), y: r.y + v.px(7), r: r.r - v.px(8), d: r.d }, WRAP, t)
+}
+
+/// Draws everything there is.
+@overflow(wrap)
+pub fn Vena.paint(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let ps = marrow.addr(v.rect.base + 128)
+    let dc = visage.Gui.begin_paint(v.window, ps)
+    if v.w > 0 && v.h > 0 && v.veil.fit(dc, v.w, v.h) {
+        if v.side == 0 { v.side = visage.Brushes.new_dc(dc) }
+        v.paints += 1
+        v.hits.put64(0, 0)
+        let _ = visage.Gui.see_through(v.veil.dc, 1)
+        v.veil.block(0, 0, v.w, v.h, v.flesh.back)
+        v.draw_files()
+        v.draw_heads()
+        v.draw_nav()
+        v.draw_pane()
+        if !v.full { v.draw_tabs(); v.draw_bar() }
+        v.draw_foot()
+        v.draw_card()
+        if v.card == CARD_NONE && v.tip { v.draw_tip() }
+        if v.toast.len > 0 { v.bubble(v.toast, v.nav_w() + v.px(16), v.h - v.px(80), std.num.max(v.w - v.nav_w() - v.px(60), v.px(200))) }
+        let _ = visage.Brushes.copy_over(dc, 0, 0, v.w, v.h, v.veil.dc, 0, 0, 0x00CC_0020)
+    }
+    let _ = visage.Gui.end_paint(v.window, ps)
+    v.seat_box()
+    v.fetch_pictures()
+}

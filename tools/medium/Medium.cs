@@ -65,6 +65,7 @@ static class Medium {
     static Color Px(Bitmap b, int x, int y) { return x < b.Width && y < b.Height ? b.GetPixel(x, y) : Color.Empty; }
     static void Post(uint m, long w, long l) { PostMessageW(window, m, (IntPtr)w, (IntPtr)l); }
     static long At(int x, int y) { return ((long)(ushort)(short)y << 16) | (ushort)(short)x; }
+    static IntPtr Box(IntPtr h) { IntPtr c = IntPtr.Zero; while ((c = FindWindowExW(h, c, null, null)) != IntPtr.Zero) { if (Kind(c) == "Edit") return c; var d = Box(c); if (d != IntPtr.Zero) return d; } return IntPtr.Zero; }
     static int[] Numbers(string s) { return Array.ConvertAll(s.Split(','), int.Parse); }
     static void Dib(IntPtr h) {
         IntPtr p = GlobalLock(h); int w = Marshal.ReadInt32(p, 4), t = Marshal.ReadInt32(p, 8), bits = Marshal.ReadInt16(p, 14), stride = (w * bits / 8 + 3) / 4 * 4;
@@ -159,6 +160,8 @@ static class Medium {
                     case "words": // what the parts of the window say
                         var said2 = new List<string>(); IntPtr c3 = IntPtr.Zero; while ((c3 = FindWindowExW(window, c3, null, null)) != IntPtr.Zero) { var big = new StringBuilder(65536); SendMessageW(c3, 13, (IntPtr)65536, big); said2.Add(big.ToString()); }
                         Console.WriteLine("words " + string.Join("~", said2).Replace("\r", "").Replace("\n", "^")); break;
+                    case "fill": // writes into the first box for text, however deep it lies
+                        var box = Box(window); if (box == IntPtr.Zero) Console.WriteLine("no box"); else SendMessageW(box, 12, IntPtr.Zero, new StringBuilder(v)); break;
                     case "again": Made twin; if (!CreateProcessW(null, new StringBuilder("\"" + a[0] + "\" " + v), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref s, out twin)) Console.WriteLine("not started"); else Console.WriteLine(WaitForSingleObject(twin.process, 5000) == 0 ? "handed over" : "a second one"); break;
                     case "gone": Console.WriteLine(WaitForSingleObject(made.process, 3000) == 0 ? "gone" : "still there"); break;
                     default: Console.WriteLine("unknown step " + a[i]); break;

@@ -1,0 +1,124 @@
+/// The icon beside the clock: a small meter of the processor. Only the thread that counts talks to the taskbar, after it
+/// has handed over its numbers, so a taskbar that hangs can't hold up the window.
+namespace pulse
+
+pub const MSG_TRAY: u32 = 0x8002
+
+priv const NOTE: u64 = 976
+priv const NOTE_FLAGS: u64 = 20
+priv const NOTE_ICON: u64 = 32
+priv const NOTE_TIP: u64 = 40
+priv const NOTE_NEWS: u64 = 304
+priv const NOTE_TITLE: u64 = 820
+
+@derive(Copy)
+pub struct Tray {
+    priv note: marrow.Vein
+    priv text: marrow.Vein
+    priv there: bool
+    priv shown: u32
+    /// Counts left to sit out after the taskbar didn't answer.
+    priv rest: u32
+}
+
+@overflow(wrap)
+pub fn Tray.new(window: u64) -> Tray needs { marrow.Win, std.Unsafe } {
+    let note = roomy(NOTE)
+    note.put32(0, NOTE.to_u32())
+    note.put64(8, window)
+    note.put32(16, 1)
+    note.put32(24, MSG_TRAY)
+    Tray { note, text: marrow.Vein.open(4096), there: false, shown: 999, rest: 0 }
+}
+
+/// Copies text into a place for `units` letters, with an end.
+@overflow(wrap)
+priv fn Tray.lay(t: Tray, at: u64, units: u64, v: marrow.Vein) needs { std.Unsafe } {
+    let n = std.num.min(v.len / 2, units - 1)
+    for i in 0..n { t.note.put16(at + i * 2, v.get16(i * 2)) }
+    t.note.put16(at + n * 2, 0)
+}
+
+/// Shows how much the processor does. `anew`: the taskbar has been started again and knows nothing. `news` pops up.
+@overflow(wrap)
+pub fn Tray.update(mut t: Tray, load: u32, anew: bool, news: marrow.Vein, voice: Voice) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, ActApi, LoreApi } {
+    if anew { t.there = false; t.rest = 0 }
+    if t.rest > 0 { t.rest -= 1; return }
+    let pct = std.num.min((load + 500) / 1000, 100)
+    if t.there && pct == t.shown && news.len == 0 { return }
+    let size = std.num.min(std.num.max(ActApi.metric(49), 16), 64)
+    let icon = meter(size, pct)
+    let was = t.note.get64(NOTE_ICON)
+    t.note.put64(NOTE_ICON, icon)
+    t.text.len = 0
+    voice.tell_n(mut t.text, "Pulse — CPU: {0}%", pct.to_u64())
+    t.lay(NOTE_TIP, 128, t.text)
+    let flags: u32 = 7
+    if news.len > 0 {
+        flags = 0x17
+        t.lay(NOTE_NEWS, 256, news)
+        t.text.len = 0
+        t.text.write("Pulse")
+        t.lay(NOTE_TITLE, 64, t.text)
+    }
+    t.note.put32(NOTE_FLAGS, flags)
+    let now: i64 = 0
+    let rate: i64 = 0
+    let _ = marrow.Win.tick_rate(mut rate)
+    let _ = marrow.Win.ticks(mut now)
+    let from = now
+    let ok = ActApi.notify_icon(if t.there { 1 } else { 0 }, marrow.addr(t.note.base)) != 0
+    let _ = marrow.Win.ticks(mut now)
+    let slow = now - from > rate
+    // The taskbar may have forgotten it. If it only didn't answer, asking again at once would make it worse.
+    if !ok && t.there && !slow { ok = ActApi.notify_icon(0, marrow.addr(t.note.base)) != 0 }
+    t.there = ok
+    t.shown = if ok { pct } else { 999 }
+    if !ok { t.rest = if slow { 30 } else { 5 } }
+    if was != 0 { let _ = LoreApi.drop_icon(was) }
+}
+
+@overflow(wrap)
+pub fn Tray.close(t: Tray) needs { marrow.Win, std.Unsafe, ActApi, LoreApi } {
+    if t.there { let _ = ActApi.notify_icon(2, marrow.addr(t.note.base)) }
+    if t.note.get64(NOTE_ICON) != 0 { let _ = LoreApi.drop_icon(t.note.get64(NOTE_ICON)) }
+    t.note.close(); t.text.close()
+}
+
+/// How many of `rows` rows are lit at `pct` percent. One already at the first percent.
+@overflow(wrap)
+pub fn lit_rows(rows: i32, pct: u32) -> i32 { if pct == 0 { 0 } else { std.num.max((rows * pct.to_i32() + 50) / 100, 1) } }
+
+/// Draws the meter. The colours here are 0xAARRGGBB.
+@overflow(wrap)
+priv fn meter(size: i32, pct: u32) -> u64 needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, ActApi } {
+    let info = roomy(64)
+    info.put32(0, 40)
+    info.put32(4, size.to_u32())
+    info.put32(8, (0 - size).to_u32())
+    info.put32(12, 0x0020_0001)
+    let bits: u64 = 0
+    let picture = visage.Brushes.new_picture(0, marrow.addr(info.base), 0, mut bits, 0, 0)
+    if picture == 0 { info.close(); return 0 }
+    let lit = lit_rows(size - 4, pct)
+    let to = marrow.Vein.over(bits, (size * size * 4).to_u64())
+    for y in 0..size {
+        // From the bottom of the bar.
+        let up = size - 3 - y
+        for x in 0..size {
+            let edge = x == 0 || y == 0 || x == size - 1 || y == size - 1
+            let inside = x >= 2 && x < size - 2 && y >= 2 && y < size - 2
+            let c: u32 = if edge { 0xFF68_7078 } else if inside && up < lit { if up == lit - 1 { 0xFF3C_F26A } else if (up & 1) == 0 { 0xFF1E_DC48 } else { 0xFF12_B838 } } else if inside && (up & 1) == 1 { 0xFF16_191C } else { 0xFF0E_1114 }
+            to.put32((y * size + x).to_u64() * 4, c)
+        }
+    }
+    // Nothing of it is see-through.
+    let none = roomy(1024)
+    let mask = ActApi.make_mask(size, size, 1, 1, marrow.addr(none.base))
+    info.put64(0, 1); info.put64(8, 0); info.put64(16, mask); info.put64(24, picture)
+    let icon = ActApi.make_icon(marrow.addr(info.base))
+    let _ = visage.Gui.drop_object(mask)
+    let _ = visage.Gui.drop_object(picture)
+    none.close(); info.close()
+    icon
+}

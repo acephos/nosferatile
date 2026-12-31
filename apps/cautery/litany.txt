@@ -1,0 +1,402 @@
+# What cautery says in all 15 languages. Most translations come from WinRust's purge (see NOTICE.md);
+# Czech (cs), Korean (ko), and French/Turkish/other entries missing in purge were translated automatically and nobody has checked them yet.
+
+usage: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  ru использование: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  ja 使い方: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  pt uso: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  zh 用法：cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  cs použití: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  es uso: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  de Verwendung: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  fr utilisation : cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  tr kullanım: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  tw 用法：cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  ko 사용법: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  uk використання: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  ar الاستخدام: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+  pl użycie: cautery [--apply | --ask] [--all] [--onedrive] [--edge]
+
+Dry run: nothing is removed. --apply REMOVES it FOR GOOD (no undo).\n
+  ru Пробный прогон: ничего не удаляется. --apply УДАЛЯЕТ НАВСЕГДА (отмены нет).\n
+  ja 確認のみ: 何も削除されません。--apply で完全に削除されます (元に戻せません)。\n
+  pt Simulação: nada é removido. --apply REMOVE DEFINITIVAMENTE (não há como desfazer).\n
+  zh 试运行：不会移除任何内容。--apply 会永久移除（无法撤销）。\n
+  cs Zkušební běh: nic se neodstraňuje. --apply ODSTRANÍ NATRVALO (bez možnosti vrácení).\n
+  es Simulación: no se quita nada. --apply lo QUITA PARA SIEMPRE (sin deshacer).\n
+  de Testlauf: Es wird nichts entfernt. --apply ENTFERNT DIES DAUERHAFT (nicht rückgängig zu machen).\n
+  fr Simulation : rien n’est supprimé. --apply SUPPRIME DÉFINITIVEMENT (sans possibilité d’annulation).\n
+  tr Deneme: hiçbir şey kaldırılmaz. --apply uygulamaları KALICI OLARAK SİLER (geri alınamaz).\n
+  tw 試執行：不會移除任何項目。--apply 將永久移除（無法復原）。\n
+  ko 시뮬레이션: 아무것도 삭제되지 않습니다. --apply는 영구적으로 삭제합니다(되돌릴 수 없음).\n
+  uk Пробний прогін: нічого не видаляється. --apply ВИДАЛЯЄ НАЗАВЖДИ (скасувати неможливо).\n
+  ar التشغيل التجريبي: لا يُزال شيء. و--apply يزيله نهائيًا (بلا تراجع).\n
+  pl Próba na sucho: nic nie zostanie usunięte. --apply USUWA TO NA ZAWSZE (bez cofania).\n
+
+cannot list apps (run as administrator)
+  ru не удалось получить список приложений (нужны права администратора)
+  ja アプリの一覧を取得できません (管理者として実行してください)
+  pt não foi possível listar os aplicativos (execute como administrador)
+  zh 无法列出应用（请以管理员身份运行）
+  cs nelze vypsat aplikace (spusťte jako správce)
+  es no se pueden listar las aplicaciones (ejecuta como administrador)
+  de Apps können nicht aufgelistet werden (als Administrator ausführen)
+  fr impossible de lister les applications (exécutez en tant qu’administrateur)
+  tr uygulamalar listelenemedi (yönetici olarak aç)
+  tw 無法列出應用程式（請以系統管理員身分執行）
+  ko 앱 목록을 가져올 수 없습니다(관리자 권한으로 실행하세요)
+  uk не вдалося отримати список програм (потрібні права адміністратора)
+  ar تعذّر سرد التطبيقات (شغّله كمسؤول)
+  pl nie można wyświetlić listy aplikacji (uruchom jako administrator)
+
+app (installed)    {0}
+  ru приложение (установлено)  {0}
+  ja アプリ (インストール済み)  {0}
+  pt app (instalado)    {0}
+  zh 应用（已安装）    {0}
+  cs aplikace (nainstalovaná)  {0}
+  es app (instalada)    {0}
+  de App (installiert)     {0}
+  fr application (installée)    {0}
+  tr uygulama (yüklü)      {0}
+  tw 應用程式（已安裝）  {0}
+  ko 앱 (설치됨)          {0}
+  uk програма (встановлено)  {0}
+  ar تطبيق (مثبّت)    {0}
+  pl aplikacja (zainstalowana)  {0}
+
+app (provisioned)  {0}
+  ru приложение (подготовлено)  {0}
+  ja アプリ (プロビジョニング済み)  {0}
+  pt app (provisionado) {0}
+  zh 应用（预置）      {0}
+  cs aplikace (předinstalovaná) {0}
+  es app (en imagen)    {0}
+  de App (bereitgestellt)  {0}
+  fr application (préinstallée)  {0}
+  tr uygulama (ön yüklü)   {0}
+  tw 應用程式（預載）    {0}
+  ko 앱 (프로비저닝됨)    {0}
+  uk програма (підготовлено)  {0}
+  ar تطبيق (مُجهّز)  {0}
+  pl aplikacja (przygotowana)   {0}
+
+{0} app entries found
+  ru найдено записей приложений: {0}
+  ja アプリのエントリが {0} 件見つかりました
+  pt {0} entradas de aplicativos encontradas
+  zh 找到 {0} 个应用条目
+  cs nalezeno položek aplikací: {0}
+  es {0} entradas de aplicaciones encontradas
+  de {0} App-Einträge gefunden
+  fr {0} entrées d’applications trouvées
+  tr {0} uygulama girdisi bulundu
+  tw 找到 {0} 個應用程式項目
+  ko 앱 항목 {0}개 발견
+  uk знайдено записів програм: {0}
+  ar عُثر على {0} من إدخالات التطبيقات
+  pl znalezione wpisy aplikacji: {0}
+
+stays              {0}
+  ru остаётся           {0}
+  ja 残す               {0}
+  pt fica               {0}
+  zh 保留               {0}
+  cs zůstává            {0}
+  es se queda           {0}
+  de bleibt             {0}
+  fr conservée          {0}
+  tr kalır              {0}
+  tw 保留               {0}
+  ko 유지               {0}
+  uk залишається        {0}
+  ar يبقى               {0}
+  pl zostaje            {0}
+
+People often use these apps, so they stay. Add --all to remove them too.
+  ru Этими приложениями часто пользуются, поэтому они остаются. Чтобы удалить и их, добавьте --all.
+  ja よく使われるアプリなので残します。これらも削除するには --all を付けてください。
+  pt Esses aplicativos são muito usados, por isso ficam. Adicione --all para removê-los também.
+  zh 这些应用很常用，因此会保留。如需一并移除，请加上 --all。
+  cs Lidé tyto aplikace často používají, proto zůstávají. Přidejte --all, pokud je chcete také odstranit.
+  es Estas aplicaciones se usan a menudo, por eso se quedan. Añade --all para quitarlas también.
+  de Diese Apps werden oft benutzt und bleiben deshalb. Mit --all werden auch sie entfernt.
+  fr Ces applications sont souvent utilisées, elles sont donc conservées. Ajoutez --all pour les supprimer aussi.
+  tr Bu uygulamalar sık kullanıldığı için kalır. Onları da kaldırmak için --all ekleyin.
+  tw 這些應用程式很常用，因此會保留。若要一併移除，請加上 --all。
+  ko 자주 사용하는 앱이므로 유지됩니다. 함께 제거하려면 --all을 추가하세요.
+  uk Цими програмами часто користуються, тому вони залишаються. Щоб видалити і їх, додайте --all.
+  pl Tych aplikacji ludzie często używają, więc zostają. Dodaj --all, aby usunąć także je.
+  ar هذه تطبيقات يكثر استخدامها، لذلك تبقى. أضف --all لإزالتها أيضًا.
+
+task               {0}
+  ru задача             {0}
+  ja タスク             {0}
+  pt tarefa             {0}
+  zh 任务               {0}
+  cs úloha              {0}
+  es tarea              {0}
+  de Aufgabe               {0}
+  fr tâche              {0}
+  tr görev                 {0}
+  tw 排程工作            {0}
+  ko 작업               {0}
+  uk завдання           {0}
+  ar مهمة               {0}
+  pl zadanie            {0}
+
+OneDrive           {0}
+  ru OneDrive           {0}
+  ja OneDrive           {0}
+  pt OneDrive           {0}
+  zh OneDrive           {0}
+  cs OneDrive           {0}
+  es OneDrive           {0}
+  de OneDrive              {0}
+  fr OneDrive           {0}
+  tr OneDrive             {0}
+  tw OneDrive            {0}
+  ko OneDrive           {0}
+  uk OneDrive           {0}
+  ar OneDrive           {0}
+  pl OneDrive           {0}
+
+Edge               {0}
+  ru Edge               {0}
+  ja Edge               {0}
+  pt Edge               {0}
+  zh Edge               {0}
+  cs Edge               {0}
+  es Edge               {0}
+  de Edge                  {0}
+  fr Edge               {0}
+  tr Edge                 {0}
+  tw Edge                {0}
+  ko Edge               {0}
+  uk Edge               {0}
+  ar Edge               {0}
+  pl Edge               {0}
+
+not present
+  ru не найден
+  ja 見つかりません
+  pt não encontrado
+  zh 未安装
+  cs nenalezeno
+  es no existe
+  de nicht vorhanden
+  fr absent
+  tr mevcut değil
+  tw 未安裝
+  ko 없음
+  uk не знайдено
+  ar غير موجود
+  pl nie istnieje
+
+removed
+  ru удалено
+  ja 削除しました
+  pt removido
+  zh 已移除
+  cs odstraněno
+  es quitado
+  de entfernt
+  fr supprimé
+  tr kaldırıldı
+  tw 已移除
+  ko 제거됨
+  uk видалено
+  ar أُزيل
+  pl usunięto
+
+FAILED 
+  ru ОШИБКА 
+  ja 失敗   
+  pt FALHOU 
+  zh 失败   
+  cs CHYBA  
+  es FALLÓ
+  de FEHLER 
+  fr ÉCHEC 
+  tr BAŞARISIZ 
+  tw 失敗   
+  ko 실패   
+  uk ПОМИЛКА 
+  ar فشل 
+  pl BŁĄD 
+
+app {0}
+  ru приложение {0}
+  ja アプリ {0}
+  pt app {0}
+  zh 应用 {0}
+  cs aplikace {0}
+  es aplicación {0}
+  de App {0}
+  fr application {0}
+  tr uygulama {0}
+  tw 應用程式 {0}
+  ko 앱 {0}
+  uk програма {0}
+  ar تطبيق {0}
+  pl aplikacja {0}
+
+provisioned {0}
+  ru подготовлено {0}
+  ja プロビジョニング {0}
+  pt provisionado {0}
+  zh 预置应用 {0}
+  cs předinstalovaná {0}
+  es en imagen {0}
+  de bereitgestellt {0}
+  fr application préinstallée {0}
+  tr ön yüklü {0}
+  tw 預載應用程式 {0}
+  ko 프로비저닝됨 {0}
+  uk підготовлено {0}
+  ar مُجهّز {0}
+  pl przygotowana {0}
+
+task {0}
+  ru задача {0}
+  ja タスク {0}
+  pt tarefa {0}
+  zh 任务 {0}
+  cs úloha {0}
+  es tarea {0}
+  de Aufgabe {0}
+  fr tâche {0}
+  tr görev {0}
+  tw 排程工作 {0}
+  ko 작업 {0}
+  uk завдання {0}
+  ar مهمة {0}
+  pl zadanie {0}
+
+skip     OneDrive: not present
+  ru пропуск  OneDrive: не найден
+  ja スキップ OneDrive: 見つかりません
+  pt pular    OneDrive: não encontrado
+  zh 跳过     OneDrive：未安装
+  cs přeskočit OneDrive: nenalezeno
+  es omite    OneDrive: no existe
+  de überspr. OneDrive: nicht vorhanden
+  fr ignoré     OneDrive : absent
+  tr atla     OneDrive: mevcut değil
+  tw 略過     OneDrive：未安裝
+  ko 건너뜀   OneDrive: 없음
+  uk пропуск  OneDrive: не знайдено
+  ar تخطٍّ     OneDrive: غير موجود
+  pl pominięto OneDrive: nie istnieje
+
+skip     Edge: not present
+  ru пропуск  Edge: не найден
+  ja スキップ Edge: 見つかりません
+  pt pular    Edge: não encontrado
+  zh 跳过     Edge：未安装
+  cs přeskočit Edge: nenalezeno
+  es omite    Edge: no existe
+  de überspr. Edge: nicht vorhanden
+  fr ignoré     Edge : absent
+  tr atla     Edge: mevcut değil
+  tw 略過     Edge：未安裝
+  ko 건너뜀   Edge: 없음
+  uk пропуск  Edge: не знайдено
+  ar تخطٍّ     Edge: غير موجود
+  pl pominięto Edge: nie istnieje
+
+Edge (best effort, Windows may refuse)
+  ru Edge (по возможности, Windows может отказать)
+  ja Edge (可能な範囲で。Windows が拒否することがあります)
+  pt Edge (melhor esforço, o Windows pode recusar)
+  zh Edge（尽力而为，Windows 可能会拒绝）
+  cs Edge (dle možností, Windows může odmítnout)
+  es Edge (con lo que se pueda, Windows puede negarse)
+  de Edge (nach Möglichkeit, Windows kann es verweigern)
+  fr Edge (dans la mesure du possible, Windows peut refuser)
+  tr Edge (mümkünse kaldırılır, Windows reddedebilir)
+  tw Edge（盡力嘗試，Windows 可能會拒絕）
+  ko Edge (최선 시도, Windows가 거부할 수 있음)
+  uk Edge (за можливості, Windows може відмовити)
+  ar Edge (أفضل جهد ممكن، وقد يرفض Windows)
+  pl Edge (próba, Windows może odmówić)
+
+This cannot be undone. A log of what was removed: {0}
+  ru Отменить это нельзя. Журнал удалённого: {0}
+  ja この操作は元に戻せません。削除したもののログ: {0}
+  pt Isto não pode ser desfeito. Registro do que foi removido: {0}
+  zh 此操作无法撤销。已移除内容的日志：{0}
+  cs Toto nelze vrátit zpět. Protokol odstraněných položek: {0}
+  es Esto no se puede deshacer. Registro de lo que se quitó: {0}
+  de Das lässt sich nicht rückgängig machen. Protokoll der entfernten Elemente: {0}
+  fr Cette opération est irréversible. Journal des éléments supprimés : {0}
+  tr Bu işlem geri alınamaz. Kaldırılanların günlüğü: {0}
+  tw 此操作無法復原。已移除項目的記錄檔：{0}
+  ko 이 작업은 되돌릴 수 없습니다. 제거된 항목 로그: {0}
+  uk Скасувати це не можна. Журнал видаленого: {0}
+  ar لا يمكن التراجع عن هذا. سجل بما أُزيل: {0}
+  pl Tego nie można cofnąć. Dziennik usuniętych elementów: {0}
+
+{0} item(s) failed (run as administrator)
+  ru не удалось выполнить: {0} (нужны права администратора)
+  ja {0} 件失敗しました (管理者として実行してください)
+  pt {0} item(ns) falharam (execute como administrador)
+  zh {0} 项失败（请以管理员身份运行）
+  cs selhalo položek: {0} (spusťte jako správce)
+  es fallaron {0} elemento(s) (ejecuta como administrador)
+  de {0} Element(e) fehlgeschlagen (als Administrator ausführen)
+  fr {0} élément(s) en échec (exécutez en tant qu’administrateur)
+  tr {0} öğe başarısız (yönetici olarak aç)
+  tw {0} 項失敗（請以系統管理員身分執行）
+  ko {0}개 항목 실패(관리자 권한으로 실행하세요)
+  uk не вдалося виконати: {0} (потрібні права адміністратора)
+  ar فشل {0} عنصر (شغّله كمسؤول)
+  pl Nieudane elementy: {0} (uruchom jako administrator)
+
+This REMOVES the apps above FOR GOOD, there is no undo. Type YES to continue: 
+  ru Это УДАЛИТ эти приложения НАВСЕГДА, отмены нет. Введите YES, чтобы продолжить: 
+  ja 上記のアプリを完全に削除します。元に戻せません。続けるには YES と入力してください: 
+  pt Isto REMOVE os aplicativos acima DEFINITIVAMENTE, não há como desfazer. Digite YES para continuar: 
+  zh 这将永久删除上面的应用，无法撤销。输入 YES 继续: 
+  cs Toto ODSTRANÍ výše uvedené aplikace NATRVALO bez možnosti vrácení. Pokračujte zadáním YES: 
+  es Esto QUITARÁ las aplicaciones anteriores PARA SIEMPRE; no se puede deshacer. Escribe YES para continuar: 
+  de Dadurch werden die obigen Apps ENDGÜLTIG ENTFERNT; dies lässt sich nicht rückgängig machen. Geben Sie YES ein, um fortzufahren: 
+  fr Cela SUPPRIME DÉFINITIVEMENT les applications ci-dessus, sans retour possible. Tapez YES pour continuer : 
+  tr Bu işlem yukarıdaki uygulamaları KALICI OLARAK SİLER, geri alınamaz. Devam etmek için YES yazın: 
+  tw 這將永久移除上述應用程式，且無法復原。請輸入 YES 以繼續: 
+  ko 위의 앱을 영구적으로 제거하며 되돌릴 수 없습니다. 계속하려면 YES를 입력하세요: 
+  uk Це НАЗАВЖДИ ВИДАЛИТЬ зазначені вище програми, скасувати дію неможливо. Введіть YES, щоб продовжити: 
+  ar هذا يزيل التطبيقات أعلاه نهائيًا، ولا تراجع. اكتب YES للمتابعة: 
+  pl To USUWA powyższe aplikacje NA ZAWSZE, bez możliwości cofnięcia. Wpisz YES, aby kontynuować: 
+
+Nothing removed.
+  ru Ничего не удалено.
+  ja 何も削除されませんでした。
+  pt Nada foi removido.
+  zh 未移除任何内容。
+  cs Nic nebylo odstraněno.
+  es No se quitó nada.
+  de Nichts entfernt.
+  fr Aucun élément supprimé.
+  tr Hiçbir şey kaldırılmadı.
+  tw 未移除任何項目。
+  ko 아무것도 제거되지 않았습니다.
+  uk Нічого не видалено.
+  ar لم يُزَل شيء.
+  pl Nic nie usunięto.
+
+Press Enter to close.
+  ru Нажмите Enter, чтобы закрыть.
+  ja Enter キーを押すと閉じます。
+  pt Pressione Enter para fechar.
+  zh 按 Enter 关闭。
+  cs Stisknutím klávesy Enter zavřete okno.
+  es Pulsa Enter para cerrar.
+  de Drücken Sie die Eingabetaste zum Schließen.
+  fr Appuyez sur Entrée pour fermer.
+  tr Kapatmak için Enter tuşuna basın.
+  tw 請按 Enter 鍵關閉。
+  ko 닫으려면 Enter 키를 누르세요.
+  uk Натисніть Enter, щоб закрити.
+  ar اضغط Enter للإغلاق.
+  pl Naciśnij Enter, aby zamknąć.

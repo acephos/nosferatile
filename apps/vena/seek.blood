@@ -1,0 +1,296 @@
+/// Searching by name: below a folder it walks there itself, for whole drives it asks the search services. What it finds comes
+/// in handfuls, so that the first ones are there at once.
+namespace vena
+
+pub const E_SEEK: u32 = 5
+/// A handful of finds: `w` is where their roster is, `l` which search it belongs to.
+pub const MSG_FOUND: u32 = 0x8004
+pub const MOST_FOUND: u64 = 5000
+
+pub const SCOPE_FOLDER: u32 = 0
+pub const SCOPE_DRIVE: u32 = 1
+pub const SCOPE_ALL: u32 = 2
+
+@overflow(wrap)
+priv fn has_part(name: marrow.Vein, part: marrow.Vein) -> bool needs { std.Unsafe } {
+    if part.len > name.len { return false }
+    let first = lower16(part.get16(0))
+    let at: u64 = 0
+    while at + part.len <= name.len {
+        if lower16(name.get16(at)) == first {
+            let i: u64 = 2
+            while i < part.len && lower16(name.get16(at + i)) == lower16(part.get16(i)) { i += 2 }
+            if i >= part.len { return true }
+        }
+        at += 2
+    }
+    false
+}
+
+/// A name against a mask with `*` and `?`.
+@overflow(wrap)
+priv fn fits(name: marrow.Vein, mask: marrow.Vein) -> bool needs { std.Unsafe } {
+    let i: u64 = 0
+    let k: u64 = 0
+    let star = NO
+    let from: u64 = 0
+    while i < name.len {
+        if k < mask.len && mask.get16(k) == 42 { star = k; from = i; k += 2 }
+        else if k < mask.len && (mask.get16(k) == 63 || lower16(mask.get16(k)) == lower16(name.get16(i))) { i += 2; k += 2 }
+        else if star != NO { from += 2; i = from; k = star + 2 }
+        else { return false }
+    }
+    while k < mask.len && mask.get16(k) == 42 { k += 2 }
+    k == mask.len
+}
+
+/// Whether a name has every word of what is searched for.
+@overflow(wrap)
+pub fn suits(name: marrow.Vein, query: marrow.Vein) -> bool needs { std.Unsafe } {
+    let at: u64 = 0
+    while at < query.len {
+        let from = at
+        while at < query.len && query.get16(at) != 32 { at += 2 }
+        let word = query.window(from, at - from)
+        at += 2
+        if word.len == 0 { continue }
+        let mask = false
+        for i in 0..word.len / 2 { if word.get16(i * 2) == 42 || word.get16(i * 2) == 63 { mask = true } }
+        if mask { if !fits(name, word) { return false } } else if !has_part(name, word) { return false }
+    }
+    true
+}
+
+// The letters of the English and the Russian keyboard, key by key; the Russian ones as places in the alphabet, A the first.
+priv const ENGLISH: str = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
+priv const RUSSIAN: str = "JWTKFNDYZHV[U\\CAPQOLEG^`XRMIS]B_"
+
+/// What the same keys would have written on the other of the two keyboards.
+@overflow(wrap)
+pub fn turned(v: marrow.Vein) -> marrow.Vein needs { marrow.Win, std.Unsafe } {
+    let out = marrow.Vein.open(v.len + 64)
+    for i in 0..v.len / 2 {
+        let c = lower16(v.get16(i * 2))
+        let to = c
+        for k in 0..32u64 {
+            let place = 0x430 + RUSSIAN.byte(k).to_u16() - 65
+            if c == ENGLISH.byte(k).to_u16() { to = place } else if c == place { to = ENGLISH.byte(k).to_u16() }
+        }
+        out.ink(to)
+    }
+    out
+}
+
+@overflow(wrap)
+priv fn Errand.hand_over(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if e.r.count == 0 { return }
+    let home = roomy(1024)
+    std.ffi.MutPtr.from_raw<Roster>(home.base).write(e.r)
+    e.r = Roster.new()
+    if visage.Gui.post(e.window, MSG_FOUND, home.base, e.turn) == 0 { e.live.put64(0, 0) }
+}
+
+@overflow(wrap)
+pub fn Errand.seek(mut e: Errand) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    e.r = Roster.new()
+    if e.how == SCOPE_FOLDER { e.walk_for(e.path, e.shut) } else { e.ask_for(e.shut) }
+    if e.m == 0 && e.current() {
+        // Perhaps the other keyboard was on.
+        let other = turned(e.shut)
+        if !marrow.same(other, e.shut) { if e.how == SCOPE_FOLDER { e.walk_for(e.path, other) } else { e.ask_for(other) } }
+        other.close()
+    }
+    e.hand_over()
+}
+
+@overflow(wrap)
+priv fn Errand.walk_for(mut e: Errand, root: marrow.Vein, query: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let from = marrow.Vein.open(140_000)
+    write_long(mut from, root)
+    let cut: u64 = if from.len >= 16 && from.get16(8) == 85 { 12 } else { 8 }
+    if from.get16(from.len - 2) == 92 { from.len -= 2 }
+    let t = marrow.Tendril.new(false)
+    let place = marrow.Vein.open(140_000)
+    let late: i64 = 0
+    let rate: i64 = 0
+    let _ = marrow.Win.tick_rate(mut rate)
+    let _ = marrow.Win.ticks(mut late)
+    let n: u32 = 0
+    let _ = t.go(from)
+    while e.m < MOST_FOUND {
+        let folder = false
+        match t.next() {
+            .File => {}
+            .Enter => { folder = true }
+            .Leave => { continue }
+            .Denied { code } => { continue }
+            .Done => { break }
+        }
+        n += 1
+        if (n & 0xFF) == 0 {
+            if !e.current() { break }
+            let now: i64 = 0
+            let _ = marrow.Win.ticks(mut now)
+            if now - late > rate / 6 { late = now; e.hand_over() }
+        }
+        let kind = t.entry.get32(marrow.ENTRY_KIND)
+        let name = t.entry.window(marrow.ENTRY_NAME, t.entry.get32(60).to_u64())
+        let size = t.entry.get64(marrow.ENTRY_SIZE)
+        let time = t.entry.get64(marrow.ENTRY_WRITTEN)
+        let where_len = t.path.len - 2
+        if folder {
+            // The path ends in the folder itself by now, and the entry may be another's.
+            let p = t.path.window(0, t.path.len - 2)
+            name = p.window(last_part(p), p.len - last_part(p))
+            where_len = last_part(p) - 2
+            size = 0
+            if !suits(name, query) { continue }
+            let facts = roomy(64)
+            let _ = marrow.Win.stat(t.path.sealed(), 0, marrow.addr(facts.base))
+            kind = facts.get32(0)
+            time = facts.get64(20)
+            facts.close()
+        } else if !suits(name, query) { continue }
+        place.len = 0
+        if cut == 12 { place.ink(92); place.append(t.path.window(14, where_len - 14)) } else { place.append(t.path.window(8, where_len - 8)) }
+        if place.len == 4 { place.ink(92) }
+        let i = e.r.add(name, kind, size, time)
+        e.r.lay(place)
+        e.m += 1
+    }
+    t.close(); place.close(); from.close()
+}
+
+/// Asks the services of the drives. Where there are none, it walks through the drives after all.
+@overflow(wrap)
+priv fn Errand.ask_for(mut e: Errand, query: marrow.Vein) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let question = marrow.Vein.open(query.len + 64)
+    question.append(query); question.ink(10)
+    let pack = ichor.unleash(question)
+    let facts = roomy(64)
+    let any = false
+    let drive = if e.how == SCOPE_DRIVE { lower16(e.path.get16(0)) } else { 0 }
+    while e.m < MOST_FOUND && e.current() {
+        let p = ichor.pluck(pack)
+        if p.len == 0 { break }
+        any = true
+        if drive != 0 && lower16(p.get16(0)) != drive { continue }
+        if !suits(leaf(p), query) { continue }
+        if e.r.add_path(p, 0, 0, facts) { e.m += 1 }
+        if e.r.count >= 300 { e.hand_over() }
+    }
+    let there = false
+    for i in 0..26u64 { if pack.get64(i * 32) != 0 { there = true } }
+    ichor.kennel(pack)
+    question.close(); facts.close()
+    if any || there { return }
+    let all = Desk.drives()
+    let root = marrow.Vein.open(64)
+    for i in 0..26u32 {
+        if (all >> i & 1) == 0 || !e.current() { continue }
+        root.len = 0
+        root.ink(65 + i.to_u16()); root.ink(58); root.ink(92)
+        if drive != 0 && lower16(root.get16(0)) != drive { continue }
+        let kind = Desk.drive_kind(root.sealed())
+        if drive == 0 && kind != 3 && kind != 2 { continue }
+        e.walk_for(root, query)
+    }
+    root.close()
+}
+
+// ---- in the window ----
+
+/// Opens the box for a search. What was found stays until it is closed.
+@overflow(wrap)
+pub fn Vena.start_search(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    if v.box_for == BOX_SEARCH { v.save(); let _ = Desk.focus(v.box); let _ = Desk.send(v.box, 0xB1, 0, NO); v.wake(); return }
+    if v.at != AT_FOUND { v.found_in.len = 0; v.found_in.append(v.path); v.query.len = 0; if is_place(v.path) && v.scope == SCOPE_FOLDER { v.scope = SCOPE_ALL } }
+    let q = v.query; v.open_box(BOX_SEARCH, NO, q, q.len)
+}
+
+/// Searches for what is in the box by now.
+@overflow(wrap)
+pub fn Vena.seek(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let _ = visage.Gui.no_timer(v.window, TIMER_SEEK)
+    v.seek_live.put64(0, v.seek_live.get64(0) + 1)
+    v.seeking = false
+    if v.query.len == 0 {
+        if v.at == AT_FOUND { v.r.close(); v.r = Roster.new(); v.arrange() }
+        return
+    }
+    if v.at != AT_FOUND {
+        if v.watch != 0 { let _ = Desk.unwatch(v.watch); v.watch = 0 }
+        v.leave_tab()
+        v.at = AT_FOUND
+        v.path.len = 0
+        v.path.write(PLACE_FOUND)
+        v.order = Order { col: 0, down: false, by: 0, mixed: v.k.has(K_MIXED) }
+        v.code = 0
+        v.shut.len = 0
+        v.turn += 1
+        v.loading = false
+        v.view = if v.view == VIEW_LIST { VIEW_DETAILS } else { v.view }
+    }
+    v.r.close()
+    v.r = Roster.new()
+    v.focus = NO; v.anchor = NO; v.scroll = 0
+    v.count_chosen()
+    let e = Errand.new(E_SEEK, v.window)
+    e.turn = v.seek_live.get64(0)
+    e.live = v.seek_live
+    e.path = marrow.Vein.open(140_000)
+    e.path.append(v.found_in)
+    e.shut = marrow.Vein.open(4096)
+    e.shut.append(v.query)
+    e.how = v.scope
+    if e.how != SCOPE_ALL && is_place(v.found_in) { e.how = SCOPE_ALL }
+    // A whole drive is quicker asked for.
+    if e.how == SCOPE_FOLDER && is_root(v.found_in) && v.found_in.get16(2) == 58 { e.how = SCOPE_DRIVE }
+    if e.how == SCOPE_DRIVE && v.found_in.get16(2) != 58 { e.how = SCOPE_FOLDER }
+    v.seeking = true
+    let home: u64 = 0
+    let thread = e.go(mut home)
+    if thread != 0 { let _ = marrow.Win.close(thread) } else { v.seeking = false }
+    v.arrange()
+}
+
+/// A handful has come.
+@overflow(wrap)
+pub fn Vena.take_found(mut v: Vena, home: u64, turn: u64) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    let r = std.ffi.MutPtr.from_raw<Roster>(home).read()
+    marrow.Vein.over(home, 1).close()
+    if v.at == AT_FOUND && turn == v.seek_live.get64(0) {
+        for i in 0..r.count {
+            let x = r.row(i)
+            let _ = v.r.add(r.name(i), x.get32(R_KIND), x.get64(R_SIZE), x.get64(R_TIME))
+            v.r.lay(r.lies(i))
+        }
+        v.arrange()
+    }
+    r.close()
+}
+
+@overflow(wrap)
+pub fn Vena.end_search(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.close_box()
+    v.seek_live.put64(0, v.seek_live.get64(0) + 1)
+    v.seeking = false
+    let _ = visage.Gui.no_timer(v.window, TIMER_SEEK)
+    if v.at == AT_FOUND { v.at = AT_FOLDER; let p = v.found_in; v.go(p, GO_ALONG) }
+    v.spoil()
+}
+
+/// The next of folder, drive and everywhere.
+@overflow(wrap)
+pub fn Vena.next_scope(mut v: Vena) needs { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+    v.scope = if is_place(v.found_in) { SCOPE_ALL } else { (v.scope + 1) % 3 }
+    if v.query.len > 0 { v.seek() }
+    v.spoil()
+}
+
+@overflow(wrap)
+pub fn Vena.write_scope(v: Vena, mut out: marrow.Vein) needs { marrow.Win, std.Unsafe } {
+    if v.scope == SCOPE_ALL || is_place(v.found_in) { v.words.tell(mut out, "All drives") }
+    else if v.scope == SCOPE_FOLDER { v.words.tell(mut out, "This folder") }
+    else if v.found_in.get16(2) == 58 { v.words.chant(mut out, "{0}: drive", v.found_in.window(0, 2), nothing()) } else { v.words.tell(mut out, "This drive") }
+}

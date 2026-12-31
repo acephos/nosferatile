@@ -1,0 +1,161 @@
+/// Active hardware network interfaces and throughput via `GetIfTable2`.
+namespace hemogram
+
+pub extern service NetApi {
+    fn if_table(mut table: u64) -> u32 = "GetIfTable2"
+    fn free_table(table: u64) = "FreeMibTable"
+}
+
+/// One network adapter record in `Network.rows`.
+pub const NIC_ROW: u64 = 96
+pub const NIC_LUID: u64 = 0
+pub const NIC_INDEX: u64 = 8
+pub const NIC_TYPE: u64 = 12
+/// Link speed in bits/sec.
+pub const NIC_SPEED: u64 = 16
+/// Receive and transmit throughput in bytes/sec.
+pub const NIC_RX_BPS: u64 = 24
+pub const NIC_TX_BPS: u64 = 32
+/// Offset and byte length of UTF-16 description in `Network.names`.
+pub const NIC_NAME: u64 = 40
+pub const NIC_NAME_LEN: u64 = 44
+/// Utilization in thousandths of a percent (0..100_000).
+pub const NIC_UTIL: u64 = 48
+priv const NIC_IN_OCT: u64 = 56
+priv const NIC_OUT_OCT: u64 = 64
+
+// MIB_IF_TABLE2 / MIB_IF_ROW2 offsets (verified via WinSDK clang probe)
+priv const MIB_TABLE_OFF: u64 = 8
+priv const MIB_ROW_SIZE: u64 = 1352
+priv const MIB_LUID: u64 = 0
+priv const MIB_INDEX: u64 = 8
+priv const MIB_DESC: u64 = 542
+priv const MIB_TYPE: u64 = 1128
+priv const MIB_FLAGS: u64 = 1152
+priv const MIB_OPER: u64 = 1156
+priv const MIB_TX_SPEED: u64 = 1192
+priv const MIB_IN_OCT: u64 = 1208
+priv const MIB_OUT_OCT: u64 = 1280
+
+@derive(Copy)
+pub struct Network {
+    pub rows: marrow.Vein
+    priv last: marrow.Vein
+    pub names: marrow.Vein
+    pub count: u64
+    /// Aggregate rx/tx bytes/sec across active hardware adapters, and peak utilization (thousandths of a percent).
+    pub rx_bps: u64
+    pub tx_bps: u64
+    pub util: u32
+    priv settled: bool
+}
+
+@overflow(wrap)
+pub fn Network.new() -> Network needs { marrow.Win } {
+    Network {
+        rows: marrow.Vein.open(65_536),
+        last: marrow.Vein.open(65_536),
+        names: marrow.Vein.open(262_144),
+        count: 0, rx_bps: 0, tx_bps: 0, util: 0, settled: false,
+    }
+}
+
+@overflow(wrap)
+pub fn Network.close(n: Network) needs { marrow.Win } {
+    for v in [n.rows, n.last, n.names] { v.close() }
+}
+
+@overflow(wrap)
+pub fn Network.row(n: Network, i: u64) -> marrow.Vein { n.rows.window(i * NIC_ROW, NIC_ROW) }
+
+@overflow(wrap)
+pub fn Network.name(n: Network, r: marrow.Vein) -> marrow.Vein needs { std.Unsafe } {
+    n.names.window(r.get32(NIC_NAME).to_u64(), r.get32(NIC_NAME_LEN).to_u64())
+}
+
+/// Samples all active hardware network interfaces. `ms` is elapsed milliseconds since last sample.
+@overflow(wrap)
+pub fn Network.take(mut n: Network, ms: u64) -> bool needs { marrow.Win, std.Unsafe, NetApi } {
+    let table_ptr: u64 = 0
+    if NetApi.if_table(mut table_ptr) != 0 || table_ptr == 0 { return false }
+    let tbl = marrow.Vein.over(table_ptr, 16)
+    let num = tbl.get32(0).to_u64()
+
+    let prev = n.rows
+    n.rows = n.last
+    n.last = prev
+    n.rows.len = 0
+    n.names.len = 0
+    let prev_count = n.count
+    n.count = 0
+
+    let tot_rx: u64 = 0
+    let tot_tx: u64 = 0
+    let max_util: u32 = 0
+    let dt_ms = std.num.max(ms, 1)
+
+    for i in 0..num {
+        let m = marrow.Vein.over(table_ptr + MIB_TABLE_OFF + i * MIB_ROW_SIZE, MIB_ROW_SIZE)
+        let flags = m.get8(MIB_FLAGS)
+        let oper = m.get32(MIB_OPER)
+        let speed = m.get64(MIB_TX_SPEED)
+        let typ = m.get32(MIB_TYPE)
+        // HardwareInterface is bit 0 of InterfaceAndOperStatusFlags; IfOperStatusUp == 1; skip loopback (24)
+        if (flags & 1) == 0 || oper != 1 || speed == 0 || typ == 24 { continue }
+
+        let luid = m.get64(MIB_LUID)
+        let in_oct = m.get64(MIB_IN_OCT)
+        let out_oct = m.get64(MIB_OUT_OCT)
+
+        let to = n.rows.grow(NIC_ROW)
+        let r = n.rows.window(to, NIC_ROW)
+        r.put64(NIC_LUID, luid)
+        r.put32(NIC_INDEX, m.get32(MIB_INDEX))
+        r.put32(NIC_TYPE, typ)
+        r.put64(NIC_SPEED, speed)
+        r.put64(NIC_IN_OCT, in_oct)
+        r.put64(NIC_OUT_OCT, out_oct)
+
+        // Copy NUL-terminated UTF-16 Description (up to 256 units)
+        let desc_off = n.names.len.to_u32()
+        let u: u64 = 0
+        while u < 256 {
+            let ch = m.get16(MIB_DESC + u * 2)
+            if ch == 0 { break }
+            n.names.ink(ch)
+            u += 1
+        }
+        r.put32(NIC_NAME, desc_off)
+        r.put32(NIC_NAME_LEN, (u * 2).to_u32())
+
+        // Match previous snapshot by LUID
+        let rx_bps: u64 = 0
+        let tx_bps: u64 = 0
+        let util: u32 = 0
+        if n.settled {
+            for k in 0..prev_count {
+                let p = prev.window(k * NIC_ROW, NIC_ROW)
+                if p.get64(NIC_LUID) == luid {
+                    rx_bps = since(in_oct, p.get64(NIC_IN_OCT)) * 1000 / dt_ms
+                    tx_bps = since(out_oct, p.get64(NIC_OUT_OCT)) * 1000 / dt_ms
+                    util = share((rx_bps + tx_bps) * 8, speed)
+                    break
+                }
+            }
+        }
+        r.put64(NIC_RX_BPS, rx_bps)
+        r.put64(NIC_TX_BPS, tx_bps)
+        r.put32(NIC_UTIL, util)
+        tot_rx += rx_bps
+        tot_tx += tx_bps
+        if util > max_util { max_util = util }
+        n.count += 1
+    }
+
+    NetApi.free_table(table_ptr)
+    n.rx_bps = tot_rx
+    n.tx_bps = tot_tx
+    n.util = max_util
+    n.settled = true
+    true
+}

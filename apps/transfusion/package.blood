@@ -1,0 +1,29 @@
+/// `transfusion`: unelevated HTTPS dev-artifact downloader (`--dev-download <run_id> <artifact_id>`), GCM token helper, and SHA-256 verifier.
+Package {
+    name: "transfusion"
+    version: "0.1.0"
+    entry: "transfusion.main"
+    deps: [
+        Dep { name: "marrow", source: .Path { path: "../../lib/marrow" }, allow_ffi: true },
+        Dep { name: "litany", source: .Path { path: "../../lib/litany" }, allow_ffi: true },
+        Dep { name: "signet", source: .Path { path: "../../lib/signet" }, allow_ffi: true },
+    ]
+    ffi: Ffi { symbols: [
+        "WinHttpOpen",
+        "WinHttpConnect",
+        "WinHttpOpenRequest",
+        "WinHttpAddRequestHeaders",
+        "WinHttpSendRequest",
+        "WinHttpReceiveResponse",
+        "WinHttpQueryHeaders",
+        "WinHttpReadData",
+        "WinHttpCloseHandle",
+        "MoveFileExW",
+        "CreatePipe",
+        "SetHandleInformation",
+        "ReadFile",
+    ], windows: Link {
+        libs: ["kernel32", "winhttp", "bcrypt"],
+        ld_flags: ["-Wl,/DELAYLOAD:winhttp.dll"],
+    } }
+}
