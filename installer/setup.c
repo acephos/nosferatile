@@ -446,8 +446,8 @@ static void paint_window(HWND h) {
 
     /* Clean spec rows in lower left rail */
     int sy = px(274);
-    static const wchar_t *k_lbl[] = { L"PROGRAMS", L"FOOTPRINT", L"UI LOCALES", L"HOOKS" };
-    static const wchar_t *k_val[] = { L"20 (Blood)", L"3.3 MB", L"15", L"None" };
+    static const wchar_t *k_lbl[] = { L"PROGRAMS", L"FOOTPRINT", L"UI LOCALES", L"ROLLBACK" };
+    static const wchar_t *k_val[] = { L"20 (Blood)", L"3.3 MB", L"15", L"1-click clean" };
     for (int i = 0; i < 4; i++) {
         int y = sy + i * px(34);
         fill_rect_a(px(24), y, rw - px(24), y + 1, COL_HAIRLINE, 120);
@@ -673,6 +673,92 @@ static void stop_processes_in_dir(const wchar_t *dir) {
     CloseHandle(snap);
 }
 
+static void set_explorer_replacement(const wchar_t *install_dir, int enable) {
+    static const wchar_t *classes[] = {
+        L"Software\\Classes\\Folder\\shell\\open\\command",
+        L"Software\\Classes\\Directory\\shell\\open\\command",
+        L"Software\\Classes\\Drive\\shell\\open\\command"
+    };
+    wchar_t cmd[MAX_PATH + 32];
+    _snwprintf(cmd, MAX_PATH + 32, L"\"%ls\\vena.exe\" \"%%1\"", install_dir);
+    for (int i = 0; i < 3; i++) {
+        if (enable) {
+            HKEY k = NULL;
+            if (RegCreateKeyExW(HKEY_CURRENT_USER, classes[i], 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+                RegSetValueExW(k, NULL, 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
+                RegSetValueExW(k, L"DelegateExecute", 0, REG_SZ, (const BYTE *)L"", sizeof(wchar_t));
+                RegCloseKey(k);
+            }
+        } else {
+            HKEY k = NULL;
+            if (RegOpenKeyExW(HKEY_CURRENT_USER, classes[i], 0, KEY_READ | KEY_WRITE, &k) == ERROR_SUCCESS) {
+                wchar_t cur[MAX_PATH * 2] = {0}; DWORD csz = sizeof(cur);
+                if (RegQueryValueExW(k, NULL, NULL, NULL, (BYTE *)cur, &csz) == ERROR_SUCCESS && wcsstr(cur, L"vena.exe")) {
+                    RegCloseKey(k);
+                    RegDeleteKeyW(HKEY_CURRENT_USER, classes[i]);
+                } else {
+                    RegCloseKey(k);
+                }
+            }
+        }
+    }
+}
+
+static void set_taskmgr_replacement(const wchar_t *install_dir, int enable) {
+    if (!g_is_admin) return;
+    const wchar_t *sub = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\taskmgr.exe";
+    if (enable) {
+        HKEY k = NULL;
+        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, sub, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+            wchar_t cmd[MAX_PATH + 16];
+            _snwprintf(cmd, MAX_PATH + 16, L"\"%ls\\pulse.exe\"", install_dir);
+            RegSetValueExW(k, L"Debugger", 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
+            RegCloseKey(k);
+        }
+    } else {
+        HKEY k = NULL;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, sub, 0, KEY_READ | KEY_WRITE, &k) == ERROR_SUCCESS) {
+            wchar_t cur[MAX_PATH * 2] = {0}; DWORD csz = sizeof(cur);
+            if (RegQueryValueExW(k, L"Debugger", NULL, NULL, (BYTE *)cur, &csz) == ERROR_SUCCESS && wcsstr(cur, L"pulse.exe")) {
+                RegDeleteValueW(k, L"Debugger");
+            }
+            RegCloseKey(k);
+        }
+    }
+}
+
+static void stop_windows_explorer(void) {
+    /* Graceful Explorer shutdown (WM_USER + 436 on Shell_TrayWnd), followed by clean wait. */
+    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
+    if (tray) PostMessageW(tray, 0x05B4, 0, 0);
+    for (int i = 0; i < 15; i++) {
+        if (!FindWindowW(L"Shell_TrayWnd", NULL)) return;
+        Sleep(100);
+    }
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W pe; ZeroMemory(&pe, sizeof(pe)); pe.dwSize = sizeof(pe);
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, L"explorer.exe") == 0) {
+                HANDLE hp = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+                if (hp) { TerminateProcess(hp, 0); WaitForSingleObject(hp, 2000); CloseHandle(hp); }
+            }
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+}
+
+static void ensure_windows_explorer(void) {
+    if (FindWindowW(L"Shell_TrayWnd", NULL)) return;
+    wchar_t exp[MAX_PATH] = {0};
+    UINT n = GetWindowsDirectoryW(exp, MAX_PATH - 16);
+    if (n > 0) {
+        wcscat(exp, L"\\explorer.exe");
+        ShellExecuteW(NULL, L"open", exp, NULL, NULL, SW_SHOWNORMAL);
+    }
+}
+
 static void create_shortcut(const wchar_t *lnk_path, const wchar_t *target, const wchar_t *workdir, const wchar_t *desc) {
     static const GUID CLSID_SL = {0x00021401, 0, 0, {0xC0,0,0,0,0,0,0,0x46}};
     static const GUID IID_SLW  = {0x000214F9, 0, 0, {0xC0,0,0,0,0,0,0,0x46}};
@@ -839,7 +925,7 @@ static int do_install_work(void) {
     register_arp(g_install_dir, total_bytes);
     g_pct = 88;
 
-    if (!g_no_shortcuts && g_opts[1].checked) {
+    if (!g_no_shortcuts) {
         set_status(L"Creating Start Menu shortcuts\x2026");
         wchar_t sm[MAX_PATH] = {0};
         if (SUCCEEDED(SHGetFolderPathW(NULL, g_is_admin ? CSIDL_COMMON_PROGRAMS : CSIDL_PROGRAMS, NULL, 0, sm))) {
@@ -865,44 +951,70 @@ static int do_install_work(void) {
             }
         }
     }
-    g_pct = 94;
+    g_pct = 92;
 
     if (g_reg_subkey[0] == 0) {
-        if (g_opts[0].checked) {
+        /* 1. Replace File Explorer with Vena */
+        set_explorer_replacement(g_install_dir, g_opts[0].checked);
+
+        /* 2. Replace Task Manager with Pulse */
+        set_taskmgr_replacement(g_install_dir, g_opts[2].checked);
+
+        /* 3. Instant Launcher & NTFS Search */
+        if (g_opts[3].checked) {
+            set_status(L"Enabling instant launcher and NTFS index\x2026");
             wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
             run_hidden(fam, L"--autostart", 5000);
-        }
-        if (g_opts[2].checked) {
             wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
             if (g_is_admin) run_hidden(bh, L"--install", 15000);
             else ShellExecuteW(g_hwnd, L"runas", bh, L"--install", g_install_dir, SW_HIDE);
         }
-        if (g_opts[3].checked) {
+
+        /* 4. Replace Windows Taskbar & Shell with Heart + Diadem + Vena Desktop */
+        if (g_opts[1].checked) {
+            set_status(L"Switching desktop shell to Necropane Heart + Diadem\x2026");
+            wchar_t hrt[MAX_PATH]; _snwprintf(hrt, MAX_PATH, L"%ls\\heart.exe", g_install_dir);
+            run_hidden(hrt, L"--enable", 5000);
             HKEY rk = NULL;
             if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_WRITE, NULL, &rk, NULL) == ERROR_SUCCESS) {
-                wchar_t dcmd[MAX_PATH + 8];
-                _snwprintf(dcmd, MAX_PATH + 8, L"\"%ls\\diadem.exe\"", g_install_dir);
-                RegSetValueExW(rk, L"NecropaneDiadem", 0, REG_SZ, (const BYTE *)dcmd, (DWORD)((wcslen(dcmd) + 1) * sizeof(wchar_t)));
+                wchar_t dsk[MAX_PATH + 24];
+                _snwprintf(dsk, MAX_PATH + 24, L"\"%ls\\vena.exe\" --desktop", g_install_dir);
+                RegSetValueExW(rk, L"NecropaneDesktop", 0, REG_SZ, (const BYTE *)dsk, (DWORD)((wcslen(dsk) + 1) * sizeof(wchar_t)));
+                RegDeleteValueW(rk, L"NecropaneDiadem"); /* heart supervises diadem */
                 RegCloseKey(rk);
             }
         }
-        if (g_opts[4].checked && !g_silent) {
-            /* Politely hand off Alt+Space from any running rs-launcher or older familiar before launching */
+        g_pct = 97;
+
+        /* 5. Live activation on interactive install */
+        if (!g_silent) {
+            /* Politely hand off Alt+Space from any running rs-launcher or older familiar */
             HWND old_rs = FindWindowW(L"rs_launcher", NULL);
-            if (old_rs) { PostMessageW(old_rs, WM_CLOSE, 0, 0); Sleep(250); }
+            if (old_rs) { PostMessageW(old_rs, WM_CLOSE, 0, 0); Sleep(200); }
             HWND old_fam = FindWindowW(L"familiar", NULL);
-            if (old_fam) { PostMessageW(old_fam, WM_CLOSE, 0, 0); Sleep(250); }
-            wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
-            ShellExecuteW(NULL, L"open", fam, NULL, g_install_dir, SW_SHOWNORMAL);
+            if (old_fam) { PostMessageW(old_fam, WM_CLOSE, 0, 0); Sleep(200); }
+
             if (g_opts[3].checked) {
-                wchar_t dia[MAX_PATH]; _snwprintf(dia, MAX_PATH, L"%ls\\diadem.exe", g_install_dir);
-                ShellExecuteW(NULL, L"open", dia, NULL, g_install_dir, SW_SHOWNORMAL);
+                wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", fam, NULL, g_install_dir, SW_SHOWNORMAL);
+            }
+            if (g_opts[1].checked) {
+                stop_windows_explorer();
+                wchar_t vena[MAX_PATH]; _snwprintf(vena, MAX_PATH, L"%ls\\vena.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", vena, L"--desktop", g_install_dir, SW_SHOWNORMAL);
+                wchar_t hrt[MAX_PATH]; _snwprintf(hrt, MAX_PATH, L"%ls\\heart.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", hrt, L"--overlay", g_install_dir, SW_SHOWNORMAL);
+                Sleep(300);
+            }
+            if (g_opts[4].checked) {
+                wchar_t vena[MAX_PATH]; _snwprintf(vena, MAX_PATH, L"%ls\\vena.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", vena, NULL, g_install_dir, SW_SHOWNORMAL);
             }
         }
     }
 
     g_pct = 100;
-    set_status(L"Installed 20 tools (%.2f MB). Press Alt+Space.", (double)total_bytes / (1024.0 * 1024.0));
+    set_status(L"Necropane active (%.2f MB). Alt+Space \x00B7 Win+E \x00B7 Ctrl+Shift+Esc", (double)total_bytes / (1024.0 * 1024.0));
     CoUninitialize();
     return 1;
 }
@@ -961,8 +1073,21 @@ static int do_uninstall_work(void) {
         if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_WRITE, &rk) == ERROR_SUCCESS) {
             RegDeleteValueW(rk, L"familiar");
             RegDeleteValueW(rk, L"NecropaneDiadem");
+            RegDeleteValueW(rk, L"NecropaneDesktop");
             RegCloseKey(rk);
         }
+        /* Restore default Windows Shell, File Explorer, and Task Manager cleanly */
+        HKEY wk = NULL;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon", 0, KEY_READ | KEY_WRITE, &wk) == ERROR_SUCCESS) {
+            wchar_t sh[MAX_PATH * 2] = {0}; DWORD ssz = sizeof(sh);
+            if (RegQueryValueExW(wk, L"Shell", NULL, NULL, (BYTE *)sh, &ssz) == ERROR_SUCCESS && wcsstr(sh, L"heart.exe")) {
+                RegDeleteValueW(wk, L"Shell");
+            }
+            RegCloseKey(wk);
+        }
+        set_explorer_replacement(g_install_dir, 0);
+        set_taskmgr_replacement(g_install_dir, 0);
+        ensure_windows_explorer();
     }
 
     HKEY root = (g_reg_subkey[0] != 0 || !g_is_admin) ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE;
@@ -1146,16 +1271,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
         }
     }
 
-    g_opts[0].checked = 1; g_opts[0].title = L"Start Launcher at sign-in";
-    g_opts[0].sub   = L"Alt+Space / Win+S for apps, files, math, and text search";
-    g_opts[1].checked = g_no_shortcuts ? 0 : 1; g_opts[1].title = L"Start Menu shortcuts";
-    g_opts[1].sub   = L"Add Necropane folder to Windows Start Menu";
-    g_opts[2].checked = 1; g_opts[2].title = L"Instant file search service";
-    g_opts[2].sub   = L"Background NTFS/ReFS index via bloodhound (~14 ms)";
-    g_opts[3].checked = 0; g_opts[3].title = L"Desktop topbar at sign-in";
-    g_opts[3].sub   = L"Multi-monitor native AppBar with window pills & calendar";
-    g_opts[4].checked = 1; g_opts[4].title = L"Open Launcher when done";
-    g_opts[4].sub   = L"Start familiar.exe immediately after installation";
+    g_opts[0].checked = 1; g_opts[0].title = L"Replace File Explorer with Vena";
+    g_opts[0].sub   = L"Open folders, drives, and Win+E in Necropane Vena";
+    g_opts[1].checked = 1; g_opts[1].title = L"Replace Taskbar & Shell with Diadem + Heart";
+    g_opts[1].sub   = L"Topbar, native desktop, and Win+E/D/R \x2014 hides Explorer taskbar";
+    g_opts[2].checked = 1; g_opts[2].title = L"Replace Task Manager with Pulse";
+    g_opts[2].sub   = L"Open Necropane Pulse on Ctrl+Shift+Esc and taskmgr.exe";
+    g_opts[3].checked = 1; g_opts[3].title = L"Instant Launcher & NTFS Search";
+    g_opts[3].sub   = L"Alt+Space / Win+S via familiar + bloodhound (~14 ms)";
+    g_opts[4].checked = 1; g_opts[4].title = L"Open Necropane when done";
+    g_opts[4].sub   = L"Open Vena file manager immediately after installation";
 
     if (g_uninstall) {
         set_status(L"Ready to remove from %ls.", g_install_dir);

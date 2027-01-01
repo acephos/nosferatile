@@ -13,6 +13,7 @@ Package {
     ]
     ffi: Ffi { symbols: [
         "FindWindowW",
+        "PostMessageW",
         "MonitorFromPoint",
         "TranslateMessage",
         "SetLayeredWindowAttributes",

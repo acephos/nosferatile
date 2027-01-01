@@ -4,6 +4,7 @@ namespace familiar
 
 pub extern service Limbs {
     fn find_window(class: Option<marrow.Addr>, title: Option<marrow.Addr>) -> u64 = "FindWindowW"
+    fn post_msg(h: u64, msg: u32, w: u64, l: i64) -> i32 = "PostMessageW"
     fn monitor_at(point: u64, how: u32) -> u64 = "MonitorFromPoint"
     fn translate(msg: Option<marrow.Addr>) -> i32 = "TranslateMessage"
     fn thin(h: u64, key: u32, alpha: u8, how: u32) -> i32 = "SetLayeredWindowAttributes"
@@ -58,9 +59,13 @@ priv const G_INDEX: u64 = 7
 priv fn there_is(class: str) -> bool needs { marrow.Win, std.Unsafe, Limbs } {
     let v = marrow.Vein.open(64)
     v.write(class)
-    let yes = Limbs.find_window(v.sealed(), .None) != 0
+    let h = Limbs.find_window(v.sealed(), .None)
     v.close()
-    yes
+    if h != 0 {
+        let _ = Limbs.post_msg(h, 0x0312, 1, 0)
+        return true
+    }
+    false
 }
 
 /// Asks Windows for the keys that open the search and Run. Those with the Windows key are the bar's business while it
