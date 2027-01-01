@@ -24,9 +24,13 @@ Package {
         "diadem_win_monitor",
         "diadem_appbar_set",
         "diadem_appbar_set_edge",
+        "diadem_appbar_set_edge_ex",
         "diadem_appbar_remove",
         "diadem_load_edge",
         "diadem_save_edge",
+        "diadem_load_glass",
+        "diadem_apply_glass",
+        "diadem_snip_start",
         "diadem_hide_taskbar",
         "diadem_show_taskbar",
         "diadem_is_fullscreen",
@@ -74,8 +78,8 @@ Package {
         "diadem_power_action",
         "TranslateMessage",
         "nf_proc",
-    ], common: Link { c_sources: ["bar_enum.c", "shell_ext.c"] }, windows: Link {
-        libs: ["user32", "gdi32", "msimg32", "dwmapi", "uxtheme", "kernel32", "advapi32", "shell32", "ntdll", "ole32", "oleaut32", "uuid"],
+    ], common: Link { c_sources: ["bar_enum.c", "shell_ext.c", "snip.c"] }, windows: Link {
+        libs: ["user32", "gdi32", "msimg32", "dwmapi", "uxtheme", "kernel32", "advapi32", "shell32", "ntdll", "ole32", "oleaut32", "uuid", "windowscodecs"],
         ld_flags: [
             "-Wl,/SUBSYSTEM:WINDOWS",
             "-Wl,/DELAYLOAD:dwmapi.dll",

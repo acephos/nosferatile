@@ -190,80 +190,52 @@ static void fill_circle(float cx, float cy, float r, uint32_t cr, uint32_t a) {
     }
 }
 
-/* Smooth SDF arterial teardrop emblem with internal wet specular gradient */
+/* Crisp geometric 4-pane obsidian glass prism emblem (zero blood drop) */
 static void draw_drop_emblem(float cx, float cy, float scale, float pulse) {
-    float rad = 18.0f * scale;
-    float tip_y = cy - 28.0f * scale;
-    float bot_y = cy + 12.0f * scale;
-    int lx = (int)(cx - rad * 2.6f), rx = (int)(cx + rad * 2.6f);
-    int ty = (int)(tip_y - rad * 1.4f), by = (int)(bot_y + rad * 2.2f);
+    float half_tot = 22.0f * scale;
+    int lx = (int)(cx - half_tot * 2.2f), rx = (int)(cx + half_tot * 2.2f);
+    int ty = (int)(cy - half_tot * 2.2f), by = (int)(cy + half_tot * 2.2f);
     if (lx < 0) lx = 0; if (ty < 0) ty = 0;
     if (rx > g_mw) rx = g_mw; if (by > g_mh) by = g_mh;
+
+    float cell = 8.8f * scale;
+    float gap  = 3.4f * scale;
+    float rad  = 3.0f * scale;
+    float off  = cell + gap * 0.5f;
 
     for (int y = ty; y < by; y++) {
         float fy = (float)y + 0.5f;
         uint32_t *row = g_mbits + (size_t)y * (size_t)g_mw;
         for (int x = lx; x < rx; x++) {
             float fx = (float)x + 0.5f;
-            /* Soft volumetric crimson halo behind the drop */
-            float hdx = fx - cx, hdy = fy - (cy - 2.0f * scale);
-            float hd = nf_sqrtf(hdx * hdx + hdy * hdy) / (rad * 2.5f);
+            /* Soft atmospheric glow behind the 4-pane emblem */
+            float hdx = fx - cx, hdy = fy - cy;
+            float hd = nf_sqrtf(hdx * hdx + hdy * hdy) / (half_tot * 2.1f);
             if (hd < 1.0f) {
                 float glow = (1.0f - hd);
-                glow = glow * glow * (0.28f + 0.06f * pulse);
+                glow = glow * glow * (0.20f + 0.05f * pulse);
                 row[x] = blend_bgra(row[x], cr_to_bgra(COL_CRIMSON_HI), (uint32_t)(glow * 255.0f));
             }
-
-            /* Teardrop implicit SDF: smooth cone from tip_y into circle at (cx, bot_y - rad*0.2) */
-            float ccy = bot_y - rad * 0.25f;
-            float d = 1e6f;
-            if (fy >= ccy) {
-                float dx = fx - cx, dy = fy - ccy;
-                d = nf_sqrtf(dx * dx + dy * dy) - rad;
-            } else if (fy >= tip_y - 2.0f) {
-                float t = (fy - tip_y) / (ccy - tip_y);
-                if (t < 0.0f) {
-                    float dx = fx - cx, dy = fy - tip_y;
-                    d = nf_sqrtf(dx * dx + dy * dy);
-                } else {
-                    /* Smooth organic curve: width(t) = rad * (t^0.82 * sqrt(2 - t^1.2)) normalized */
-                    float half_w = rad * t * (0.62f + 0.38f * nf_sqrtf(t));
-                    float ax = fx - cx; if (ax < 0) ax = -ax;
-                    d = ax - half_w;
-                    /* Smooth union with bottom sphere */
-                    float dx = fx - cx, dy = fy - ccy;
-                    float ds = nf_sqrtf(dx * dx + dy * dy) - rad;
-                    if (ds < d) d = ds;
-                }
+            /* Four precision rounded glass panes */
+            float pcs[4][2] = {
+                { cx - off * 0.5f, cy - off * 0.5f },
+                { cx + off * 0.5f, cy - off * 0.5f },
+                { cx - off * 0.5f, cy + off * 0.5f },
+                { cx + off * 0.5f, cy + off * 0.5f }
+            };
+            for (int k = 0; k < 4; k++) {
+                float dx = fx - pcs[k][0]; if (dx < 0) dx = -dx; dx -= (cell * 0.5f - rad);
+                float dy = fy - pcs[k][1]; if (dy < 0) dy = -dy; dy -= (cell * 0.5f - rad);
+                float ox = dx > 0.0f ? dx : 0.0f, oy = dy > 0.0f ? dy : 0.0f;
+                float ind = dx > dy ? dx : dy; if (ind > 0.0f) ind = 0.0f;
+                float d = nf_sqrtf(ox * ox + oy * oy) + ind - rad;
+                float cov = 0.6f - d;
+                if (cov <= 0.0f) continue;
+                uint32_t aa = cov >= 1.0f ? 255u : (uint32_t)(cov * 255.0f);
+                uint32_t col = (k == 3) ? cr_to_bgra(COL_CRIMSON_HI) : cr_to_bgra(COL_TEXT);
+                if (k == 1 || k == 2) col = blend_bgra(col, cr_to_bgra(COL_SUB), 70);
+                row[x] = blend_bgra(row[x], col, aa);
             }
-            float cov = 0.6f - d;
-            if (cov <= 0.0f) continue;
-            uint32_t aa = cov >= 1.0f ? 255u : (uint32_t)(cov * 255.0f);
-
-            /* Liquid lighting inside the drop: dark venous core -> bright arterial rim -> wet specular */
-            float nx = (fx - cx) / rad;
-            float ny = (fy - ccy) / rad;
-            float shade = 0.55f + 0.35f * (-nx * 0.6f - ny * 0.5f);
-            if (shade < 0.15f) shade = 0.15f;
-            if (shade > 1.0f) shade = 1.0f;
-
-            uint32_t cr = (uint32_t)(96.0f + shade * 136.0f);
-            uint32_t cg = (uint32_t)(8.0f + shade * shade * 26.0f);
-            uint32_t cb = (uint32_t)(18.0f + shade * 22.0f);
-
-            /* Crisp glossy specular crescent on upper-left belly */
-            float sx = (fx - (cx - rad * 0.32f)) / (rad * 0.24f);
-            float sy = (fy - (ccy - rad * 0.15f)) / (rad * 0.44f);
-            float sd = sx * sx + sy * sy;
-            if (sd < 1.0f) {
-                float sp = (1.0f - sd); sp = sp * sp * 0.62f;
-                cr = cr + (uint32_t)((255 - cr) * sp);
-                cg = cg + (uint32_t)((195 - cg) * sp);
-                cb = cb + (uint32_t)((205 - cb) * sp);
-            }
-            if (cr > 255) cr = 255; if (cg > 255) cg = 255; if (cb > 255) cb = 255;
-            uint32_t col = (cr << 16) | (cg << 8) | cb;
-            row[x] = blend_bgra(row[x], col, aa);
         }
     }
 }
@@ -869,7 +841,67 @@ static void set_taskmgr_replacement(const wchar_t *install_dir, int enable) {
     }
 }
 
+static void set_autorestart_shell(int enable_restart) {
+    if (!g_is_admin) return;
+    DWORD val = enable_restart ? 1u : 0u;
+    RegSetKeyValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+        L"AutoRestartShell", REG_DWORD, &val, sizeof(val));
+}
+
+static BOOL CALLBACK close_cabinet_cb(HWND h, LPARAM lp) {
+    (void)lp;
+    wchar_t cls[40] = {0};
+    if (GetClassNameW(h, cls, 40) > 0 && lstrcmpiW(cls, L"CabinetWClass") == 0) {
+        PostMessageW(h, WM_CLOSE, 0, 0);
+    }
+    return TRUE;
+}
+
+static void stop_windows_explorer_shell(void) {
+    /* First close any pre-existing stock Explorer folder windows so two Explorers never sit side-by-side */
+    EnumWindows(close_cabinet_cb, 0);
+    set_autorestart_shell(0);
+    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
+    /* Only send clean shutdown to Explorer's real Shell_TrayWnd (not Diadem's tray host!) */
+    while (tray) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(tray, &pid);
+        HANDLE hp = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : NULL;
+        int is_exp = 0;
+        if (hp) {
+            wchar_t img[MAX_PATH] = {0}; DWORD sz = MAX_PATH;
+            if (QueryFullProcessImageNameW(hp, 0, img, &sz) && wcsstr(img, L"explorer.exe")) is_exp = 1;
+            CloseHandle(hp);
+        }
+        if (is_exp) {
+            PostMessageW(tray, 0x05B4, 0, 0); /* WM_USER+436: Explorer's official graceful exit */
+            break;
+        }
+        tray = FindWindowExW(NULL, tray, L"Shell_TrayWnd", NULL);
+    }
+    Sleep(700);
+    /* Cleanly end any remaining shell explorer.exe process so 0 MB Explorer RAM remains */
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe; ZeroMemory(&pe, sizeof(pe)); pe.dwSize = sizeof(pe);
+        if (Process32FirstW(snap, &pe)) {
+            do {
+                if (_wcsicmp(pe.szExeFile, L"explorer.exe") == 0) {
+                    HANDLE hp = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+                    if (hp) {
+                        TerminateProcess(hp, 0);
+                        WaitForSingleObject(hp, 1000);
+                        CloseHandle(hp);
+                    }
+                }
+            } while (Process32NextW(snap, &pe));
+        }
+        CloseHandle(snap);
+    }
+}
+
 static void ensure_windows_explorer(void) {
+    set_autorestart_shell(1);
     HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
     if (tray) {
         APPBARDATA abd; ZeroMemory(&abd, sizeof(abd)); abd.cbSize = sizeof(abd); abd.hWnd = tray;
@@ -882,7 +914,14 @@ static void ensure_windows_explorer(void) {
     UINT n = GetWindowsDirectoryW(exp, MAX_PATH - 16);
     if (n > 0) {
         wcscat(exp, L"\\explorer.exe");
-        ShellExecuteW(NULL, L"open", exp, NULL, NULL, SW_SHOWNORMAL);
+        STARTUPINFOW si; ZeroMemory(&si, sizeof(si)); si.cb = sizeof(si);
+        PROCESS_INFORMATION pi; ZeroMemory(&pi, sizeof(pi));
+        if (CreateProcessW(exp, NULL, NULL, NULL, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, NULL, NULL, &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        } else {
+            ShellExecuteW(NULL, L"open", exp, NULL, NULL, SW_SHOWNORMAL);
+        }
     }
 }
 
@@ -1102,15 +1141,18 @@ static int do_install_work(void) {
             else ShellExecuteW(g_hwnd, L"runas", bh, L"--install", g_install_dir, SW_HIDE);
         }
 
-        /* 4. Replace Windows Taskbar with Diadem Topbar (keeps explorer.exe alive so Win+Shift+S, PrtSc, Win+V all work!) */
+        /* 4. Replace Windows Taskbar & Desktop Shell (0 MB Explorer RAM; Heart supervises Diadem + Win+D/E/R; Diadem handles Win+Shift+S, PrtSc, Start, Tray & Alt+Tab!) */
         if (g_opts[1].checked) {
-            set_status(L"Configuring Diadem obsidian topbar\x2026");
+            set_status(L"Configuring Diadem Liquid Glass bar & desktop\x2026");
             HKEY rk = NULL;
             if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_WRITE, NULL, &rk, NULL) == ERROR_SUCCESS) {
-                wchar_t dcmd[MAX_PATH + 8];
-                _snwprintf(dcmd, MAX_PATH + 8, L"\"%ls\\diadem.exe\"", g_install_dir);
-                RegSetValueExW(rk, L"NecropaneDiadem", 0, REG_SZ, (const BYTE *)dcmd, (DWORD)((wcslen(dcmd) + 1) * sizeof(wchar_t)));
-                RegDeleteValueW(rk, L"NecropaneDesktop");
+                RegDeleteValueW(rk, L"NecropaneDiadem"); /* owned by NecropaneHeart supervisor */
+                wchar_t vcmd[MAX_PATH + 24];
+                _snwprintf(vcmd, MAX_PATH + 24, L"\"%ls\\vena.exe\" --desktop", g_install_dir);
+                RegSetValueExW(rk, L"NecropaneDesktop", 0, REG_SZ, (const BYTE *)vcmd, (DWORD)((wcslen(vcmd) + 1) * sizeof(wchar_t)));
+                wchar_t hcmd[MAX_PATH + 24];
+                _snwprintf(hcmd, MAX_PATH + 24, L"\"%ls\\heart.exe\" --overlay", g_install_dir);
+                RegSetValueExW(rk, L"NecropaneHeart", 0, REG_SZ, (const BYTE *)hcmd, (DWORD)((wcslen(hcmd) + 1) * sizeof(wchar_t)));
                 RegCloseKey(rk);
             }
             /* Ensure HKCU Winlogon Shell is never stuck pointing at heart.exe */
@@ -1127,20 +1169,28 @@ static int do_install_work(void) {
 
         /* 5. Live activation on interactive install */
         if (!g_silent) {
-            /* Politely hand off Alt+Space from any running rs-launcher or older familiar */
             HWND old_rs = FindWindowW(L"rs_launcher", NULL);
-            if (old_rs) { PostMessageW(old_rs, WM_CLOSE, 0, 0); Sleep(200); }
+            if (old_rs) { PostMessageW(old_rs, WM_CLOSE, 0, 0); Sleep(150); }
             HWND old_fam = FindWindowW(L"familiar", NULL);
-            if (old_fam) { PostMessageW(old_fam, WM_CLOSE, 0, 0); Sleep(200); }
+            if (old_fam) { PostMessageW(old_fam, WM_CLOSE, 0, 0); Sleep(150); }
 
             if (g_opts[3].checked) {
                 wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
                 ShellExecuteW(NULL, L"open", fam, NULL, g_install_dir, SW_SHOWNORMAL);
             }
             if (g_opts[1].checked) {
-                wchar_t dia[MAX_PATH]; _snwprintf(dia, MAX_PATH, L"%ls\\diadem.exe", g_install_dir);
-                ShellExecuteW(NULL, L"open", dia, NULL, g_install_dir, SW_SHOWNORMAL);
-                Sleep(250);
+                wchar_t vd[MAX_PATH]; _snwprintf(vd, MAX_PATH, L"%ls\\vena.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", vd, L"--desktop", g_install_dir, SW_SHOWNORMAL);
+                wchar_t hrt[MAX_PATH]; _snwprintf(hrt, MAX_PATH, L"%ls\\heart.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", hrt, L"--overlay", g_install_dir, SW_SHOWNORMAL);
+                /* Wait briefly for Diadem bar to appear before stopping stock Explorer */
+                for (int w = 0; w < 30 && !FindWindowW(L"Diadem", L"Diadem"); w++) Sleep(50);
+                stop_windows_explorer_shell();
+                /* Re-apply Diadem workarea cleanly after Explorer exits */
+                UINT sm = RegisterWindowMessageW(L"WinRustStyleChanged");
+                if (sm) SendNotifyMessageW(HWND_BROADCAST, sm, 0, 0);
+            } else if (g_opts[0].checked) {
+                EnumWindows(close_cabinet_cb, 0);
             }
             if (g_opts[4].checked) {
                 wchar_t vena[MAX_PATH]; _snwprintf(vena, MAX_PATH, L"%ls\\vena.exe", g_install_dir);
@@ -1212,6 +1262,7 @@ static int do_uninstall_work(void) {
             RegDeleteValueW(rk, L"familiar");
             RegDeleteValueW(rk, L"NecropaneDiadem");
             RegDeleteValueW(rk, L"NecropaneDesktop");
+            RegDeleteValueW(rk, L"NecropaneHeart");
             RegCloseKey(rk);
         }
         /* Restore default Windows Shell, File Explorer, and Task Manager cleanly */
@@ -1431,8 +1482,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
 
     g_opts[0].checked = 1; g_opts[0].title = L"Replace File Explorer with Vena";
     g_opts[0].sub   = L"Open folders, drives, and Win+E in Necropane Vena";
-    g_opts[1].checked = 1; g_opts[1].title = L"Replace Taskbar with Diadem Topbar";
-    g_opts[1].sub   = L"Hides Windows taskbar cleanly \x2014 keeps Win+Shift+S & all Win keys";
+    g_opts[1].checked = 1; g_opts[1].title = L"Replace Taskbar & Desktop (0 MB Explorer)";
+    g_opts[1].sub   = L"Diadem Liquid Glass bar + Vena desktop + native Win+Shift+S";
     g_opts[2].checked = 1; g_opts[2].title = L"Replace Task Manager with Pulse";
     g_opts[2].sub   = L"Open Necropane Pulse on Ctrl+Shift+Esc and taskmgr.exe";
     g_opts[3].checked = 1; g_opts[3].title = L"Instant Launcher & NTFS Search";

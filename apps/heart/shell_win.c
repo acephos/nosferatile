@@ -59,7 +59,8 @@ static BOOL CALLBACK collect_visible_cb(HWND h, LPARAM lp) {
     wchar_t cls[64];
     if (GetClassNameW(h, cls, 64) > 0) {
         if (lstrcmpiW(cls, L"Progman") == 0 || lstrcmpiW(cls, L"WorkerW") == 0 ||
-            lstrcmpiW(cls, L"Diadem") == 0 || lstrcmpiW(cls, L"Shell_TrayWnd") == 0) {
+            lstrcmpiW(cls, L"Diadem") == 0 || lstrcmpiW(cls, L"Shell_TrayWnd") == 0 ||
+            lstrcmpiW(cls, L"VenaDesktop") == 0 || lstrcmpiW(cls, L"Desktop") == 0) {
             return TRUE;
         }
     }
@@ -131,22 +132,26 @@ static void launch_exe_simple(const wchar_t* path) {
     }
 }
 
-static void sync_hotkeys(HWND h) {
+static int sync_hotkeys(HWND h) {
     /* MOD_WIN (0x0008) | MOD_NOREPEAT (0x4000) */
     const UINT mods = MOD_WIN | MOD_NOREPEAT;
     const UINT vks[3] = { 'D', 'E', 'R' };
+    int all_ok = 1;
     for (int i = 0; i < 3; i++) {
         if (!g_hk_ok[i]) {
             if (RegisterHotKey(h, i + 1, mods, vks[i])) {
                 g_hk_ok[i] = 1;
+            } else {
+                all_ok = 0;
             }
         }
     }
+    return all_ok;
 }
 
 static LRESULT CALLBACK hk_wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_TIMER && w == 1) {
-        sync_hotkeys(h);
+        if (sync_hotkeys(h)) SetTimer(h, 1, 30000, NULL);
         return 0;
     }
     if (m == WM_HOTKEY) {
@@ -181,8 +186,7 @@ static DWORD WINAPI hk_thread_proc(LPVOID param) {
         0, 0, 0, 0, NULL, NULL, hi, NULL);
     if (!win) return 0;
     g_hk_ok[0] = g_hk_ok[1] = g_hk_ok[2] = 0;
-    sync_hotkeys(win);
-    SetTimer(win, 1, 30000, NULL);
+    SetTimer(win, 1, sync_hotkeys(win) ? 30000 : 1500, NULL);
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);
@@ -222,4 +226,21 @@ void heart_stop_hotkeys(void) {
         g_hk.thread = NULL;
         g_hk.tid = 0;
     }
+}
+
+int32_t heart_explorer_missing(void) {
+    HWND h = FindWindowW(L"Shell_TrayWnd", NULL);
+    while (h) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        HANDLE hp = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : NULL;
+        if (hp) {
+            wchar_t img[MAX_PATH] = {0}; DWORD sz = MAX_PATH;
+            int is_exp = (QueryFullProcessImageNameW(hp, 0, img, &sz) && wcsstr(img, L"explorer.exe")) ? 1 : 0;
+            CloseHandle(hp);
+            if (is_exp) return 0;
+        }
+        h = FindWindowExW(NULL, h, L"Shell_TrayWnd", NULL);
+    }
+    return 1;
 }

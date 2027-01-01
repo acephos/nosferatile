@@ -456,3 +456,154 @@ int32_t diadem_classic_tick(void) {
     g_pend_cnt = out;
     return g_pend_cnt > 0 ? 1 : 0;
 }
+
+/* ============================================================================
+ * 4. REAL LIQUID GLASS READER & WINDOWS 11 ACRYLIC/BLUR APPLIER
+ *    Reads %ProgramData%\WinRust\{glass.txt, colors.txt} written by philtre.exe
+ * ============================================================================ */
+static int read_pd_text(const wchar_t *fname, char *buf, DWORD cap) {
+    wchar_t pd[MAX_PATH] = {0};
+    if (GetEnvironmentVariableW(L"ProgramData", pd, MAX_PATH) == 0) return 0;
+    wchar_t p[MAX_PATH];
+    wsprintfW(p, L"%ls\\WinRust\\%ls", pd, fname);
+    HANDLE h = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    DWORD got = 0;
+    ReadFile(h, buf, cap - 1, &got, NULL);
+    CloseHandle(h);
+    buf[got] = 0;
+    return (int)got;
+}
+
+static int parse_int_val(const char *s) {
+    int v = 0;
+    while (*s == ' ' || *s == '\t') s++;
+    while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); s++; }
+    return v;
+}
+
+static uint32_t parse_hex_colorref(const char *s) {
+    while (*s == ' ' || *s == '\t' || *s == '#') s++;
+    uint32_t rgb = 0; int digits = 0;
+    while (*s) {
+        char c = *s++;
+        uint32_t d;
+        if (c >= '0' && c <= '9') d = (uint32_t)(c - '0');
+        else if (c >= 'A' && c <= 'F') d = (uint32_t)(c - 'A' + 10);
+        else if (c >= 'a' && c <= 'f') d = (uint32_t)(c - 'a' + 10);
+        else break;
+        rgb = (rgb << 4) | d;
+        digits++;
+    }
+    if (digits != 6) return 0xFFFFFFFFu;
+    uint32_t r = (rgb >> 16) & 255u, g = (rgb >> 8) & 255u, b = rgb & 255u;
+    return r | (g << 8) | (b << 16);
+}
+
+/* Fills out[10]:
+ * [0]=liquid(0/1), [1]=tint(0..100), [2]=clarity(0..100), [3]=appearance(0=Light,1=Dark,2=Auto),
+ * [4]=float_bar(0/1), [5]=dock_h(34..47), [6]=round(0..100), [7]=search(0=off,1=pill,2=icon),
+ * [8]=seconds(0/1), [9]=accent_colorref (0xFFFFFFFF if unset) */
+void diadem_load_glass(int32_t *out) {
+    if (!out) return;
+    out[0] = 1;           /* liquid */
+    out[1] = 35;          /* tint */
+    out[2] = 35;          /* clarity */
+    out[3] = 2;           /* appearance Auto */
+    out[4] = 0;           /* float_bar */
+    out[5] = 40;          /* dock height */
+    out[6] = 60;          /* round % */
+    out[7] = 1;           /* search pill */
+    out[8] = 0;           /* seconds */
+    out[9] = (int32_t)0x005F37FFu; /* default vivid rose/crimson accent until overridden in colors.txt */
+
+    char buf[4096];
+    if (read_pd_text(L"glass.txt", buf, sizeof(buf)) > 0) {
+        char *p = buf;
+        while (*p) {
+            while (*p == '\r' || *p == '\n' || *p == ' ' || *p == '\t') p++;
+            if (!*p) break;
+            char *ls = p;
+            while (*p && *p != '\r' && *p != '\n') p++;
+            char save = *p; *p = 0;
+            char *eq = strchr(ls, '=');
+            if (eq) {
+                *eq = 0;
+                const char *v = eq + 1;
+                int n = parse_int_val(v);
+                if (strcmp(ls, "liquid") == 0) out[0] = n != 0 ? 1 : 0;
+                else if (strcmp(ls, "tint") == 0) out[1] = n > 100 ? 100 : n;
+                else if (strcmp(ls, "clarity") == 0) out[2] = n > 100 ? 100 : n;
+                else if (strcmp(ls, "appearance") == 0) out[3] = n > 2 ? 2 : n;
+                else if (strcmp(ls, "float") == 0) out[4] = n != 0 ? 1 : 0;
+                else if (strcmp(ls, "dock") == 0 && n >= 30 && n <= 56) out[5] = n;
+                else if (strcmp(ls, "round") == 0) out[6] = n > 100 ? 100 : n;
+                else if (strcmp(ls, "search") == 0) out[7] = n > 2 ? 2 : n;
+                else if (strcmp(ls, "seconds") == 0) out[8] = n != 0 ? 1 : 0;
+            }
+            *p = save;
+        }
+    }
+
+    if (read_pd_text(L"colors.txt", buf, sizeof(buf)) > 0) {
+        char *p = buf;
+        while (*p) {
+            while (*p == '\r' || *p == '\n' || *p == ' ' || *p == '\t') p++;
+            if (!*p) break;
+            char *ls = p;
+            while (*p && *p != '\r' && *p != '\n') p++;
+            char save = *p; *p = 0;
+            char *eq = strchr(ls, '=');
+            if (eq) {
+                *eq = 0;
+                if (strcmp(ls, "accent") == 0) {
+                    uint32_t cr = parse_hex_colorref(eq + 1);
+                    if (cr != 0xFFFFFFFFu) out[9] = (int32_t)cr;
+                }
+            }
+            *p = save;
+        }
+    }
+}
+
+/* Applies real Windows 11 Liquid Glass translucency + DWM blur + rounded pill corners to Diadem bar/flyouts. */
+void diadem_apply_glass(uint64_t hwnd_u, int32_t liquid, int32_t clarity, int32_t floating, uint32_t border_col) {
+    if (!hwnd_u) return;
+    HWND h = (HWND)(uintptr_t)hwnd_u;
+    DWORD corner = floating ? 2u : 1u; /* 2=DWMWCP_ROUND, 1=DWMWCP_DONOTROUND */
+    DwmSetWindowAttribute(h, 33, &corner, sizeof(corner));
+    if (floating) {
+        DwmSetWindowAttribute(h, 34, &border_col, sizeof(border_col));
+    } else {
+        DWORD none = 0xFFFFFFFEu; /* DWMWA_COLOR_NONE */
+        DwmSetWindowAttribute(h, 34, &none, sizeof(none));
+    }
+    /* Set Layered Alpha based on Liquid Glass clarity so desktop wallpaper subtly bleeds through
+     * while keeping GDI ClearType text 100% crisp and legible! */
+    LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    if (liquid) {
+        if (!(ex & WS_EX_LAYERED)) SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+        if (clarity < 0) clarity = 0; if (clarity > 100) clarity = 100;
+        BYTE alpha = (BYTE)(242 - (clarity * 48) / 100); /* 194..242 */
+        SetLayeredWindowAttributes(h, 0, alpha, LWA_ALPHA);
+    } else {
+        if (ex & WS_EX_LAYERED) {
+            SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex & ~WS_EX_LAYERED);
+        }
+    }
+    /* Enable DWM BlurBehind / Acrylic via SetWindowCompositionAttribute for genuine glass frosted blur */
+    HMODULE u32 = GetModuleHandleW(L"user32.dll");
+    if (u32) {
+        typedef struct { int state; int flags; uint32_t grad; int anim; } ACCENT_POLICY;
+        typedef struct { int attrib; void *data; size_t cb; } WCAD;
+        typedef BOOL (WINAPI *PFN_SWCA)(HWND, WCAD *);
+        PFN_SWCA pSwca = (PFN_SWCA)GetProcAddress(u32, "SetWindowCompositionAttribute");
+        if (pSwca) {
+            ACCENT_POLICY ap; ZeroMemory(&ap, sizeof(ap));
+            ap.state = liquid ? 3 : 0; /* 3=ACCENT_ENABLE_BLURBEHIND, 0=DISABLED */
+            WCAD wcad = { 19, &ap, sizeof(ap) };
+            pSwca(h, &wcad);
+        }
+    }
+}

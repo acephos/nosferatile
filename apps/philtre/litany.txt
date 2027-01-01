@@ -385,21 +385,21 @@ Search
   ar البحث
   pl Szukaj
 
-Welcome to Oxid
-  ru Добро пожаловать в Oxid
-  ja Oxid へようこそ
-  pt Bem-vindo ao Oxid
-  zh 欢迎使用 Oxid
-  cs Vítejte v Oxid
-  es Bienvenido a Oxid
-  de Willkommen bei Oxid
-  fr Bienvenue dans Oxid
-  tr Oxid'e hoş geldiniz
-  tw 歡迎使用 Oxid
-  ko Oxid에 오신 것을 환영합니다
-  uk Ласкаво просимо до Oxid
-  ar مرحبًا بك في Oxid
-  pl Witamy w Oxid
+Welcome to Necropane Style
+  ru Добро пожаловать в Necropane Style
+  ja Necropane Style へようこそ
+  pt Bem-vindo ao Necropane Style
+  zh 欢迎使用 Necropane Style
+  cs Vítejte v Necropane Style
+  es Bienvenido a Necropane Style
+  de Willkommen bei Necropane Style
+  fr Bienvenue dans Necropane Style
+  tr Necropane Style'e hoş geldiniz
+  tw 歡迎使用 Necropane Style
+  ko Necropane Style에 오신 것을 환영합니다
+  uk Ласкаво просимо до Necropane Style
+  ar مرحبًا بك في Necropane Style
+  pl Witamy w Necropane Style
 
 Five choices set up your dock. It changes as you pick.
   ru Пять настроек задают вид дока. Изменения применяются сразу.
@@ -497,21 +497,21 @@ Good to know
   ar من المفيد معرفته
   pl Warto wiedzieć
 
-Right-click the dock and choose Oxid settings to come back to all of this.
-  ru Нажмите правой кнопкой по доку и выберите «Настройки Oxid», чтобы вернуться к этим параметрам.
-  ja ドックを右クリックして「Oxid 設定」を選ぶと、いつでもここに戻れます。
-  pt Clique com o botão direito no dock e escolha Configurações do Oxid para voltar aqui.
-  zh 右击停靠栏，选择「Oxid 设置」即可再次打开此页。
-  cs Klikněte pravým tlačítkem na dok a vyberte Nastavení Oxid pro návrat sem.
-  es Haga clic derecho en el dock y elija Configuración de Oxid para volver a todo esto.
-  de Klicken Sie mit der rechten Maustaste auf das Dock und wählen Sie Oxid-Einstellungen, um zurückzukehren.
-  fr Faites un clic droit sur le dock et choisissez Paramètres Oxid pour revenir ici.
-  tr Tüm bunlara dönmek için dock'a sağ tıklayıp Oxid ayarlarını seçin.
-  tw 在 Dock 上按右鍵並選擇「Oxid 設定」，即可隨時回到這些設定。
-  ko 도크를 마우스 오른쪽 버튼으로 클릭하고 Oxid 설정을 선택하면 언제든 돌아올 수 있습니다.
-  uk Натисніть правою кнопкою на док і виберіть «Налаштування Oxid», щоб повернутися до цих параметрів.
-  ar انقر بزر الماوس الأيمن على شريط الإرساء واختر إعدادات Oxid للعودة إلى كل هذا.
-  pl Kliknij dok prawym przyciskiem i wybierz Ustawienia Oxid, aby wrócić do tych opcji.
+Right-click the dock and choose Theme & Glass to come back to all of this.
+  ru Нажмите правой кнопкой по доку и выберите «Тема и стекло», чтобы вернуться к этим параметрам.
+  ja ドックを右クリックして「Theme & Glass」を選ぶと、いつでもここに戻れます。
+  pt Clique com o botão direito no dock e escolha Tema e Vidro para voltar aqui.
+  zh 右击停靠栏，选择「主题与玻璃」即可再次打开此页。
+  cs Klikněte pravým tlačítkem na dok a vyberte Theme & Glass pro návrat sem.
+  es Haga clic derecho en el dock y elija Tema y Vidrio para volver a todo esto.
+  de Klicken Sie mit der rechten Maustaste auf das Dock und wählen Sie Theme & Glass, um zurückzukehren.
+  fr Faites un clic droit sur le dock et choisissez Thème et Verre pour revenir ici.
+  tr Tüm bunlara dönmek için dock'a sağ tıklayıp Tema ve Cam seçeneğini seçin.
+  tw 在 Dock 上按右鍵並選擇「主題與玻璃」，即可隨時回到這些設定。
+  ko 도크를 마우스 오른쪽 버튼으로 클릭하고 Theme & Glass를 선택하면 언제든 돌아올 수 있습니다.
+  uk Натисніть правою кнопкою на док і виберіть «Тема і скло», щоб повернутися до цих параметрів.
+  ar انقر بزر الماوس الأيمن على شريط الإرساء واختر السمة والزجاج للعودة إلى كل هذا.
+  pl Kliknij dok prawym przyciskiem i wybierz Motyw i Szkło, aby wrócić do tych opcji.
 
 Point at an app on the dock to see its windows, then click the one you want.
   ru Наведите курсор на приложение на доке, чтобы увидеть его окна, и нажмите на нужное.
@@ -577,21 +577,21 @@ Done
   ar تم
   pl Gotowe
 
-Liquid Glass for WinRust
-  ru Liquid Glass для WinRust
-  ja WinRust 用 Liquid Glass
-  pt Liquid Glass para WinRust
-  zh WinRust 液态玻璃停靠栏
-  cs Liquid Glass pro WinRust
-  es Vidrio líquido para WinRust
-  de Liquid Glass für WinRust
-  fr Liquid Glass pour WinRust
-  tr WinRust için Liquid Glass
-  tw 適用於 WinRust 的液態玻璃
-  ko WinRust용 Liquid Glass
-  uk Liquid Glass для WinRust
-  ar Liquid Glass لـ WinRust
-  pl Liquid Glass dla WinRust
+Liquid Glass for Necropane
+  ru Liquid Glass для Necropane
+  ja Necropane 用 Liquid Glass
+  pt Liquid Glass para Necropane
+  zh Necropane 液态玻璃停靠栏
+  cs Liquid Glass pro Necropane
+  es Vidrio líquido para Necropane
+  de Liquid Glass für Necropane
+  fr Liquid Glass pour Necropane
+  tr Necropane için Liquid Glass
+  tw 適用於 Necropane 的液態玻璃
+  ko Necropane용 Liquid Glass
+  uk Liquid Glass для Necropane
+  ar Liquid Glass لـ Necropane
+  pl Liquid Glass dla Necropane
 
 Appearance
   ru Оформление

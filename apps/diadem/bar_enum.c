@@ -28,6 +28,8 @@
 #define WM_DIADEM_CHECK_EXPLORER (WM_USER + 94)
 #define WM_DIADEM_TOAST          (WM_USER + 95)
 #define WM_SYNTH_ALT_RELEASE     (WM_USER + 96)
+#define WM_DIADEM_SNIP_REGION    (WM_USER + 97)
+#define WM_DIADEM_SNIP_FULL      (WM_USER + 98)
 
 extern int diadem_classic_on_cabinet(HWND hwnd);
 
@@ -94,30 +96,49 @@ uint64_t diadem_win_monitor(uint64_t hwnd) {
 }
 
 /* ---- 2. AppBar Top / Bottom Docking & Persistent Edge Config ---- */
+int32_t diadem_appbar_set_edge_ex(uint64_t hwnd, int32_t mon_l, int32_t mon_t, int32_t mon_r, int32_t mon_b, int32_t bar_h, int32_t bottom, int32_t floating) {
+    if (!hwnd || mon_r <= mon_l || bar_h <= 0) return 0;
+    HWND h = (HWND)(uintptr_t)hwnd;
+    int32_t gap = floating ? 6 : 0;
+    int32_t side = floating ? 14 : 0;
+    int32_t reserve_h = bar_h + gap;
+    int32_t wy = bottom ? (mon_b - bar_h - gap) : (mon_t + gap);
+    int32_t wx = mon_l + side;
+    int32_t ww = (mon_r - mon_l) - side * 2;
+    if (ww < 200) { wx = mon_l; ww = mon_r - mon_l; }
+
+    HWND exp = find_explorer_tray();
+    if (exp) {
+        APPBARDATA abd;
+        ZeroMemory(&abd, sizeof(abd));
+        abd.cbSize = sizeof(abd);
+        abd.hWnd = h;
+        abd.uCallbackMessage = WM_USER + 77;
+        SHAppBarMessage(ABM_REMOVE, &abd);
+        SHAppBarMessage(ABM_NEW, &abd);
+        abd.uEdge = bottom ? ABE_BOTTOM : ABE_TOP;
+        abd.rc.left = mon_l;
+        abd.rc.right = mon_r;
+        abd.rc.top = bottom ? (mon_b - reserve_h) : mon_t;
+        abd.rc.bottom = bottom ? mon_b : (mon_t + reserve_h);
+        SHAppBarMessage(ABM_QUERYPOS, &abd);
+        if (bottom) abd.rc.top = abd.rc.bottom - reserve_h;
+        else abd.rc.bottom = abd.rc.top + reserve_h;
+        SHAppBarMessage(ABM_SETPOS, &abd);
+    } else {
+        RECT wk = { mon_l, bottom ? mon_t : (mon_t + reserve_h), mon_r, bottom ? (mon_b - reserve_h) : mon_b };
+        SystemParametersInfoW(SPI_SETWORKAREA, 0, &wk, SPIF_SENDCHANGE);
+    }
+    MoveWindow(h, wx, wy, ww, bar_h, TRUE);
+    SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return 1;
+}
+
 int32_t diadem_appbar_set_edge(uint64_t hwnd, int32_t x, int32_t y, int32_t w, int32_t h, int32_t bottom) {
     if (!hwnd || w <= 0 || h <= 0) return 0;
-    APPBARDATA abd;
-    ZeroMemory(&abd, sizeof(abd));
-    abd.cbSize = sizeof(abd);
-    abd.hWnd = (HWND)(uintptr_t)hwnd;
-    abd.uCallbackMessage = WM_USER + 77;
-    SHAppBarMessage(ABM_REMOVE, &abd);
-    SHAppBarMessage(ABM_NEW, &abd);
-    abd.uEdge = bottom ? ABE_BOTTOM : ABE_TOP;
-    abd.rc.left = x;
-    abd.rc.top = y;
-    abd.rc.right = x + w;
-    abd.rc.bottom = y + h;
-    SHAppBarMessage(ABM_QUERYPOS, &abd);
-    if (bottom) {
-        abd.rc.top = abd.rc.bottom - h;
-    } else {
-        abd.rc.bottom = abd.rc.top + h;
-    }
-    SHAppBarMessage(ABM_SETPOS, &abd);
-    MoveWindow(abd.hWnd, abd.rc.left, abd.rc.top, abd.rc.right - abd.rc.left, abd.rc.bottom - abd.rc.top, TRUE);
-    SetWindowPos(abd.hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    return 1;
+    int32_t mon_t = bottom ? (y + h - GetSystemMetrics(SM_CYSCREEN)) : y;
+    int32_t mon_b = bottom ? (y + h) : (y + GetSystemMetrics(SM_CYSCREEN));
+    return diadem_appbar_set_edge_ex(hwnd, x, mon_t, x + w, mon_b, h, bottom, 0);
 }
 
 int32_t diadem_appbar_set(uint64_t hwnd, int32_t x, int32_t y, int32_t w, int32_t h) {
@@ -246,6 +267,9 @@ void diadem_show_taskbar(void) {
         abd.lParam = (g_saved_tray_state >= 0) ? (LPARAM)(g_saved_tray_state & ~ABS_AUTOHIDE) : 0;
         SHAppBarMessage(ABM_SETSTATE, &abd);
         ShowWindow(tray, SW_SHOWNA);
+    } else {
+        RECT wk = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+        SystemParametersInfoW(SPI_SETWORKAREA, 0, &wk, SPIF_SENDCHANGE);
     }
     EnumWindows(toggle_sec_tray, 1);
     g_saved_tray_state = -1;
@@ -329,6 +353,19 @@ static LRESULT CALLBACK diadem_kb_proc(int nCode, WPARAM wParam, LPARAM lParam) 
         if (k && !(k->flags & LLKHF_INJECTED)) {
             int down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
             DWORD vk = k->vkCode;
+            /* Native Win+Shift+S region snipper & PrtSc / Alt+PrtSc capture (works even with 0 MB Explorer!) */
+            if (down && vk == 'S' && (GetAsyncKeyState(VK_SHIFT) < 0) &&
+                ((GetAsyncKeyState(VK_LWIN) < 0) || (GetAsyncKeyState(VK_RWIN) < 0) || g_win_down_mask != 0)) {
+                InterlockedExchange(&g_win_alone, 0);
+                if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_SNIP_REGION, 0, 0);
+                return 1;
+            }
+            if (down && vk == VK_SNAPSHOT) {
+                InterlockedExchange(&g_win_alone, 0);
+                WPARAM smode = ((k->flags & LLKHF_ALTDOWN) || GetAsyncKeyState(VK_MENU) < 0) ? 2 : 1;
+                if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_SNIP_FULL, smode, 0);
+                return 1;
+            }
             /* Custom Alt+Tab window switcher interception */
             if (vk == VK_TAB && (k->flags & LLKHF_ALTDOWN) && GetAsyncKeyState(VK_CONTROL) >= 0) {
                 if (down) {
@@ -445,6 +482,12 @@ static DWORD    g_tray_last_click_tick = 0;
 
 static wchar_t  g_toast_title[96] = {0};
 static wchar_t  g_toast_body[256] = {0};
+
+void diadem_notify_toast(const wchar_t *title, const wchar_t *body) {
+    lstrcpynW(g_toast_title, title ? title : L"Necropane", 96);
+    lstrcpynW(g_toast_body, body ? body : L"", 256);
+    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_TOAST, 0, 0);
+}
 
 int32_t diadem_toast_title(uint16_t *out_w, int32_t cap_w) {
     if (!out_w || cap_w <= 1) return 0;
@@ -1140,18 +1183,16 @@ void diadem_draw_glyph(uint64_t hdc_u, int32_t kind, int32_t x, int32_t y, int32
             uint32_t col = cr;
 
             if (kind == 0) {
-                float d = sd_drop(u, v);
-                cov = 0.5f - d / (pxw * 1.15f);
-                if (cov > 0.0f) {
-                    if (cov > 1.0f) cov = 1.0f;
-                    float hl = d_sqrtf((u - 0.40f) * (u - 0.40f) + (v - 0.54f) * (v - 0.54f));
-                    float sp = 1.0f - hl * 4.2f; if (sp < 0.0f) sp = 0.0f; sp = sp * sp;
-                    float shade = 0.58f + 0.42f * (1.0f - v);
-                    uint32_t r = (uint32_t)(198.0f * shade + 57.0f * sp); if (r > 255) r = 255;
-                    uint32_t g = (uint32_t)(18.0f  * shade + 125.0f * sp); if (g > 255) g = 255;
-                    uint32_t b = (uint32_t)(34.0f  * shade + 125.0f * sp); if (b > 255) b = 255;
-                    col = (b << 16) | (g << 8) | r;
-                }
+                /* Crisp 4-pane Necropane architectural glass mark (zero blood drop; 4th pane uses live accent `cr`) */
+                float p1 = sd_box(u, v, 0.30f, 0.30f, 0.16f, 0.16f, 0.05f);
+                float p2 = sd_box(u, v, 0.70f, 0.30f, 0.16f, 0.16f, 0.05f);
+                float p3 = sd_box(u, v, 0.30f, 0.70f, 0.16f, 0.16f, 0.05f);
+                float p4 = sd_box(u, v, 0.70f, 0.70f, 0.16f, 0.16f, 0.05f);
+                float dw = p1; if (p2 < dw) dw = p2; if (p3 < dw) dw = p3;
+                float cw = 0.5f - dw / pxw;
+                float ca = 0.5f - p4 / pxw;
+                if (ca > cw && ca > 0.0f) { cov = ca; col = cr; }
+                else if (cw > 0.0f) { cov = cw; col = (param != 0) ? 0x0018181Bu : 0x00F2EDF0u; }
             } else if (kind == 1) {
                 float rc = d_sqrtf((u - 0.43f) * (u - 0.43f) + (v - 0.43f) * (v - 0.43f)) - 0.25f;
                 if (rc < 0) rc = -rc;

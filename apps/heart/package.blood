@@ -41,6 +41,7 @@ Package {
         "heart_launch_store_app",
         "heart_start_hotkeys",
         "heart_stop_hotkeys",
+        "heart_explorer_missing",
     ], common: Link { c_sources: ["shell_win.c"] }, windows: Link {
         libs: ["kernel32", "advapi32", "user32", "shell32", "ole32"],
         ld_flags: [

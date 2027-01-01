@@ -21,6 +21,7 @@ pub extern service ShellApi {
     fn launch_store(aumid: Option<marrow.Addr>) -> i32 = "heart_launch_store_app"
     fn start_hotkeys(vena: Option<marrow.Addr>, has_v: i32, fam: Option<marrow.Addr>, has_f: i32) = "heart_start_hotkeys"
     fn stop_hotkeys() = "heart_stop_hotkeys"
+    fn explorer_missing() -> i32 = "heart_explorer_missing"
 }
 
 priv const HKCU: u64 = 0xFFFF_FFFF_8000_0001
@@ -259,7 +260,7 @@ pub fn supervise_bar(exe: marrow.Vein, fallback_explorer: bool) needs { marrow.W
         if now - win_start > 600_000 { restarts = 1; win_start = now } else { restarts += 1 }
         ShellApi.sleep(1000)
     }
-    if restarts >= 3 && fallback_explorer { call_explorer() }
+    if restarts >= 3 && (fallback_explorer || ShellApi.explorer_missing() != 0) { call_explorer() }
     si.close(); pi.close()
 }
 

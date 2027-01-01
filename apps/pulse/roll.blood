@@ -405,7 +405,8 @@ pub fn identify(c: hemogram.Census, drives: hemogram.DriveMap, mut roll: Roll, m
     let path = marrow.Vein.open(4096)
     let room = marrow.Vein.open(4096)
     let _ = room.grow(256)
-    let own = roll_own(mut roll, mut room)
+    let own_dir = marrow.Vein.open(1024)
+    let own = roll_own(mut roll, mut own_dir)
     for i in 0..c.count() {
         let x = c.cell(i)
         let tag = x.get64(hemogram.TAG)
@@ -418,22 +419,38 @@ pub fn identify(c: hemogram.Census, drives: hemogram.DriveMap, mut roll: Roll, m
         if (tag & TAG_JUDGED) == 0 {
             let f = tag_file(tag)
             let known = f == 0 || roll.known(f)
-            let why = suspect(c.name(x), parent_name(c, x), roll.path(f), windir, f != 0 && known && roll.row(f).get32(FILE_GONE) != 0, if f != 0 && known { roll.row(f).get32(FILE_SIG) } else { SIG_ASKED }, f != 0 && f == own)
+            let fpath = roll.path(f)
+            let pname = c.name(x)
+            let ours = f != 0 && (f == own || in_own_dir(fpath, own_dir) || is_necropane_setup(pname))
+            let why = if ours { 0 } else { suspect(pname, parent_name(c, x), fpath, windir, f != 0 && known && roll.row(f).get32(FILE_GONE) != 0, if f != 0 && known { roll.row(f).get32(FILE_SIG) } else { SIG_ASKED }, false) }
             tag = (tag & 0xFFF8_00FF_FFFF_FFFF) | why.to_u64() << 40 | if known { TAG_JUDGED } else { 0 }
         }
         x.put64(hemogram.TAG, tag)
     }
-    path.close(); room.close()
+    own_dir.close(); path.close(); room.close()
 }
 
-/// This program's own file, which needs no signature.
+/// This program's own file (and its install directory in `dir_out`), so sibling Necropane binaries are never flagged as suspicious.
 @overflow(wrap)
-priv fn roll_own(mut roll: Roll, mut room: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
+priv fn roll_own(mut roll: Roll, mut dir_out: marrow.Vein) -> u32 needs { marrow.Win, std.Unsafe } {
     let v = marrow.Vein.open(4096)
     v.len = marrow.Win.program_path(0, marrow.addr(v.base + v.grow(1040)), 520).to_u64() * 2
     let own = roll.enter(v, true)
+    dir_out.len = 0
+    dir_out.append(v)
+    while dir_out.len >= 2 && dir_out.get16(dir_out.len - 2) != 92 { dir_out.len -= 2 }
     v.close()
     own
+}
+
+@overflow(wrap)
+priv fn in_own_dir(exe: marrow.Vein, own_dir: marrow.Vein) -> bool needs { std.Unsafe } {
+    own_dir.len >= 6 && exe.len > own_dir.len && same_ci(exe.window(0, own_dir.len), own_dir)
+}
+
+@overflow(wrap)
+priv fn is_necropane_setup(name: marrow.Vein) -> bool needs { std.Unsafe } {
+    marrow.starts(name, "necropane-setup")
 }
 
 /// Where in the list the process is that started this one, or `u64.MAX`. Windows gives numbers out again, so one that

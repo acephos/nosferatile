@@ -30,6 +30,8 @@ priv const WM_DIADEM_ALTTAB_STEP: u32    = 0x045C // WM_USER + 92
 priv const WM_DIADEM_ALTTAB_END: u32     = 0x045D // WM_USER + 93
 priv const WM_DIADEM_CHECK_EXPLORER: u32 = 0x045E // WM_USER + 94
 priv const WM_DIADEM_TOAST: u32          = 0x045F // WM_USER + 95
+priv const WM_DIADEM_SNIP_REGION: u32    = 0x0461 // WM_USER + 97
+priv const WM_DIADEM_SNIP_FULL: u32      = 0x0462 // WM_USER + 98
 
 priv const KIND_BAR: u64      = 1
 priv const KIND_FLYOUT: u64   = 2
@@ -66,9 +68,13 @@ pub extern service BarApi {
     fn win_mon(hwnd: u64) -> u64 = "diadem_win_monitor"
     fn appbar_set(hwnd: u64, x: i32, y: i32, w: i32, h: i32) -> i32 = "diadem_appbar_set"
     fn appbar_set_edge(hwnd: u64, x: i32, y: i32, w: i32, h: i32, bottom: i32) -> i32 = "diadem_appbar_set_edge"
+    fn appbar_set_edge_ex(hwnd: u64, ml: i32, mt: i32, mr: i32, mb: i32, h: i32, bottom: i32, floating: i32) -> i32 = "diadem_appbar_set_edge_ex"
     fn appbar_remove(hwnd: u64) = "diadem_appbar_remove"
     fn load_edge() -> i32 = "diadem_load_edge"
     fn save_edge(bottom: i32) = "diadem_save_edge"
+    fn load_glass(out_cfg: Option<marrow.Addr>) = "diadem_load_glass"
+    fn apply_glass(hwnd: u64, liquid: i32, clarity: i32, floating: i32, border_col: u32) = "diadem_apply_glass"
+    fn snip_start(mode: i32, accent: u32) = "diadem_snip_start"
     fn hide_taskbar(bar_h: i32) = "diadem_hide_taskbar"
     fn show_taskbar() = "diadem_show_taskbar"
     fn is_fullscreen(bar_h: u64) -> i32 = "diadem_is_fullscreen"
@@ -235,6 +241,15 @@ pub struct Bar {
     pub cal_mon: u32
     pub hh: u32
     pub mm: u32
+    pub ss: u32
+    pub glass_liquid: bool
+    pub glass_clarity: i32
+    pub glass_float: bool
+    pub glass_dock: i32
+    pub glass_search: i32
+    pub glass_seconds: bool
+    pub glass_accent: u32
+    pub glass_light: bool
     pub looks_msg: u32
     pub hot_bar: i32     // -1=none, 0=start, 1=search, 10=cpu/ram, 11=status, 12=clock, 20..31=pins, 49=chevron, 50..55=tray, 100+i=win slot
     pub hot_bar_h: u64
@@ -250,25 +265,81 @@ priv fn hi16(x: u64) -> i32 { ((x >> 16) & 0xFFFF).to_u16().to_i16().to_i32() }
 priv fn Bar.px(b: Bar, v: i32) -> i32 { (v * b.dpi + 48) / 96 }
 
 @overflow(wrap)
-priv fn Bar.col_bg(b: Bar) -> u32     { if b.flesh.light { b.flesh.back } else { OBS_BG } }
+priv fn Bar.col_bg(b: Bar) -> u32     { if b.glass_light { 0x00F3_F0EE } else { OBS_BG } }
 @overflow(wrap)
-priv fn Bar.col_fly(b: Bar) -> u32    { if b.flesh.light { b.flesh.back } else { OBS_FLY } }
+priv fn Bar.col_fly(b: Bar) -> u32    { if b.glass_light { 0x00F8_F5F3 } else { OBS_FLY } }
 @overflow(wrap)
-priv fn Bar.col_card(b: Bar) -> u32   { if b.flesh.light { b.flesh.card() } else { OBS_CARD } }
+priv fn Bar.col_card(b: Bar) -> u32   { if b.glass_light { 0x00E7_E2DF } else { OBS_CARD } }
 @overflow(wrap)
-priv fn Bar.col_hover(b: Bar) -> u32  { if b.flesh.light { b.flesh.hover } else { OBS_HOVER } }
+priv fn Bar.col_hover(b: Bar) -> u32  { if b.glass_light { 0x00DC_D5D1 } else { OBS_HOVER } }
 @overflow(wrap)
-priv fn Bar.col_act(b: Bar) -> u32    { if b.flesh.light { b.flesh.active } else { OBS_ACT } }
+priv fn Bar.col_act(b: Bar) -> u32    { if b.glass_light { 0x00D2_C9C4 } else { OBS_ACT } }
 @overflow(wrap)
-priv fn Bar.col_line(b: Bar) -> u32   { if b.flesh.light { b.flesh.line } else { OBS_LINE } }
+priv fn Bar.col_line(b: Bar) -> u32   { if b.glass_light { 0x00C8_BEB8 } else { OBS_LINE } }
 @overflow(wrap)
-priv fn Bar.col_text(b: Bar) -> u32   { if b.flesh.light { b.flesh.text } else { OBS_TEXT } }
+priv fn Bar.col_text(b: Bar) -> u32   { if b.glass_light { 0x0018_1412 } else { OBS_TEXT } }
 @overflow(wrap)
-priv fn Bar.col_sub(b: Bar) -> u32    { if b.flesh.light { b.flesh.quiet } else { OBS_SUB } }
+priv fn Bar.col_sub(b: Bar) -> u32    { if b.glass_light { 0x0058_504B } else { OBS_SUB } }
 @overflow(wrap)
-priv fn Bar.col_dim(b: Bar) -> u32    { if b.flesh.light { b.flesh.quiet } else { OBS_DIM } }
+priv fn Bar.col_dim(b: Bar) -> u32    { if b.glass_light { 0x0078_706B } else { OBS_DIM } }
 @overflow(wrap)
-priv fn Bar.col_accent(b: Bar) -> u32 { if b.flesh.accent != 0 && b.flesh.accent != 0x00FF_FFFF { b.flesh.accent } else { OBS_CRIM } }
+priv fn Bar.col_accent(b: Bar) -> u32 { if b.glass_accent != 0 && b.glass_accent != 0xFFFF_FFFF { b.glass_accent } else { OBS_CRIM } }
+
+@overflow(wrap)
+priv fn Bar.reload_glass_cfg(mut b: Bar) needs { std.Unsafe, BarApi } {
+    BarApi.load_glass(marrow.addr(b.rect.base + 256))
+    b.glass_liquid  = b.rect.get32(256) != 0
+    b.glass_clarity = b.rect.get32(264).to_i32()
+    let app = b.rect.get32(268).to_i32()
+    b.glass_light   = if app == 0 { true } else if app == 1 { false } else { b.flesh.light }
+    b.glass_float   = b.rect.get32(272) != 0
+    let dh = b.rect.get32(276).to_i32()
+    b.glass_dock    = if dh >= 30 && dh <= 56 { dh } else { 40 }
+    b.glass_search  = b.rect.get32(284).to_i32()
+    b.glass_seconds = b.rect.get32(288) != 0
+    let acc = b.rect.get32(292)
+    b.glass_accent  = if acc != 0 && acc != 0xFFFF_FFFF { acc } else { OBS_CRIM }
+    b.h = b.px(b.glass_dock)
+}
+
+@overflow(wrap)
+priv fn Bar.relayout_bars(mut b: Bar) needs { marrow.Win, std.Unsafe, visage.Gui, BarApi } {
+    let mons = marrow.Vein.open(128); let _ = mons.grow(64)
+    let mcnt = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)
+    let x0 = if mcnt > 0 { mons.get32(0).to_i32() } else { 0 }
+    let y0 = if mcnt > 0 { mons.get32(4).to_i32() } else { 0 }
+    let r0 = if mcnt > 0 { mons.get32(8).to_i32() } else { BarApi.metrics(0) }
+    let b0 = if mcnt > 0 { mons.get32(12).to_i32() } else { BarApi.metrics(1) }
+    let flt = if b.glass_float { 1 } else { 0 }
+    let bot = if b.dock_bottom { 1 } else { 0 }
+    let liq = if b.glass_liquid { 1 } else { 0 }
+    if b.appbar_active {
+        let _ = BarApi.appbar_set_edge_ex(b.window, x0, y0, r0, b0, b.h, bot, flt)
+    } else {
+        let by = bar_edge_y(y0, b0, b.h, b.dock_bottom)
+        let _ = visage.Gui.set_pos(b.window, 0xFFFF_FFFF_FFFF_FFFF, x0, by, r0 - x0, b.h, 0x40)
+    }
+    BarApi.apply_glass(b.window, liq, b.glass_clarity, flt, b.col_line())
+    for mi in 1..mcnt {
+        let idx = (mi - 1).to_u64()
+        if idx >= b.extra_cnt.to_u64() { break }
+        let eh = b.extra_wins.get64(idx * 8)
+        if eh == 0 { continue }
+        let mx = mons.get32((mi * 16).to_u64()).to_i32()
+        let my = mons.get32((mi * 16 + 4).to_u64()).to_i32()
+        let mr = mons.get32((mi * 16 + 8).to_u64()).to_i32()
+        let mb = mons.get32((mi * 16 + 12).to_u64()).to_i32()
+        if b.appbar_active {
+            let _ = BarApi.appbar_set_edge_ex(eh, mx, my, mr, mb, b.h, bot, flt)
+        } else {
+            let eby = bar_edge_y(my, mb, b.h, b.dock_bottom)
+            let _ = visage.Gui.set_pos(eh, 0xFFFF_FFFF_FFFF_FFFF, mx, eby, mr - mx, b.h, 0x40)
+        }
+        BarApi.apply_glass(eh, liq, b.glass_clarity, flt, b.col_line())
+    }
+    mons.close()
+    BarApi.tray_sync(b.window)
+}
 
 @overflow(wrap)
 priv fn Bar.spoil_all(b: Bar) needs { std.Unsafe, visage.Gui } {
@@ -352,6 +423,7 @@ pub fn Bar.refresh(mut b: Bar) needs { marrow.Win, std.Unsafe, hemogram.Kernel, 
     b.day = b.rect.get16(70).to_u32()
     b.hh = b.rect.get16(72).to_u32()
     b.mm = b.rect.get16(74).to_u32()
+    b.ss = b.rect.get16(76).to_u32()
     if b.cal_year == 0 { b.cal_year = b.year; b.cal_mon = b.mon }
     if BarApi.power_status(marrow.addr(b.rect.base + 96)) != 0 {
         b.bat_ac = b.rect.get8(96) == 1
@@ -416,36 +488,7 @@ priv fn Bar.set_edge(mut b: Bar, bottom: bool) needs { marrow.Win, std.Unsafe, v
     b.dock_bottom = bottom
     BarApi.save_edge(if bottom { 1 } else { 0 })
     b.close_popups()
-    let mons = marrow.Vein.open(128); let _ = mons.grow(64)
-    let mcnt = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)
-    let x0 = if mcnt > 0 { mons.get32(0).to_i32() } else { 0 }
-    let y0 = if mcnt > 0 { mons.get32(4).to_i32() } else { 0 }
-    let sw = if mcnt > 0 { mons.get32(8).to_i32() - x0 } else { BarApi.metrics(0) }
-    let b0 = if mcnt > 0 { mons.get32(12).to_i32() } else { BarApi.metrics(1) }
-    let by = bar_edge_y(y0, b0, b.h, bottom)
-    if b.appbar_active {
-        let _ = BarApi.appbar_set_edge(b.window, x0, by, sw, b.h, if bottom { 1 } else { 0 })
-    } else {
-        let _ = visage.Gui.set_pos(b.window, 0xFFFF_FFFF_FFFF_FFFF, x0, by, sw, b.h, 0x40)
-    }
-    for mi in 1..mcnt {
-        let idx = (mi - 1).to_u64()
-        if idx >= b.extra_cnt.to_u64() { break }
-        let eh = b.extra_wins.get64(idx * 8)
-        if eh == 0 { continue }
-        let mx = mons.get32((mi * 16).to_u64()).to_i32()
-        let my = mons.get32((mi * 16 + 4).to_u64()).to_i32()
-        let mw = mons.get32((mi * 16 + 8).to_u64()).to_i32() - mx
-        let mb = mons.get32((mi * 16 + 12).to_u64()).to_i32()
-        let eby = bar_edge_y(my, mb, b.h, bottom)
-        if b.appbar_active {
-            let _ = BarApi.appbar_set_edge(eh, mx, eby, mw, b.h, if bottom { 1 } else { 0 })
-        } else {
-            let _ = visage.Gui.set_pos(eh, 0xFFFF_FFFF_FFFF_FFFF, mx, eby, mw, b.h, 0x40)
-        }
-    }
-    mons.close()
-    BarApi.tray_sync(b.window)
+    b.relayout_bars()
     b.spoil_all()
 }
 
@@ -678,7 +721,7 @@ priv fn Bar.has_overflow(b: Bar) -> bool { b.tray_total > BAR_TRAY_MAX }
 priv fn Bar.right_layout(b: Bar, bw_tot: i32, mut x_tray: i32, mut w_tray: i32, mut x_tel: i32, mut w_tel: i32, mut x_stat: i32, mut w_stat: i32, mut x_clk: i32, mut w_clk: i32) {
     let pad = b.px(8)
     let gap = b.px(6)
-    w_clk = b.px(108)
+    w_clk = if b.glass_seconds { b.px(126) } else { b.px(108) }
     x_clk = bw_tot - pad - w_clk
     w_stat = if b.bat_present { b.px(122) } else { b.px(66) }
     x_stat = x_clk - gap - w_stat
@@ -696,7 +739,15 @@ priv fn Bar.right_layout(b: Bar, bw_tot: i32, mut x_tray: i32, mut w_tray: i32, 
 }
 
 @overflow(wrap)
-priv fn Bar.pins_x0(b: Bar) -> i32 { b.px(8 + 38 + 114) }
+priv fn Bar.search_w(b: Bar) -> i32 {
+    if b.glass_search == 0 { 0 } else if b.glass_search == 2 { b.px(32) } else { b.px(106) }
+}
+
+@overflow(wrap)
+priv fn Bar.pins_x0(b: Bar) -> i32 {
+    let sw = b.search_w()
+    b.px(8 + 32) + (if sw > 0 { b.px(6) + sw + b.px(8) } else { b.px(8) })
+}
 
 @overflow(wrap)
 priv fn Bar.left_end_x(b: Bar) -> i32 {
@@ -748,7 +799,8 @@ priv fn Bar.hit_bar(b: Bar, target_h: u64, bw_tot: i32, x: i32) -> i32 needs { s
     let x0 = b.px(8)
     if x >= x0 && x < x0 + b.px(32) { return 0 }
     let xs = x0 + b.px(38)
-    if x >= xs && x < xs + b.px(106) { return 1 }
+    let sw = b.search_w()
+    if sw > 0 && x >= xs && x < xs + sw { return 1 }
 
     let xp = b.pins_x0()
     if b.pin_cnt > 0 && x >= xp && x < xp + b.pin_cnt * b.px(34) {
@@ -800,19 +852,25 @@ priv fn Bar.paint_bar(mut b: Bar, target_h: u64) needs { marrow.Win, std.Unsafe,
         let isz = b.px(16)
         let iy = (bh_tot - isz) / 2
 
-        // 1. Start Button
+        // 1. Start Button (crisp 4-pane glass mark, zero blood drop)
         let x0 = b.px(8)
         let start_bg = if b.start_open { act_c } else if hot == 0 { hov } else { card }
         b.veil.round(x0.to_f64(), py.to_f64(), b.px(32).to_f64(), ph.to_f64(), rad, start_bg)
         if b.start_open { b.veil.block(x0 + b.px(8), bh_tot - b.px(3), x0 + b.px(24), bh_tot - 1, acc) }
-        BarApi.draw_glyph(b.veil.dc, 0, x0 + (b.px(32) - b.px(18)) / 2, (bh_tot - b.px(18)) / 2, b.px(18), acc, 0)
+        BarApi.draw_glyph(b.veil.dc, 0, x0 + (b.px(32) - b.px(18)) / 2, (bh_tot - b.px(18)) / 2, b.px(18), acc, if b.glass_light { 1 } else { 0 })
 
-        // 2. Search Pill
+        // 2. Search Pill / Icon (respects philtre's Off / Icon / Pill setting!)
         let xs = x0 + b.px(38)
-        let sw = b.px(106)
-        b.veil.round(xs.to_f64(), py.to_f64(), sw.to_f64(), ph.to_f64(), rad, if hot == 1 { hov } else { card })
-        BarApi.draw_glyph(b.veil.dc, 1, xs + b.px(9), iy, isz, if hot == 1 { txt } else { sub }, 0)
-        draw_raw(b.veil.dc, b, 2, if hot == 1 { txt } else { sub }, xs + b.px(29), py, xs + sw - b.px(6), py + ph, DT_LEFT, "Search")
+        let sw = b.search_w()
+        if sw > 0 {
+            b.veil.round(xs.to_f64(), py.to_f64(), sw.to_f64(), ph.to_f64(), rad, if hot == 1 { hov } else { card })
+            if b.glass_search == 2 {
+                BarApi.draw_glyph(b.veil.dc, 1, xs + (sw - isz) / 2, iy, isz, if hot == 1 { txt } else { sub }, 0)
+            } else {
+                BarApi.draw_glyph(b.veil.dc, 1, xs + b.px(9), iy, isz, if hot == 1 { txt } else { sub }, 0)
+                draw_raw(b.veil.dc, b, 2, if hot == 1 { txt } else { sub }, xs + b.px(29), py, xs + sw - b.px(6), py + ph, DT_LEFT, "Search")
+            }
+        }
 
         // 3. Dynamic Pinned Apps (draggable + persistent)
         let xp = b.pins_x0()
@@ -876,17 +934,19 @@ priv fn Bar.paint_bar(mut b: Bar, target_h: u64) needs { marrow.Win, std.Unsafe,
             draw_v(b.veil.dc, b, 2, txt, x_stat + b.px(85), py, x_stat + w_stat - b.px(4), py + ph, DT_LEFT, bs)
         }
 
-        // Clock & Date pill
+        // Clock & Date pill (respects philtre's Show seconds setting!)
         let clk_bg = if b.flyout_open { act_c } else if hot == 12 { hov } else { card }
         b.veil.round(x_clk.to_f64(), py.to_f64(), w_clk.to_f64(), ph.to_f64(), rad, clk_bg)
         if b.flyout_open { b.veil.block(x_clk + b.px(14), bh_tot - b.px(3), x_clk + w_clk - b.px(14), bh_tot - 1, acc) }
         let cs = b.scratch; cs.len = 0
         if b.hh < 10 { cs.ink(48) }; cs.write_u64(b.hh.to_u64()); cs.ink(58)
         if b.mm < 10 { cs.ink(48) }; cs.write_u64(b.mm.to_u64())
-        draw_v(b.veil.dc, b, 1, txt, x_clk + b.px(8), py, x_clk + b.px(54), py + ph, DT_LEFT, cs)
+        if b.glass_seconds { cs.ink(58); if b.ss < 10 { cs.ink(48) }; cs.write_u64(b.ss.to_u64()) }
+        let time_end = if b.glass_seconds { x_clk + b.px(74) } else { x_clk + b.px(54) }
+        draw_v(b.veil.dc, b, 1, txt, x_clk + b.px(8), py, time_end, py + ph, DT_LEFT, cs)
         let ds = b.scratch; ds.len = 0
         ds.write(month_short(b.mon)); ds.ink(32); ds.write_u64(b.day.to_u64())
-        draw_v(b.veil.dc, b, 2, sub, x_clk + b.px(52), py, x_clk + w_clk - b.px(8), py + ph, DT_RIGHT, ds)
+        draw_v(b.veil.dc, b, 2, sub, time_end - b.px(2), py, x_clk + w_clk - b.px(8), py + ph, DT_RIGHT, ds)
 
         // 5. Center Task Strip
         let cx = b.left_end_x()
@@ -1536,6 +1596,16 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
                 b.show_toast()
                 out = 0
             }
+            else if m == WM_DIADEM_SNIP_REGION {
+                b.close_popups()
+                BarApi.snip_start(0, b.col_accent())
+                out = 0
+            }
+            else if m == WM_DIADEM_SNIP_FULL {
+                b.close_popups()
+                BarApi.snip_start(w.to_i32(), b.col_accent())
+                out = 0
+            }
             else if m == WM_DIADEM_ALTTAB_STEP {
                 b.open_or_step_switcher(w != 0)
                 out = 0
@@ -1686,9 +1756,10 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
             } else if m == 0x100 && w == 27 { b.close_popups(); b.spoil_all(); out = 0 }
             else if m == b.looks_msg && b.looks_msg != 0 {
                 b.flesh = visage.Flesh.wear()
+                b.reload_glass_cfg()
                 b.make_fonts()
-                let want_bot = BarApi.load_edge() != 0
-                if want_bot != b.dock_bottom { b.set_edge(want_bot) }
+                b.dock_bottom = BarApi.load_edge() != 0
+                b.relayout_bars()
                 b.spoil_all()
                 out = 0
             }
@@ -1816,11 +1887,14 @@ pub fn main() -> u8 {
             pin_cnt: 0, drag_pin: -1, drag_x0: 0, drag_moved: false, fg: 0,
             census: hemogram.Census.new(), mem: hemogram.Memory.new(),
             bat_pct: 255, bat_present: false, bat_ac: true, vol_pct: 80, vol_muted: false, bright_pct: 100, night_on: false,
-            year: 2026, mon: 12, day: 31, cal_year: 0, cal_mon: 0, hh: 0, mm: 0,
+            year: 2026, mon: 12, day: 31, cal_year: 0, cal_mon: 0, hh: 0, mm: 0, ss: 0,
+            glass_liquid: true, glass_clarity: 35, glass_float: false, glass_dock: 40,
+            glass_search: 1, glass_seconds: false, glass_accent: OBS_CRIM, glass_light: false,
             looks_msg: visage.omen(h, "WinRustStyleChanged"),
             hot_bar: -1, hot_bar_h: 0, hot_start: -1, hot_fly: -1,
         }
         visage.inherit()
+        b.reload_glass_cfg()
         b.make_fonts()
         b.start_refilter()
         b.refresh()
@@ -1841,8 +1915,8 @@ pub fn main() -> u8 {
             let _ = visage.Gui.paint_now(start_h)
         } else {
             if !no_appbar {
-                BarApi.hide_taskbar(bar_h)
-                let _ = BarApi.appbar_set_edge(h, x0, by0, sw, bar_h, if dock_bottom { 1 } else { 0 })
+                BarApi.hide_taskbar(b.h)
+                b.relayout_bars()
                 BarApi.tray_start(h)
                 BarApi.tray_sync(h)
                 BarApi.winkey_start(h)

@@ -10,8 +10,8 @@ try {
         Set-Inlining $(if ($app.Name -eq 'bloodhound') { 68 } else { 0 })
         blood --no-color build "$($app.Name).main" -o $exe --opt s --lto full
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        # Programs with a window get an icon.
-        if (Select-String -Path "$($app.FullName)\package.blood" -Pattern 'SUBSYSTEM:WINDOWS' -Quiet) { & "$PSScriptRoot\tools\drop.ps1" -Exe $exe }
+        # Every app gets its own distinct 32-bit RGBA icon.
+        & "$PSScriptRoot\tools\drop.ps1" -Exe $exe -Kind $app.Name
         # What it says in the other languages.
         if (Test-Path "$($app.FullName)\litany.txt") { & "$PSScriptRoot\tools\litany.ps1" -App $app.Name -Exe $exe; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
     }

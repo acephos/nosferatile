@@ -362,7 +362,7 @@ priv fn Philtre.make_fonts(p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gu
 priv fn Philtre.dress(mut p: Philtre) needs { marrow.Win, std.Unsafe, visage.Gui, litany.Choir, WinExtra } {
     p.flesh = visage.Flesh.wear()
     p.make_fonts()
-    let v = p.scratch; v.len = 0; v.write("Oxid")
+    let v = p.scratch; v.len = 0; v.write("Necropane Style")
     let _ = visage.Gui.title(p.window, v.sealed())
     v.len = 0; if !p.flesh.light { v.write("DarkMode_") }; v.write("Explorer")
     let _ = WinExtra.attire(p.window, v.sealed(), .None)
@@ -644,7 +644,7 @@ priv fn Philtre.paint_band(mut p: Philtre) needs { marrow.Win, std.Unsafe, visag
         let right_x = pad + left_w + pad
         let right_w = p.w - pad - right_x
 
-        p.text_t(1, p.flesh.text, pad, pad, pad + left_w, pad + p.px(32), DT_LEFT, "Welcome to Oxid")
+        p.text_t(1, p.flesh.text, pad, pad, pad + left_w, pad + p.px(32), DT_LEFT, "Welcome to Necropane Style")
         p.text_t(2, p.flesh.quiet, pad, pad + p.px(32), pad + left_w, pad + p.px(52), DT_LEFT, "Five choices set up your dock. It changes as you pick.")
         let y = pad + p.px(64)
         let gap = p.px(6); let rh = p.px(38)
@@ -670,7 +670,7 @@ priv fn Philtre.paint_band(mut p: Philtre) needs { marrow.Win, std.Unsafe, visag
         // Right card: Good to know + More settings / Done
         p.card(right_x, pad, right_x + right_w, p.view_bot - p.px(8), p.flesh.line, p.flesh.card())
         p.text_t(3, p.flesh.text, right_x + p.px(14), pad + p.px(12), right_x + right_w - p.px(14), pad + p.px(34), DT_LEFT, "Good to know")
-        p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(40), right_x + right_w - p.px(14), pad + p.px(94), DT_WRAP, "Right-click the dock and choose Oxid settings to come back to all of this.")
+        p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(40), right_x + right_w - p.px(14), pad + p.px(94), DT_WRAP, "Right-click the dock and choose Theme & Glass to come back to all of this.")
         p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(98), right_x + right_w - p.px(14), pad + p.px(152), DT_WRAP, "Point at an app on the dock to see its windows, then click the one you want.")
         p.text_t(2, p.flesh.quiet, right_x + p.px(14), pad + p.px(156), right_x + right_w - p.px(14), pad + p.px(210), DT_WRAP, "Click the bottom right corner of the screen to show the desktop.")
         let by = p.view_bot - p.px(52)
@@ -690,8 +690,8 @@ priv fn Philtre.paint_band(mut p: Philtre) needs { marrow.Win, std.Unsafe, visag
     // Sidebar (left 190px)
     let side_w = p.px(190)
     p.card(pad, pad, pad + side_w, p.h - pad, p.flesh.line, p.flesh.card())
-    p.text_s(1, p.flesh.text, pad + p.px(14), pad + p.px(14), pad + side_w - p.px(14), pad + p.px(44), DT_LEFT, "Oxid")
-    p.text_t(2, p.flesh.quiet, pad + p.px(14), pad + p.px(44), pad + side_w - p.px(14), pad + p.px(66), DT_LEFT, "Liquid Glass for WinRust")
+    p.text_s(1, p.flesh.text, pad + p.px(14), pad + p.px(14), pad + side_w - p.px(14), pad + p.px(44), DT_LEFT, "Necropane")
+    p.text_t(2, p.flesh.quiet, pad + p.px(14), pad + p.px(44), pad + side_w - p.px(14), pad + p.px(66), DT_LEFT, "Liquid Glass for Necropane")
     for pg in 0..3u32 {
         let ny = pad + p.px(82) + pg.to_i32() * p.px(40)
         let on = p.page == pg
