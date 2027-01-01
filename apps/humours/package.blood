@@ -42,6 +42,13 @@ Package {
         "hum_get_diadem_edge",
         "hum_set_diadem_edge",
         "hum_toggle_theme",
+        "hum_flush_dns",
+        "hum_wifi_scan",
+        "hum_bt_toggle_discoverable",
+        "hum_power_timeout_cycle",
+        "hum_defender_scan",
+        "hum_update_check",
+        "hum_toggle_corners",
         "nf_proc",
     ], common: Link { c_sources: ["ctl.c"] }, windows: Link {
         libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "iphlpapi", "ntdll", "ole32", "powrprof", "shell32", "comdlg32"],

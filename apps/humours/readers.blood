@@ -34,6 +34,13 @@ pub extern service SysApi {
     fn get_diadem_edge() -> i32 = "hum_get_diadem_edge"
     fn set_diadem_edge(bottom: i32) -> i32 = "hum_set_diadem_edge"
     fn toggle_theme() -> i32 = "hum_toggle_theme"
+    fn flush_dns() -> i32 = "hum_flush_dns"
+    fn wifi_scan() -> i32 = "hum_wifi_scan"
+    fn bt_toggle_disc() -> i32 = "hum_bt_toggle_discoverable"
+    fn power_timeout_cycle(is_sleep: i32) -> i32 = "hum_power_timeout_cycle"
+    fn defender_scan() -> i32 = "hum_defender_scan"
+    fn update_check() -> i32 = "hum_update_check"
+    fn toggle_corners() -> i32 = "hum_toggle_corners"
 }
 
 pub const PG_OVERVIEW: u32 = 0
@@ -432,6 +439,8 @@ pub fn read_power_storage(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi
     else if plan == 2 { v.write("Power Saver  (click to cycle)") }
     else { v.write("Balanced  (click to cycle)") }
     out.push_s("Active power plan", v)
+    out.push_ss("Screen off timeout (AC)", "Click to cycle (5m / 15m / 30m / Never)")
+    out.push_ss("Sleep timeout (AC)", "Click to cycle (15m / 30m / 60m / Never)")
 
     let ps = marrow.Vein.open(64); let _ = ps.grow(16)
     if SysApi.power_status(marrow.addr(ps.base)) != 0 {
@@ -466,6 +475,7 @@ pub fn read_network(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     let got = SysApi.read_adapters(marrow.addr(buf.base), 8192)
     push_tsv_rows(buf, got, mut out)
     if out.count == 0 { out.push_ss("Network", "No active hardware adapters") }
+    out.push_ss("Flush DNS resolver cache", "Click to clear system DNS cache")
     buf.close()
 }
 
@@ -473,10 +483,11 @@ pub fn read_network(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
 @overflow(wrap)
 pub fn read_wifi(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
+    out.push_ss("Refresh Wi-Fi networks", "Click to run live wireless scan")
     let buf = marrow.Vein.open(16_384); let _ = buf.grow(16_384)
     let got = SysApi.read_wifi(marrow.addr(buf.base), 8192)
     push_tsv_rows(buf, got, mut out)
-    if out.count == 0 { out.push_ss("Wi-Fi", "No wireless adapter detected or WLAN service stopped") }
+    if out.count <= 1 { out.push_ss("Wi-Fi", "No wireless adapter detected or WLAN service stopped") }
     out.push_ss("Windows Wi-Fi settings", "Click to open ms-settings:network-wifi")
     buf.close()
 }
@@ -485,10 +496,11 @@ pub fn read_wifi(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
 @overflow(wrap)
 pub fn read_bluetooth(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
+    out.push_ss("Bluetooth discovery mode", "Click to toggle radio discoverability")
     let buf = marrow.Vein.open(16_384); let _ = buf.grow(16_384)
     let got = SysApi.read_bluetooth(marrow.addr(buf.base), 8192)
     push_tsv_rows(buf, got, mut out)
-    if out.count == 0 { out.push_ss("Bluetooth", "No Bluetooth radio detected") }
+    if out.count <= 1 { out.push_ss("Bluetooth", "No Bluetooth radio detected") }
     out.push_ss("Windows Bluetooth settings", "Click to open ms-settings:bluetooth")
     buf.close()
 }
@@ -628,10 +640,11 @@ pub fn read_security(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.push_ss("Firewall (Public profile)", if fw_pub != 0 { "On" } else { "Off" })
     let uac = reg_dw(false, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "EnableLUA", 1)
     out.push_ss("User Account Control (UAC)", if uac != 0 { "Enabled" } else { "Disabled" })
+    out.push_ss("Defender Quick Scan", "Click to start native Windows Defender quick scan")
     out.push_ss("Windows Security", "Click to open ms-settings:windowsdefender")
 }
 
-// 12. Windows Update (Windows-owned page launcher + current OS build facts)
+// 12. Windows Update (real scan trigger + current OS build facts)
 @overflow(wrap)
 pub fn read_update(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
@@ -648,6 +661,7 @@ pub fn read_update(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     let ah_e = reg_dw(false, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "ActiveHoursEnd", 17)
     v.len = 0; v.write_u64(ah_s.to_u64()); v.write(":00 - "); v.write_u64(ah_e.to_u64()); v.write(":00")
     out.push_s("Active hours", v)
+    out.push_ss("Check for updates now", "Click to run Windows Update scan")
     out.push_ss("Windows Update", "Click to open ms-settings:windowsupdate")
     v.close()
 }
@@ -664,8 +678,8 @@ pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.C
     else { out.push_ss("Active style (style.txt)", "normal (default)") }
     v.len = 0
     let cr = litany.unroll("ProgramData", "corners.txt")
-    if cr.base != 0 { litany.widen(litany.trim(cr), mut v); out.push_s("Corner style (corners.txt)", v); cr.close() }
-    else { out.push_ss("Corner style (corners.txt)", "round (default)") }
+    if cr.base != 0 { litany.widen(litany.trim(cr), mut v); v.write("  (click to toggle)"); out.push_s("Corner style", v); cr.close() }
+    else { out.push_ss("Corner style", "round  (click to toggle)") }
     v.len = 0
     let lg = litany.unroll("ProgramData", "lang.txt")
     if lg.base != 0 { litany.widen(litany.trim(lg), mut v); out.push_s("Language (lang.txt)", v); lg.close() }

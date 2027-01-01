@@ -22,6 +22,10 @@ test "diadem enumerates live windows, monitors, and telemetry safely without inj
         let cp_q = marrow.Vein.open(64); cp_q.write("Control Panel")
         assert BarApi.start_filter(cp_q.sealed()) >= 1
         empty_q.close(); cp_q.close()
+        // Dynamic pins & classic explorer tick safety
+        BarApi.pins_load()
+        assert BarApi.pins_count() >= 0
+        assert BarApi.classic_tick() == 0
         win_mons.close()
         let mons = marrow.Vein.open(128); let _ = mons.grow(64)
         let mc = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)

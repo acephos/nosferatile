@@ -298,15 +298,25 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
                         } else if a.page == PG_POWER && card_idx == 0 {
                             let _ = SysApi.set_plan(power_next_plan(SysApi.get_plan()))
                             a.load_page(PG_POWER)
+                        } else if a.page == PG_POWER && card_idx == 1 {
+                            let _ = SysApi.power_timeout_cycle(0)
+                            a.load_page(PG_POWER)
+                        } else if a.page == PG_POWER && card_idx == 2 {
+                            let _ = SysApi.power_timeout_cycle(1)
+                            a.load_page(PG_POWER)
+                        } else if a.page == PG_NETWORK && ci + 1 == a.cards.count {
+                            let _ = SysApi.flush_dns()
+                            a.load_page(PG_NETWORK)
                         } else if a.page == PG_PROXY && card_idx == 0 {
-                            let cur_p = SysApi.reg_dword(1, a.scratch.window(0, 0).sealed(), a.scratch.window(0, 0).sealed(), 0)
                             let pk = marrow.Vein.open(256); pk.write("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
                             let vn = marrow.Vein.open(64); vn.write("ProxyEnable")
                             let en = SysApi.reg_dword(1, pk.sealed(), vn.sealed(), 0)
                             pk.close(); vn.close()
-                            let _ = cur_p
                             let _ = SysApi.set_proxy(proxy_toggle_plan(en))
                             a.load_page(PG_PROXY)
+                        } else if a.page == PG_WIFI && card_idx == 0 {
+                            let _ = SysApi.wifi_scan()
+                            a.load_page(PG_WIFI)
                         } else if a.page == PG_WIFI && ci + 1 < a.cards.count {
                             let kk = a.cards.key(ci)
                             if marrow.starts(kk, "Wi-Fi: ") {
@@ -316,8 +326,16 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
                                 prof.close()
                                 a.load_page(PG_WIFI)
                             }
+                        } else if a.page == PG_BLUETOOTH && card_idx == 0 {
+                            let _ = SysApi.bt_toggle_disc()
+                            a.load_page(PG_BLUETOOTH)
+                        } else if a.page == PG_SECURITY && ci + 2 == a.cards.count {
+                            let _ = SysApi.defender_scan()
+                            a.load_page(PG_SECURITY)
+                        } else if a.page == PG_UPDATE && ci + 2 == a.cards.count {
+                            let _ = SysApi.update_check()
+                            a.load_page(PG_UPDATE)
                         } else if a.page == PG_APPS {
-                            // Map visible filtered index back to real card index
                             let vis: i32 = 0
                             for ai in 0..a.cards.count {
                                 let kk = a.cards.key(ai); let vv = a.cards.val(ai)
@@ -345,6 +363,11 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
                         else if a.page == PG_BAR && card_idx == 0 {
                             let next_bot = if SysApi.get_diadem_edge() != 0 { 0 } else { 1 }
                             let _ = SysApi.set_diadem_edge(next_bot)
+                            a.load_page(PG_BAR)
+                        }
+                        else if a.page == PG_BAR && card_idx == 2 {
+                            let _ = SysApi.toggle_corners()
+                            a.flesh = visage.Flesh.wear(); a.flesh.frame(h)
                             a.load_page(PG_BAR)
                         }
                         else if a.page == PG_BAR && card_idx == 4 { launch_sibling(h, "philtre.exe") }

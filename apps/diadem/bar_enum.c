@@ -19,10 +19,17 @@
 #include <string.h>
 #include <emmintrin.h>
 
-#define WM_DIADEM_TOGGLE_START (WM_USER + 88)
-#define WM_DIADEM_TRAY_CHANGED (WM_USER + 89)
-#define WM_SYNTH_WIN_RELEASE   (WM_USER + 90)
-#define WM_DIADEM_REHIDE_TRAY  (WM_USER + 91)
+#define WM_DIADEM_TOGGLE_START   (WM_USER + 88)
+#define WM_DIADEM_TRAY_CHANGED   (WM_USER + 89)
+#define WM_SYNTH_WIN_RELEASE     (WM_USER + 90)
+#define WM_DIADEM_REHIDE_TRAY    (WM_USER + 91)
+#define WM_DIADEM_ALTTAB_STEP    (WM_USER + 92)
+#define WM_DIADEM_ALTTAB_END     (WM_USER + 93)
+#define WM_DIADEM_CHECK_EXPLORER (WM_USER + 94)
+#define WM_DIADEM_TOAST          (WM_USER + 95)
+#define WM_SYNTH_ALT_RELEASE     (WM_USER + 96)
+
+extern int diadem_classic_on_cabinet(HWND hwnd);
 
 static HWND g_bar_main_hwnd = NULL;
 static HWND g_tray_host = NULL;
@@ -193,6 +200,10 @@ static void CALLBACK on_win_show(HWINEVENTHOOK hook, DWORD ev, HWND hwnd, LONG i
     if (lstrcmpiW(cls, L"Shell_TrayWnd") == 0 || lstrcmpiW(cls, L"Shell_SecondaryTrayWnd") == 0) {
         ShowWindowAsync(hwnd, SW_HIDE);
         if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_REHIDE_TRAY, 0, 0);
+    } else if (lstrcmpiW(cls, L"CabinetWClass") == 0) {
+        if (diadem_classic_on_cabinet(hwnd) && g_bar_main_hwnd) {
+            PostMessageW(g_bar_main_hwnd, WM_DIADEM_CHECK_EXPLORER, 0, 0);
+        }
     }
 }
 
@@ -276,6 +287,9 @@ static DWORD  g_synth_tid = 0;
 static volatile LONG g_win_down_mask = 0;
 static volatile LONG g_win_alone = 0;
 static volatile LONG g_kb_active = 0;
+static volatile LONG g_alttab_active = 0;
+
+void diadem_alttab_clear(void) { InterlockedExchange(&g_alttab_active, 0); }
 
 static DWORD WINAPI synth_thread_proc(LPVOID unused) {
     (void)unused;
@@ -286,19 +300,23 @@ static DWORD WINAPI synth_thread_proc(LPVOID unused) {
             WORD vk = (WORD)msg.wParam;
             INPUT ins[3];
             ZeroMemory(ins, sizeof(ins));
-            /* Emit harmless unassigned 0xE8 down+up before releasing Win so Windows thinks a chord
-             * occurred and NEVER opens the old bottom StartMenuExperienceHost! */
-            ins[0].type = INPUT_KEYBOARD;
-            ins[0].ki.wVk = 0xE8;
-            ins[1].type = INPUT_KEYBOARD;
-            ins[1].ki.wVk = 0xE8;
-            ins[1].ki.dwFlags = KEYEVENTF_KEYUP;
-            ins[2].type = INPUT_KEYBOARD;
-            ins[2].ki.wVk = vk;
-            ins[2].ki.dwFlags = KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP;
+            ins[0].type = INPUT_KEYBOARD; ins[0].ki.wVk = 0xE8;
+            ins[1].type = INPUT_KEYBOARD; ins[1].ki.wVk = 0xE8; ins[1].ki.dwFlags = KEYEVENTF_KEYUP;
+            ins[2].type = INPUT_KEYBOARD; ins[2].ki.wVk = vk;   ins[2].ki.dwFlags = KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP;
             SendInput(3, ins, sizeof(INPUT));
             if (g_bar_main_hwnd) {
                 PostMessageW(g_bar_main_hwnd, WM_DIADEM_TOGGLE_START, 0, 0);
+            }
+        } else if (msg.message == WM_SYNTH_ALT_RELEASE) {
+            WORD vk = (WORD)msg.wParam;
+            INPUT ins[3];
+            ZeroMemory(ins, sizeof(ins));
+            ins[0].type = INPUT_KEYBOARD; ins[0].ki.wVk = 0xE8;
+            ins[1].type = INPUT_KEYBOARD; ins[1].ki.wVk = 0xE8; ins[1].ki.dwFlags = KEYEVENTF_KEYUP;
+            ins[2].type = INPUT_KEYBOARD; ins[2].ki.wVk = vk;   ins[2].ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(3, ins, sizeof(INPUT));
+            if (g_bar_main_hwnd) {
+                PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_END, 0, 0);
             }
         }
     }
@@ -311,6 +329,39 @@ static LRESULT CALLBACK diadem_kb_proc(int nCode, WPARAM wParam, LPARAM lParam) 
         if (k && !(k->flags & LLKHF_INJECTED)) {
             int down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
             DWORD vk = k->vkCode;
+            /* Custom Alt+Tab window switcher interception */
+            if (vk == VK_TAB && (k->flags & LLKHF_ALTDOWN) && GetAsyncKeyState(VK_CONTROL) >= 0) {
+                if (down) {
+                    InterlockedExchange(&g_alttab_active, 1);
+                    WPARAM rev = (GetAsyncKeyState(VK_SHIFT) < 0) ? 1 : 0;
+                    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_STEP, rev, 0);
+                }
+                return 1;
+            }
+            if (g_alttab_active) {
+                if ((vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) && !down) {
+                    InterlockedExchange(&g_alttab_active, 0);
+                    if (g_synth_tid && PostThreadMessageW(g_synth_tid, WM_SYNTH_ALT_RELEASE, (WPARAM)vk, 0)) {
+                        return 1;
+                    }
+                    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_END, 0, 0);
+                } else if (down && vk == VK_ESCAPE) {
+                    InterlockedExchange(&g_alttab_active, 0);
+                    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_END, 1, 0);
+                    return 1;
+                } else if (down && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN)) {
+                    WPARAM rev = (vk == VK_LEFT || vk == VK_UP) ? 1 : 0;
+                    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_STEP, rev, 0);
+                    return 1;
+                } else if (down && vk == VK_DELETE) {
+                    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_END, 2, 0);
+                    return 1;
+                } else if (down && vk == VK_RETURN) {
+                    InterlockedExchange(&g_alttab_active, 0);
+                    if (g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_ALTTAB_END, 0, 0);
+                    return 1;
+                }
+            }
             if (vk == VK_LWIN || vk == VK_RWIN) {
                 LONG bit = (vk == VK_LWIN) ? 1 : 2;
                 if (down) {
@@ -326,12 +377,11 @@ static LRESULT CALLBACK diadem_kb_proc(int nCode, WPARAM wParam, LPARAM lParam) 
                     InterlockedAnd(&g_win_down_mask, ~bit);
                     if (InterlockedExchange(&g_win_alone, 0) != 0) {
                         if (g_synth_tid && PostThreadMessageW(g_synth_tid, WM_SYNTH_WIN_RELEASE, (WPARAM)vk, 0)) {
-                            return 1; /* Swallow raw Win-up; synth thread delivers [0xE8, Win-up] + opens Diadem Start */
+                            return 1;
                         }
                     }
                 }
             } else if (down) {
-                /* Any other key pressed while Win is down -> it's a Win+<key> chord (Win+E, Win+Shift+S, Win+V, etc.). */
                 if (vk != 0xE8) {
                     InterlockedExchange(&g_win_alone, 0);
                 }
@@ -392,6 +442,36 @@ static int      g_tray_cnt = 0;
 static HWND     g_tray_last_click_h = NULL;
 static uint32_t g_tray_last_click_id = 0;
 static DWORD    g_tray_last_click_tick = 0;
+
+static wchar_t  g_toast_title[96] = {0};
+static wchar_t  g_toast_body[256] = {0};
+
+int32_t diadem_toast_title(uint16_t *out_w, int32_t cap_w) {
+    if (!out_w || cap_w <= 1) return 0;
+    int n = 0; while (g_toast_title[n] && n + 1 < cap_w) { out_w[n] = g_toast_title[n]; n++; }
+    out_w[n] = 0; return n;
+}
+
+int32_t diadem_toast_body(uint16_t *out_w, int32_t cap_w) {
+    if (!out_w || cap_w <= 1) return 0;
+    int n = 0; while (g_toast_body[n] && n + 1 < cap_w) { out_w[n] = g_toast_body[n]; n++; }
+    out_w[n] = 0; return n;
+}
+
+int32_t diadem_tray_tip(int32_t idx, uint16_t *out_w, int32_t cap_w) {
+    if (!out_w || cap_w <= 1) return 0;
+    int vis = 0;
+    for (int i = 0; i < g_tray_cnt; i++) {
+        if (!g_tray[i].hidden && g_tray[i].icon) {
+            if (vis == idx) {
+                int n = 0; while (g_tray[i].tip[n] && n + 1 < cap_w) { out_w[n] = g_tray[i].tip[n]; n++; }
+                out_w[n] = 0; return n;
+            }
+            vis++;
+        }
+    }
+    out_w[0] = 0; return 0;
+}
 
 static uint32_t rd_u32(const uint8_t *p, size_t off) {
     return (uint32_t)p[off] | ((uint32_t)p[off+1] << 8) | ((uint32_t)p[off+2] << 16) | ((uint32_t)p[off+3] << 24);
@@ -492,6 +572,14 @@ static LRESULT handle_tray_notify(const uint8_t *d, size_t len) {
             int n = 0;
             while (n < 127 && src[n]) { t->tip[n] = src[n]; n++; }
             t->tip[n] = 0;
+        }
+        if (flags & 0x10) { /* NIF_INFO tray balloon notification -> native Necropane toast! */
+            const uint16_t *bsrc = (const uint16_t *)(d + 296);
+            const uint16_t *tsrc = (const uint16_t *)(d + 812);
+            int bn = 0; while (bn < 255 && bsrc[bn]) { g_toast_body[bn] = bsrc[bn]; bn++; } g_toast_body[bn] = 0;
+            int tn = 0; while (tn < 95  && tsrc[tn]) { g_toast_title[tn] = tsrc[tn]; tn++; } g_toast_title[tn] = 0;
+            if (tn == 0 && t->tip[0]) lstrcpynW(g_toast_title, t->tip, 96);
+            if (bn > 0 && g_bar_main_hwnd) PostMessageW(g_bar_main_hwnd, WM_DIADEM_TOAST, 0, 0);
         }
         if ((flags & 8) && (rd_u32(d, 292) & 1)) {
             int hid = (rd_u32(d, 288) & 1) ? 1 : 0;

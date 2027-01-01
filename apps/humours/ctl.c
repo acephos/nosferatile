@@ -592,3 +592,142 @@ int32_t hum_toggle_theme(void) {
     if (msg) SendNotifyMessageW(HWND_BROADCAST, msg, 0, 0);
     return (int32_t)next;
 }
+
+static void hum_run_hidden(const wchar_t *cmd) {
+    wchar_t buf[512];
+    int n = 0; while (cmd[n] && n < 510) { buf[n] = cmd[n]; n++; } buf[n] = 0;
+    STARTUPINFOW si; PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si)); memset(&pi, 0, sizeof(pi)); si.cb = sizeof(si);
+    if (CreateProcessW(NULL, buf, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    }
+}
+
+int32_t hum_flush_dns(void) {
+    HMODULE dns = LoadLibraryExW(L"dnsapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dns) return 0;
+    typedef BOOL (WINAPI *PFN_Flush)(void);
+    PFN_Flush fn = (PFN_Flush)GetProcAddress(dns, "DnsFlushResolverCache");
+    int32_t ok = (fn && fn()) ? 1 : 0;
+    FreeLibrary(dns);
+    return ok;
+}
+
+int32_t hum_wifi_scan(void) {
+    HMODULE wl = LoadLibraryExW(L"wlanapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!wl) return 0;
+    typedef DWORD (WINAPI *PFN_Open)(DWORD, PVOID, PDWORD, PHANDLE);
+    typedef DWORD (WINAPI *PFN_Close)(HANDLE, PVOID);
+    typedef DWORD (WINAPI *PFN_Enum)(HANDLE, PVOID, PVOID *);
+    typedef VOID  (WINAPI *PFN_Free)(PVOID);
+    typedef DWORD (WINAPI *PFN_Scan)(HANDLE, const GUID *, PVOID, PVOID, PVOID);
+    PFN_Open  pOpen  = (PFN_Open)GetProcAddress(wl, "WlanOpenHandle");
+    PFN_Close pClose = (PFN_Close)GetProcAddress(wl, "WlanCloseHandle");
+    PFN_Enum  pEnum  = (PFN_Enum)GetProcAddress(wl, "WlanEnumInterfaces");
+    PFN_Free  pFree  = (PFN_Free)GetProcAddress(wl, "WlanFreeMemory");
+    PFN_Scan  pScan  = (PFN_Scan)GetProcAddress(wl, "WlanScan");
+    int32_t ok = 0;
+    DWORD nv = 0; HANDLE h = NULL;
+    if (pOpen && pClose && pEnum && pFree && pScan && pOpen(2, NULL, &nv, &h) == 0 && h) {
+        typedef struct { GUID g; WCHAR desc[256]; DWORD st; } IInfo;
+        typedef struct { DWORD n; DWORD idx; IInfo info[1]; } IList;
+        IList *list = NULL;
+        if (pEnum(h, NULL, (PVOID *)&list) == 0 && list) {
+            for (DWORD i = 0; i < list->n; i++) {
+                if (pScan(h, &list->info[i].g, NULL, NULL, NULL) == 0) ok = 1;
+            }
+            pFree(list);
+        }
+        pClose(h, NULL);
+    }
+    FreeLibrary(wl);
+    return ok;
+}
+
+int32_t hum_bt_toggle_discoverable(void) {
+    HMODULE bt = LoadLibraryExW(L"BluetoothApis.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!bt) return 0;
+    typedef struct { DWORD dwSize; } BFRP;
+    typedef HANDLE (WINAPI *PFN_FindFirst)(const BFRP *, HANDLE *);
+    typedef BOOL   (WINAPI *PFN_FindClose)(HANDLE);
+    typedef BOOL   (WINAPI *PFN_IsDisc)(HANDLE);
+    typedef BOOL   (WINAPI *PFN_EnDisc)(HANDLE, BOOL);
+    PFN_FindFirst pFirst = (PFN_FindFirst)GetProcAddress(bt, "BluetoothFindFirstRadio");
+    PFN_FindClose pClose = (PFN_FindClose)GetProcAddress(bt, "BluetoothFindRadioClose");
+    PFN_IsDisc    pIs    = (PFN_IsDisc)GetProcAddress(bt, "BluetoothIsDiscoverable");
+    PFN_EnDisc    pEn    = (PFN_EnDisc)GetProcAddress(bt, "BluetoothEnableDiscovery");
+    int32_t res = -1;
+    if (pFirst && pClose && pIs && pEn) {
+        BFRP param = { sizeof(BFRP) };
+        HANDLE radio = NULL;
+        HANDLE hf = pFirst(&param, &radio);
+        if (hf && radio) {
+            BOOL cur = pIs(radio);
+            if (pEn(radio, !cur)) res = cur ? 0 : 1;
+            CloseHandle(radio);
+            pClose(hf);
+        }
+    }
+    FreeLibrary(bt);
+    return res;
+}
+
+static int32_t g_mon_to_idx = 1; /* 5, 15, 30, 0(Never) */
+static int32_t g_slp_to_idx = 1; /* 15, 30, 60, 0(Never) */
+
+int32_t hum_power_timeout_cycle(int32_t is_sleep) {
+    static const int32_t mon_vals[4] = { 5, 15, 30, 0 };
+    static const int32_t slp_vals[4] = { 15, 30, 60, 0 };
+    int32_t mins = 0;
+    if (!is_sleep) {
+        g_mon_to_idx = (g_mon_to_idx + 1) & 3;
+        mins = mon_vals[g_mon_to_idx];
+        wchar_t cmd[128]; wsprintfW(cmd, L"powercfg.exe /change monitor-timeout-ac %d", mins);
+        hum_run_hidden(cmd);
+    } else {
+        g_slp_to_idx = (g_slp_to_idx + 1) & 3;
+        mins = slp_vals[g_slp_to_idx];
+        wchar_t cmd[128]; wsprintfW(cmd, L"powercfg.exe /change standby-timeout-ac %d", mins);
+        hum_run_hidden(cmd);
+    }
+    return mins;
+}
+
+int32_t hum_defender_scan(void) {
+    wchar_t pf[MAX_PATH] = {0};
+    if (GetEnvironmentVariableW(L"ProgramFiles", pf, MAX_PATH) == 0) return 0;
+    wchar_t cmd[MAX_PATH * 2];
+    wsprintfW(cmd, L"\"%ls\\Windows Defender\\MpCmdRun.exe\" -Scan -ScanType 1", pf);
+    hum_run_hidden(cmd);
+    return 1;
+}
+
+int32_t hum_update_check(void) {
+    hum_run_hidden(L"C:\\Windows\\System32\\UsoClient.exe StartInteractiveScan");
+    return 1;
+}
+
+int32_t hum_toggle_corners(void) {
+    wchar_t pd[MAX_PATH] = {0};
+    if (GetEnvironmentVariableW(L"ProgramData", pd, MAX_PATH) == 0) return 0;
+    wchar_t dir[MAX_PATH], path[MAX_PATH];
+    wsprintfW(dir, L"%ls\\WinRust", pd);
+    CreateDirectoryW(dir, NULL);
+    wsprintfW(path, L"%ls\\corners.txt", dir);
+    int is_sq = 0;
+    HANDLE hr = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hr != INVALID_HANDLE_VALUE) {
+        char buf[32] = {0}; DWORD got = 0;
+        ReadFile(hr, buf, sizeof(buf) - 1, &got, NULL);
+        CloseHandle(hr);
+        if (buf[0] == 's' || buf[0] == 'S') is_sq = 1;
+    }
+    HANDLE hw = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hw == INVALID_HANDLE_VALUE) return 0;
+    const char *next = is_sq ? "round\r\n" : "square\r\n";
+    DWORD w = 0; WriteFile(hw, next, (DWORD)lstrlenA(next), &w, NULL);
+    CloseHandle(hw);
+    UINT msg = RegisterWindowMessageW(L"WinRustStyleChanged");
+    if (msg) SendNotifyMessageW(HWND_BROADCAST, msg, 0, 0);
+    return is_sq ? 0 : 1;
+}
