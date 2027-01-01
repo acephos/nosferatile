@@ -31,6 +31,9 @@ pub extern service SysApi {
     fn reg_dword(is_hkcu: u32, sub: Option<marrow.Addr>, val: Option<marrow.Addr>, fallback: i32) -> i32 = "hum_reg_dword"
     fn set_proxy(enable: i32) -> i32 = "hum_set_proxy"
     fn launch_cmd(cmd: Option<marrow.Addr>) -> i32 = "hum_launch_cmd"
+    fn get_diadem_edge() -> i32 = "hum_get_diadem_edge"
+    fn set_diadem_edge(bottom: i32) -> i32 = "hum_set_diadem_edge"
+    fn toggle_theme() -> i32 = "hum_toggle_theme"
 }
 
 pub const PG_OVERVIEW: u32 = 0
@@ -494,13 +497,13 @@ pub fn read_bluetooth(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
 @overflow(wrap)
 pub fn read_personalization(flesh: visage.Flesh, mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     out.clear()
-    out.push_ss("Active appearance", if flesh.light { "Light" } else { "Dark" })
+    out.push_ss("Active appearance", if flesh.light { "Light  (click to switch to Dark)" } else { "Dark  (click to switch to Light)" })
     let wp = marrow.Vein.open(1024); let _ = wp.grow(520)
     let wl = SysApi.get_wallpaper(marrow.addr(wp.base), 260)
     if wl > 0 { out.push_s("Desktop wallpaper", wp.window(0, wl.to_u64() * 2)) }
     else { out.push_ss("Desktop wallpaper", "Solid colour / none") }
     wp.close()
-    out.push_ss("Glass dock, theme & accents", "Click to open philtre.exe")
+    out.push_ss("Glass dock, theme & accents", "Click to open Theme & Glass")
     out.push_ss("Windows Personalization", "Click to open ms-settings:personalization")
 }
 
@@ -649,10 +652,12 @@ pub fn read_update(mut out: Cards) needs { marrow.Win, std.Unsafe, SysApi } {
     v.close()
 }
 
-// 13. Bar Options (reads shared %ProgramData%\WinRust settings)
+// 13. Bar Options (reads shared %ProgramData%\WinRust & %APPDATA%\WinRust\diadem.ini settings)
 @overflow(wrap)
-pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.Choir } {
+pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.Choir, SysApi } {
     out.clear()
+    let bot = SysApi.get_diadem_edge() != 0
+    out.push_ss("Taskbar position", if bot { "Bottom  (click to dock at Top)" } else { "Top  (click to dock at Bottom)" })
     let v = marrow.Vein.open(256)
     let st = litany.unroll("ProgramData", "style.txt")
     if st.base != 0 { litany.widen(litany.trim(st), mut v); out.push_s("Active style (style.txt)", v); st.close() }
@@ -665,8 +670,9 @@ pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.C
     let lg = litany.unroll("ProgramData", "lang.txt")
     if lg.base != 0 { litany.widen(litany.trim(lg), mut v); out.push_s("Language (lang.txt)", v); lg.close() }
     else { out.push_ss("Language (lang.txt)", "System / English") }
-    out.push_ss("Dock & Glass settings", "Click to open philtre.exe")
-    out.push_ss("Keyboard shortcuts", "Click to open sigil.exe")
+    out.push_ss("Dock & Glass settings", "Click to open Theme & Glass")
+    out.push_ss("Keyboard shortcuts", "Click to open Shortcuts")
+    out.push_ss("Control Panel", "Click to open classic Control Panel")
     v.close()
 }
 
@@ -674,7 +680,7 @@ pub fn read_bar_options(mut out: Cards) needs { marrow.Win, std.Unsafe, litany.C
 @overflow(wrap)
 pub fn read_updater(mut out: Cards) needs { marrow.Win, std.Unsafe } {
     out.clear()
-    out.push_ss("Suite", "Necropane 0.1.0 (Blood native)")
+    out.push_ss("Suite", "Necropane 1.0.0 (Blood native)")
     let tf = marrow.Vein.open(512); let _ = tf.grow(512)
     tf.len = marrow.Win.program_path(0, marrow.addr(tf.base), 256).to_u64() * 2
     while tf.len >= 2 && tf.get16(tf.len - 2) != 92 { tf.len -= 2 }

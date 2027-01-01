@@ -626,3 +626,83 @@ void vn_wallpaper_async(uint64_t hwnd, const WCHAR *path, int32_t tw, int32_t th
     HANDLE thd = CreateThread(NULL, 0, vn_wp_thread, job, 0, NULL);
     if (thd) CloseHandle(thd); else HeapFree(GetProcessHeap(), 0, job);
 }
+
+static int vn_starts_ci(const WCHAR *s, const WCHAR *pre) {
+    while (*pre) {
+        WCHAR a = *s++, b = *pre++;
+        if (a >= L'A' && a <= L'Z') a += 32;
+        if (b >= L'A' && b <= L'Z') b += 32;
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+static int vn_contains_ci(const WCHAR *s, const WCHAR *needle) {
+    size_t nlen = text_len(needle);
+    if (nlen == 0) return 1;
+    for (const WCHAR *p = s; *p; p++) {
+        if (vn_starts_ci(p, needle)) return 1;
+    }
+    return 0;
+}
+
+/* Forward non-filesystem Windows shell namespaces (Control Panel, Printers, Network Connections, Fonts, etc.)
+ * back to Windows Explorer via the untouched `explore` verb with a loop guard, while letting Vena handle
+ * This PC and Recycle Bin itself. Returns 1 if forwarded (caller should exit immediately), 0 otherwise. */
+int32_t vn_forward_namespace(void) {
+    int argc = 0;
+    LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return 0;
+    for (int i = 1; i < argc; i++) {
+        if (lstrcmpiW(argv[i], L"--desktop") == 0 || lstrcmpiW(argv[i], L"--bin") == 0) {
+            LocalFree(argv);
+            return 0;
+        }
+    }
+    int32_t forwarded = 0;
+    for (int i = 1; i < argc; i++) {
+        const WCHAR *raw = argv[i];
+        /* Handle `/e,::{...}` or `,::{...}` forms by taking the segment after the last comma. */
+        const WCHAR *t = raw;
+        for (const WCHAR *p = raw; *p; p++) {
+            if (*p == L',') t = p + 1;
+        }
+        while (*t == L'"' || *t == L' ') t++;
+        if (!vn_starts_ci(t, L"::{") && !vn_starts_ci(t, L"shell:")) continue;
+        /* Keep This PC and Recycle Bin in Vena. */
+        if (vn_contains_ci(t, L"20d04fe0-3aea-1069-a2d8-08002b30309d") ||
+            vn_contains_ci(t, L"mycomputerfolder") ||
+            vn_contains_ci(t, L"645ff040-5081-101b-9f08-00aa002f954e") ||
+            vn_contains_ci(t, L"recyclebinfolder")) {
+            continue;
+        }
+        WCHAR hop[16] = {0};
+        if (GetEnvironmentVariableW(L"VENA_NS_HOP", hop, 16) == 0) {
+            WCHAR addr[1024];
+            size_t tlen = text_len(t);
+            while (tlen > 0 && (t[tlen - 1] == L'"' || t[tlen - 1] == L' ')) tlen--;
+            if (tlen > 0 && tlen < 960) {
+                size_t pos = 0;
+                if (vn_starts_ci(t, L"::")) {
+                    const WCHAR *pfx = L"shell:";
+                    while (*pfx) addr[pos++] = *pfx++;
+                }
+                for (size_t k = 0; k < tlen; k++) addr[pos++] = t[k];
+                addr[pos] = 0;
+                SetEnvironmentVariableW(L"VENA_NS_HOP", L"1");
+                SHELLEXECUTEINFOW sei;
+                ZeroMemory(&sei, sizeof(sei));
+                sei.cbSize = sizeof(sei);
+                sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+                sei.lpVerb = L"explore";
+                sei.lpFile = addr;
+                sei.nShow = SW_SHOWNORMAL;
+                ShellExecuteExW(&sei);
+            }
+        }
+        forwarded = 1;
+        break;
+    }
+    LocalFree(argv);
+    return forwarded;
+}

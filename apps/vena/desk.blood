@@ -83,6 +83,7 @@ pub extern service Shell {
     fn draw_icon(dc: u64, icon: u64, x: i32, y: i32, sz: i32) = "vn_draw_icon"
     fn wallpaper(w: i32, h: i32) -> u64 = "vn_wallpaper"
     fn wallpaper_async(hwnd: u64, path: Option<marrow.Addr>, w: i32, h: i32) = "vn_wallpaper_async"
+    fn forward_namespace() -> i32 = "vn_forward_namespace"
 }
 
 /// A path that Windows knows by a number, see `vn_known`; empty when there is none.

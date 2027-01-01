@@ -334,12 +334,22 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
                                 }
                                 vis += 1
                             }
+                        } else if a.page == PG_PERSONAL && card_idx == 0 {
+                            let _ = SysApi.toggle_theme()
+                            a.flesh = visage.Flesh.wear(); a.flesh.frame(h)
+                            a.load_page(PG_PERSONAL)
                         } else if a.page == PG_PERSONAL && card_idx == 1 {
                             if SysApi.pick_wallpaper(h) != 0 { a.load_page(PG_PERSONAL) }
                         } else if a.page == PG_PERSONAL && card_idx == 2 { launch_sibling(h, "philtre.exe") }
                         else if a.page == PG_PERSONAL && card_idx == 3 { launch_uri(h, "ms-settings:personalization") }
-                        else if a.page == PG_BAR && card_idx == 3 { launch_sibling(h, "philtre.exe") }
-                        else if a.page == PG_BAR && card_idx == 4 { launch_sibling(h, "sigil.exe") }
+                        else if a.page == PG_BAR && card_idx == 0 {
+                            let next_bot = if SysApi.get_diadem_edge() != 0 { 0 } else { 1 }
+                            let _ = SysApi.set_diadem_edge(next_bot)
+                            a.load_page(PG_BAR)
+                        }
+                        else if a.page == PG_BAR && card_idx == 4 { launch_sibling(h, "philtre.exe") }
+                        else if a.page == PG_BAR && card_idx == 5 { launch_sibling(h, "sigil.exe") }
+                        else if a.page == PG_BAR && card_idx == 6 { launch_uri(h, "control.exe") }
                         else if (a.page == PG_WIFI || a.page == PG_BLUETOOTH || a.page == PG_PROXY || a.page == PG_SECURITY || a.page == PG_UPDATE)
                             && ci + 1 == a.cards.count
                         {
@@ -404,7 +414,7 @@ pub fn main() -> u8 {
         }
         visage.inherit()
         a.make_fonts()
-        let t = a.scratch; t.len = 0; a.words.tell(mut t, "Humours - Settings")
+        let t = a.scratch; t.len = 0; a.words.tell(mut t, "Necropane Settings")
         let _ = visage.Gui.title(h, t.sealed())
         a.flesh.frame(h)
         a.load_page(pg)

@@ -95,6 +95,7 @@ Package {
         "vn_draw_icon",
         "vn_wallpaper",
         "vn_wallpaper_async",
+        "vn_forward_namespace",
     ], common: Link {
         c_sources: ["shell.c"],
     }, windows: Link {

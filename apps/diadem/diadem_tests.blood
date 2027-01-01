@@ -15,6 +15,13 @@ test "diadem enumerates live windows, monitors, and telemetry safely without inj
         assert bar_edge_y(0, 1440, 38, false) == 0 && bar_edge_y(0, 1440, 38, true) == 1402
         assert flyout_anchor_y(0, 38, 372, 6, false) == 44
         assert flyout_anchor_y(1402, 38, 372, 6, true) == 1024
+        // Start Menu real app index & live search filter (must find Control Panel!)
+        BarApi.start_scan()
+        let empty_q = marrow.Vein.open(16)
+        assert BarApi.start_filter(empty_q.sealed()) >= 5
+        let cp_q = marrow.Vein.open(64); cp_q.write("Control Panel")
+        assert BarApi.start_filter(cp_q.sealed()) >= 1
+        empty_q.close(); cp_q.close()
         win_mons.close()
         let mons = marrow.Vein.open(128); let _ = mons.grow(64)
         let mc = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)

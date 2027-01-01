@@ -539,3 +539,56 @@ int32_t hum_launch_cmd(const uint16_t *cmd) {
     }
     return 0;
 }
+
+static int hum_diadem_ini(wchar_t *out, DWORD cap) {
+    wchar_t ad[MAX_PATH] = {0};
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", ad, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH - 32 || cap < MAX_PATH) return 0;
+    wchar_t dir[MAX_PATH];
+    wsprintfW(dir, L"%ls\\WinRust", ad);
+    CreateDirectoryW(dir, NULL);
+    wsprintfW(out, L"%ls\\diadem.ini", dir);
+    return 1;
+}
+
+int32_t hum_get_diadem_edge(void) {
+    wchar_t p[MAX_PATH];
+    if (!hum_diadem_ini(p, MAX_PATH)) return 0;
+    HANDLE h = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    char buf[128] = {0};
+    DWORD got = 0;
+    ReadFile(h, buf, sizeof(buf) - 1, &got, NULL);
+    CloseHandle(h);
+    for (DWORD i = 0; i + 6 <= got; i++) {
+        if ((buf[i]=='b'||buf[i]=='B') && (buf[i+1]=='o'||buf[i+1]=='O') && (buf[i+2]=='t'||buf[i+2]=='T') &&
+            (buf[i+3]=='t'||buf[i+3]=='T') && (buf[i+4]=='o'||buf[i+4]=='O') && (buf[i+5]=='m'||buf[i+5]=='M')) return 1;
+    }
+    return 0;
+}
+
+int32_t hum_set_diadem_edge(int32_t bottom) {
+    wchar_t p[MAX_PATH];
+    if (!hum_diadem_ini(p, MAX_PATH)) return 0;
+    HANDLE h = CreateFileW(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    const char *s = bottom ? "edge=bottom\r\n" : "edge=top\r\n";
+    DWORD w = 0;
+    WriteFile(h, s, (DWORD)lstrlenA(s), &w, NULL);
+    CloseHandle(h);
+    UINT msg = RegisterWindowMessageW(L"WinRustStyleChanged");
+    if (msg) SendNotifyMessageW(HWND_BROADCAST, msg, 0, 0);
+    return 1;
+}
+
+int32_t hum_toggle_theme(void) {
+    const wchar_t *sub = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+    int32_t cur = hum_reg_dword(1, (const uint16_t *)sub, (const uint16_t *)L"AppsUseLightTheme", 0);
+    DWORD next = cur ? 0u : 1u;
+    RegSetKeyValueW(HKEY_CURRENT_USER, sub, L"AppsUseLightTheme", REG_DWORD, &next, sizeof(next));
+    RegSetKeyValueW(HKEY_CURRENT_USER, sub, L"SystemUsesLightTheme", REG_DWORD, &next, sizeof(next));
+    SendNotifyMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
+    UINT msg = RegisterWindowMessageW(L"WinRustStyleChanged");
+    if (msg) SendNotifyMessageW(HWND_BROADCAST, msg, 0, 0);
+    return (int32_t)next;
+}

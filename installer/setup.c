@@ -673,58 +673,177 @@ static void stop_processes_in_dir(const wchar_t *dir) {
     CloseHandle(snap);
 }
 
+static void prune_empty_reg_key(HKEY root, const wchar_t *subkey) {
+    HKEY k = NULL;
+    if (RegOpenKeyExW(root, subkey, 0, KEY_READ, &k) != ERROR_SUCCESS) return;
+    DWORD nsub = 0, nval = 0;
+    LONG ok = RegQueryInfoKeyW(k, NULL, NULL, NULL, &nsub, NULL, NULL, &nval, NULL, NULL, NULL, NULL);
+    RegCloseKey(k);
+    if (ok == ERROR_SUCCESS && nsub == 0 && nval == 0) {
+        RegDeleteKeyW(root, subkey);
+    }
+}
+
+static void delete_verb_if_vena(const wchar_t *verb_key) {
+    wchar_t cmd_key[320];
+    _snwprintf(cmd_key, 320, L"%ls\\command", verb_key);
+    cmd_key[319] = 0;
+    HKEY k = NULL;
+    int ours = 0;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, cmd_key, 0, KEY_READ, &k) == ERROR_SUCCESS) {
+        wchar_t cur[MAX_PATH * 2] = {0}; DWORD csz = sizeof(cur);
+        if (RegQueryValueExW(k, NULL, NULL, NULL, (BYTE *)cur, &csz) == ERROR_SUCCESS && wcsstr(cur, L"vena.exe")) {
+            ours = 1;
+        }
+        RegCloseKey(k);
+    } else if (RegOpenKeyExW(HKEY_CURRENT_USER, verb_key, 0, KEY_READ, &k) == ERROR_SUCCESS) {
+        DWORD nsub = 0, nval = 0;
+        if (RegQueryInfoKeyW(k, NULL, NULL, NULL, &nsub, NULL, NULL, &nval, NULL, NULL, NULL, NULL) == ERROR_SUCCESS && nsub == 0 && nval == 0) {
+            ours = 1;
+        }
+        RegCloseKey(k);
+    }
+    if (ours) {
+        RegDeleteTreeW(HKEY_CURRENT_USER, verb_key);
+    }
+}
+
 static void set_explorer_replacement(const wchar_t *install_dir, int enable) {
-    static const wchar_t *classes[] = {
-        L"Software\\Classes\\Folder\\shell\\open\\command",
-        L"Software\\Classes\\Folder\\shell\\explore\\command",
-        L"Software\\Classes\\Directory\\shell\\open\\command",
-        L"Software\\Classes\\Drive\\shell\\open\\command"
+    /* IMPORTANT: Never hijack Folder\shell\explore! Windows Explorer's `explore` verb must stay intact
+     * so Control Panel, Printers, Network Connections, and other virtual shell namespaces open cleanly
+     * when Vena forwards them via ShellExecuteExW(verb="explore"). */
+    static const wchar_t *verbs[] = {
+        L"Software\\Classes\\Folder\\shell\\open",
+        L"Software\\Classes\\Directory\\shell\\open",
+        L"Software\\Classes\\Drive\\shell\\open"
     };
-    const wchar_t *wine_key = L"Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\opennewwindow\\command";
+    const wchar_t *old_explore_verb = L"Software\\Classes\\Folder\\shell\\explore";
+    const wchar_t *wine_root = L"Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
+    const wchar_t *wine_verb = L"Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\opennewwindow";
+
+    /* Always clean up legacy Folder\shell\explore hijack if present from an older install. */
+    delete_verb_if_vena(old_explore_verb);
+
     wchar_t cmd[MAX_PATH + 32];
     _snwprintf(cmd, MAX_PATH + 32, L"\"%ls\\vena.exe\" \"%%1\"", install_dir);
     wchar_t cmd_wine[MAX_PATH + 16];
     _snwprintf(cmd_wine, MAX_PATH + 16, L"\"%ls\\vena.exe\"", install_dir);
-    for (int i = 0; i < 4; i++) {
+
+    for (int i = 0; i < 3; i++) {
         if (enable) {
+            wchar_t cmd_key[320];
+            _snwprintf(cmd_key, 320, L"%ls\\command", verbs[i]);
             HKEY k = NULL;
-            if (RegCreateKeyExW(HKEY_CURRENT_USER, classes[i], 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+            if (RegCreateKeyExW(HKEY_CURRENT_USER, cmd_key, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
                 RegSetValueExW(k, NULL, 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
                 RegSetValueExW(k, L"DelegateExecute", 0, REG_SZ, (const BYTE *)L"", sizeof(wchar_t));
                 RegCloseKey(k);
             }
         } else {
-            HKEY k = NULL;
-            if (RegOpenKeyExW(HKEY_CURRENT_USER, classes[i], 0, KEY_READ | KEY_WRITE, &k) == ERROR_SUCCESS) {
-                wchar_t cur[MAX_PATH * 2] = {0}; DWORD csz = sizeof(cur);
-                if (RegQueryValueExW(k, NULL, NULL, NULL, (BYTE *)cur, &csz) == ERROR_SUCCESS && wcsstr(cur, L"vena.exe")) {
-                    RegCloseKey(k);
-                    RegDeleteKeyW(HKEY_CURRENT_USER, classes[i]);
-                } else {
-                    RegCloseKey(k);
-                }
-            }
+            delete_verb_if_vena(verbs[i]);
         }
     }
     if (enable) {
+        wchar_t cmd_key[320];
+        _snwprintf(cmd_key, 320, L"%ls\\command", wine_verb);
         HKEY k = NULL;
-        if (RegCreateKeyExW(HKEY_CURRENT_USER, wine_key, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, cmd_key, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
             RegSetValueExW(k, NULL, 0, REG_SZ, (const BYTE *)cmd_wine, (DWORD)((wcslen(cmd_wine) + 1) * sizeof(wchar_t)));
             RegSetValueExW(k, L"DelegateExecute", 0, REG_SZ, (const BYTE *)L"", sizeof(wchar_t));
             RegCloseKey(k);
         }
     } else {
+        delete_verb_if_vena(wine_verb);
+        prune_empty_reg_key(HKEY_CURRENT_USER, L"Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell");
+        prune_empty_reg_key(HKEY_CURRENT_USER, wine_root);
+        prune_empty_reg_key(HKEY_CURRENT_USER, L"Software\\Classes\\Folder\\shell");
+        prune_empty_reg_key(HKEY_CURRENT_USER, L"Software\\Classes\\Folder");
+        prune_empty_reg_key(HKEY_CURRENT_USER, L"Software\\Classes\\Directory\\shell");
+        prune_empty_reg_key(HKEY_CURRENT_USER, L"Software\\Classes\\Drive\\shell");
+        prune_empty_reg_key(HKEY_CURRENT_USER, L"Software\\Classes\\Drive");
+    }
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
+}
+
+static void reg_set_sz(HKEY root, const wchar_t *sub, const wchar_t *name, const wchar_t *val) {
+    HKEY k = NULL;
+    if (RegCreateKeyExW(root, sub, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+        RegSetValueExW(k, name, 0, REG_SZ, (const BYTE *)val, (DWORD)((wcslen(val) + 1) * sizeof(wchar_t)));
+        RegCloseKey(k);
+    }
+}
+
+/* Register Bloodmoon (Photo Viewer) and Chirurgeon (Notepad & Media Player) cleanly in Default Apps
+ * without clobbering existing UserChoice associations, and remove cleanly on uninstall. */
+static void set_app_associations(const wchar_t *install_dir, int enable) {
+    HKEY root = g_is_admin ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
+    static const wchar_t *photo_exts[] = { L".png", L".jpg", L".jpeg", L".webp", L".bmp", L".gif", L".tif", L".tiff", L".ico" };
+    static const wchar_t *text_exts[]  = { L".txt", L".log", L".md", L".ini", L".cfg", L".json" };
+
+    if (!enable) {
+        RegDeleteTreeW(root, L"Software\\Classes\\Necropane.Photo");
+        RegDeleteTreeW(root, L"Software\\Classes\\Necropane.Text");
+        RegDeleteTreeW(root, L"Software\\Necropane");
+        HKEY rk = NULL;
+        if (RegOpenKeyExW(root, L"Software\\RegisteredApplications", 0, KEY_WRITE, &rk) == ERROR_SUCCESS) {
+            RegDeleteValueW(rk, L"Necropane Photo Viewer");
+            RegDeleteValueW(rk, L"Necropane Notepad");
+            RegCloseKey(rk);
+        }
+        for (int i = 0; i < 9; i++) {
+            wchar_t ok[128]; _snwprintf(ok, 128, L"Software\\Classes\\%ls\\OpenWithProgids", photo_exts[i]);
+            HKEY k = NULL;
+            if (RegOpenKeyExW(root, ok, 0, KEY_WRITE, &k) == ERROR_SUCCESS) { RegDeleteValueW(k, L"Necropane.Photo"); RegCloseKey(k); }
+        }
+        for (int i = 0; i < 6; i++) {
+            wchar_t ok[128]; _snwprintf(ok, 128, L"Software\\Classes\\%ls\\OpenWithProgids", text_exts[i]);
+            HKEY k = NULL;
+            if (RegOpenKeyExW(root, ok, 0, KEY_WRITE, &k) == ERROR_SUCCESS) { RegDeleteValueW(k, L"Necropane.Text"); RegCloseKey(k); }
+        }
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
+        return;
+    }
+
+    wchar_t bm_cmd[MAX_PATH + 32], bm_ico[MAX_PATH + 16];
+    _snwprintf(bm_cmd, MAX_PATH + 32, L"\"%ls\\bloodmoon.exe\" \"%%1\"", install_dir);
+    _snwprintf(bm_ico, MAX_PATH + 16, L"\"%ls\\bloodmoon.exe\",0", install_dir);
+    reg_set_sz(root, L"Software\\Classes\\Necropane.Photo", NULL, L"Image");
+    reg_set_sz(root, L"Software\\Classes\\Necropane.Photo\\DefaultIcon", NULL, bm_ico);
+    reg_set_sz(root, L"Software\\Classes\\Necropane.Photo\\shell\\open\\command", NULL, bm_cmd);
+    reg_set_sz(root, L"Software\\Necropane\\PhotoViewer\\Capabilities", L"ApplicationName", L"Necropane Photo Viewer");
+    reg_set_sz(root, L"Software\\Necropane\\PhotoViewer\\Capabilities", L"ApplicationDescription", L"Fast native image viewer");
+    reg_set_sz(root, L"Software\\Necropane\\PhotoViewer\\Capabilities", L"ApplicationIcon", bm_ico);
+    for (int i = 0; i < 9; i++) {
+        reg_set_sz(root, L"Software\\Necropane\\PhotoViewer\\Capabilities\\FileAssociations", photo_exts[i], L"Necropane.Photo");
+        wchar_t ok[128]; _snwprintf(ok, 128, L"Software\\Classes\\%ls\\OpenWithProgids", photo_exts[i]);
         HKEY k = NULL;
-        if (RegOpenKeyExW(HKEY_CURRENT_USER, wine_key, 0, KEY_READ | KEY_WRITE, &k) == ERROR_SUCCESS) {
-            wchar_t cur[MAX_PATH * 2] = {0}; DWORD csz = sizeof(cur);
-            if (RegQueryValueExW(k, NULL, NULL, NULL, (BYTE *)cur, &csz) == ERROR_SUCCESS && wcsstr(cur, L"vena.exe")) {
-                RegCloseKey(k);
-                RegDeleteKeyW(HKEY_CURRENT_USER, wine_key);
-            } else {
-                RegCloseKey(k);
-            }
+        if (RegCreateKeyExW(root, ok, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+            RegSetValueExW(k, L"Necropane.Photo", 0, REG_NONE, NULL, 0);
+            RegCloseKey(k);
         }
     }
+    reg_set_sz(root, L"Software\\RegisteredApplications", L"Necropane Photo Viewer", L"Software\\Necropane\\PhotoViewer\\Capabilities");
+
+    wchar_t nt_cmd[MAX_PATH + 48], nt_ico[MAX_PATH + 16];
+    _snwprintf(nt_cmd, MAX_PATH + 48, L"\"%ls\\chirurgeon.exe\" notepad \"%%1\"", install_dir);
+    _snwprintf(nt_ico, MAX_PATH + 16, L"\"%ls\\chirurgeon.exe\",0", install_dir);
+    reg_set_sz(root, L"Software\\Classes\\Necropane.Text", NULL, L"Text Document");
+    reg_set_sz(root, L"Software\\Classes\\Necropane.Text\\DefaultIcon", NULL, nt_ico);
+    reg_set_sz(root, L"Software\\Classes\\Necropane.Text\\shell\\open\\command", NULL, nt_cmd);
+    reg_set_sz(root, L"Software\\Necropane\\Notepad\\Capabilities", L"ApplicationName", L"Necropane Notepad");
+    reg_set_sz(root, L"Software\\Necropane\\Notepad\\Capabilities", L"ApplicationDescription", L"Lightweight native text editor");
+    reg_set_sz(root, L"Software\\Necropane\\Notepad\\Capabilities", L"ApplicationIcon", nt_ico);
+    for (int i = 0; i < 6; i++) {
+        reg_set_sz(root, L"Software\\Necropane\\Notepad\\Capabilities\\FileAssociations", text_exts[i], L"Necropane.Text");
+        wchar_t ok[128]; _snwprintf(ok, 128, L"Software\\Classes\\%ls\\OpenWithProgids", text_exts[i]);
+        HKEY k = NULL;
+        if (RegCreateKeyExW(root, ok, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+            RegSetValueExW(k, L"Necropane.Text", 0, REG_NONE, NULL, 0);
+            RegCloseKey(k);
+        }
+    }
+    reg_set_sz(root, L"Software\\RegisteredApplications", L"Necropane Notepad", L"Software\\Necropane\\Notepad\\Capabilities");
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
 }
 
 static void set_taskmgr_replacement(const wchar_t *install_dir, int enable) {
@@ -866,8 +985,10 @@ static int do_install_work(void) {
     /* Stop any running binaries in g_install_dir cleanly before writing (supports live upgrades/reinstalls) */
     if (g_reg_subkey[0] == 0) {
         set_status(L"Stopping running Necropane services\x2026");
-        HWND hf = FindWindowW(L"familiar", NULL); if (hf) { PostMessageW(hf, WM_CLOSE, 0, 0); Sleep(150); }
-        HWND hd = FindWindowW(L"Diadem", NULL);   if (hd) { PostMessageW(hd, WM_CLOSE, 0, 0); Sleep(150); }
+        HWND hf = FindWindowW(L"familiar", NULL);
+        if (hf) { PostMessageW(hf, WM_CLOSE, 0, 0); for (int w = 0; w < 15 && IsWindow(hf); w++) Sleep(50); }
+        HWND hd = FindWindowW(L"Diadem", L"Diadem");
+        if (hd) { PostMessageW(hd, WM_CLOSE, 0, 0); for (int w = 0; w < 30 && IsWindow(hd); w++) Sleep(50); }
         if (g_is_admin) {
             wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
             if (GetFileAttributesW(bh) != INVALID_FILE_ATTRIBUTES) {
@@ -962,8 +1083,11 @@ static int do_install_work(void) {
     g_pct = 92;
 
     if (g_reg_subkey[0] == 0) {
-        /* 1. Replace File Explorer with Vena */
+        /* 1. Replace File Explorer with Vena (preserving Folder\shell\explore for Control Panel!) */
         set_explorer_replacement(g_install_dir, g_opts[0].checked);
+
+        /* 1b. Register Bloodmoon Photo Viewer & Chirurgeon Notepad in Windows Default Apps */
+        set_app_associations(g_install_dir, 1);
 
         /* 2. Replace Task Manager with Pulse */
         set_taskmgr_replacement(g_install_dir, g_opts[2].checked);
@@ -1044,8 +1168,10 @@ static int do_uninstall_work(void) {
     };
 
     if (g_reg_subkey[0] == 0) {
-        HWND hf = FindWindowW(L"familiar", NULL); if (hf) { PostMessageW(hf, WM_CLOSE, 0, 0); Sleep(200); }
-        HWND hd = FindWindowW(L"Diadem", NULL);   if (hd) { PostMessageW(hd, WM_CLOSE, 0, 0); Sleep(200); }
+        HWND hf = FindWindowW(L"familiar", NULL);
+        if (hf) { PostMessageW(hf, WM_CLOSE, 0, 0); for (int w = 0; w < 15 && IsWindow(hf); w++) Sleep(50); }
+        HWND hd = FindWindowW(L"Diadem", L"Diadem");
+        if (hd) { PostMessageW(hd, WM_CLOSE, 0, 0); for (int w = 0; w < 30 && IsWindow(hd); w++) Sleep(50); }
         if (g_is_admin) {
             wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
             if (GetFileAttributesW(bh) != INVALID_FILE_ATTRIBUTES) run_hidden(bh, L"--uninstall", 10000);
@@ -1098,6 +1224,7 @@ static int do_uninstall_work(void) {
             RegCloseKey(wk);
         }
         set_explorer_replacement(g_install_dir, 0);
+        set_app_associations(g_install_dir, 0);
         set_taskmgr_replacement(g_install_dir, 0);
         ensure_windows_explorer();
     }
@@ -1108,7 +1235,9 @@ static int do_uninstall_work(void) {
 
     wchar_t uninstp[MAX_PATH];
     _snwprintf(uninstp, MAX_PATH, L"%ls\\Uninstall.exe", g_install_dir);
-    if (!DeleteFileW(uninstp)) MoveFileExW(uninstp, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+    if (!DeleteFileW(uninstp)) {
+        MoveFileExW(uninstp, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+    }
     if (!RemoveDirectoryW(g_install_dir)) MoveFileExW(g_install_dir, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
 
     g_pct = 100;
@@ -1241,6 +1370,23 @@ static void parse_cli(void) {
     LocalFree(argv);
 }
 
+static void schedule_self_delete_if_uninstalled(void) {
+    if (!g_uninstall || !g_done_ok) return;
+    wchar_t selfp[MAX_PATH] = {0}, uninstp[MAX_PATH] = {0};
+    _snwprintf(uninstp, MAX_PATH, L"%ls\\Uninstall.exe", g_install_dir);
+    if (GetModuleFileNameW(NULL, selfp, MAX_PATH) > 0 && _wcsicmp(selfp, uninstp) == 0) {
+        wchar_t cmd[MAX_PATH * 3 + 128];
+        _snwprintf(cmd, MAX_PATH * 3 + 128,
+            L"cmd.exe /c \"ping 127.0.0.1 -n 2 >nul & del /f /q \"%ls\" & rmdir \"%ls\"\"",
+            uninstp, g_install_dir);
+        STARTUPINFOW si; ZeroMemory(&si, sizeof(si)); si.cb = sizeof(si);
+        PROCESS_INFORMATION pi; ZeroMemory(&pi, sizeof(pi));
+        if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, L"C:\\", &si, &pi)) {
+            CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+        }
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     (void)prev; (void)cmd; (void)show;
     InitializeCriticalSection(&g_cs);
@@ -1303,7 +1449,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
 
     if (g_silent) {
         int ok = g_uninstall ? do_uninstall_work() : do_install_work();
+        g_done_ok = ok;
         DeleteCriticalSection(&g_cs);
+        schedule_self_delete_if_uninstalled();
         return ok ? 0 : 1;
     }
 
@@ -1360,5 +1508,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     if (g_mbmp) DeleteObject(g_mbmp);
     if (g_mdc) DeleteDC(g_mdc);
     DeleteCriticalSection(&g_cs);
+
+    schedule_self_delete_if_uninstalled();
     return 0;
 }

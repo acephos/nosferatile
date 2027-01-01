@@ -39,6 +39,9 @@ Package {
         "hum_reg_dword",
         "hum_set_proxy",
         "hum_launch_cmd",
+        "hum_get_diadem_edge",
+        "hum_set_diadem_edge",
+        "hum_toggle_theme",
         "nf_proc",
     ], common: Link { c_sources: ["ctl.c"] }, windows: Link {
         libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "advapi32", "iphlpapi", "ntdll", "ole32", "powrprof", "shell32", "comdlg32"],

@@ -768,6 +768,7 @@ priv fn hand_over(path: marrow.Vein) -> bool needs { marrow.Win, std.Unsafe, vis
 @overflow(wrap)
 pub fn main() -> u8 {
     provide { marrow.Win, std.Unsafe, visage.Gui, visage.Brushes, visage.Palm, litany.Choir, ichor.Leash, Dirs, Desk, Shell } {
+        if Shell.forward_namespace() != 0 { return 0 }
         let path = marrow.Vein.open(140_000)
         let pick = marrow.Vein.open(140_000)
         let own = false

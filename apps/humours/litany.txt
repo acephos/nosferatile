@@ -1,7 +1,7 @@
 # Translations for humours (15 languages: English + 14 translated).
 # Drawn from WinRust's rust-settings where present; remaining labels were translated automatically and have not been human-reviewed.
 
-Humours - Settings
+Necropane Settings
   ru Настройки
   ja 設定
   pt Configurações
