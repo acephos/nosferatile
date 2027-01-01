@@ -96,49 +96,48 @@ static BOOL CALLBACK toggle_sec_tray(HWND h, LPARAM show_flag) {
 }
 
 /* Cleanly hide Windows's bottom taskbar WITHOUT killing explorer.exe (preserves Win+Shift+S, PrtSc,
- * Win+V, notifications, and wallpaper) and expand the work area to {left, top + bar_h, right, bottom}
- * so there is ZERO black gap at the bottom and maximized windows sit flush below Diadem. */
-void diadem_hide_taskbar(int32_t bar_h) {
-    if (bar_h < 0) bar_h = 0;
-    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
-    if (tray && IsWindowVisible(tray)) {
-        ShowWindow(tray, SW_HIDE);
-    }
-    EnumWindows(toggle_sec_tray, 0);
+ * Win+V, notifications, and wallpaper):
+ *   1. Tell Explorer's taskbar ABM_SETSTATE(ABS_AUTOHIDE) so Windows releases the bottom 48px work area.
+ *   2. Hide Shell_TrayWnd (+ secondary trays) so hovering the bottom edge never pops it back up.
+ *   3. Register Diadem's top bar via SHAppBarMessage(ABE_TOP) so maximized windows sit flush at Y=bar_h..bottom! */
+static int g_saved_tray_state = -1;
 
-    HMONITOR hm = MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFO mi;
-    mi.cbSize = sizeof(mi);
-    if (hm && GetMonitorInfoW(hm, &mi)) {
-        RECT want = { mi.rcMonitor.left, mi.rcMonitor.top + bar_h, mi.rcMonitor.right, mi.rcMonitor.bottom };
-        RECT cur = {0};
-        if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &cur, 0) ||
-            cur.left != want.left || cur.top != want.top || cur.right != want.right || cur.bottom != want.bottom) {
-            SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, SPIF_SENDCHANGE);
+void diadem_hide_taskbar(int32_t bar_h) {
+    (void)bar_h;
+    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
+    if (tray) {
+        APPBARDATA abd;
+        ZeroMemory(&abd, sizeof(abd));
+        abd.cbSize = sizeof(abd);
+        abd.hWnd = tray;
+        if (g_saved_tray_state < 0) {
+            g_saved_tray_state = (int)SHAppBarMessage(ABM_GETSTATE, &abd);
+        }
+        if ((SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE) == 0) {
+            abd.lParam = ABS_AUTOHIDE;
+            SHAppBarMessage(ABM_SETSTATE, &abd);
+        }
+        if (IsWindowVisible(tray)) {
+            ShowWindow(tray, SW_HIDE);
         }
     }
+    EnumWindows(toggle_sec_tray, 0);
 }
 
 /* Restore Windows's native taskbar and bottom work area cleanly when Diadem exits or uninstalls. */
 void diadem_show_taskbar(void) {
     HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
-    RECT tr = {0};
-    int tray_h = 48;
     if (tray) {
-        if (GetWindowRect(tray, &tr) && (tr.bottom - tr.top) > 16 && (tr.bottom - tr.top) < 160) {
-            tray_h = tr.bottom - tr.top;
-        }
+        APPBARDATA abd;
+        ZeroMemory(&abd, sizeof(abd));
+        abd.cbSize = sizeof(abd);
+        abd.hWnd = tray;
+        abd.lParam = (g_saved_tray_state >= 0) ? (LPARAM)(g_saved_tray_state & ~ABS_AUTOHIDE) : 0;
+        SHAppBarMessage(ABM_SETSTATE, &abd);
         ShowWindow(tray, SW_SHOWNA);
     }
     EnumWindows(toggle_sec_tray, 1);
-
-    HMONITOR hm = MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFO mi;
-    mi.cbSize = sizeof(mi);
-    if (hm && GetMonitorInfoW(hm, &mi)) {
-        RECT want = { mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom - tray_h };
-        SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, SPIF_SENDCHANGE);
-    }
+    g_saved_tray_state = -1;
 }
 
 void diadem_round_window(uint64_t hwnd, uint32_t border_col) {

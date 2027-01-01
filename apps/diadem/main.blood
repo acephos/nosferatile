@@ -782,6 +782,8 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
         let b = bar_ptr.read()
         if m == 2 && kind == KIND_BAR && h == b.window {
             if b.appbar_active {
+                BarApi.appbar_remove(b.window)
+                for i in 0..b.extra_cnt.to_u64() { BarApi.appbar_remove(b.extra_wins.get64(i * 8)) }
                 BarApi.show_taskbar()
             }
             visage.Gui.quit(0); return 0
@@ -1000,6 +1002,7 @@ pub fn main() -> u8 {
                 let eh = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, mx, my, mw, bar_h, 0, 0, module, 0)
                 if eh != 0 {
                     let _ = visage.Gui.set_long(eh, -21, tag_bar.base)
+                    if !no_appbar { let _ = BarApi.appbar_set(eh, mx, my, mw, bar_h) }
                     extra.put64(ecnt.to_u64() * 8, eh)
                     ecnt += 1
                 }
@@ -1056,6 +1059,7 @@ pub fn main() -> u8 {
         } else {
             if !no_appbar {
                 BarApi.hide_taskbar(bar_h)
+                let _ = BarApi.appbar_set(h, x0, y0, sw, bar_h)
             }
             let _ = visage.Gui.show(h, 4)
             let _ = visage.Gui.paint_now(h)

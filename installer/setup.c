@@ -676,6 +676,7 @@ static void stop_processes_in_dir(const wchar_t *dir) {
 static void set_explorer_replacement(const wchar_t *install_dir, int enable) {
     static const wchar_t *classes[] = {
         L"Software\\Classes\\Folder\\shell\\open\\command",
+        L"Software\\Classes\\Folder\\shell\\explore\\command",
         L"Software\\Classes\\Directory\\shell\\open\\command",
         L"Software\\Classes\\Drive\\shell\\open\\command"
     };
@@ -684,7 +685,7 @@ static void set_explorer_replacement(const wchar_t *install_dir, int enable) {
     _snwprintf(cmd, MAX_PATH + 32, L"\"%ls\\vena.exe\" \"%%1\"", install_dir);
     wchar_t cmd_wine[MAX_PATH + 16];
     _snwprintf(cmd_wine, MAX_PATH + 16, L"\"%ls\\vena.exe\"", install_dir);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         if (enable) {
             HKEY k = NULL;
             if (RegCreateKeyExW(HKEY_CURRENT_USER, classes[i], 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
@@ -752,15 +753,10 @@ static void set_taskmgr_replacement(const wchar_t *install_dir, int enable) {
 static void ensure_windows_explorer(void) {
     HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
     if (tray) {
+        APPBARDATA abd; ZeroMemory(&abd, sizeof(abd)); abd.cbSize = sizeof(abd); abd.hWnd = tray;
+        abd.lParam = 0; /* restore non-autohide */
+        SHAppBarMessage(ABM_SETSTATE, &abd);
         ShowWindow(tray, SW_SHOWNA);
-        RECT tr = {0}; int tray_h = 48;
-        if (GetWindowRect(tray, &tr) && (tr.bottom - tr.top) > 16 && (tr.bottom - tr.top) < 160) tray_h = tr.bottom - tr.top;
-        HMONITOR hm = MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
-        MONITORINFO mi; mi.cbSize = sizeof(mi);
-        if (hm && GetMonitorInfoW(hm, &mi)) {
-            RECT want = { mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom - tray_h };
-            SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, SPIF_SENDCHANGE);
-        }
         return;
     }
     wchar_t exp[MAX_PATH] = {0};
