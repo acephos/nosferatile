@@ -1,4 +1,4 @@
-/// `diadem`: multi-monitor native desktop topbar with Start menu, window pills, volume & brightness sliders, live calendar flyout, and 15 languages.
+/// `diadem`: multi-monitor native desktop topbar with custom obsidian Start flyout, real app-icon window pills, volume & brightness sliders, live calendar flyout, and 15 languages.
 Package {
     name: "diadem"
     version: "0.1.0"
@@ -29,9 +29,14 @@ Package {
         "diadem_set_vol",
         "diadem_get_bright",
         "diadem_set_bright",
+        "diadem_round_window",
+        "diadem_track_leave",
+        "diadem_draw_win_icon",
+        "diadem_draw_glyph",
+        "diadem_power_action",
         "nf_proc",
     ], common: Link { c_sources: ["bar_enum.c"] }, windows: Link {
-        libs: ["user32", "gdi32", "dwmapi", "uxtheme", "kernel32", "shell32", "ntdll", "ole32"],
+        libs: ["user32", "gdi32", "msimg32", "dwmapi", "uxtheme", "kernel32", "shell32", "ntdll", "ole32"],
         ld_flags: [
             "-Wl,/SUBSYSTEM:WINDOWS",
             "-Wl,/DELAYLOAD:dwmapi.dll",
