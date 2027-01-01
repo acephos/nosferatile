@@ -21,6 +21,7 @@
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <tlhelp32.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -627,11 +628,49 @@ static int write_file_atomic(const wchar_t *dst, const uint8_t *data, size_t len
     }
     FlushFileBuffers(h);
     CloseHandle(h);
+    wchar_t oldp[MAX_PATH + 12];
+    _snwprintf(oldp, MAX_PATH + 12, L"%ls.old", dst);
+    DeleteFileW(oldp);
     if (!MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        /* Running binaries can be renamed aside on Windows even when locked for write. */
+        if (MoveFileExW(dst, oldp, MOVEFILE_REPLACE_EXISTING)) {
+            MoveFileExW(oldp, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+            if (MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+                return 1;
+            }
+        }
         DeleteFileW(tmp);
         return 0;
     }
     return 1;
+}
+
+static void stop_processes_in_dir(const wchar_t *dir) {
+    size_t dlen = wcslen(dir);
+    if (dlen == 0 || dlen >= MAX_PATH - 2) return;
+    wchar_t prefix[MAX_PATH];
+    wcsncpy(prefix, dir, MAX_PATH - 2);
+    prefix[MAX_PATH - 2] = 0;
+    if (prefix[dlen - 1] != L'\\') { prefix[dlen] = L'\\'; prefix[dlen + 1] = 0; dlen++; }
+
+    DWORD self_pid = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W pe; ZeroMemory(&pe, sizeof(pe)); pe.dwSize = sizeof(pe);
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (pe.th32ProcessID == 0 || pe.th32ProcessID == self_pid) continue;
+            HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+            if (!hp) continue;
+            wchar_t img[MAX_PATH * 2]; DWORD sz = MAX_PATH * 2;
+            if (QueryFullProcessImageNameW(hp, 0, img, &sz) && sz > dlen && _wcsnicmp(img, prefix, dlen) == 0) {
+                TerminateProcess(hp, 0);
+                WaitForSingleObject(hp, 2000);
+            }
+            CloseHandle(hp);
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
 }
 
 static void create_shortcut(const wchar_t *lnk_path, const wchar_t *target, const wchar_t *workdir, const wchar_t *desc) {
@@ -729,6 +768,21 @@ static int do_install_work(void) {
     }
     uint32_t file_count = *(uint32_t *)(raw + 8);
     make_dirs_recursive(g_install_dir);
+
+    /* Stop any running binaries in g_install_dir cleanly before writing (supports live upgrades/reinstalls) */
+    if (g_reg_subkey[0] == 0) {
+        set_status(L"Stopping running Necropane services\x2026");
+        HWND hf = FindWindowW(L"familiar", NULL); if (hf) { PostMessageW(hf, WM_CLOSE, 0, 0); Sleep(150); }
+        HWND hd = FindWindowW(L"Diadem", NULL);   if (hd) { PostMessageW(hd, WM_CLOSE, 0, 0); Sleep(150); }
+        if (g_is_admin) {
+            wchar_t bh[MAX_PATH]; _snwprintf(bh, MAX_PATH, L"%ls\\bloodhound.exe", g_install_dir);
+            if (GetFileAttributesW(bh) != INVALID_FILE_ATTRIBUTES) {
+                run_hidden(bh, L"--uninstall", 8000);
+                Sleep(200);
+            }
+        }
+    }
+    stop_processes_in_dir(g_install_dir);
 
     size_t pos = 16;
     uint64_t total_bytes = 0;
@@ -840,6 +894,10 @@ static int do_install_work(void) {
             if (old_fam) { PostMessageW(old_fam, WM_CLOSE, 0, 0); Sleep(250); }
             wchar_t fam[MAX_PATH]; _snwprintf(fam, MAX_PATH, L"%ls\\familiar.exe", g_install_dir);
             ShellExecuteW(NULL, L"open", fam, NULL, g_install_dir, SW_SHOWNORMAL);
+            if (g_opts[3].checked) {
+                wchar_t dia[MAX_PATH]; _snwprintf(dia, MAX_PATH, L"%ls\\diadem.exe", g_install_dir);
+                ShellExecuteW(NULL, L"open", dia, NULL, g_install_dir, SW_SHOWNORMAL);
+            }
         }
     }
 
@@ -869,6 +927,7 @@ static int do_uninstall_work(void) {
             if (GetFileAttributesW(bh) != INVALID_FILE_ATTRIBUTES) run_hidden(bh, L"--uninstall", 10000);
         }
     }
+    stop_processes_in_dir(g_install_dir);
 
     int nf = (int)(sizeof(files) / sizeof(files[0]));
     for (int i = 0; i < nf; i++) {
