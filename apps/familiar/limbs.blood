@@ -59,6 +59,15 @@ priv const G_INDEX: u64 = 7
 priv fn there_is(class: str) -> bool needs { marrow.Win, std.Unsafe, Limbs } {
     let v = marrow.Vein.open(64)
     v.write(class)
+    let yes = Limbs.find_window(v.sealed(), .None) != 0
+    v.close()
+    yes
+}
+
+@overflow(wrap)
+priv fn wake_existing(class: str) -> bool needs { marrow.Win, std.Unsafe, Limbs } {
+    let v = marrow.Vein.open(64)
+    v.write(class)
     let h = Limbs.find_window(v.sealed(), .None)
     v.close()
     if h != 0 {

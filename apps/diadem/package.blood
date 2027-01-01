@@ -24,6 +24,8 @@ Package {
         "diadem_win_monitor",
         "diadem_appbar_set",
         "diadem_appbar_remove",
+        "diadem_hide_taskbar",
+        "diadem_show_taskbar",
         "diadem_enum_monitors",
         "diadem_get_vol",
         "diadem_set_vol",

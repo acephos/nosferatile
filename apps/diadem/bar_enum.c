@@ -85,6 +85,62 @@ void diadem_appbar_remove(uint64_t hwnd) {
     SHAppBarMessage(ABM_REMOVE, &abd);
 }
 
+static BOOL CALLBACK toggle_sec_tray(HWND h, LPARAM show_flag) {
+    wchar_t cls[40] = {0};
+    if (GetClassNameW(h, cls, 40) > 0 && lstrcmpiW(cls, L"Shell_SecondaryTrayWnd") == 0) {
+        BOOL vis = IsWindowVisible(h);
+        if (show_flag && !vis) ShowWindow(h, SW_SHOWNA);
+        else if (!show_flag && vis) ShowWindow(h, SW_HIDE);
+    }
+    return TRUE;
+}
+
+/* Cleanly hide Windows's bottom taskbar WITHOUT killing explorer.exe (preserves Win+Shift+S, PrtSc,
+ * Win+V, notifications, and wallpaper) and expand the work area to {left, top + bar_h, right, bottom}
+ * so there is ZERO black gap at the bottom and maximized windows sit flush below Diadem. */
+void diadem_hide_taskbar(int32_t bar_h) {
+    if (bar_h < 0) bar_h = 0;
+    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
+    if (tray && IsWindowVisible(tray)) {
+        ShowWindow(tray, SW_HIDE);
+    }
+    EnumWindows(toggle_sec_tray, 0);
+
+    HMONITOR hm = MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi;
+    mi.cbSize = sizeof(mi);
+    if (hm && GetMonitorInfoW(hm, &mi)) {
+        RECT want = { mi.rcMonitor.left, mi.rcMonitor.top + bar_h, mi.rcMonitor.right, mi.rcMonitor.bottom };
+        RECT cur = {0};
+        if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &cur, 0) ||
+            cur.left != want.left || cur.top != want.top || cur.right != want.right || cur.bottom != want.bottom) {
+            SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, SPIF_SENDCHANGE);
+        }
+    }
+}
+
+/* Restore Windows's native taskbar and bottom work area cleanly when Diadem exits or uninstalls. */
+void diadem_show_taskbar(void) {
+    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
+    RECT tr = {0};
+    int tray_h = 48;
+    if (tray) {
+        if (GetWindowRect(tray, &tr) && (tr.bottom - tr.top) > 16 && (tr.bottom - tr.top) < 160) {
+            tray_h = tr.bottom - tr.top;
+        }
+        ShowWindow(tray, SW_SHOWNA);
+    }
+    EnumWindows(toggle_sec_tray, 1);
+
+    HMONITOR hm = MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi;
+    mi.cbSize = sizeof(mi);
+    if (hm && GetMonitorInfoW(hm, &mi)) {
+        RECT want = { mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom - tray_h };
+        SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, SPIF_SENDCHANGE);
+    }
+}
+
 void diadem_round_window(uint64_t hwnd, uint32_t border_col) {
     if (!hwnd) return;
     HWND h = (HWND)(uintptr_t)hwnd;

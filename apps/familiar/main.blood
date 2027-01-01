@@ -1530,8 +1530,8 @@ pub fn main() -> u8 {
             which.append(marrow.next_word(line, mut at))
             return if which.len == 0 { 2 } else { examine(which) }
         }
-        // One is enough.
-        if there_is("familiar") { return 0 }
+        // One is enough; re-launching wakes the running launcher.
+        if wake_existing("familiar") { return 0 }
         let h = embody()
         if h == 0 { return 1 }
         let none = marrow.Vein.over(0, 0)

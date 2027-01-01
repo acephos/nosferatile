@@ -42,6 +42,8 @@ pub extern service BarApi {
     fn win_mon(hwnd: u64) -> u64 = "diadem_win_monitor"
     fn appbar_set(hwnd: u64, x: i32, y: i32, w: i32, h: i32) -> i32 = "diadem_appbar_set"
     fn appbar_remove(hwnd: u64) = "diadem_appbar_remove"
+    fn hide_taskbar(bar_h: i32) = "diadem_hide_taskbar"
+    fn show_taskbar() = "diadem_show_taskbar"
     fn enum_mons(rects: Option<marrow.Addr>, cap: i32) -> i32 = "diadem_enum_monitors"
     fn get_vol(mut muted: i32) -> i32 = "diadem_get_vol"
     fn set_vol(pct: i32, muted: i32) -> i32 = "diadem_set_vol"
@@ -780,8 +782,7 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
         let b = bar_ptr.read()
         if m == 2 && kind == KIND_BAR && h == b.window {
             if b.appbar_active {
-                BarApi.appbar_remove(b.window)
-                for i in 0..b.extra_cnt.to_u64() { BarApi.appbar_remove(b.extra_wins.get64(i * 8)) }
+                BarApi.show_taskbar()
             }
             visage.Gui.quit(0); return 0
         }
@@ -876,7 +877,10 @@ pub fn nf_proc(h: u64, m: u32, w: u64, l: u64) -> u64 {
         } else {
             if m == 5 { if h == b.window { b.w = low16(l); b.h = hi16(l) }; let _ = visage.Gui.spoil(h, .None, 0); out = 0 }
             else if m == 15 { b.paint_bar(h); out = 0 }
-            else if m == 0x113 && w == TIMER_BAR { b.refresh(); b.spoil_all(); out = 0 }
+            else if m == 0x113 && w == TIMER_BAR {
+                if b.appbar_active { BarApi.hide_taskbar(b.h) }
+                b.refresh(); b.spoil_all(); out = 0
+            }
             else if m == 0x200 {
                 let x = low16(l)
                 let _ = visage.Gui.client(h, marrow.addr(b.rect.base + 32))
@@ -996,7 +1000,6 @@ pub fn main() -> u8 {
                 let eh = visage.Gui.create(0x88, cls.sealed(), cls.sealed(), 0x8000_0000, mx, my, mw, bar_h, 0, 0, module, 0)
                 if eh != 0 {
                     let _ = visage.Gui.set_long(eh, -21, tag_bar.base)
-                    if !no_appbar { let _ = BarApi.appbar_set(eh, mx, my, mw, bar_h) }
                     extra.put64(ecnt.to_u64() * 8, eh)
                     ecnt += 1
                 }
@@ -1052,7 +1055,7 @@ pub fn main() -> u8 {
             let _ = visage.Gui.paint_now(start_h)
         } else {
             if !no_appbar {
-                let _ = BarApi.appbar_set(h, x0, y0, sw, bar_h)
+                BarApi.hide_taskbar(bar_h)
             }
             let _ = visage.Gui.show(h, 4)
             let _ = visage.Gui.paint_now(h)
