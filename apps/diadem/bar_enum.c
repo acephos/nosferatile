@@ -55,25 +55,80 @@ uint64_t diadem_win_monitor(uint64_t hwnd) {
     return (uint64_t)(uintptr_t)MonitorFromWindow((HWND)(uintptr_t)hwnd, MONITOR_DEFAULTTONEAREST);
 }
 
-/* Reserve top-edge desktop work area via SHAppBarMessage so maximized windows stop below the bar. */
-int32_t diadem_appbar_set(uint64_t hwnd, int32_t x, int32_t y, int32_t w, int32_t h) {
+/* Reserve top or bottom desktop work area via SHAppBarMessage so maximized windows never overlap or gap. */
+int32_t diadem_appbar_set_edge(uint64_t hwnd, int32_t x, int32_t y, int32_t w, int32_t h, int32_t bottom) {
     if (!hwnd || w <= 0 || h <= 0) return 0;
     APPBARDATA abd;
     ZeroMemory(&abd, sizeof(abd));
     abd.cbSize = sizeof(abd);
     abd.hWnd = (HWND)(uintptr_t)hwnd;
     abd.uCallbackMessage = WM_USER + 77;
+    SHAppBarMessage(ABM_REMOVE, &abd);
     SHAppBarMessage(ABM_NEW, &abd);
-    abd.uEdge = ABE_TOP;
+    abd.uEdge = bottom ? ABE_BOTTOM : ABE_TOP;
     abd.rc.left = x;
     abd.rc.top = y;
     abd.rc.right = x + w;
     abd.rc.bottom = y + h;
     SHAppBarMessage(ABM_QUERYPOS, &abd);
-    abd.rc.bottom = abd.rc.top + h;
+    if (bottom) {
+        abd.rc.top = abd.rc.bottom - h;
+    } else {
+        abd.rc.bottom = abd.rc.top + h;
+    }
     SHAppBarMessage(ABM_SETPOS, &abd);
     MoveWindow(abd.hWnd, abd.rc.left, abd.rc.top, abd.rc.right - abd.rc.left, abd.rc.bottom - abd.rc.top, TRUE);
+    SetWindowPos(abd.hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     return 1;
+}
+
+int32_t diadem_appbar_set(uint64_t hwnd, int32_t x, int32_t y, int32_t w, int32_t h) {
+    return diadem_appbar_set_edge(hwnd, x, y, w, h, 0);
+}
+
+static int diadem_cfg_path(wchar_t *out, DWORD cap) {
+    wchar_t ad[MAX_PATH] = {0};
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", ad, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH - 32) return 0;
+    wchar_t dir[MAX_PATH];
+    wsprintfW(dir, L"%ls\\WinRust", ad);
+    CreateDirectoryW(dir, NULL);
+    if (cap < MAX_PATH) return 0;
+    wsprintfW(out, L"%ls\\diadem.ini", dir);
+    return 1;
+}
+
+int32_t diadem_load_edge(void) {
+    wchar_t p[MAX_PATH];
+    if (!diadem_cfg_path(p, MAX_PATH)) return 0;
+    HANDLE h = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    char buf[128] = {0};
+    DWORD got = 0;
+    ReadFile(h, buf, sizeof(buf) - 1, &got, NULL);
+    CloseHandle(h);
+    for (DWORD i = 0; i + 6 <= got; i++) {
+        if ((buf[i] == 'b' || buf[i] == 'B') &&
+            (buf[i+1] == 'o' || buf[i+1] == 'O') &&
+            (buf[i+2] == 't' || buf[i+2] == 'T') &&
+            (buf[i+3] == 't' || buf[i+3] == 'T') &&
+            (buf[i+4] == 'o' || buf[i+4] == 'O') &&
+            (buf[i+5] == 'm' || buf[i+5] == 'M')) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void diadem_save_edge(int32_t bottom) {
+    wchar_t p[MAX_PATH];
+    if (!diadem_cfg_path(p, MAX_PATH)) return;
+    HANDLE h = CreateFileW(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return;
+    const char *s = bottom ? "edge=bottom\r\n" : "edge=top\r\n";
+    DWORD w = 0;
+    WriteFile(h, s, (DWORD)lstrlenA(s), &w, NULL);
+    CloseHandle(h);
 }
 
 void diadem_appbar_remove(uint64_t hwnd) {

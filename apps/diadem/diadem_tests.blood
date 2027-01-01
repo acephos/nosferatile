@@ -12,6 +12,9 @@ test "diadem enumerates live windows, monitors, and telemetry safely without inj
         assert window_on_bar(100, 100, true) && !window_on_bar(100, 200, true)
         assert window_on_bar(100, 200, false) && window_on_bar(0, 200, true)
         assert appbar_work_top(0, 40) == 40 && appbar_work_top(1080, 48) == 1128
+        assert bar_edge_y(0, 1440, 38, false) == 0 && bar_edge_y(0, 1440, 38, true) == 1402
+        assert flyout_anchor_y(0, 38, 372, 6, false) == 44
+        assert flyout_anchor_y(1402, 38, 372, 6, true) == 1024
         win_mons.close()
         let mons = marrow.Vein.open(128); let _ = mons.grow(64)
         let mc = BarApi.enum_mons(marrow.addr(mons.base), MAX_MONS)
